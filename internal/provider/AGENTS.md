@@ -74,7 +74,10 @@
 - A 429, or a 503 or 504 with `Retry-After`, is a `*RateLimitError` that carries the delay. The
   connector never sleeps or retries it.
 - A link in a response, such as `@odata.nextLink`, is followed only when it names `https` and
-  `graph.microsoft.com` under `/v1.0`.
+  `graph.microsoft.com` under `/v1.0`, and its path is clean: no dot segment, no double slash.
+- The credential, the OAuth config and the connector print redacted through `%v`, `%+v`, `%#v` and
+  `slog`.
+- A transport error carries its cause and never the request URL.
 - The connector marks a calendar it created with the name suffix `(calbridge)`, set off by one
   space. It deletes only a calendar that is editable, not the default and carries the suffix.
 - Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
