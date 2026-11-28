@@ -99,14 +99,23 @@ func TestConnector_Changes_InitialSync(t *testing.T) {
 
 	ids := make([]string, 0, len(changes))
 	for _, ch := range changes {
-		if ch.Kind != provider.ChangeKindUpsert {
-			t.Errorf("%s: an initial sync reports %s", ch.EventID, ch.Kind)
+		// A cancelled occurrence of a series is the one deletion an initial
+		// sync reports: the master's rule does not record it.
+		wantKind := provider.ChangeKindUpsert
+		if ch.EventID == "evt4series_20261216T080000Z" {
+			wantKind = provider.ChangeKindDelete
+		}
+		if ch.Kind != wantKind {
+			t.Errorf("%s: an initial sync reports %s, want %s", ch.EventID, ch.Kind, wantKind)
 		}
 		ids = append(ids, ch.EventID)
 	}
-	want := []string{"evt1plain", "evt2allday", "evt4series", "evt4series_20261209T080000Z", "evt5utc"}
+	want := []string{
+		"evt1plain", "evt2allday", "evt4series", "evt4series_20261209T080000Z",
+		"evt4series_20261216T080000Z", "evt5utc",
+	}
 	if len(ids) != len(want) {
-		t.Fatalf("ids %v, want %v (the cancelled event is not reported)", ids, want)
+		t.Fatalf("ids %v, want %v (a cancelled event of no series is not reported)", ids, want)
 	}
 	for i := range want {
 		if ids[i] != want[i] {

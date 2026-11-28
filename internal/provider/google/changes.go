@@ -66,9 +66,10 @@ type eventsPage struct {
 //
 // The zero token starts an initial sync: a full listing, with the events
 // Google reports as cancelled left out, because an initial sync reports no
-// deletion. Every page but the last is PageStateContinued, because a
-// Google page token only continues the run it came from. The last one is
-// PageStateComplete, and its token is the nextSyncToken for the next run.
+// deletion, except a cancelled occurrence of a series. Every page but the
+// last is PageStateContinued, because a Google page token only continues the
+// run it came from. The last one is PageStateComplete, and its token is the
+// nextSyncToken for the next run.
 //
 // Google answers 410 for a sync token it no longer honours. That is
 // ErrSyncTokenInvalid, and so is any token this connector did not issue.
@@ -138,11 +139,18 @@ func (c *Connector) Changes(ctx context.Context, cred provider.Credential, calen
 }
 
 // toChange maps one listed event onto a change. ok is false for an event
-// that is not reported: a cancelled one in an initial sync.
+// that is not reported: a cancelled one in an initial sync that belongs to
+// no series.
 //
 // A cancelled event, which is how Google reports a deletion in an
 // incremental sync, carries little more than its id, so it is read before
 // anything else is.
+//
+// A cancelled occurrence of a series is the exception in an initial sync.
+// The master's recurrence lines do not record it, so dropping it would let
+// the series be mirrored with the occurrence the user deleted. It names its
+// series in recurringEventId or originalStartTime, and is reported as a
+// deletion.
 func (g gEvent) toChange(initial bool) (provider.Change, bool, error) {
 	if g.ID == "" {
 		return provider.Change{}, false, fmt.Errorf("google event has no id: %w", ErrServer)
@@ -150,7 +158,7 @@ func (g gEvent) toChange(initial bool) (provider.Change, bool, error) {
 	id := provider.EventIDOf(g.ID)
 
 	if g.Status == statusCancelled {
-		if initial {
+		if initial && g.RecurringEventID == "" && g.OriginalStartTime == nil {
 			return provider.Change{}, false, nil
 		}
 
