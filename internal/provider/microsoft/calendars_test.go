@@ -80,6 +80,7 @@ func TestConnector_Calendars_RefusesAForeignNextLink(t *testing.T) {
 		{name: "plain http", link: "http://graph.microsoft.com/v1.0/me/calendars?$skip=2"},
 		{name: "other port", link: "https://graph.microsoft.com:8443/v1.0/me/calendars?$skip=2"},
 		{name: "other api version", link: "https://graph.microsoft.com/beta/me/calendars?$skip=2"},
+		{name: "encoded version character", link: "https://graph.microsoft.com/v%31.0/me/calendars?$skip=2"},
 		{name: "path that climbs out", link: "https://graph.microsoft.com/v1.0evil/me/calendars"},
 		{name: "dot dot segment into another version", link: "https://graph.microsoft.com/v1.0/../beta/me/calendars?$skip=2"},
 		{name: "dot dot segment later in the path", link: "https://graph.microsoft.com/v1.0/me/../../beta/me/calendars"},

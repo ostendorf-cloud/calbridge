@@ -54,11 +54,13 @@ func segment(s string) string { return url.PathEscape(s) }
 // The path must be clean already: a link with a "." or ".." segment, written
 // plainly or percent encoded, a double slash or an encoded separator is
 // refused instead of normalised. The server could resolve such a path to
-// another API version than the prefix check saw.
+// another API version than the prefix check saw. The prefix is checked on the
+// escaped path too, the one the request is built from, so an encoded version
+// character is refused as well.
 func followLink(link string) (request, error) {
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Host != apiHost || u.User != nil ||
-		!strings.HasPrefix(u.Path, apiPathPrefix+"/") || !cleanPath(u.EscapedPath()) {
+		!strings.HasPrefix(u.EscapedPath(), apiPathPrefix+"/") || !cleanPath(u.EscapedPath()) {
 		return request{}, fmt.Errorf("microsoft page link does not name the api: %w", ErrServer)
 	}
 
