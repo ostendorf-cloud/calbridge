@@ -156,9 +156,9 @@ func (e *Engine) DeleteEdge(ctx context.Context, b Binding) (Report, error) {
 }
 
 // Teardown deletes every event the edge wrote, forgets every mapping row
-// it held, and removes the target calendar where calbridge created it. A
-// calendar the user picked is left standing, with the events that were
-// not this edge's untouched.
+// it held, and removes the target calendar where calbridge created it and
+// no other edge names. A calendar the user picked is left standing, with
+// the events that were not this edge's untouched.
 func (e *Engine) Teardown(ctx context.Context, b Binding) (Report, error) {
 	if err := b.validate(); err != nil {
 		return Report{}, err
@@ -310,9 +310,21 @@ func (e *Engine) sweepMarked(ctx context.Context, b Binding, deleted map[string]
 // removeManagedCalendar deletes the target calendar where calbridge
 // created it. A calendar the user picked for the edge is never removed,
 // and neither is one whose connector cannot create a calendar in the
-// first place.
+// first place. A managed calendar another edge of the user still names,
+// as its source or its target, stays: that edge would lose the calendar
+// it reads or writes. The last edge to go takes the calendar with it.
 func (e *Engine) removeManagedCalendar(ctx context.Context, b Binding) (bool, error) {
 	if !b.Target.Managed || !b.Target.Connector.Capabilities().CalendarCreation {
+		return false, nil
+	}
+
+	used, err := e.usedByAnotherEdge(ctx, b.Edge, b.Edge.TargetCalendarID)
+	if err != nil {
+		return false, err
+	}
+	if used {
+		e.log.Info("keeping a managed calendar another edge uses", "edge", b.Edge.ID, "calendar", b.Edge.TargetCalendarID)
+
 		return false, nil
 	}
 
@@ -321,6 +333,34 @@ func (e *Engine) removeManagedCalendar(ctx context.Context, b Binding) (bool, er
 	}
 
 	return true, nil
+}
+
+// usedByAnotherEdge reports whether an edge other than this one names the
+// calendar on either side. It reads in the scope of the edge's own user,
+// which sees every edge that user owns. The edge being torn down is still
+// stored while its copies go, so it is left out by id.
+func (e *Engine) usedByAnotherEdge(ctx context.Context, edge storage.Edge, calendarID uuid.UUID) (bool, error) {
+	var edges []storage.Edge
+
+	if err := e.scope.WithUser(ctx, edge.UserID, func(ctx context.Context) error {
+		found, err := e.edges.ListByCalendar(ctx, calendarID)
+		if err != nil {
+			return err
+		}
+		edges = found
+
+		return nil
+	}); err != nil {
+		return false, fmt.Errorf("edge %s: list edges over calendar %s: %w", edge.ID, calendarID, err)
+	}
+
+	for _, other := range edges {
+		if other.ID != edge.ID {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 // deleteEdgeRow removes the edge itself, treating an edge somebody else
