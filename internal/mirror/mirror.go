@@ -301,7 +301,7 @@ func (s *Service) passUser(ctx context.Context, userID uuid.UUID) {
 	// An error with no edge outcome behind it is the engine failing to list
 	// the edges. Every other error is an edge's own, logged above.
 	if err != nil && len(report.Edges) == 0 {
-		s.log.Error("list the edges of a user", "user", userID, "error", err)
+		s.log.Error("list the edges of a user", "user", userID, "reason", reason(err))
 
 		return
 	}
