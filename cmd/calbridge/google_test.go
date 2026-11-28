@@ -63,7 +63,7 @@ func TestNewGoogleConnector(t *testing.T) {
 			t.Fatal("newGoogleConnector() = nil, want a connector")
 		}
 
-		got, err := googleOAuth{connector: connector}.AuthURL("a-state")
+		got, err := googleOAuth{connector: connector}.AuthURL("a-state", "a-verifier")
 		if err != nil {
 			t.Fatalf("AuthURL() error = %v", err)
 		}
@@ -81,6 +81,10 @@ func TestNewGoogleConnector(t *testing.T) {
 
 		if parsed.Query().Get("state") != "a-state" {
 			t.Errorf("state = %q, want the caller's", parsed.Query().Get("state"))
+		}
+
+		if parsed.Query().Get("code_challenge") == "" || parsed.Query().Get("code_challenge_method") != "S256" {
+			t.Errorf("consent address %q carries no S256 code challenge", got)
 		}
 	})
 }
@@ -110,7 +114,7 @@ func TestGoogleOAuth(t *testing.T) {
 	t.Run("an unconfigured connector builds no consent address", func(t *testing.T) {
 		t.Parallel()
 
-		if _, err := adapter.AuthURL("a-state"); !errors.Is(err, google.ErrNotConfigured) {
+		if _, err := adapter.AuthURL("a-state", "a-verifier"); !errors.Is(err, google.ErrNotConfigured) {
 			t.Errorf("AuthURL() error = %v, want ErrNotConfigured", err)
 		}
 	})

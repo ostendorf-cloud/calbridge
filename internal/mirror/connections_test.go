@@ -30,21 +30,33 @@ type fakeOAuth struct {
 	encodeErr   error
 	revokeErr   error
 
-	authState string
-	revoked   int
+	authState        string
+	authVerifier     string
+	exchangeCode     string
+	exchangeVerifier string
+	revoked          int
 }
+
+// fakeVerifier is the code verifier the fake connector hands out.
+const fakeVerifier = "fake-verifier"
 
 func (*fakeOAuth) Provider() provider.ID { return providertest.ProviderID }
 
 func (*fakeOAuth) Label() string { return "Fake Calendar" }
 
-func (f *fakeOAuth) AuthURL(state string) (string, error) {
+func (*fakeOAuth) NewVerifier() (string, error) { return fakeVerifier, nil }
+
+func (f *fakeOAuth) AuthURL(state, verifier string) (string, error) {
 	f.authState = state
+	f.authVerifier = verifier
 
 	return "https://consent.example.com/?state=" + state, nil
 }
 
-func (f *fakeOAuth) Exchange(context.Context, string) (provider.Credential, error) {
+func (f *fakeOAuth) Exchange(_ context.Context, code, verifier string) (provider.Credential, error) {
+	f.exchangeCode = code
+	f.exchangeVerifier = verifier
+
 	if f.exchangeErr != nil {
 		return nil, f.exchangeErr
 	}
@@ -140,13 +152,32 @@ func TestService_AuthURL(t *testing.T) {
 		oauth := &fakeOAuth{}
 		service := newOAuthService(t, newWorld(t), oauth, nil, nil)
 
-		got, err := service.AuthURL("abc")
+		got, err := service.AuthURL("abc", "the-verifier")
 		if err != nil {
 			t.Fatalf("AuthURL() error = %v", err)
 		}
 
 		if oauth.authState != "abc" || !strings.Contains(got, "state=abc") {
 			t.Errorf("AuthURL() = %q with state %q, want the caller's state", got, oauth.authState)
+		}
+
+		if oauth.authVerifier != "the-verifier" {
+			t.Errorf("AuthURL saw verifier %q, want the caller's", oauth.authVerifier)
+		}
+	})
+
+	t.Run("hands out the connector's verifier", func(t *testing.T) {
+		t.Parallel()
+
+		service := newOAuthService(t, newWorld(t), &fakeOAuth{}, nil, nil)
+
+		got, err := service.NewVerifier()
+		if err != nil {
+			t.Fatalf("NewVerifier() error = %v", err)
+		}
+
+		if got != fakeVerifier {
+			t.Errorf("NewVerifier() = %q, want the connector's %q", got, fakeVerifier)
 		}
 	})
 
@@ -165,11 +196,15 @@ func TestService_AuthURL(t *testing.T) {
 			t.Fatalf("mirror.New() error = %v", err)
 		}
 
-		if _, err := plain.AuthURL("abc"); !errors.Is(err, mirror.ErrNoOAuth) {
+		if _, err := plain.NewVerifier(); !errors.Is(err, mirror.ErrNoOAuth) {
+			t.Errorf("NewVerifier() error = %v, want ErrNoOAuth", err)
+		}
+
+		if _, err := plain.AuthURL("abc", "verifier"); !errors.Is(err, mirror.ErrNoOAuth) {
 			t.Errorf("AuthURL() error = %v, want ErrNoOAuth", err)
 		}
 
-		if _, err := plain.Connect(context.Background(), w.grantee, "code"); !errors.Is(err, mirror.ErrNoOAuth) {
+		if _, err := plain.Connect(context.Background(), w.grantee, "code", "verifier"); !errors.Is(err, mirror.ErrNoOAuth) {
 			t.Errorf("Connect() error = %v, want ErrNoOAuth", err)
 		}
 	})
@@ -191,9 +226,13 @@ func TestService_Connect(t *testing.T) {
 
 		user := uuid.New()
 
-		connection, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code")
+		connection, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "the-verifier")
 		if err != nil {
 			t.Fatalf("Connect() error = %v", err)
+		}
+
+		if oauth.exchangeCode != "code" || oauth.exchangeVerifier != "the-verifier" {
+			t.Errorf("Exchange saw code %q and verifier %q, want the caller's", oauth.exchangeCode, oauth.exchangeVerifier)
 		}
 
 		connections, calendars := connectionsOf(t, w, user)
@@ -231,7 +270,7 @@ func TestService_Connect(t *testing.T) {
 		oauth := &fakeOAuth{exchangeErr: fmt.Errorf("scope: %w", mirror.ErrConsentIncomplete)}
 		user := uuid.New()
 
-		_, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code")
+		_, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "verifier")
 		if !errors.Is(err, mirror.ErrConsentIncomplete) {
 			t.Fatalf("Connect() error = %v, want ErrConsentIncomplete", err)
 		}
@@ -248,7 +287,7 @@ func TestService_Connect(t *testing.T) {
 		oauth := &fakeOAuth{listErr: errors.New("list refused")}
 		user := uuid.New()
 
-		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code"); err == nil {
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "verifier"); err == nil {
 			t.Fatal("Connect() error = nil, want the listing failure")
 		}
 
@@ -267,7 +306,7 @@ func TestService_Connect(t *testing.T) {
 		w := newWorld(t)
 		oauth := &fakeOAuth{encodeErr: errors.New("encode refused")}
 
-		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, uuid.New(), "code"); err == nil {
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, uuid.New(), "code", "verifier"); err == nil {
 			t.Fatal("Connect() error = nil, want the encoding failure")
 		}
 

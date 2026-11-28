@@ -43,7 +43,8 @@
 - The refresh token is the stored credential. `EncodeCredential` and `DecodeCredential` carry it,
   and the credential prints redacted. The caller encrypts the bytes at rest.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth connection flow. They are not on the
-  `Connector` interface.
+  `Connector` interface. `AuthURL` and `Exchange` use PKCE with `NewVerifier`, and both refuse an
+  empty verifier.
 - `cmd/calbridge/google.go` builds the one shared `*google.Connector`, nil without
   `GOOGLE_CALENDAR_CLIENT_ID`, and adapts it to `mirror.OAuth`. `internal/mirror` imports no
   provider package.

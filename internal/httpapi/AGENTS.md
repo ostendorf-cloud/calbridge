@@ -15,8 +15,9 @@
 - `connections.go` carries the connection API: `POST /api/v1/connections/google/start`,
   `GET .../google/callback` and `DELETE /api/v1/connections/{id}`. They are mounted only when
   `Deps.Connections` is set.
-  - The flow state lives in the signed login cookie, next to the user id. The callback reads it
-    once, compares the state in constant time and refuses a session of another user.
+  - The flow state lives in the signed login cookie, next to the user id and the PKCE verifier.
+    The callback reads it once, compares the state in constant time, refuses a flow with no
+    verifier and refuses a session of another user.
   - Every callback outcome is a 303 to `/?connection=<word>`. No provider text reaches the address.
   - A delete answers 409 while an edge or a share names a calendar of the connection.
 - A later issue adds the endpoint Microsoft Graph pushes change notifications to.

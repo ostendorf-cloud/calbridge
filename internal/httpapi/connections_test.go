@@ -31,13 +31,34 @@ type fakeConnections struct {
 	connectErr    error
 	disconnectErr error
 
-	states       []string
-	connectUsers []uuid.UUID
-	connectCodes []string
-	disconnected []uuid.UUID
+	// noVerifier makes NewVerifier hand out an empty verifier, which the
+	// real connector's AuthURL refuses. It is how a test reaches a flow
+	// whose signed cookie carries no verifier.
+	noVerifier bool
+
+	issued           int
+	states           []string
+	authVerifiers    []string
+	connectUsers     []uuid.UUID
+	connectCodes     []string
+	connectVerifiers []string
+	disconnected     []uuid.UUID
 }
 
-func (f *fakeConnections) AuthURL(state string) (string, error) {
+func (f *fakeConnections) NewVerifier() (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.noVerifier {
+		return "", nil
+	}
+
+	f.issued++
+
+	return fmt.Sprintf("verifier-%d", f.issued), nil
+}
+
+func (f *fakeConnections) AuthURL(state, verifier string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -46,16 +67,18 @@ func (f *fakeConnections) AuthURL(state string) (string, error) {
 	}
 
 	f.states = append(f.states, state)
+	f.authVerifiers = append(f.authVerifiers, verifier)
 
 	return "https://consent.example.com/auth?state=" + url.QueryEscape(state), nil
 }
 
-func (f *fakeConnections) Connect(_ context.Context, userID uuid.UUID, code string) (storage.Connection, error) {
+func (f *fakeConnections) Connect(_ context.Context, userID uuid.UUID, code, verifier string) (storage.Connection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
 	f.connectUsers = append(f.connectUsers, userID)
 	f.connectCodes = append(f.connectCodes, code)
+	f.connectVerifiers = append(f.connectVerifiers, verifier)
 
 	return storage.Connection{ID: uuid.New()}, f.connectErr
 }
@@ -184,6 +207,15 @@ func TestStartConnection(t *testing.T) {
 		}
 	})
 
+	t.Run("the consent address is built from a verifier", func(t *testing.T) {
+		h := newConnectionHarness(t)
+		h.start(t)
+
+		if len(h.fake.authVerifiers) != 1 || h.fake.authVerifiers[0] == "" {
+			t.Errorf("AuthURL saw verifiers %v, want one non empty verifier", h.fake.authVerifiers)
+		}
+	})
+
 	t.Run("needs a session", func(t *testing.T) {
 		h := newConnectionHarness(t)
 
@@ -226,6 +258,34 @@ func TestConnectionCallback(t *testing.T) {
 		if len(h.fake.connectUsers) != 1 || h.fake.connectUsers[0] != h.owner.userID || h.fake.connectCodes[0] != "the-code" {
 			t.Errorf("Connect saw users %v and codes %v, want the session user and the code",
 				h.fake.connectUsers, h.fake.connectCodes)
+		}
+	})
+
+	t.Run("the exchange carries the verifier the consent address was built from", func(t *testing.T) {
+		h := newConnectionHarness(t)
+		state := h.start(t)
+
+		wantRedirect(t, h.callback(t, h.owner.client, url.Values{"state": {state}, "code": {"the-code"}}), "connected")
+
+		if len(h.fake.authVerifiers) != 1 || len(h.fake.connectVerifiers) != 1 {
+			t.Fatalf("saw verifiers %v at start and %v at the exchange, want one each",
+				h.fake.authVerifiers, h.fake.connectVerifiers)
+		}
+
+		if h.fake.authVerifiers[0] == "" || h.fake.connectVerifiers[0] != h.fake.authVerifiers[0] {
+			t.Errorf("exchange verifier = %q, want the start's %q", h.fake.connectVerifiers[0], h.fake.authVerifiers[0])
+		}
+	})
+
+	t.Run("a flow without a verifier in its cookie is refused", func(t *testing.T) {
+		h := newConnectionHarness(t)
+		h.fake.noVerifier = true
+		state := h.start(t)
+
+		wantRedirect(t, h.callback(t, h.owner.client, url.Values{"state": {state}, "code": {"the-code"}}), "failed")
+
+		if got := h.fake.connects(); got != 0 {
+			t.Errorf("Connect ran %d times, want none", got)
 		}
 	})
 

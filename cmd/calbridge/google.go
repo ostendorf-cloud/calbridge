@@ -49,8 +49,10 @@ func (googleOAuth) Provider() provider.ID { return google.ID }
 
 func (googleOAuth) Label() string { return googleConnectorLabel }
 
-func (g googleOAuth) AuthURL(state string) (string, error) {
-	url, err := g.connector.AuthURL(state)
+func (googleOAuth) NewVerifier() (string, error) { return google.NewVerifier() }
+
+func (g googleOAuth) AuthURL(state, verifier string) (string, error) {
+	url, err := g.connector.AuthURL(state, verifier)
 	if err != nil {
 		return "", fmt.Errorf("google consent address: %w", err)
 	}
@@ -63,8 +65,8 @@ func (g googleOAuth) AuthURL(state string) (string, error) {
 // created. The stored form carries the refresh token alone, so the
 // placeholder is never persisted. Only the access token cached for it
 // stays in memory until it expires.
-func (g googleOAuth) Exchange(ctx context.Context, code string) (provider.Credential, error) {
-	cred, err := g.connector.Exchange(ctx, uuid.NewString(), code)
+func (g googleOAuth) Exchange(ctx context.Context, code, verifier string) (provider.Credential, error) {
+	cred, err := g.connector.Exchange(ctx, uuid.NewString(), code, verifier)
 	if err != nil {
 		if errors.Is(err, google.ErrScopeNotGranted) || errors.Is(err, google.ErrNoRefreshToken) {
 			return nil, fmt.Errorf("%w: %w", mirror.ErrConsentIncomplete, err)

@@ -47,12 +47,17 @@ type OAuth interface {
 	// Label is the display name of a connection when the provider names no
 	// better one.
 	Label() string
+	// NewVerifier returns a fresh PKCE code verifier. The caller keeps it
+	// for the length of one consent.
+	NewVerifier() (string, error)
 	// AuthURL is where the browser goes to consent. state is the caller's
-	// anti-forgery value.
-	AuthURL(state string) (string, error)
-	// Exchange trades the code the browser came back with for a credential.
+	// anti-forgery value, and only the challenge of verifier leaves the
+	// process.
+	AuthURL(state, verifier string) (string, error)
+	// Exchange trades the code the browser came back with for a credential,
+	// proving it with the verifier AuthURL derived its challenge from.
 	// No connection row exists yet, so the credential is not bound to one.
-	Exchange(ctx context.Context, code string) (provider.Credential, error)
+	Exchange(ctx context.Context, code, verifier string) (provider.Credential, error)
 	// Encode serialises the credential into the stored form.
 	Encode(cred provider.Credential) ([]byte, error)
 	// Calendars lists the calendars the credential reaches.
@@ -61,14 +66,29 @@ type OAuth interface {
 	Revoke(ctx context.Context, cred provider.Credential) error
 }
 
-// AuthURL returns the consent address for a flow the caller has signed
-// state into a cookie for.
-func (s *Service) AuthURL(state string) (string, error) {
+// NewVerifier returns the PKCE code verifier of a new consent flow. The
+// caller signs it into the cookie beside the state.
+func (s *Service) NewVerifier() (string, error) {
 	if s.oauth == nil {
 		return "", ErrNoOAuth
 	}
 
-	url, err := s.oauth.AuthURL(state)
+	verifier, err := s.oauth.NewVerifier()
+	if err != nil {
+		return "", fmt.Errorf("create a code verifier: %w", err)
+	}
+
+	return verifier, nil
+}
+
+// AuthURL returns the consent address for a flow the caller has signed
+// state and verifier into a cookie for.
+func (s *Service) AuthURL(state, verifier string) (string, error) {
+	if s.oauth == nil {
+		return "", ErrNoOAuth
+	}
+
+	url, err := s.oauth.AuthURL(state, verifier)
 	if err != nil {
 		return "", fmt.Errorf("build the consent address: %w", err)
 	}
@@ -87,12 +107,12 @@ func (s *Service) AuthURL(state string) (string, error) {
 //
 // A connection that could not be stored is revoked again, so a failed
 // callback leaves no grant at the provider that nothing here knows about.
-func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code string) (storage.Connection, error) {
+func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code, verifier string) (storage.Connection, error) {
 	if s.oauth == nil {
 		return storage.Connection{}, ErrNoOAuth
 	}
 
-	credential, err := s.oauth.Exchange(ctx, code)
+	credential, err := s.oauth.Exchange(ctx, code, verifier)
 	if err != nil {
 		return storage.Connection{}, fmt.Errorf("exchange the authorisation code: %w", err)
 	}

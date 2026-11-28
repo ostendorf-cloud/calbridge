@@ -53,8 +53,9 @@ const (
 // Connections is what the connection routes need from the mirror service.
 // It is defined here, at the consumer, like Mirror.
 type Connections interface {
-	AuthURL(state string) (string, error)
-	Connect(ctx context.Context, userID uuid.UUID, code string) (storage.Connection, error)
+	NewVerifier() (string, error)
+	AuthURL(state, verifier string) (string, error)
+	Connect(ctx context.Context, userID uuid.UUID, code, verifier string) (storage.Connection, error)
 	Disconnect(ctx context.Context, userID, connectionID uuid.UUID) error
 }
 
@@ -66,9 +67,13 @@ const GoogleConnectionStartPath = apiPathPrefix + "v1/connections/google/start"
 const GoogleConnectionCallbackPath = apiPathPrefix + "v1/connections/google/callback"
 
 // connectionLogin is the flow in flight, signed into the login cookie.
+// Verifier is the PKCE code verifier. Only its challenge goes to the
+// provider with the consent address, and the callback sends the verifier
+// itself with the token exchange.
 type connectionLogin struct {
-	State  string `json:"state"`
-	UserID string `json:"user_id"`
+	State    string `json:"state"`
+	Verifier string `json:"verifier"`
+	UserID   string `json:"user_id"`
 }
 
 type connectionStartResponse struct {
@@ -89,11 +94,21 @@ func (a *app) handleStartConnection(w http.ResponseWriter, r *http.Request) erro
 
 	state := base64.RawURLEncoding.EncodeToString(raw)
 
-	if err := a.logins.SetLoginCookie(w, connectionLogin{State: state, UserID: userID.String()}); err != nil {
+	verifier, err := a.connections.NewVerifier()
+	if err != nil {
+		if errors.Is(err, mirror.ErrNoOAuth) {
+			return api.NotFound("no such connection provider")
+		}
+
+		return providerFailure("create the code verifier", err)
+	}
+
+	flow := connectionLogin{State: state, Verifier: verifier, UserID: userID.String()}
+	if err := a.logins.SetLoginCookie(w, flow); err != nil {
 		return fmt.Errorf("httpapi: sign connection state: %w", err)
 	}
 
-	url, err := a.connections.AuthURL(state)
+	url, err := a.connections.AuthURL(state, verifier)
 	if err != nil {
 		if errors.Is(err, mirror.ErrNoOAuth) {
 			return api.NotFound("no such connection provider")
@@ -122,6 +137,12 @@ func (a *app) handleConnectionCallback(w http.ResponseWriter, r *http.Request) e
 		return a.connectionOutcome(w, r, connectionFailed)
 	}
 
+	// A flow without a verifier cannot prove the code is its own, so the
+	// exchange is not attempted.
+	if flow.Verifier == "" {
+		return a.connectionOutcome(w, r, connectionFailed)
+	}
+
 	userID, err := a.userID(r)
 	if err != nil || userID.String() != flow.UserID {
 		return a.connectionOutcome(w, r, connectionFailed)
@@ -140,7 +161,7 @@ func (a *app) handleConnectionCallback(w http.ResponseWriter, r *http.Request) e
 	ctx, cancel := context.WithTimeout(r.Context(), connectionTimeout)
 	defer cancel()
 
-	if _, err := a.connections.Connect(ctx, userID, code); err != nil {
+	if _, err := a.connections.Connect(ctx, userID, code, flow.Verifier); err != nil {
 		a.logger.Warn("finish a provider connection", "reason", connectionReason(err))
 
 		if errors.Is(err, mirror.ErrConsentIncomplete) {
