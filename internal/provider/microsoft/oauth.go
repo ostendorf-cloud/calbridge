@@ -97,6 +97,12 @@ type accessToken struct {
 	held    string
 }
 
+// String renders the entry without its tokens.
+func (a accessToken) String() string { return "microsoft access token" }
+
+// GoString renders the entry without its tokens for the %#v verb.
+func (a accessToken) GoString() string { return a.String() }
+
 // knows reports whether the entry belongs to the grant a credential's
 // refresh token came from.
 func (a accessToken) knows(refreshToken string) bool {
@@ -167,6 +173,12 @@ type tokenResponse struct {
 	TokenType    string `json:"token_type"`
 	Error        string `json:"error"`
 }
+
+// String renders the response without its tokens.
+func (t tokenResponse) String() string { return "microsoft token response" }
+
+// GoString renders the response without its tokens for the %#v verb.
+func (t tokenResponse) GoString() string { return t.String() }
 
 // Exchange trades the authorisation code the browser came back with for a
 // credential holding the refresh token. connection names the stored

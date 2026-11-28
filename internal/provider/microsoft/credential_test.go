@@ -5,10 +5,12 @@ package microsoft_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -110,6 +112,36 @@ func TestOAuthConfig_CarriesNoSecretIntoAMessageOrALogLine(t *testing.T) {
 	} {
 		if strings.Contains(rendered, testClientSecret) {
 			t.Fatalf("a rendered config carries the client secret: %s", rendered)
+		}
+	}
+}
+
+func TestConnector_CarriesNoSecretIntoAMessageOrALogLine(t *testing.T) {
+	t.Parallel()
+
+	// A rotation puts a refresh token and an access token into the cache,
+	// next to the client secret the connector holds.
+	s := newFakeServer()
+	c, cred := newConnector(t, s, microsoft.WithRotation(func(context.Context, microsoft.Credential) error { return nil }))
+	s.on(http.MethodPost, tokenEndpoint, tokenGrant(grantedScope, testRotated))
+	s.on(http.MethodGet, calendarsURL, reply(http.StatusOK, emptyList))
+	if _, err := c.Calendars(context.Background(), cred); err != nil {
+		t.Fatalf("calendars: %v", err)
+	}
+
+	var out bytes.Buffer
+	slog.New(slog.NewJSONHandler(&out, nil)).Info("connected", "connector", c)
+
+	rendered := []string{
+		c.String(), fmt.Sprintf("%v", c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c),
+		fmt.Sprintf("%v", []*microsoft.Connector{c}), fmt.Sprintf("%+v", struct{ C *microsoft.Connector }{c}),
+		out.String(),
+	}
+	for _, secret := range []string{testClientSecret, testRefresh, testRotated, testAccessToken} {
+		for _, text := range rendered {
+			if strings.Contains(text, secret) {
+				t.Fatalf("a rendered connector carries %q: %s", secret, text)
+			}
 		}
 	}
 }

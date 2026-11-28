@@ -63,6 +63,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -191,6 +192,17 @@ type Connector struct {
 	// tokens holds the access token of each connection, keyed by connection.
 	tokens map[string]accessToken
 }
+
+// String renders the connector without the OAuth client secret or any token
+// it caches. fmt does not call a method on an unexported field, so without
+// this a %+v of the connector would print them.
+func (c *Connector) String() string { return "microsoft connector" }
+
+// GoString renders the connector for the %#v verb, without its secrets.
+func (c *Connector) GoString() string { return c.String() }
+
+// LogValue renders the connector for log/slog, without its secrets.
+func (c *Connector) LogValue() slog.Value { return slog.StringValue(c.String()) }
 
 // Option adjusts a Connector at construction.
 type Option func(*Connector)
