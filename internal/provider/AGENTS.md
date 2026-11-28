@@ -47,6 +47,14 @@
 - A write sends `sendUpdates=none`, so a mirrored event never mails an attendee.
 - It deletes a calendar only after reading that the account owns it and that calbridge's
   description is on it.
+- `Watcher` keeps the `events.watch` channels: it opens, renews and stops them and verifies each
+  notification. Its state is in memory only.
+  - Every channel has its own random token, compared in constant time.
+  - A message number that is not newer than the last accepted one is a replay.
+  - The `sync` message calls no sink.
+  - A renewal opens the new channel before it stops the old one.
+  - The address must be HTTPS.
+  - A lost notification costs a delay, because the reconcile loop reads the calendar anyway.
 - Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
 
 ## providertest

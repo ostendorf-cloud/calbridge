@@ -22,14 +22,18 @@ What the code does not do yet, on purpose.
   be deleted either, because the binder cannot build its endpoint and the delete stops before
   the engine runs.
 
-## The Google connector is not wired and has no push channels yet
+## The Google connector is not wired
 
 - `internal/provider/google` implements the connector, but no `main.go` line registers it.
   The wiring and the connection route belong to issue 51.
-- No `events.watch` channel is created, renewed or stopped yet, and no webhook route receives
-  a notification. Changes are read by the reconcile loop alone.
+- `google.Watcher` opens, renews and stops the push channels. Nothing constructs one yet, so no
+  channel exists and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is
+  mounted only when it is set. Changes are read by the reconcile loop alone until issue 51.
 - A real Google account needs the OAuth verification. Issues 44 and 53 track it.
-- Channel state, once it exists, is held in memory and rebuilt by the next pass.
+- Channel state is held in memory. After a restart a notification names an unknown channel and
+  is refused, and the reconcile loop covers the gap until a channel is opened again.
+- The `Watcher` does not rebuild its channels after a restart. Issue 51 decides where it learns
+  which calendars to watch.
 
 ## Google cannot express a cancelled occurrence or write an occurrence
 

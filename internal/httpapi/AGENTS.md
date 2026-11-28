@@ -10,7 +10,16 @@
   package and turns the answer into JSON or a session cookie.
 - `graph.go` carries the sync graph API the canvas is a view of: `GET /api/v1/graph`, the edge
   routes and the grant routes.
-- A later issue adds the webhook endpoint Google and Microsoft Graph push change notifications to.
+- `webhook.go` carries the Google push endpoint, `POST /api/v1/hooks/google`. It is mounted only
+  when `Deps.GooglePush` is set.
+- A later issue adds the endpoint Microsoft Graph pushes change notifications to.
+
+## The Google webhook
+
+- It sits outside the CSRF protector and the session. The channel's own random token, checked in
+  `google.Watcher.Notify`, is its authentication.
+- A wrong token is 403, an unknown channel 404, an accepted notification or a replay 204.
+- The body is never read and nothing from the request is logged or echoed.
 
 ## Rules in graph.go
 
