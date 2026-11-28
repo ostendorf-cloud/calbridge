@@ -16,8 +16,9 @@ What the code does not do yet, on purpose.
   during a connection flow replaces it, and the callback then answers `failed`.
 - The callback discovers calendars once. A calendar created at Google later does not appear.
 - `DELETE /api/v1/connections/{id}` answers 409 while an edge or a share names one of the
-  connection's calendars. The check and a concurrent edge creation can race. The edge then has
-  no calendar row to read until the next pass reports it.
+  connection's calendars. The check and a concurrent edge creation can race. The second check
+  then refuses after the revocation already ran, so the rows stay with a revoked token and the
+  request answers 409. A retry succeeds once the edge is removed.
 - `Exchange` runs under a placeholder connection name, because Postgres assigns the id at
   insert. The access token it returned stays cached in memory under that name until it expires.
 
