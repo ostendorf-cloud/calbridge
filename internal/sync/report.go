@@ -3,7 +3,11 @@
 
 package sync
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/google/uuid"
+)
 
 // Action is what the engine did to the target for one source event.
 type Action uint8
@@ -172,6 +176,20 @@ type Report struct {
 	// CalendarDeleted reports that the target calendar itself was removed,
 	// which only happens for a calendar calbridge created.
 	CalendarDeleted bool
+	// Edges is the outcome of the pass over each edge, in the order Run
+	// visited them. Only Run fills it. It is what lets a caller tell which
+	// edge a failure, a refused credential included, belongs to: the error
+	// Run returns joins them and names none.
+	Edges []EdgeResult
+}
+
+// EdgeResult is the outcome of the pass over one edge.
+type EdgeResult struct {
+	// EdgeID is the edge the pass ran over.
+	EdgeID uuid.UUID
+	// Err is nil where the pass completed, or where the edge was torn down
+	// because no grant covers it any more.
+	Err error
 }
 
 // add appends operations to the report.
@@ -183,6 +201,7 @@ func (r *Report) add(ops ...Operation) {
 func (r *Report) merge(other Report) {
 	r.Operations = append(r.Operations, other.Operations...)
 	r.CalendarDeleted = r.CalendarDeleted || other.CalendarDeleted
+	r.Edges = append(r.Edges, other.Edges...)
 }
 
 // Count returns how many operations took the action.

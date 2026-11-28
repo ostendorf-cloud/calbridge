@@ -20,49 +20,90 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/sync"
 )
 
+// The real engine is what the service is built with in cmd/calbridge.
+var _ mirror.Engine = (*sync.Engine)(nil)
+
 // fakeEngine records what the service asks of the engine. Where the real
 // engine removes edge rows, this one does too, so the calendar collection
 // that follows sees the state the real engine leaves.
 type fakeEngine struct {
 	store *storagetest.Store
 
-	mu          stdsync.Mutex
-	coverage    sync.Coverage
-	reconcile   error
-	deleteErr   error
-	enforceErr  error
-	reconciled  []sync.Binding
+	mu         stdsync.Mutex
+	uncovered  bool
+	reconcile  error
+	edgeErrs   map[uuid.UUID]error
+	deleteErr  error
+	enforceErr error
+	// reconciled holds the edges a pass reconciled. An uncovered edge is
+	// torn down instead, as the real engine does, and never lands here.
+	reconciled  []storage.Edge
 	deleted     []sync.Binding
 	enforced    []storage.CalendarGrant
 	reconcileCh chan struct{}
 	enforcedCh  chan struct{}
 
-	// gate, when set, holds every Reconcile until it is closed, so a test
-	// can keep a pass over one user running.
+	// gate, when set, holds every pass over an edge until it is closed, so a
+	// test can keep a pass over one user running.
 	gate chan struct{}
 }
 
 func newFakeEngine(store *storagetest.Store) *fakeEngine {
 	return &fakeEngine{
 		store:       store,
-		coverage:    sync.Coverage{OwnsSource: true, OwnsTarget: true},
 		reconcileCh: make(chan struct{}, 16),
 		enforcedCh:  make(chan struct{}, 16),
 	}
 }
 
-func (f *fakeEngine) Coverage(context.Context, storage.Edge) (sync.Coverage, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// Run does what the real engine's Run does: one pass per edge of the user,
+// each outcome reported under the edge's id.
+func (f *fakeEngine) Run(ctx context.Context, userID uuid.UUID) (sync.Report, error) {
+	var edges []storage.Edge
 
-	return f.coverage, nil
+	err := f.store.WithUser(ctx, userID, func(ctx context.Context) error {
+		found, err := f.store.Edges().List(ctx)
+		edges = found
+
+		return err
+	})
+	if err != nil {
+		return sync.Report{}, err
+	}
+
+	var (
+		report sync.Report
+		errs   []error
+	)
+
+	for _, edge := range edges {
+		_, err := f.RunEdge(ctx, edge)
+		report.Edges = append(report.Edges, sync.EdgeResult{EdgeID: edge.ID, Err: err})
+
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return report, errors.Join(errs...)
 }
 
-func (f *fakeEngine) Reconcile(_ context.Context, b sync.Binding) (sync.Report, error) {
+func (f *fakeEngine) RunEdge(ctx context.Context, edge storage.Edge) (sync.Report, error) {
 	f.mu.Lock()
-	f.reconciled = append(f.reconciled, b)
+	uncovered := f.uncovered
 	err := f.reconcile
+	if own, ok := f.edgeErrs[edge.ID]; ok {
+		err = own
+	}
+
+	if !uncovered {
+		f.reconciled = append(f.reconciled, edge)
+	}
 	f.mu.Unlock()
+
+	if uncovered {
+		return sync.Report{}, f.removeEdge(ctx, edge)
+	}
 
 	f.reconcileCh <- struct{}{}
 
@@ -148,6 +189,18 @@ func (f *fakeEngine) setReconcile(err error) {
 	defer f.mu.Unlock()
 
 	f.reconcile = err
+}
+
+// setEdgeErr makes the pass over one edge fail, whatever the other edges do.
+func (f *fakeEngine) setEdgeErr(edgeID uuid.UUID, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.edgeErrs == nil {
+		f.edgeErrs = map[uuid.UUID]error{}
+	}
+
+	f.edgeErrs[edgeID] = err
 }
 
 // noOwners hides every edge owner from the scheduled pass, so a test can
@@ -265,12 +318,12 @@ func TestService_Pass(t *testing.T) {
 
 		newService(t, w, w.store, engine).Pass(ctx)
 
-		if len(engine.reconciled) != 1 || engine.reconciled[0].Edge.ID != edge.ID {
+		if len(engine.reconciled) != 1 || engine.reconciled[0].ID != edge.ID {
 			t.Fatalf("reconciled = %+v, want edge %s once", engine.reconciled, edge.ID)
 		}
 	})
 
-	t.Run("tears down an edge no grant covers instead of reconciling it", func(t *testing.T) {
+	t.Run("collects the calendar an edge the engine tore down leaves behind", func(t *testing.T) {
 		t.Parallel()
 
 		w := newWorld(t)
@@ -278,7 +331,7 @@ func TestService_Pass(t *testing.T) {
 		w.revoke(ctx, t)
 
 		engine := newFakeEngine(w.store)
-		engine.coverage = sync.Coverage{OwnsSource: false, OwnsTarget: true}
+		engine.uncovered = true
 
 		newService(t, w, w.store, engine).Pass(ctx)
 
@@ -286,19 +339,12 @@ func TestService_Pass(t *testing.T) {
 			t.Errorf("reconciled %d times, want an uncovered edge left alone", engine.reconciledCount())
 		}
 
-		enforced := engine.enforcedGrants()
-		if len(enforced) != 2 {
-			t.Fatalf("enforced %d grants, want one per calendar of the edge", len(enforced))
-		}
-
-		for _, grant := range enforced {
-			if grant.GranteeUserID != edge.UserID {
-				t.Errorf("enforced grantee = %s, want the edge's owner %s", grant.GranteeUserID, edge.UserID)
-			}
-		}
-
 		if _, ok := w.store.Edge(edge.ID); ok {
 			t.Error("the uncovered edge is still stored")
+		}
+
+		if got := w.store.CountCalendars(); got != 2 {
+			t.Errorf("calendars = %d, want the managed target collected and two left", got)
 		}
 	})
 }
@@ -339,6 +385,45 @@ func TestService_CredentialRefused(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a refusal marks the edge it came from and no other", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		refusedEdge := w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		cleanEdge := w.edge(ctx, t, w.shared.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		engine.setEdgeErr(refusedEdge.ID, refused)
+		service := newService(t, w, w.store, engine)
+
+		service.Pass(ctx)
+
+		if !service.CredentialRefused(refusedEdge.ID) {
+			t.Error("the refusal was not recorded for the edge it came from")
+		}
+		if service.CredentialRefused(cleanEdge.ID) {
+			t.Error("the refusal was recorded for an edge that ran clean")
+		}
+	})
+
+	t.Run("a refusal on a queued pass over a new edge is recorded", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		edge := w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		engine.setReconcile(refused)
+		service := newService(t, w, noOwners{w.store}, engine)
+
+		stop := runUntil(t, service)
+		service.EdgeCreated(w.grantee, edge.ID)
+		waitFor(t, engine.reconcileCh)
+		stop()
+
+		if !service.CredentialRefused(edge.ID) {
+			t.Error("the refusal was not recorded for the new edge")
+		}
+	})
 }
 
 func TestService_Run(t *testing.T) {
@@ -359,8 +444,8 @@ func TestService_Run(t *testing.T) {
 		waitFor(t, engine.reconcileCh)
 		stop()
 
-		if engine.reconciled[0].Edge.ID != edge.ID {
-			t.Errorf("reconciled edge = %s, want %s", engine.reconciled[0].Edge.ID, edge.ID)
+		if engine.reconciled[0].ID != edge.ID {
+			t.Errorf("reconciled edge = %s, want %s", engine.reconciled[0].ID, edge.ID)
 		}
 	})
 
