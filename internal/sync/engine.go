@@ -33,7 +33,7 @@ type Endpoint struct {
 	// floating time written into a provider that stores none.
 	TimeZone string
 	// Managed reports that calbridge created this calendar and owns it, so
-	// tearing the edge down removes the calendar as well.
+	// tearing down the last edge that names it removes the calendar as well.
 	Managed bool
 }
 

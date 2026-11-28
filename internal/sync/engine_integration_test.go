@@ -483,3 +483,88 @@ func listMappings(ctx context.Context, t *testing.T, store *postgres.Store, user
 
 	return mappings
 }
+
+// TestEngineKeepsASharedManagedCalendarAgainstPostgres puts two edges on
+// one managed calendar. Whether the second edge is seen at all is
+// ListByCalendar's query under row level security, which a fake
+// repository cannot answer for the real one.
+func TestEngineKeepsASharedManagedCalendarAgainstPostgres(t *testing.T) {
+	ctx := context.Background()
+	store := newIntegrationStore(ctx, t)
+	user := newIntegrationUser(ctx, t, store, "shared")
+
+	source := newFakeConnector(defaultSourceCaps)
+	target := newFakeConnector(defaultTargetCaps)
+	firstCal := source.AddCalendar(testConnection, provider.Calendar{Name: "Privat", TimeZone: "Europe/Berlin"}).ID
+	secondCal := source.AddCalendar(testConnection, provider.Calendar{Name: "Verein", TimeZone: "Europe/Berlin"}).ID
+	targetCal := target.AddCalendar(testConnection, provider.Calendar{Name: "Spiegel", TimeZone: "Europe/Berlin", Managed: true}).ID
+
+	firstRow := newIntegrationCalendar(ctx, t, store, user, firstCal, "Privat")
+	secondRow := newIntegrationCalendar(ctx, t, store, user, secondCal, "Verein")
+	targetRow := newIntegrationCalendar(ctx, t, store, user, targetCal, "Spiegel")
+
+	binder := newFakeBinder()
+	bindings := make([]sync.Binding, 0, 2)
+
+	for _, row := range []struct {
+		calendar storage.Calendar
+		external string
+	}{{firstRow, firstCal}, {secondRow, secondCal}} {
+		var edge storage.Edge
+
+		if err := store.WithUser(ctx, user.ID, func(ctx context.Context) error {
+			var err error
+			edge, err = store.Edges().Create(ctx, storage.Edge{
+				UserID:           user.ID,
+				SourceCalendarID: row.calendar.ID,
+				TargetCalendarID: targetRow.ID,
+				DetailLevel:      storage.DetailLevelTitleTime,
+			})
+
+			return err
+		}); err != nil {
+			t.Fatalf("create the edge from %q: %v", row.calendar.Name, err)
+		}
+
+		binding := integrationBinding(t, edge, source, row.external, target, targetCal)
+		binding.Target.Managed = true
+		binder.add(binding)
+		bindings = append(bindings, binding)
+	}
+
+	engine := newIntegrationEngine(t, store, binder)
+
+	source.Put(firstCal, meeting("Jour fixe", 4, 9))
+	source.Put(secondCal, meeting("Training", 5, 18))
+
+	for _, binding := range bindings {
+		if _, err := engine.Reconcile(ctx, binding); err != nil {
+			t.Fatalf("reconcile edge %s: %v", binding.Edge.ID, err)
+		}
+	}
+
+	first, err := engine.DeleteEdge(ctx, bindings[0])
+	if err != nil {
+		t.Fatalf("delete the first edge: %v", err)
+	}
+	if first.CalendarDeleted {
+		t.Fatal("the first deletion removed a managed calendar the second edge still writes into")
+	}
+	if !holdsCalendar(t, target, targetCal) {
+		t.Fatal("the managed calendar is gone after the first deletion")
+	}
+	if got := len(target.Events(targetCal)); got != 1 {
+		t.Fatalf("events left in the shared calendar: got %d, want the second edge's 1", got)
+	}
+
+	last, err := engine.DeleteEdge(ctx, bindings[1])
+	if err != nil {
+		t.Fatalf("delete the second edge: %v", err)
+	}
+	if !last.CalendarDeleted {
+		t.Fatal("the last deletion kept the managed calendar no edge names")
+	}
+	if holdsCalendar(t, target, targetCal) {
+		t.Fatal("the managed calendar outlived its last edge")
+	}
+}
