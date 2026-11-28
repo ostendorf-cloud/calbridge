@@ -48,8 +48,10 @@ const (
 )
 
 // serial is called where t.Parallel() would otherwise be, by every test
-// in this file that signs an account in or shares one store with another
-// case running at the same time. Two separate globals are the reason.
+// in this package that signs an account in, logs one in or shares one
+// store with another case running at the same time. That includes a
+// login that fails: it still runs a derivation. Two separate globals are
+// the reason.
 //
 // internal/auth caps how many Argon2id derivations may run at once
 // against the memory the chart actually gives the pod, and that cap is a
