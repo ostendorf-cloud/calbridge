@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+
+# The MCP server's own image, separate from the application's Dockerfile.
+# The binary serves no frontend, so there is no web stage. It imports the
+# graph rules from internal/httpapi and the store from internal/storage,
+# so the whole internal/ tree is copied, as the application's own build
+# does. See docs/calbridge-mcp.md and ADR 0003. The Go and distroless pins
+# mirror the application's Dockerfile, which carries the reasoning.
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY cmd/calbridge-mcp/ cmd/calbridge-mcp/
+COPY internal/ internal/
+
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/calbridge-mcp ./cmd/calbridge-mcp
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+
+COPY --from=build /out/calbridge-mcp /usr/local/bin/calbridge-mcp
+
+# Matches LISTEN_ADDR's default (":8080", internal/mcp.Load).
+EXPOSE 8080
+
+USER 65532:65532
+
+ENTRYPOINT ["/usr/local/bin/calbridge-mcp"]

@@ -155,6 +155,18 @@ tasks:
     cmds:
       - docker build -f Dockerfile.landing .
 
+  # cmd/calbridge-mcp embeds nothing, so unlike build above it needs no
+  # frontend first.
+  mcp:build:
+    desc: Compile the calbridge-mcp binary
+    cmds:
+      - go build -o bin/calbridge-mcp ./cmd/calbridge-mcp
+
+  mcp:build:image:
+    desc: Build the MCP server's own container image, without pushing it anywhere
+    cmds:
+      - docker build -f Dockerfile.mcp .
+
   test:go:
     desc: Go test
     deps: [web:build, landing-web:build]
@@ -334,6 +346,8 @@ tasks:
       - task: build:image
       - task: landing:build
       - task: landing:build:image
+      - task: mcp:build
+      - task: mcp:build:image
       - task: test:go
       - task: test:builtfrontend
       - task: check:govue-version
