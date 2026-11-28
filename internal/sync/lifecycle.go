@@ -357,31 +357,27 @@ func (e *Engine) removeManagedCalendar(ctx context.Context, b Binding) (bool, er
 }
 
 // usedByAnotherEdge reports whether an edge other than this one names the
-// calendar on either side. It reads in the scope of the edge's own user,
-// which sees every edge that user owns. The edge being torn down is still
-// stored while its copies go, so it is left out by id.
+// calendar on either side. The edges of every user count: a calendar shared
+// across a grant is named by the owner's edge and the grantee's edge alike,
+// and a read in the edge user's scope sees only that user's own. The edge
+// being torn down is still stored while its copies go, so it is left out by
+// id.
 func (e *Engine) usedByAnotherEdge(ctx context.Context, edge storage.Edge, calendarID uuid.UUID) (bool, error) {
-	var edges []storage.Edge
+	var count int64
 
 	if err := e.scope.WithUser(ctx, edge.UserID, func(ctx context.Context) error {
-		found, err := e.edges.ListByCalendar(ctx, calendarID)
+		found, err := e.edges.CountNamingCalendar(ctx, calendarID, edge.ID)
 		if err != nil {
 			return err
 		}
-		edges = found
+		count = found
 
 		return nil
 	}); err != nil {
-		return false, fmt.Errorf("edge %s: list edges over calendar %s: %w", edge.ID, calendarID, err)
+		return false, fmt.Errorf("edge %s: count edges over calendar %s: %w", edge.ID, calendarID, err)
 	}
 
-	for _, other := range edges {
-		if other.ID != edge.ID {
-			return true, nil
-		}
-	}
-
-	return false, nil
+	return count > 0, nil
 }
 
 // deleteEdgeRow removes the edge itself, treating an edge somebody else

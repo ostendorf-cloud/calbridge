@@ -174,6 +174,8 @@ services:
       - -c
       - GRANT EXECUTE ON FUNCTION edge_owners() TO calbridge_app;
       - -c
+      - GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO calbridge_app;
+      - -c
       - GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO calbridge_app;
       - -c
       - GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO calbridge_app;

@@ -19,8 +19,11 @@ Nothing here imports a provider SDK or generated sqlc code directly.
 - Lookups that cannot be reached under the asking user's own scope go through a
   `SECURITY DEFINER` function, not a widened policy.
 - They are: a local account by email, a sign-in identity by `(provider, subject)`, and the
-  addresses on the other side of a grant (`grant_counterparties`), and the ids of the users who
-  own an edge (`edge_owners`), which the scheduled reconcile walks.
+  addresses on the other side of a grant (`grant_counterparties`), the ids of the users who
+  own an edge (`edge_owners`), which the scheduled reconcile walks, and the number of edges of
+  every user that name one calendar (`edges_naming_calendar`), which a teardown asks before it
+  removes a managed calendar. It takes a calendar id and an edge id to leave out, and returns a
+  count, never a row.
 - Each is revoked from `PUBLIC` in `db/migrations`. The explicit grant to the application role
   decides who may call it.
 - Each pins `search_path` with `pg_temp` last. An integration test reads `pg_proc.proconfig`, so

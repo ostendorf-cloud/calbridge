@@ -1206,6 +1206,7 @@ func TestTheSecurityDefinerLookupsAreNotExecutableByPublic(t *testing.T) {
 		"identities_find_by_provider_subject(text, text)",
 		"grant_counterparties()",
 		"edge_owners()",
+		"edges_naming_calendar(uuid, uuid)",
 	} {
 		var executableByPublic bool
 
@@ -1781,6 +1782,7 @@ GRANT EXECUTE ON FUNCTION users_find_by_email(text) TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION identities_find_by_provider_subject(text, text) TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION grant_counterparties() TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION edge_owners() TO ` + testAppRole + `;
+GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO ` + testAppRole + `;
 GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO ` + testAppRole + `;
 GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO ` + testAppRole + `;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ` + testAppRole + `;`
