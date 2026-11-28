@@ -77,14 +77,20 @@ What the code does not do yet, on purpose.
 - No Google response was captured from a live account. The recorded bodies under
   `internal/provider/google/testdata` are written to the documented shapes.
 
-## The Microsoft connector is partial and not wired
+## The Microsoft connector is not wired
 
-- `internal/provider/microsoft` holds the OAuth flow, the credential, the access token cache, the
-  request client and the calendar methods. It does not implement `provider.Connector` yet. Reading
-  and writing events, the capabilities and the change notification subscriptions are issue 11's
-  later slices.
-- No `main.go` line registers it. The registry wiring, the connection route, the webhook route
-  and the calendar discovery are separate follow-up issues, as for Google.
+- `internal/provider/microsoft` implements `provider.Connector`, with push notifications through
+  `Watcher` and the route `POST /api/v1/hooks/microsoft`. See `docs/adr/0003-*.md`.
+- No `main.go` line registers it. The registry wiring, the configuration, the connection route,
+  the calendar discovery and the mounting of the webhook route are separate follow-up issues, as
+  for Google.
+- `mirror.Options` holds one `Pusher` and one OAuth client. Running Google and Microsoft together
+  needs a `Pusher` that picks by provider.
+- The `Watcher` keeps its subscriptions in memory. After a restart it holds none, and each
+  notification is refused as unknown until the mirror calls `Watch` for the calendar again.
+- The connector handles no recurring event. A series, an instance, a cancelled event and a
+  floating time are refused with `ErrUnsupported`.
+- Lifecycle notifications from Graph, such as `reauthorizationRequired`, are not handled.
 - A real Microsoft tenant needs an Entra app registration with the delegated `Calendars.ReadWrite`
   permission. A work or school tenant may require an administrator's consent.
 

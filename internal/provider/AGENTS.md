@@ -72,8 +72,23 @@
 ## microsoft
 
 - `internal/provider/microsoft` is the Microsoft 365 connector on Microsoft Graph, on the standard
-  library alone. It is partial: OAuth, the credential, the token cache, the request client and the
-  calendar methods. It is not a `provider.Connector` yet. See `docs/deliberate-gaps.md`.
+  library alone. It implements `provider.Connector`, `ContentNormaliser` and `CredentialDecoder`.
+  It is not wired into `main.go` yet. See `docs/deliberate-gaps.md` and
+  `docs/adr/0003-microsoft-connector-reads-by-delta-window-and-renews-in-place.md`.
+- `Changes` reads `calendarView/delta` over a window of 30 days back and 365 days ahead. A stored
+  position whose window has half a year or less left is `ErrSyncTokenInvalid`.
+- The capabilities declare push notifications, calendar creation and content normalisation. They
+  declare no native recurrence, no instance writes, no attendees and no floating times. A series,
+  an instance, a cancelled event and a floating time are refused with `ErrUnsupported`.
+- `CreateEvent` and `UpdateEvent` answer the event with the marker of the input, because a write
+  carries no extended properties. `UpdateEvent` sends `If-Match` with the event's ETag.
+- A Windows zone name is translated to IANA in `zones.go`. A zone the table lacks fails the page.
+- `Watcher` keeps one subscription per calendar, each with its own random `clientState`.
+  - `Notify` compares the `clientState` in constant time and returns `ErrUnknownSubscription` or
+    `ErrBadClientState`.
+  - A subscription lives 48 hours and is extended with a PATCH. One Graph lost is created again.
+  - The notification address must be `https`.
+  - Subscriptions live in memory only.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth flow. `AuthURL` and `Exchange` use PKCE with
   `NewVerifier`. The tenant defaults to `organizations` and is checked before it enters a path.
 - The identity platform rotates the refresh token on every refresh. `WithRotation` names the hook

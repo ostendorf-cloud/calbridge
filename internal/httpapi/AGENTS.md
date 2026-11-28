@@ -20,7 +20,18 @@
     verifier and refuses a session of another user.
   - Every callback outcome is a 303 to `/?connection=<word>`. No provider text reaches the address.
   - A delete answers 409 while an edge or a share names a calendar of the connection.
-- A later issue adds the endpoint Microsoft Graph pushes change notifications to.
+- `webhook_microsoft.go` carries the Microsoft Graph endpoint, `POST /api/v1/hooks/microsoft`. It
+  is mounted only when `Deps.MicrosoftPush` is set, and only with a budget in
+  `Deps.MicrosoftWebhookLimits`.
+  - It sits outside the CSRF protector and the session. Each subscription's `clientState`,
+    checked in `microsoft.Watcher.Notify`, is its authentication.
+  - A request with `validationToken` is the creation handshake. The token is echoed as
+    `text/plain` with 200, and no other input is echoed.
+  - A batch is answered 202. It is 403 only when every accepted notification had a wrong
+    `clientState`. An unknown subscription is answered like a known one.
+  - A declared body above 256 KiB is 413 and malformed JSON is 400. Over a budget is 429 with
+    `Retry-After`. At most 100 notifications of a batch are read.
+  - The limiter is the Google one: the channel bucket is keyed by subscription id.
 
 ## The Google webhook
 
