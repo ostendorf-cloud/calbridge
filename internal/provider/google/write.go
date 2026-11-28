@@ -14,8 +14,9 @@ import (
 )
 
 // writeQuery is the query every event write carries. sendUpdates=none
-// keeps a mirrored meeting from mailing its attendees: calbridge copies
-// events, it does not invite anybody.
+// asks Google not to mail guests: calbridge copies events, it does not
+// invite anybody. Google may still send some mail, so a write carries no
+// attendee list either.
 func writeQuery() url.Values {
 	q := url.Values{}
 	q.Set("sendUpdates", "none")

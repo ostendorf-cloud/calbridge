@@ -44,7 +44,8 @@
   and the credential prints redacted. The caller encrypts the bytes at rest.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth connection flow. They are not on the
   `Connector` interface.
-- A write sends `sendUpdates=none`, so a mirrored event never mails an attendee.
+- A write sends `sendUpdates=none` and no attendee list. The capability `Attendees` is false,
+  because Google may still mail a guest with `sendUpdates=none`.
 - It deletes a calendar only after reading that the account owns it and that calbridge's
   description is on it.
 - `Watcher` keeps the `events.watch` channels: it opens, renews and stops them and verifies each

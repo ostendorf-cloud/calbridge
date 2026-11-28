@@ -32,8 +32,9 @@
 //     token, an incremental one with it, 410 for a token Google no
 //     longer honours.
 //   - events.insert, events.update and events.delete for writes, always
-//     with sendUpdates=none so a mirrored meeting never mails its
-//     attendees.
+//     with sendUpdates=none and never with an attendee list. Google
+//     documents that some emails might still be sent with sendUpdates
+//     none, so the connector does not rely on that parameter alone.
 //   - events.watch and channels.stop for push notifications. See
 //     watch.go.
 //
@@ -235,7 +236,11 @@ func (c *Connector) ID() provider.ID { return ID }
 //   - NativeRecurrence: a master carries its RRULE, EXRULE, RDATE and
 //     EXDATE lines.
 //   - CalendarCreation: calendars.insert and calendars.delete.
-//   - Attendees: written and read.
+//   - Attendees false: a read keeps the guest list, a write drops it.
+//     Google may still mail a guest and place the event in their own
+//     calendar when sendUpdates is none, and that is not measured on a
+//     real account. The caldav profile declares false for the same
+//     reason.
 //   - FloatingTimes false: every Google time is an instant or a date.
 //   - InstanceWrites false: the connector does not look up or address one
 //     overridden occurrence, so it refuses one with ErrUnsupported.
@@ -245,7 +250,7 @@ func (c *Connector) Capabilities() provider.Capabilities {
 		PushNotifications: true,
 		NativeRecurrence:  true,
 		CalendarCreation:  true,
-		Attendees:         true,
+		Attendees:         false,
 		FloatingTimes:     false,
 		InstanceWrites:    false,
 		NormalisesContent: true,

@@ -85,6 +85,39 @@ func TestConnector_CreateEvent(t *testing.T) {
 	}
 }
 
+func TestConnector_WritesCarryNoAttendees(t *testing.T) {
+	t.Parallel()
+
+	s := newFakeServer()
+	c, cred := newConnector(t, s)
+	s.on(http.MethodPost, eventsURL, reply(http.StatusOK, storedEvent))
+	s.on(http.MethodPut, eventsURL+"/evt1plain", reply(http.StatusOK, storedEvent))
+
+	if _, err := c.CreateEvent(context.Background(), cred, "alex@example.com", writableEvent()); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if body := sentBody(t, s.last(t, http.MethodPost, eventsURL)); body["attendees"] != nil {
+		t.Errorf("create sent attendees %v", body["attendees"])
+	}
+
+	event := writableEvent()
+	event.ID = "evt1plain"
+	if _, err := c.UpdateEvent(context.Background(), cred, "alex@example.com", event); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if body := sentBody(t, s.last(t, http.MethodPut, eventsURL+"/evt1plain")); body["attendees"] != nil {
+		t.Errorf("update sent attendees %v", body["attendees"])
+	}
+
+	normal, err := c.NormaliseEvent(writableEvent())
+	if err != nil {
+		t.Fatalf("normalise: %v", err)
+	}
+	if len(normal.Attendees) != 0 {
+		t.Errorf("NormaliseEvent kept %d attendees a write drops", len(normal.Attendees))
+	}
+}
+
 func TestConnector_CreateEvent_Refusals(t *testing.T) {
 	t.Parallel()
 
@@ -387,7 +420,6 @@ func TestConnector_Capabilities(t *testing.T) {
 		PushNotifications: true,
 		NativeRecurrence:  true,
 		CalendarCreation:  true,
-		Attendees:         true,
 		NormalisesContent: true,
 	}
 	if got := google.New().Capabilities(); got != want {

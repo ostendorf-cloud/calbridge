@@ -257,14 +257,6 @@ func fromEvent(event provider.Event) (gEvent, error) {
 	if len(event.Recurrence.Rule) > 0 {
 		g.Recurrence = append([]string(nil), event.Recurrence.Rule...)
 	}
-	for _, a := range event.Attendees {
-		g.Attendees = append(g.Attendees, gAttendee{
-			Email:          a.Email,
-			DisplayName:    a.Name,
-			Optional:       a.Optional,
-			ResponseStatus: writeResponse(a.Response),
-		})
-	}
 	if !event.Marker.IsZero() {
 		g.ExtendedProperties = &gExtended{Private: map[string]string{
 			markerEdgeKey:   event.Marker.Edge,
@@ -277,10 +269,12 @@ func fromEvent(event provider.Event) (gEvent, error) {
 
 // NormaliseEvent implements provider.ContentNormaliser. A write turns a
 // description into HTML and a read turns it back into text, which fixes
-// its line endings and drops trailing line breaks. Nothing else in an
+// its line endings and drops trailing line breaks. A write also drops
+// the attendee list, which the capabilities declare. Nothing else in an
 // event changes in that round trip.
 func (c *Connector) NormaliseEvent(event provider.Event) (provider.Event, error) {
 	event.Description = normaliseText(event.Description)
+	event.Attendees = nil
 
 	return event, nil
 }
@@ -369,20 +363,5 @@ func readResponse(s string) provider.Response {
 		return provider.ResponseTentative
 	default:
 		return provider.ResponseNeedsAction
-	}
-}
-
-func writeResponse(r provider.Response) string {
-	switch r {
-	case provider.ResponseAccepted:
-		return "accepted"
-	case provider.ResponseDeclined:
-		return "declined"
-	case provider.ResponseTentative:
-		return "tentative"
-	case provider.ResponseNeedsAction:
-		return "needsAction"
-	default:
-		return "needsAction"
 	}
 }
