@@ -10,7 +10,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,6 +421,104 @@ func TestConnector_ReadsTheRotatedRefreshTokenAfterTheHookTookIt(t *testing.T) {
 	}
 }
 
+// rotatingGrant answers every token request with a refresh token the
+// platform has not issued before.
+func rotatingGrant() func(call) answer {
+	var mu sync.Mutex
+	n := 0
+
+	return func(c call) answer {
+		mu.Lock()
+		n++
+		refresh := testRotated + "-" + strconv.Itoa(n)
+		mu.Unlock()
+
+		return tokenGrant(grantedScope, refresh)(c)
+	}
+}
+
+func TestConnector_RotationsLeaveOneCacheEntryPerConnection(t *testing.T) {
+	t.Parallel()
+
+	const rotations = 5
+
+	cases := []struct {
+		name string
+		// reload is whether the caller hands the rotated credential to the next
+		// call, as the engine does when it reads storage again.
+		reload bool
+	}{
+		{name: "caller loads each rotated credential", reload: true},
+		{name: "caller keeps the first credential", reload: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newFakeServer()
+			clk := newClock()
+			var latest microsoft.Credential
+			hook := func(_ context.Context, cred microsoft.Credential) error {
+				latest = cred
+
+				return nil
+			}
+			c, cred := newConnector(t, s, microsoft.WithClock(clk.Now), microsoft.WithRotation(hook))
+			s.on(http.MethodPost, tokenEndpoint, rotatingGrant())
+			s.on(http.MethodGet, calendarsURL, reply(http.StatusOK, emptyList))
+
+			for i := 1; i <= rotations; i++ {
+				caller := cred
+				if tc.reload && i > 1 {
+					caller = latest
+				}
+				if _, err := c.Calendars(context.Background(), caller); err != nil {
+					t.Fatalf("calendars in round %d: %v", i, err)
+				}
+				if n := c.CachedTokens(); n != 1 {
+					t.Fatalf("%d cache entries after %d rotations, want 1", n, i)
+				}
+				clk.advance(2 * time.Hour)
+			}
+			if n := s.count(http.MethodPost, tokenEndpoint); n != rotations {
+				t.Errorf("%d token requests, want %d", n, rotations)
+			}
+		})
+	}
+}
+
+func TestConnector_AReconnectedConnectionIsNotServedTheReplacedGrant(t *testing.T) {
+	t.Parallel()
+
+	s := newFakeServer()
+	c, cred := newConnector(t, s)
+	s.on(http.MethodGet, calendarsURL, reply(http.StatusOK, emptyList))
+
+	if _, err := c.Calendars(context.Background(), cred); err != nil {
+		t.Fatalf("calendars: %v", err)
+	}
+
+	// The same connection was connected again, possibly by another replica,
+	// so its credential carries a refresh token this process never saw.
+	again, err := microsoft.NewCredential("conn-1", testRotated)
+	if err != nil {
+		t.Fatalf("new credential: %v", err)
+	}
+	if _, err := c.Calendars(context.Background(), again); err != nil {
+		t.Fatalf("calendars after reconnecting: %v", err)
+	}
+	if n := s.count(http.MethodPost, tokenEndpoint); n != 2 {
+		t.Fatalf("%d token requests, want 2: the new grant needs its own token", n)
+	}
+	if got := formOf(t, s.last(t, http.MethodPost, tokenEndpoint)).Get("refresh_token"); got != testRotated {
+		t.Errorf("the refresh sent %q, want the new grant's token", got)
+	}
+	if n := c.CachedTokens(); n != 1 {
+		t.Errorf("%d cache entries, want 1", n)
+	}
+}
+
 func TestConnector_AFailingRotationHookCachesNothing(t *testing.T) {
 	t.Parallel()
 
@@ -515,6 +615,71 @@ func TestConnector_Revoke(t *testing.T) {
 	}
 	if n := s.count(http.MethodPost, tokenEndpoint); n != 2 {
 		t.Errorf("%d token requests, want 2", n)
+	}
+}
+
+func TestConnector_Revoke_DropsTheAccessTokenWhicheverCredentialIsPassed(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		revokeNew bool
+		callNew   bool
+	}{
+		{name: "revoke old then call old", revokeNew: false, callNew: false},
+		{name: "revoke old then call rotated", revokeNew: false, callNew: true},
+		{name: "revoke rotated then call old", revokeNew: true, callNew: false},
+		{name: "revoke rotated then call rotated", revokeNew: true, callNew: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newFakeServer()
+			var rotated microsoft.Credential
+			hook := func(_ context.Context, cred microsoft.Credential) error {
+				rotated = cred
+
+				return nil
+			}
+			c, old := newConnector(t, s, microsoft.WithRotation(hook))
+			s.on(http.MethodPost, tokenEndpoint, sequence(tokenGrant(grantedScope, testRotated), tokenGrant(grantedScope, "")))
+			s.on(http.MethodGet, calendarsURL, reply(http.StatusOK, emptyList))
+
+			// One refresh rotated the token. The caller reads the cached access
+			// token with the credential from storage and with the old one.
+			if _, err := c.Calendars(context.Background(), old); err != nil {
+				t.Fatalf("calendars: %v", err)
+			}
+			if _, err := c.Calendars(context.Background(), rotated); err != nil {
+				t.Fatalf("calendars as the rotated credential: %v", err)
+			}
+			if n := s.count(http.MethodPost, tokenEndpoint); n != 1 {
+				t.Fatalf("%d token requests before the revoke, want 1", n)
+			}
+
+			revoked, called := old, old
+			if tc.revokeNew {
+				revoked = rotated
+			}
+			if tc.callNew {
+				called = rotated
+			}
+			if err := c.Revoke(context.Background(), revoked); !errors.Is(err, microsoft.ErrGrantRemains) {
+				t.Fatalf("got %v, want ErrGrantRemains", err)
+			}
+			if n := c.CachedTokens(); n != 0 {
+				t.Errorf("%d cache entries after the revoke, want 0", n)
+			}
+
+			if _, err := c.Calendars(context.Background(), called); err != nil {
+				t.Fatalf("calendars after the revoke: %v", err)
+			}
+			if n := s.count(http.MethodPost, tokenEndpoint); n != 2 {
+				t.Errorf("%d token requests, want 2: the live access token must not survive the revoke", n)
+			}
+		})
 	}
 }
 

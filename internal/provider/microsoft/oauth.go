@@ -81,20 +81,26 @@ func (o OAuthConfig) tokenURL() string {
 }
 
 // accessToken is one short lived bearer token, the moment it stops being
-// worth sending, and the newest refresh token the platform issued for the
-// grant it came from.
+// worth sending, and the refresh tokens of the grant it came from.
+//
+// The cache holds one entry per connection. The entry answers only a
+// credential whose refresh token it knows: refresh, the newest the platform
+// issued, and held, the one the caller's credential carried when it was
+// last refreshed. A connection that was connected again therefore never
+// gets the access token of the grant it replaced, and a caller that has not
+// yet loaded the rotated credential still reads the cached token. Older
+// refresh tokens of the same grant are dropped at each rotation.
 type accessToken struct {
 	value   string
 	expires time.Time
 	refresh string
+	held    string
 }
 
-// tokenKey keys the access token cache. The refresh token is part of the
-// key so a connection that was connected again can never be served the
-// access token of the grant it replaced.
-type tokenKey struct {
-	connection string
-	refresh    string
+// knows reports whether the entry belongs to the grant a credential's
+// refresh token came from.
+func (a accessToken) knows(refreshToken string) bool {
+	return refreshToken == a.refresh || refreshToken == a.held
 }
 
 // tokenMargin is how long before its expiry an access token is replaced,
@@ -239,11 +245,11 @@ func (c *Connector) Revoke(_ context.Context, cred provider.Credential) error {
 // it before anything is cached, so a failing hook leaves the cache as it
 // was and the next call tries again.
 func (c *Connector) accessTokenFor(ctx context.Context, mc Credential) (string, error) {
-	key := tokenKey{connection: mc.connection, refresh: mc.refreshToken}
-
 	c.mu.Lock()
-	cached, ok := c.tokens[key]
+	cached, ok := c.tokens[mc.connection]
 	c.mu.Unlock()
+	// An entry of another grant of the same connection is no hit.
+	ok = ok && cached.knows(mc.refreshToken)
 	if ok && c.now().Add(tokenMargin).Before(cached.expires) {
 		return cached.value, nil
 	}
@@ -288,9 +294,13 @@ func (c *Connector) store(mc Credential, tok tokenResponse) string {
 	return c.storeFor(mc, mc.refreshToken, tok)
 }
 
-// storeFor caches the access token of one response under the credential
-// the caller holds, and remembers the newest refresh token for the next
-// refresh. A response with no refresh token keeps the one that was used.
+// storeFor caches the access token of one response as the connection's one
+// entry, and remembers the newest refresh token for the next refresh. A
+// response with no refresh token keeps the one that was used. The entry it
+// replaces goes, so a rotation never leaves the replaced refresh token
+// behind. The credential the caller holds stays known, so a caller that has
+// not loaded the rotated credential finds the entry instead of refreshing a
+// second time.
 func (c *Connector) storeFor(mc Credential, used string, tok tokenResponse) string {
 	refresh := used
 	if tok.RefreshToken != "" {
@@ -301,14 +311,14 @@ func (c *Connector) storeFor(mc Credential, used string, tok tokenResponse) stri
 		expires: c.now().Add(time.Duration(tok.ExpiresIn) * time.Second),
 		refresh: refresh,
 	}
+	if mc.refreshToken != refresh {
+		entry.held = mc.refreshToken
+	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.tokens[tokenKey{connection: mc.connection, refresh: mc.refreshToken}] = entry
-	// A caller that loaded the rotated credential from storage finds the
-	// same entry instead of refreshing a second time.
-	c.tokens[tokenKey{connection: mc.connection, refresh: refresh}] = entry
+	c.tokens[mc.connection] = entry
 
 	return tok.AccessToken
 }
@@ -320,27 +330,23 @@ func (c *Connector) invalidate(mc Credential) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	key := tokenKey{connection: mc.connection, refresh: mc.refreshToken}
-	entry, ok := c.tokens[key]
-	if !ok {
+	entry, ok := c.tokens[mc.connection]
+	if !ok || !entry.knows(mc.refreshToken) {
 		return
 	}
 	entry.expires = time.Time{}
-	c.tokens[key] = entry
-	c.tokens[tokenKey{connection: mc.connection, refresh: entry.refresh}] = entry
+	c.tokens[mc.connection] = entry
 }
 
-// forget drops every cached entry of one credential, which is what a
-// revocation calls for. Both keys of a rotated grant go.
+// forget drops the cached access token of a credential's connection, which
+// is what a revocation calls for. It does not matter which credential of the
+// connection the caller holds, the old one or the rotated one: the access
+// token is the connection's and is gone either way.
 func (c *Connector) forget(mc Credential) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	key := tokenKey{connection: mc.connection, refresh: mc.refreshToken}
-	if entry, ok := c.tokens[key]; ok {
-		delete(c.tokens, tokenKey{connection: mc.connection, refresh: entry.refresh})
-	}
-	delete(c.tokens, key)
+	delete(c.tokens, mc.connection)
 }
 
 // tokenRequest posts to the token endpoint and reads the answer.

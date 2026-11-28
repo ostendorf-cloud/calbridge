@@ -187,8 +187,9 @@ type Connector struct {
 	now      func() time.Time
 	rotation RotationHook
 
-	mu     sync.Mutex
-	tokens map[tokenKey]accessToken
+	mu sync.Mutex
+	// tokens holds the access token of each connection, keyed by connection.
+	tokens map[string]accessToken
 }
 
 // Option adjusts a Connector at construction.
@@ -235,7 +236,7 @@ func New(opts ...Option) *Connector {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		now:    time.Now,
-		tokens: make(map[tokenKey]accessToken),
+		tokens: make(map[string]accessToken),
 	}
 	for _, opt := range opts {
 		opt(c)
