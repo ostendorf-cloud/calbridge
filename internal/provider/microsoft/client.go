@@ -167,7 +167,7 @@ func (c *Connector) roundTrip(ctx context.Context, req request, token string, pa
 
 	res, err := c.client.Do(hr)
 	if err != nil {
-		return response{}, fmt.Errorf("microsoft request %s %s: %w", req.method, endpointName(req.path), err)
+		return response{}, fmt.Errorf("microsoft request %s %s: %w", req.method, endpointName(req.path), withoutURL(err))
 	}
 	// A failure to close a body that was read tells the caller nothing it can act on.
 	defer func() { _ = res.Body.Close() }()
@@ -178,6 +178,20 @@ func (c *Connector) roundTrip(ctx context.Context, req request, token string, pa
 	}
 
 	return response{status: res.StatusCode, header: res.Header, body: body}, nil
+}
+
+// withoutURL drops the request URL from a transport error. The standard
+// client wraps every failure in a *url.Error whose text quotes the full URL,
+// with the calendar id and any $skiptoken in it, which endpointName keeps out
+// of every other message. The cause stays in the chain, so errors.Is and
+// errors.As still reach it.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr.Err != nil {
+		return urlErr.Err
+	}
+
+	return err
 }
 
 // endpointName names a request for an error message without the calendar

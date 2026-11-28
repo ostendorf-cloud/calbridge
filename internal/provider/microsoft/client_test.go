@@ -6,6 +6,8 @@ package microsoft_test
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -174,5 +176,85 @@ func TestConnector_AnUnreadableBodyIsAServerError(t *testing.T) {
 	_, err := c.Calendars(context.Background(), cred)
 	if !errors.Is(err, microsoft.ErrServer) {
 		t.Fatalf("got %v, want ErrServer", err)
+	}
+}
+
+func TestConnector_ANetworkErrorQuotesNoUrl(t *testing.T) {
+	t.Parallel()
+
+	errBoom := errors.New("connection refused")
+	failure := &net.OpError{Op: "dial", Net: "tcp", Err: errBoom}
+
+	// The token endpoint answers, and the host named fails. The standard
+	// client wraps the failure in a *url.Error that quotes the full URL.
+	failing := func(host string) http.RoundTripper {
+		grant := tokenGrant(grantedScope, testRefresh)
+
+		return transportFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == host {
+				return nil, failure
+			}
+			a := grant(call{})
+
+			return &http.Response{
+				StatusCode: a.status,
+				Header:     http.Header{"Content-Type": {"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(a.body)),
+				Request:    req,
+			}, nil
+		})
+	}
+
+	cases := []struct {
+		name string
+		host string
+		run  func(c *microsoft.Connector, cred microsoft.Credential) error
+		// leaked are the texts no error may carry.
+		leaked []string
+	}{
+		{
+			name: "api request",
+			host: "graph.microsoft.com",
+			run: func(c *microsoft.Connector, cred microsoft.Credential) error {
+				return c.DeleteCalendar(context.Background(), cred, mirrorID)
+			},
+			leaked: []string{mirrorID, "graph.microsoft.com", "https://"},
+		},
+		{
+			name: "token request",
+			host: "login.microsoftonline.com",
+			run: func(c *microsoft.Connector, _ microsoft.Credential) error {
+				_, err := c.Exchange(context.Background(), "conn-1", "code", testVerifier)
+
+				return err
+			},
+			leaked: []string{"login.microsoftonline.com", "https://", testVerifier},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			c, cred := newProductionConnector(t, failing(tc.host))
+
+			err := tc.run(c, cred)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			// The cause stays reachable.
+			if !errors.Is(err, errBoom) {
+				t.Errorf("errors.Is lost the cause: %v", err)
+			}
+			var opErr *net.OpError
+			if !errors.As(err, &opErr) || opErr != failure {
+				t.Errorf("errors.As lost the *net.OpError: %v", err)
+			}
+			for _, text := range tc.leaked {
+				if strings.Contains(err.Error(), text) {
+					t.Errorf("the error carries %q: %v", text, err)
+				}
+			}
+		})
 	}
 }

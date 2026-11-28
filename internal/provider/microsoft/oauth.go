@@ -402,8 +402,8 @@ func (c *Connector) post(ctx context.Context, endpoint string, form url.Values) 
 
 	res, err := c.client.Do(req)
 	if err != nil {
-		// The error names the endpoint, never the form, so no secret is in it.
-		return response{}, fmt.Errorf("microsoft oauth request: %w", err)
+		// The error names neither the endpoint nor the form, so no secret is in it.
+		return response{}, fmt.Errorf("microsoft oauth request: %w", withoutURL(err))
 	}
 	// A failure to close a body that was read tells the caller nothing it can act on.
 	defer func() { _ = res.Body.Close() }()
