@@ -199,6 +199,43 @@
           "type": "boolean",
           "description": "REGISTRATION_CLOSED. True refuses every new account, by password signup and by first provider sign-in, and leaves existing accounts able to sign in. False by default, which leaves an exposed instance open to anyone who can reach it."
         },
+        "webhook": {
+          "type": "object",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^(https://[^/?#@\\s]+)?$",
+              "description": "WEBHOOK_BASE_URL, the public HTTPS base URL Google delivers push notifications to, for example \"https://calbridge.example.com\". No trailing slash, path, query or credentials. Empty by default, which mounts no webhook route."
+            },
+            "google": {
+              "type": "object",
+              "properties": {
+                "rateLimitBurst": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "GOOGLE_WEBHOOK_RATE_LIMIT_BURST, the tokens in each notification channel's bucket."
+                },
+                "rateLimitPer": {
+                  "type": "string",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "description": "GOOGLE_WEBHOOK_RATE_LIMIT_PER, a Go duration from one second to one hour. The time a channel's bucket takes to refill."
+                },
+                "globalRateLimitBurst": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST, the tokens in the bucket for the whole route."
+                },
+                "globalRateLimitPer": {
+                  "type": "string",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "description": "GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER, a Go duration from one second to one hour. The time the route's bucket takes to refill."
+                }
+              }
+            }
+          }
+        },
         "auth": {
           "type": "object",
           "properties": {

@@ -1,0 +1,145 @@
+suite: google push webhook environment
+templates:
+  - templates/deployment.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: leaves the webhook unconfigured by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_BASE_URL
+            value: ""
+
+  - it: carries the default webhook budgets
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_RATE_LIMIT_BURST
+            value: "30"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_RATE_LIMIT_PER
+            value: 1m
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+            value: "300"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+            value: 1m
+
+  - it: passes the public base URL through
+    set:
+      config:
+        webhook:
+          baseUrl: "https://calbridge.example.org"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WEBHOOK_BASE_URL
+            value: "https://calbridge.example.org"
+
+  - it: passes a changed budget through, a large burst as a plain integer
+    set:
+      config:
+        webhook:
+          google:
+            rateLimitBurst: 5
+            rateLimitPer: 30s
+            globalRateLimitBurst: 1000000
+            globalRateLimitPer: 10m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_RATE_LIMIT_BURST
+            value: "5"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_RATE_LIMIT_PER
+            value: 30s
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+            value: "1000000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+            value: 10m
+
+  - it: refuses a plain HTTP base URL
+    set:
+      config:
+        webhook:
+          baseUrl: "http://calbridge.example.org"
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a base URL with a path
+    set:
+      config:
+        webhook:
+          baseUrl: "https://calbridge.example.org/hooks"
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a base URL with credentials
+    set:
+      config:
+        webhook:
+          baseUrl: "https://user:pass@calbridge.example.org"
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a zero burst
+    set:
+      config:
+        webhook:
+          google:
+            rateLimitBurst: 0
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a burst above the bound
+    set:
+      config:
+        webhook:
+          google:
+            globalRateLimitBurst: 1000001
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a period that is not a duration
+    set:
+      config:
+        webhook:
+          google:
+            rateLimitPer: "often"
+    asserts:
+      - failedTemplate: {}

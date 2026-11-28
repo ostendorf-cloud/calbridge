@@ -38,9 +38,11 @@ What the code does not do yet, on purpose.
 - `main.go` registers the Google connector when the client is configured. The service watches
   the source calendar of every edge at each pass and stops a channel when the last own edge that
   read it goes, through `mirror.Options.Pusher`.
-- Nothing constructs a `google.Watcher` or sets `mirror.Options.Pusher` yet, so no channel is
-  opened and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is mounted
-  only when it is set. Changes are read by the reconcile loop alone until issue 120 builds both.
+- Nothing in `main.go` constructs a `google.Watcher` or sets `mirror.Options.Pusher` yet, so no
+  channel is opened and `Deps.GooglePush` stays nil. `newGooglePush` builds the Watcher and
+  `mirror.Service.Trigger` is its sink. The route at `httpapi.GoogleWebhookPath` is mounted only
+  when `Deps.GooglePush` is set, and then only with a valid rate limit budget. Changes are read
+  by the reconcile loop alone until the join.
 - A grantee's edge on an owner's calendar is invisible to the owner. Deleting it never stops the
   channel, and removing the owner's last own edge does not either while a grant names the
   calendar. The channel lingers until the next restart or its expiry.
@@ -49,18 +51,6 @@ What the code does not do yet, on purpose.
   the revocation and the channel calls are tested against fakes only.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
   is refused. The first pass opens the channels again.
-
-## The Google webhook has no rate limiter
-
-- `POST /api/v1/hooks/google` is reachable without a session and carries no rate limiter.
-  Every other such route does.
-- Neither existing budget fits. Both are sized for people, not for Google's senders.
-- Sharing the login budget would let a flood of notifications spend what a login needs.
-- A third limiter needs its own configuration and chart values. Issue 120 sizes it when it wires
-  the route. The route is mounted only when `Deps.GooglePush` is set, and nothing sets it yet.
-- Until then the route reads no body and touches no store. It does one map lookup and one
-  constant time compare.
-- `internal/httpapi/AGENTS.md` records the same exception under "Rate limits".
 
 ## Google cannot write an occurrence
 

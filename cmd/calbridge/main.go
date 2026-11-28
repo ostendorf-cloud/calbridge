@@ -90,6 +90,13 @@ func run() error {
 		return err
 	}
 
+	webhookLimits := httpapi.WebhookLimits{
+		ChannelBurst: cfg.GoogleWebhookRateLimitBurst,
+		ChannelPer:   cfg.GoogleWebhookRateLimitPer,
+		GlobalBurst:  cfg.GoogleWebhookGlobalRateLimitBurst,
+		GlobalPer:    cfg.GoogleWebhookGlobalRateLimitPer,
+	}
+
 	handlers, err := httpapi.NewHandler(httpapi.Deps{
 		Logger:              logger,
 		HealthRegistry:      healthRegistry,
@@ -102,6 +109,7 @@ func run() error {
 		RateLimitPer:        cfg.RateLimitPer,
 		GrantRateLimitBurst: cfg.GrantRateLimitBurst,
 		GrantRateLimitPer:   cfg.GrantRateLimitPer,
+		GoogleWebhookLimits: webhookLimits,
 		TrustedProxyCIDRs:   cfg.TrustedProxyCIDRs,
 		Store:               store,
 		Mirror:              mirrorService,

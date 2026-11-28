@@ -11,7 +11,7 @@
 - `graph.go` carries the sync graph API the canvas is a view of: `GET /api/v1/graph`, the edge
   routes and the grant routes.
 - `webhook.go` carries the Google push endpoint, `POST /api/v1/hooks/google`. It is mounted only
-  when `Deps.GooglePush` is set.
+  when `Deps.GooglePush` is set, and only with a rate limit budget in `Deps.GoogleWebhookLimits`.
 - `connections.go` carries the connection API: `POST /api/v1/connections/google/start`,
   `GET .../google/callback` and `DELETE /api/v1/connections/{id}`. They are mounted only when
   `Deps.Connections` is set.
@@ -26,8 +26,13 @@
 
 - It sits outside the CSRF protector and the session. The channel's own random token, checked in
   `google.Watcher.Notify`, is its authentication.
-- A wrong token is 403, an unknown channel 404, an accepted notification or a replay 204.
+- A wrong token is 403. An unknown channel, an accepted notification and a replay are 204, so the
+  answer says nothing about which channel ids exist.
+- Over a rate limit is 429 with `Retry-After`. A declared body above 1 KiB is 413.
 - The body is never read and nothing from the request is logged or echoed.
+- The route has its own limiter, built in `NewHandler` from `Deps.GoogleWebhookLimits`. A
+  `GooglePush` with an unusable budget makes `NewHandler` return `ErrWebhookBudget`. The handler
+  takes the limiter as an argument, so no code path mounts the route without one.
 
 ## Rules in graph.go
 
@@ -79,13 +84,15 @@ The file's own doc comment writes them out.
 
 ## Rate limits
 
-- There are two budgets, not one.
+- There are three budgets, not one.
 - The routes a request reaches with no session carry one.
 - `POST /api/v1/grants` carries its own, so an ordinary share cannot spend what a login needs.
-- The Google webhook is the one route reachable without a session that carries no limiter.
-  - Neither existing budget fits. Both are sized for people, not for Google's senders. Sharing
-    the login budget would also let a flood of notifications spend what a login needs.
-  - A third limiter needs its own configuration and chart values. Issue 120 sizes it when it
-    wires the route.
-  - Until then the route reads no body, touches no store and does one map lookup and one
-    constant time compare. `docs/deliberate-gaps.md` records the exception.
+- The Google webhook carries its own, because neither of the other two fits. Both are sized for
+  people, not for Google's senders, and sharing the login budget would let a flood of
+  notifications spend what a login needs.
+  - It is two token buckets: one per `X-Goog-Channel-ID` and one for the whole route.
+  - The channel bucket is taken first, so a flooded channel stops at its own bucket and spends
+    nothing global.
+  - An empty id or one above 128 bytes shares one bucket. That keeps the key set bounded.
+  - The variables are `GOOGLE_WEBHOOK_RATE_LIMIT_*` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_*`.
+    See `internal/config/AGENTS.md`.
