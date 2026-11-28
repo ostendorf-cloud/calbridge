@@ -1,0 +1,13 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"3181161784712003\"",
+  "id": "evt4series",
+  "status": "confirmed",
+  "summary": "Weekly sync",
+  "start": {"dateTime": "2026-12-02T09:00:00+01:00", "timeZone": "Europe/Berlin"},
+  "end": {"dateTime": "2026-12-02T09:30:00+01:00", "timeZone": "Europe/Berlin"},
+  "recurrence": [
+    "RRULE:FREQ=WEEKLY;BYDAY=WE"
+  ],
+  "iCalUID": "evt4series@google.com"
+}

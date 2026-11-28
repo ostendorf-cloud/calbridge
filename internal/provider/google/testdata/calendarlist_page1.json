@@ -1,0 +1,24 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"p33rec0rd3d0001\"",
+  "nextPageToken": "page-2-token",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "alex@example.com",
+      "summary": "alex@example.com",
+      "timeZone": "Europe/Berlin",
+      "accessRole": "owner",
+      "primary": true
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "family123@group.calendar.google.com",
+      "summary": "Family",
+      "summaryOverride": "Family (shared)",
+      "description": "Birthdays and holidays",
+      "timeZone": "Europe/Berlin",
+      "accessRole": "reader"
+    }
+  ]
+}

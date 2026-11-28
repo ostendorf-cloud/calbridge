@@ -37,6 +37,29 @@
 - `internal/provider/caldav` is the generic CalDAV connector, driven by one profile per server.
 - iCloud is the first profile. The package is the only connector so far.
 
+## google
+
+- `internal/provider/google` is the Google Calendar connector, on the standard library alone.
+- The refresh token is the stored credential. `EncodeCredential` and `DecodeCredential` carry it,
+  and the credential prints redacted. The caller encrypts the bytes at rest.
+- `AuthURL`, `Exchange` and `Revoke` are the OAuth connection flow. They are not on the
+  `Connector` interface.
+- A write sends `sendUpdates=none` and no attendee list. The capability `Attendees` is false,
+  because Google may still mail a guest with `sendUpdates=none`.
+- A cancelled occurrence of a series is never a deletion. `Changes` records it as an `EXDATE`
+  line on the master and reports the master again, in an initial sync as in an incremental one.
+- It deletes a calendar only after reading that the account owns it and that calbridge's
+  description is on it.
+- `Watcher` keeps the `events.watch` channels: it opens, renews and stops them and verifies each
+  notification. Its state is in memory only.
+  - Every channel has its own random token, compared in constant time.
+  - A message number that is not newer than the last accepted one is a replay.
+  - The `sync` message calls no sink.
+  - A renewal opens the new channel before it stops the old one.
+  - The address must be HTTPS.
+  - A lost notification costs a delay, because the reconcile loop reads the calendar anyway.
+- Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
+
 ## providertest
 
 - `internal/providertest` holds the in-memory connector every consumer of `internal/provider`

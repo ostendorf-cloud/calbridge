@@ -1,0 +1,28 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33rec0rd3d0005\"",
+  "nextSyncToken": "sync-token-after-incremental",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712009\"",
+      "id": "evt1plain",
+      "status": "confirmed",
+      "summary": "Planning (moved)",
+      "start": {"dateTime": "2026-12-01T13:00:00+01:00", "timeZone": "Europe/Berlin"},
+      "end": {"dateTime": "2026-12-01T14:30:00+01:00", "timeZone": "Europe/Berlin"}
+    },
+    {
+      "kind": "calendar#event",
+      "id": "evt2allday",
+      "status": "cancelled"
+    },
+    {
+      "kind": "calendar#event",
+      "id": "evt4series_20261216T080000Z",
+      "status": "cancelled",
+      "recurringEventId": "evt4series",
+      "originalStartTime": {"dateTime": "2026-12-16T09:00:00+01:00", "timeZone": "Europe/Berlin"}
+    }
+  ]
+}

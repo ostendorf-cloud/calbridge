@@ -56,9 +56,10 @@
 // middleware.RateLimit's own doc comment). The unauthenticated routes
 // get the rate limiter ahead of the protector besides: those are the
 // routes a request needs no session to reach at all, see "The session
-// and CSRF contract" below. A later issue's webhook endpoint belongs on
-// Public too, mounted ahead of the CSRF protector, since a provider's
-// push notification carries no session and no token to check.
+// and CSRF contract" below. The Google webhook, GoogleWebhookPath, is on
+// Public too, mounted outside the CSRF protector, since a provider's
+// push notification carries no session and no token to check. It has no
+// rate limiter yet: see docs/deliberate-gaps.md.
 //
 // The two provider sign-in routes stay behind the protector like every
 // other, even though one of them is reached by a cross-site redirect
@@ -341,6 +342,11 @@ type Deps struct {
 	// to an existing account is unaffected.
 	RegistrationClosed bool
 
+	// GooglePush receives Google's push notifications at
+	// GoogleWebhookPath. Nil, the default, mounts no such route, so a
+	// deployment without a Google connector exposes nothing extra.
+	GooglePush PushNotifier
+
 	// Now is the clock the TOTP check runs against. Nil is time.Now; a
 	// test passes a fixed one.
 	Now func() time.Time
@@ -598,6 +604,13 @@ func NewHandler(d Deps) (Handlers, error) {
 	for id, handlers := range providerHandlers {
 		mux.Handle("GET "+ProviderLoginPath(id), openRoute(handlers.Login()))
 		mux.Handle("GET "+ProviderCallbackPath(id), openRoute(handlers.Callback()))
+	}
+
+	// Google's push notifications carry no session and no CSRF token, so
+	// the route sits outside the protector. The channel's own random
+	// token, checked in constant time, is its authentication.
+	if d.GooglePush != nil {
+		mux.Handle("POST "+GoogleWebhookPath, googleWebhook(d.GooglePush))
 	}
 
 	// /metrics, /healthz and /readyz are deliberately registered here as

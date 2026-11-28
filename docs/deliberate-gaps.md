@@ -22,6 +22,49 @@ What the code does not do yet, on purpose.
   be deleted either, because the binder cannot build its endpoint and the delete stops before
   the engine runs.
 
+## The Google connector is not wired
+
+- `internal/provider/google` implements the connector, but no `main.go` line registers it.
+  Issue 122 covers the registry wiring and the connection route. Issue 120 wires the push
+  webhook only.
+- `google.Watcher` opens, renews and stops the push channels. Nothing constructs one yet, so no
+  channel exists and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is
+  mounted only when it is set. Changes are read by the reconcile loop alone until issue 120
+  builds the push dependency.
+- A real Google account needs the OAuth verification. Issues 44 and 53 track it.
+- Channel state is held in memory. After a restart a notification names an unknown channel and
+  is refused, and the reconcile loop covers the gap until a channel is opened again.
+- The `Watcher` does not rebuild its channels after a restart. Where it learns
+  which calendars to watch is part of issue 122.
+
+## The Google webhook has no rate limiter
+
+- `POST /api/v1/hooks/google` is reachable without a session and carries no rate limiter.
+  Every other such route does.
+- Neither existing budget fits. Both are sized for people, not for Google's senders.
+- Sharing the login budget would let a flood of notifications spend what a login needs.
+- A third limiter needs its own configuration and chart values. Issue 120 sizes it when it wires
+  the route. The route is mounted only when `Deps.GooglePush` is set, and nothing sets it yet.
+- Until then the route reads no body and touches no store. It does one map lookup and one
+  constant time compare.
+- `internal/httpapi/AGENTS.md` records the same exception under "Rate limits".
+
+## Google cannot write an occurrence
+
+- A cancelled occurrence of a recurring event is read as an `EXDATE` line on its master, in an
+  initial sync and in an incremental one. The connector reports no deletion for it.
+- The read costs one extra `events.list` call per series a page names, asked for by its
+  `iCalUID`. It is paid on every reconcile pass, and one refused call fails that pass. That a
+  response to it lists the cancelled occurrences is the documented shape and was not checked
+  against a live account.
+- Google writes its own exclusions as `EXDATE;TZID=...`. The sync engine's `parseRule` refuses
+  that form, so such a series cannot be expanded into a target without native recurrence. Issue
+  121 covers it. The lines this connector writes carry no parameter, for that reason.
+- The connector declares no instance writes, so it refuses such a write with `ErrUnsupported`.
+- An occurrence moved or edited at Google is read as an override that names its master.
+- No Google response was captured from a live account. The recorded bodies under
+  `internal/provider/google/testdata` are written to the documented shapes.
+
 ## The teardown of a shared managed calendar
 
 - `internal/sync`'s teardown removes a managed target calendar at the provider.
