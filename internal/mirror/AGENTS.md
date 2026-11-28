@@ -41,5 +41,13 @@ copies. This package decides when that happens and what the engine reaches a pro
 - After a delete or a teardown, the service deletes the managed calendar rows no edge names.
   The engine removes the calendar at the provider and does not own the table.
 - A refused credential is held in memory per edge. A restart forgets it until the next pass.
+- `Options.Pusher` is optional. A provider that declares `PushNotifications` gets `Watch` for the
+  source calendar of each edge at every pass. `DeleteEdge` calls `Unwatch` when no own edge and no
+  grant still names the calendar. A failure is logged and never fails the pass or the delete.
+- `Connect` and `Disconnect` link and unlink an account through `Options.OAuth`.
+  - Connect revokes the grant again when a later step fails, so no grant lacks a row.
+  - Disconnect refuses with `ErrConnectionInUse` while an edge or grant names a calendar. Then it
+    stops the channels, revokes the token and deletes the rows, in that order. A failed revoke
+    keeps the rows. A grant the provider already rejects counts as revoked.
 - A log line never carries a provider error. It carries `reason(err)`, one fixed word picked with
   `errors.Is`, plus the edge, grant and user ids. A test fails if provider text reaches the log.
