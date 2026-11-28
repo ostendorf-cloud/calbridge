@@ -19,6 +19,11 @@
 -- it there by default, and the explicit grant to the application role
 -- (docker-compose.yaml's "grant-app-role" service, charts/calbridge's
 -- README for a cluster operator) is what decides who may call it.
+--
+-- The body names its parameters with the function's own name. A bare
+-- name would resolve to a column of edges first, so a later edges column
+-- called calendar_id or except_edge_id would silently replace the
+-- parameter.
 CREATE FUNCTION edges_naming_calendar(calendar_id uuid, except_edge_id uuid) RETURNS bigint
 LANGUAGE sql
 SECURITY DEFINER
@@ -26,8 +31,9 @@ SET search_path = pg_catalog, public, pg_temp
 AS $$
     SELECT count(*)
     FROM edges
-    WHERE (edges.source_calendar_id = calendar_id OR edges.target_calendar_id = calendar_id)
-      AND edges.id <> except_edge_id;
+    WHERE (edges.source_calendar_id = edges_naming_calendar.calendar_id
+           OR edges.target_calendar_id = edges_naming_calendar.calendar_id)
+      AND edges.id <> edges_naming_calendar.except_edge_id;
 $$;
 
 REVOKE EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) FROM PUBLIC;
