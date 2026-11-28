@@ -43,7 +43,13 @@
 - The refresh token is the stored credential. `EncodeCredential` and `DecodeCredential` carry it,
   and the credential prints redacted. The caller encrypts the bytes at rest.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth connection flow. They are not on the
-  `Connector` interface.
+  `Connector` interface. `AuthURL` and `Exchange` use PKCE with `NewVerifier`, and both refuse an
+  empty verifier.
+- `cmd/calbridge/google.go` builds the one shared `*google.Connector`, nil without
+  `GOOGLE_CALENDAR_CLIENT_ID`, and adapts it to `mirror.OAuth`. `internal/mirror` imports no
+  provider package.
+- `Exchange` needs a connection name before the row exists. The adapter passes a random
+  placeholder. The stored credential carries the refresh token only.
 - A write sends `sendUpdates=none` and no attendee list. The capability `Attendees` is false,
   because Google may still mail a guest with `sendUpdates=none`.
 - A cancelled occurrence of a series is never a deletion. `Changes` records it as an `EXDATE`

@@ -5,6 +5,9 @@ package google
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -66,20 +69,47 @@ type tokenKey struct {
 // so a request never leaves with one that dies in flight.
 const tokenMargin = time.Minute
 
+// verifierBytes is the entropy of a PKCE code verifier. 32 bytes encode to
+// 43 characters, the shortest verifier RFC 7636 allows.
+const verifierBytes = 32
+
+// NewVerifier returns a random PKCE code verifier. The caller keeps it
+// beside the state value for the length of one consent, passes it to
+// AuthURL and then to Exchange, and discards it.
+func NewVerifier() (string, error) {
+	b := make([]byte, verifierBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("read random bytes: %w", err)
+	}
+
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// challengeOf returns the S256 code challenge for a verifier.
+func challengeOf(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
 // AuthURL returns the address the browser goes to for the user's consent.
 // state is the caller's anti-forgery value, which the caller checks when
-// Google sends the browser back.
+// Google sends the browser back. verifier is the value NewVerifier
+// returned. Only its challenge leaves the process.
 //
 // It asks for offline access and forces the consent screen. Google hands
 // out a refresh token only on a user's first consent unless the screen is
 // shown again, and a connection without one could not outlive its first
 // access token.
-func (c *Connector) AuthURL(state string) (string, error) {
+func (c *Connector) AuthURL(state, verifier string) (string, error) {
 	if !c.oauth.configured() || c.oauth.RedirectURL == "" {
 		return "", ErrNotConfigured
 	}
 	if state == "" {
 		return "", fmt.Errorf("google consent url needs a state value: %w", ErrNotConfigured)
+	}
+	if verifier == "" {
+		return "", fmt.Errorf("google consent url needs a code verifier: %w", ErrNotConfigured)
 	}
 
 	q := url.Values{}
@@ -90,6 +120,8 @@ func (c *Connector) AuthURL(state string) (string, error) {
 	q.Set("access_type", "offline")
 	q.Set("prompt", "consent")
 	q.Set("state", state)
+	q.Set("code_challenge", challengeOf(verifier))
+	q.Set("code_challenge_method", "S256")
 
 	return authURL + "?" + q.Encode(), nil
 }
@@ -106,17 +138,22 @@ type tokenResponse struct {
 
 // Exchange trades the authorisation code the browser came back with for a
 // credential holding the refresh token. connection names the stored
-// provider connection the credential belongs to.
+// provider connection the credential belongs to, and verifier is the one
+// AuthURL derived its challenge from.
 //
 // It refuses a grant that lacks the calendar scope, because Google lets
 // the user untick one on the consent screen, and a grant that came back
 // without a refresh token, because it would die within the hour.
-func (c *Connector) Exchange(ctx context.Context, connection, code string) (Credential, error) {
+func (c *Connector) Exchange(ctx context.Context, connection, code, verifier string) (Credential, error) {
 	if !c.oauth.configured() || c.oauth.RedirectURL == "" {
 		return Credential{}, ErrNotConfigured
 	}
 	if code == "" {
 		return Credential{}, fmt.Errorf("google code exchange needs a code: %w", ErrAuthentication)
+	}
+
+	if verifier == "" {
+		return Credential{}, fmt.Errorf("google code exchange needs a code verifier: %w", ErrNotConfigured)
 	}
 
 	form := url.Values{}
@@ -125,6 +162,7 @@ func (c *Connector) Exchange(ctx context.Context, connection, code string) (Cred
 	form.Set("redirect_uri", c.oauth.RedirectURL)
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
+	form.Set("code_verifier", verifier)
 
 	tok, err := c.tokenRequest(ctx, form)
 	if err != nil {

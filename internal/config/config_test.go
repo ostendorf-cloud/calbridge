@@ -391,6 +391,104 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
+	t.Run("no Google Calendar client is configured by default", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(nil))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.GoogleCalendar.Configured() || cfg.GoogleCalendar != (GoogleCalendar{}) {
+			t.Errorf("GoogleCalendar = %+v, want the zero value", cfg.GoogleCalendar)
+		}
+	})
+
+	t.Run("a Google Calendar client takes its redirect URL from the base URL", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"AUTH_BASE_URL":                 "https://calbridge.example.com/",
+			"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
+			"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+
+		want := GoogleCalendar{
+			ClientID:     "a-calendar-client",
+			ClientSecret: "a-calendar-secret",
+			RedirectURL:  "https://calbridge.example.com/api/v1/connections/google/callback",
+		}
+		if cfg.GoogleCalendar != want {
+			t.Errorf("GoogleCalendar = %+v, want %+v", cfg.GoogleCalendar, want)
+		}
+		if len(cfg.AuthProviders) != 0 {
+			t.Errorf("AuthProviders = %v, want the calendar client kept apart from sign-in", cfg.AuthProviders)
+		}
+	})
+
+	t.Run("a Google Calendar client secret may come from a file", func(t *testing.T) {
+		t.Parallel()
+
+		secretFile := filepath.Join(t.TempDir(), "calendar-client-secret")
+		if err := os.WriteFile(secretFile, []byte("a-calendar-secret\n"), 0o600); err != nil {
+			t.Fatalf("write the secret file: %v", err)
+		}
+
+		cfg, err := Load(validEnv(map[string]string{
+			"AUTH_BASE_URL":                      "https://calbridge.example.com",
+			"GOOGLE_CALENDAR_CLIENT_ID":          "a-calendar-client",
+			"GOOGLE_CALENDAR_CLIENT_SECRET_FILE": secretFile,
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+
+		if cfg.GoogleCalendar.ClientSecret != "a-calendar-secret" {
+			t.Fatalf("GoogleCalendar = %+v, want the secret read from the file", cfg.GoogleCalendar)
+		}
+	})
+
+	t.Run("Google Calendar configuration refusals", func(t *testing.T) {
+		t.Parallel()
+
+		tests := map[string]map[string]string{
+			"a client id with no secret": {
+				"AUTH_BASE_URL":             "https://calbridge.example.com",
+				"GOOGLE_CALENDAR_CLIENT_ID": "a-calendar-client",
+			},
+			"a secret with no client id": {
+				"AUTH_BASE_URL":                 "https://calbridge.example.com",
+				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
+			},
+			"a client with no base url": {
+				"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
+				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
+			},
+			"a client with a base url carrying a path": {
+				"AUTH_BASE_URL":                 "https://calbridge.example.com/app",
+				"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
+				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
+			},
+		}
+
+		for name, overrides := range tests {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				_, err := Load(validEnv(overrides))
+				if err == nil {
+					t.Fatal("Load() error = nil, want a refusal")
+				}
+
+				if strings.Contains(err.Error(), "a-calendar-secret") {
+					t.Fatalf("Load() error = %v, want it never to carry a client secret's value", err)
+				}
+			})
+		}
+	})
+
 	t.Run("provider configuration refusals", func(t *testing.T) {
 		t.Parallel()
 

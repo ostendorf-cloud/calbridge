@@ -242,6 +242,15 @@
               }
             }
           }
+        },
+        "googleCalendar": {
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "description": "GOOGLE_CALENDAR_CLIENT_ID, the OAuth client of the Google Calendar connection, separate from the sign-in client. Empty by default, which leaves the connection unoffered. Setting it makes config.authBaseUrl and the client secret in existingSecret required."
+            }
+          }
         }
       }
     },
@@ -255,7 +264,8 @@
         "migrationDatabasePasswordKey": { "type": "string" },
         "googleClientSecretKey": { "type": "string", "minLength": 1 },
         "microsoftClientSecretKey": { "type": "string", "minLength": 1 },
-        "appleClientSecretKey": { "type": "string", "minLength": 1 }
+        "appleClientSecretKey": { "type": "string", "minLength": 1 },
+        "googleCalendarClientSecretKey": { "type": "string", "minLength": 1 }
       }
     },
     "migrationJob": {

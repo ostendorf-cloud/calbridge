@@ -109,6 +109,41 @@ tests:
             name: AUTH_MICROSOFT_ISSUER
             value: "https://login.microsoftonline.com/tenant-id/v2.0"
 
+  - it: renders no Google Calendar client env entries by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CALENDAR_CLIENT_ID
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CALENDAR_CLIENT_SECRET
+
+  - it: renders the Google Calendar client id and its secret key once it is configured
+    set:
+      config:
+        googleCalendar:
+          clientId: calendar-client-id
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CALENDAR_CLIENT_ID
+            value: calendar-client-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CALENDAR_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: GOOGLE_CALENDAR_CLIENT_SECRET
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_GOOGLE_CLIENT_ID
+
   - it: honours a custom secret key name for a configured provider
     set:
       config:

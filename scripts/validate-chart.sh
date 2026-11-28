@@ -68,6 +68,7 @@ names=(
   "application ingress and landing httproute together"
   "registration closed"
   "reconcile interval set"
+  "google calendar connection"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -86,6 +87,7 @@ sets=(
   "${baseline},ingress.enabled=true,ingress.className=nginx,ingress.hosts[0].host=app.calbridge.example.org,ingress.hosts[0].paths[0].path=/,ingress.hosts[0].paths[0].pathType=Prefix,landing.httproute.enabled=true,landing.httproute.parentRefs[0].name=eg"
   "${baseline},config.registrationClosed=true"
   "${baseline},config.reconcileInterval=30m"
+  "${baseline},config.authBaseUrl=https://calbridge.example.com,config.googleCalendar.clientId=calendar-client-id"
 )
 
 for i in "${!names[@]}"; do

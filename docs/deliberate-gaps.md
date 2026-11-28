@@ -2,14 +2,25 @@
 
 What the code does not do yet, on purpose.
 
-## No route creates a provider connection
+## Only Google has a connection route, and the SPA has no button for it
 
 - The connector registry and the sync engine are wired into the running service.
-- No route creates a provider connection yet, so no calendar credentials are stored.
-- The engine therefore has nothing to run on, and no event is written into a provider calendar.
-- The landing server's privacy policy says this in its own "What is not in operation yet"
-  section, rather than describing the design as if it ran.
-- Keep the two together when a connection route lands.
+- `POST /api/v1/connections/google/start` and its callback create a Google connection when
+  `GOOGLE_CALENDAR_CLIENT_ID` and `GOOGLE_CALENDAR_CLIENT_SECRET` are set. No other provider has
+  a connection route.
+- The SPA has no button that calls the route. A person cannot connect an account from the UI yet.
+- The landing server's privacy policy still says in its "What is not in operation yet" section
+  that no calendar credentials are stored. Keep the two together when the button lands and the
+  OAuth verification clears.
+- The flow state lives in the signed login cookie the sign-in flows share. Starting a sign-in
+  during a connection flow replaces it, and the callback then answers `failed`.
+- The callback discovers calendars once. A calendar created at Google later does not appear.
+- `DELETE /api/v1/connections/{id}` answers 409 while an edge or a share names one of the
+  connection's calendars. The check and a concurrent edge creation can race. The second check
+  then refuses after the revocation already ran, so the rows stay with a revoked token and the
+  request answers 409. A retry succeeds once the edge is removed.
+- `Exchange` runs under a placeholder connection name, because Postgres assigns the id at
+  insert. The access token it returned stays cached in memory under that name until it expires.
 
 ## A refused credential is remembered in memory
 
@@ -22,20 +33,22 @@ What the code does not do yet, on purpose.
   be deleted either, because the binder cannot build its endpoint and the delete stops before
   the engine runs.
 
-## The Google connector is not wired
+## Google push channels wait for the watcher
 
-- `internal/provider/google` implements the connector, but no `main.go` line registers it.
-  Issue 122 covers the registry wiring and the connection route. Issue 120 wires the push
-  webhook only.
-- `google.Watcher` opens, renews and stops the push channels. Nothing constructs one yet, so no
-  channel exists and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is
-  mounted only when it is set. Changes are read by the reconcile loop alone until issue 120
-  builds the push dependency.
+- `main.go` registers the Google connector when the client is configured. The service watches
+  the source calendar of every edge at each pass and stops a channel when the last own edge that
+  read it goes, through `mirror.Options.Pusher`.
+- Nothing constructs a `google.Watcher` or sets `mirror.Options.Pusher` yet, so no channel is
+  opened and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is mounted
+  only when it is set. Changes are read by the reconcile loop alone until issue 120 builds both.
+- A grantee's edge on an owner's calendar is invisible to the owner. Deleting it never stops the
+  channel, and removing the owner's last own edge does not either while a grant names the
+  calendar. The channel lingers until the next restart or its expiry.
 - A real Google account needs the OAuth verification. Issues 44 and 53 track it.
+- Nothing here ran against a live Google account. The connection flow, the calendar listing,
+  the revocation and the channel calls are tested against fakes only.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
-  is refused, and the reconcile loop covers the gap until a channel is opened again.
-- The `Watcher` does not rebuild its channels after a restart. Where it learns
-  which calendars to watch is part of issue 122.
+  is refused. The first pass opens the channels again.
 
 ## The Google webhook has no rate limiter
 

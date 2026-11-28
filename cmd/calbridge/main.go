@@ -105,6 +105,7 @@ func run() error {
 		TrustedProxyCIDRs:   cfg.TrustedProxyCIDRs,
 		Store:               store,
 		Mirror:              mirrorService,
+		Connections:         mirrorService,
 		AuthProviders:       providers,
 	})
 	if err != nil {
@@ -160,6 +161,16 @@ func newMirror(store *postgres.Store, cfg config.Config, logger *slog.Logger) (*
 		return nil, fmt.Errorf("calbridge: register the caldav connector: %w", err)
 	}
 
+	var oauth mirror.OAuth
+
+	if connector := newGoogleConnector(cfg); connector != nil {
+		if err := registry.Register(connector); err != nil {
+			return nil, fmt.Errorf("calbridge: register the google connector: %w", err)
+		}
+
+		oauth = googleOAuth{connector: connector}
+	}
+
 	binder, err := mirror.NewBinder(store, registry)
 	if err != nil {
 		return nil, fmt.Errorf("calbridge: build the binder: %w", err)
@@ -183,6 +194,7 @@ func newMirror(store *postgres.Store, cfg config.Config, logger *slog.Logger) (*
 		Engine:   engine,
 		Binder:   binder,
 		Interval: cfg.ReconcileInterval,
+		OAuth:    oauth,
 		Logger:   logger,
 	})
 	if err != nil {

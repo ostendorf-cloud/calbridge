@@ -5,6 +5,8 @@ package google_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/url"
@@ -16,12 +18,39 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
 )
 
+// testVerifier is a PKCE code verifier, the one RFC 7636 appendix B uses.
+const testVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+
+func TestNewVerifier_IsLongEnoughAndFresh(t *testing.T) {
+	t.Parallel()
+
+	first, err := google.NewVerifier()
+	if err != nil {
+		t.Fatalf("new verifier: %v", err)
+	}
+	second, err := google.NewVerifier()
+	if err != nil {
+		t.Fatalf("new verifier: %v", err)
+	}
+
+	// RFC 7636 allows 43 to 128 characters of the unreserved set.
+	if n := len(first); n < 43 || n > 128 {
+		t.Errorf("verifier is %d characters", n)
+	}
+	if strings.ContainsAny(first, "+/=") {
+		t.Errorf("verifier %q is not base64url without padding", first)
+	}
+	if first == second {
+		t.Error("two verifiers are equal")
+	}
+}
+
 func TestConnector_AuthURL(t *testing.T) {
 	t.Parallel()
 
 	c, _ := newConnector(t, newFakeServer())
 
-	raw, err := c.AuthURL("state-1")
+	raw, err := c.AuthURL("state-1", testVerifier)
 	if err != nil {
 		t.Fatalf("auth url: %v", err)
 	}
@@ -33,14 +62,17 @@ func TestConnector_AuthURL(t *testing.T) {
 	if u.Host != "accounts.google.com" {
 		t.Errorf("host %q", u.Host)
 	}
+	sum := sha256.Sum256([]byte(testVerifier))
 	want := map[string]string{
-		"client_id":     testClientID,
-		"redirect_uri":  testRedirect,
-		"response_type": "code",
-		"scope":         google.Scope,
-		"access_type":   "offline",
-		"prompt":        "consent",
-		"state":         "state-1",
+		"client_id":             testClientID,
+		"redirect_uri":          testRedirect,
+		"response_type":         "code",
+		"scope":                 google.Scope,
+		"access_type":           "offline",
+		"prompt":                "consent",
+		"state":                 "state-1",
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(sum[:]),
+		"code_challenge_method": "S256",
 	}
 	for k, v := range want {
 		if got := u.Query().Get(k); got != v {
@@ -50,6 +82,9 @@ func TestConnector_AuthURL(t *testing.T) {
 	if strings.Contains(raw, testClientSecret) {
 		t.Error("the consent url carries the client secret")
 	}
+	if strings.Contains(raw, testVerifier) {
+		t.Error("the consent url carries the code verifier, not only its challenge")
+	}
 }
 
 func TestConnector_AuthURL_Refusals(t *testing.T) {
@@ -57,20 +92,27 @@ func TestConnector_AuthURL_Refusals(t *testing.T) {
 
 	configured := google.OAuthConfig{ClientID: testClientID, ClientSecret: testClientSecret, RedirectURL: testRedirect}
 	cases := []struct {
-		name  string
-		cfg   google.OAuthConfig
-		state string
+		name     string
+		cfg      google.OAuthConfig
+		state    string
+		verifier string
 	}{
-		{name: "no client", cfg: google.OAuthConfig{}, state: "s"},
-		{name: "no redirect", cfg: google.OAuthConfig{ClientID: testClientID, ClientSecret: testClientSecret}, state: "s"},
-		{name: "no state", cfg: configured, state: ""},
+		{name: "no client", cfg: google.OAuthConfig{}, state: "s", verifier: testVerifier},
+		{
+			name:     "no redirect",
+			cfg:      google.OAuthConfig{ClientID: testClientID, ClientSecret: testClientSecret},
+			state:    "s",
+			verifier: testVerifier,
+		},
+		{name: "no state", cfg: configured, state: "", verifier: testVerifier},
+		{name: "no verifier", cfg: configured, state: "s", verifier: ""},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := google.New(google.WithOAuth(tc.cfg)).AuthURL(tc.state)
+			_, err := google.New(google.WithOAuth(tc.cfg)).AuthURL(tc.state, tc.verifier)
 			if !errors.Is(err, google.ErrNotConfigured) {
 				t.Fatalf("got %v, want ErrNotConfigured", err)
 			}
@@ -85,7 +127,7 @@ func TestConnector_Exchange(t *testing.T) {
 	c, _ := newConnector(t, s)
 	s.on(http.MethodPost, tokenEndpoint, tokenGrant(google.Scope+" openid", "refresh-from-exchange"))
 
-	cred, err := c.Exchange(context.Background(), "conn-7", "code-1")
+	cred, err := c.Exchange(context.Background(), "conn-7", "code-1", testVerifier)
 	if err != nil {
 		t.Fatalf("exchange: %v", err)
 	}
@@ -97,6 +139,7 @@ func TestConnector_Exchange(t *testing.T) {
 	for k, v := range map[string]string{
 		"grant_type":    "authorization_code",
 		"code":          "code-1",
+		"code_verifier": testVerifier,
 		"client_id":     testClientID,
 		"client_secret": testClientSecret,
 		"redirect_uri":  testRedirect,
@@ -165,11 +208,28 @@ func TestConnector_Exchange_Refusals(t *testing.T) {
 			c, _ := newConnector(t, s)
 			s.on(http.MethodPost, tokenEndpoint, tc.answer)
 
-			_, err := c.Exchange(context.Background(), "conn-7", "code-1")
+			_, err := c.Exchange(context.Background(), "conn-7", "code-1", testVerifier)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestConnector_Exchange_NeedsTheVerifier(t *testing.T) {
+	t.Parallel()
+
+	s := newFakeServer()
+	c, _ := newConnector(t, s)
+	s.on(http.MethodPost, tokenEndpoint, tokenGrant(google.Scope, "refresh-from-exchange"))
+
+	_, err := c.Exchange(context.Background(), "conn-7", "code-1", "")
+	if !errors.Is(err, google.ErrNotConfigured) {
+		t.Fatalf("got %v, want ErrNotConfigured", err)
+	}
+
+	if got := s.count(http.MethodPost, tokenEndpoint); got != 0 {
+		t.Errorf("%d token requests, want none without a verifier", got)
 	}
 }
 
