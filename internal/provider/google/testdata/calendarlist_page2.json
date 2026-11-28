@@ -1,0 +1,34 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"p33rec0rd3d0002\"",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "mirror456@group.calendar.google.com",
+      "summary": "Work mirror",
+      "description": "Managed by calbridge. Do not edit or delete this calendar by hand.",
+      "timeZone": "UTC",
+      "accessRole": "owner"
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "lookalike789@group.calendar.google.com",
+      "summary": "Looks managed",
+      "description": "Managed by calbridge. Do not edit or delete this calendar by hand.",
+      "accessRole": "writer"
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "gone000@group.calendar.google.com",
+      "summary": "Removed",
+      "accessRole": "owner",
+      "deleted": true
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "busy321@example.org",
+      "summary": "Busy only",
+      "accessRole": "freeBusyReader"
+    }
+  ]
+}

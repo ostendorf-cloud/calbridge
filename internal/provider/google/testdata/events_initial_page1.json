@@ -1,0 +1,48 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33rec0rd3d0003\"",
+  "summary": "alex@example.com",
+  "timeZone": "Europe/Berlin",
+  "nextPageToken": "events-page-2",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712000\"",
+      "id": "evt1plain",
+      "status": "confirmed",
+      "created": "2026-11-01T08:00:00.000Z",
+      "updated": "2026-11-02T09:30:00.123Z",
+      "summary": "Planning",
+      "description": "Agenda:<br>1. Budget<br>2. Hiring &amp; onboarding<br><a href=\"https://example.com/doc\">notes</a>",
+      "location": "Room 4",
+      "organizer": {"email": "alex@example.com", "displayName": "Alex", "self": true},
+      "start": {"dateTime": "2026-12-01T10:00:00+01:00", "timeZone": "Europe/Berlin"},
+      "end": {"dateTime": "2026-12-01T11:30:00+01:00", "timeZone": "Europe/Berlin"},
+      "iCalUID": "evt1plain@google.com",
+      "attendees": [
+        {"email": "alex@example.com", "self": true, "responseStatus": "accepted"},
+        {"email": "sam@example.com", "displayName": "Sam", "optional": true, "responseStatus": "tentative"},
+        {"email": "room4@resource.calendar.google.com", "resource": true, "responseStatus": "needsAction"}
+      ],
+      "extendedProperties": {"private": {"calbridge_edge": "edge-1", "calbridge_source": "src-9"}}
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712001\"",
+      "id": "evt2allday",
+      "status": "confirmed",
+      "summary": "Company holiday",
+      "transparency": "transparent",
+      "visibility": "public",
+      "start": {"date": "2026-12-24"},
+      "end": {"date": "2026-12-27"},
+      "iCalUID": "evt2allday@google.com"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712002\"",
+      "id": "evt3gone",
+      "status": "cancelled"
+    }
+  ]
+}

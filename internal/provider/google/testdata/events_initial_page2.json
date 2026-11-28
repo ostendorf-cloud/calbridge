@@ -1,0 +1,44 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33rec0rd3d0004\"",
+  "summary": "alex@example.com",
+  "timeZone": "Europe/Berlin",
+  "nextSyncToken": "sync-token-after-initial",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712003\"",
+      "id": "evt4series",
+      "status": "confirmed",
+      "summary": "Weekly sync",
+      "start": {"dateTime": "2026-12-02T09:00:00+01:00", "timeZone": "Europe/Berlin"},
+      "end": {"dateTime": "2026-12-02T09:30:00+01:00", "timeZone": "Europe/Berlin"},
+      "recurrence": [
+        "RRULE:FREQ=WEEKLY;BYDAY=WE",
+        "EXDATE;TZID=Europe/Berlin:20261223T090000"
+      ],
+      "iCalUID": "evt4series@google.com"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712004\"",
+      "id": "evt4series_20261209T080000Z",
+      "status": "confirmed",
+      "summary": "Weekly sync (moved)",
+      "recurringEventId": "evt4series",
+      "originalStartTime": {"dateTime": "2026-12-09T09:00:00+01:00", "timeZone": "Europe/Berlin"},
+      "start": {"dateTime": "2026-12-09T14:00:00+01:00", "timeZone": "Europe/Berlin"},
+      "end": {"dateTime": "2026-12-09T14:30:00+01:00", "timeZone": "Europe/Berlin"},
+      "iCalUID": "evt4series@google.com"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712005\"",
+      "id": "evt5utc",
+      "status": "tentative",
+      "summary": "Call from abroad",
+      "start": {"dateTime": "2026-12-03T15:00:00-05:00"},
+      "end": {"dateTime": "2026-12-03T16:00:00-05:00"}
+    }
+  ]
+}
