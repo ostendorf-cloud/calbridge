@@ -33,16 +33,14 @@ What the code does not do yet, on purpose.
   be deleted either, because the binder cannot build its endpoint and the delete stops before
   the engine runs.
 
-## Google push channels wait for the watcher
+## Google push is a shortcut, not the floor
 
-- `main.go` registers the Google connector when the client is configured. The service watches
-  the source calendar of every edge at each pass and stops a channel when the last own edge that
-  read it goes, through `mirror.Options.Pusher`.
-- Nothing in `main.go` constructs a `google.Watcher` or sets `mirror.Options.Pusher` yet, so no
-  channel is opened and `Deps.GooglePush` stays nil. `newGooglePush` builds the Watcher and
-  `mirror.Service.Trigger` is its sink. The route at `httpapi.GoogleWebhookPath` is mounted only
-  when `Deps.GooglePush` is set, and then only with a valid rate limit budget. Changes are read
-  by the reconcile loop alone until the join.
+- `main.go` registers the Google connector when the client is configured. With `WEBHOOK_BASE_URL`
+  set as well, it builds one `google.Watcher` and gives it to `mirror.Options.Pusher` and
+  `Deps.GooglePush`. Without either, no channel is opened and the route is not mounted.
+- A notification asks for one more full pass and names no calendar. Passes started this way are
+  at least `TriggerGap` apart, ten seconds, so a busy calendar costs a pass per gap.
+- The scheduled pass stays the floor. A lost notification costs a delay.
 - A grantee's edge on an owner's calendar is invisible to the owner. Deleting it never stops the
   channel, and removing the owner's last own edge does not either while a grant names the
   calendar. The channel lingers until the next restart or its expiry.

@@ -4,12 +4,30 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/httpapi"
+	"github.com/ostendorf-cloud/calbridge/internal/mirror"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
+)
+
+const (
+	// renewInterval is how often the Watcher looks for channels near their
+	// end. A look that finds none costs no request.
+	renewInterval = 15 * time.Minute
+	// renewMargin is how long before its end a channel is replaced. It is
+	// several renewInterval, so one failed look does not lose a channel.
+	renewMargin = time.Hour
+)
+
+var (
+	_ mirror.Pusher        = (*google.Watcher)(nil)
+	_ httpapi.PushNotifier = (*google.Watcher)(nil)
 )
 
 // webhookAddress is where Google delivers a channel's notifications: the
@@ -53,4 +71,51 @@ func newGooglePush(cfg config.Config, connector *google.Connector, trigger func(
 	}
 
 	return watcher, true, nil
+}
+
+// googlePush is the one Watcher seen from each of its three users. All
+// three are the same instance, because a Watcher keeps its channels in
+// itself: the route that verifies a notification and the service that
+// opens the channel must share them. Every field is nil while push is off,
+// and Pusher and Notifier are interfaces set only from an enabled Watcher,
+// so a nil pointer is never stored in either.
+type googlePush struct {
+	// Pusher is mirror.Options.Pusher.
+	Pusher mirror.Pusher
+	// Notifier is httpapi.Deps.GooglePush.
+	Notifier httpapi.PushNotifier
+	// Watcher renews the channels.
+	Watcher *google.Watcher
+}
+
+// wireGooglePush builds the Watcher once and hands it to everything that
+// needs it. Push off gives the zero value, which leaves both Deps fields
+// nil and so mounts no route and opens no channel.
+func wireGooglePush(cfg config.Config, connector *google.Connector, trigger func()) (googlePush, error) {
+	watcher, enabled, err := newGooglePush(cfg, connector, trigger)
+	if err != nil {
+		return googlePush{}, err
+	}
+
+	if !enabled {
+		return googlePush{}, nil
+	}
+
+	return googlePush{Pusher: watcher, Notifier: watcher, Watcher: watcher}, nil
+}
+
+// renew keeps the channels alive until ctx ends. A Watcher only renews a
+// channel it holds, and Watch does nothing for one it holds, so without
+// this a channel would lapse and push would stop until the next restart.
+// With push off it returns at once. A failure is logged without its
+// error, which may carry provider text: the scheduled pass covers whatever
+// a lapsed channel would have announced.
+func (p googlePush) renew(ctx context.Context, logger *slog.Logger) {
+	if p.Watcher == nil {
+		return
+	}
+
+	p.Watcher.Run(ctx, renewInterval, renewMargin, func(error) {
+		logger.Warn("renew the google push channels failed, the scheduled pass covers it")
+	})
 }
