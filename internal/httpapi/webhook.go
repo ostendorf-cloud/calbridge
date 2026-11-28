@@ -67,10 +67,10 @@ type webhookLimiter struct {
 	global  *ratelimit.Limiter
 }
 
-// ErrWebhookBudget reports a Google push webhook that has no usable rate
-// limit budget. NewHandler returns it rather than mount the route without
-// a limiter.
-var ErrWebhookBudget = errors.New("httpapi: the google webhook needs a rate limit budget, per channel and global")
+// ErrWebhookBudget reports a push webhook, Google's or Microsoft's, that
+// has no usable rate limit budget. NewHandler returns it rather than mount
+// the route without a limiter.
+var ErrWebhookBudget = errors.New("httpapi: a push webhook needs a rate limit budget, per channel and global")
 
 // newWebhookLimiter builds the limiter or refuses an invalid budget.
 func newWebhookLimiter(l WebhookLimits) (*webhookLimiter, error) {
