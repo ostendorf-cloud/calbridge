@@ -125,6 +125,7 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 class IntersectionObserverStub implements IntersectionObserver {
   readonly root: Element | Document | null = null
   readonly rootMargin: string = ''
+  readonly scrollMargin: string = ''
   readonly thresholds: ReadonlyArray<number> = []
 
   constructor(private readonly callback: IntersectionObserverCallback) {}
