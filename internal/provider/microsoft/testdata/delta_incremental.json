@@ -1,0 +1,30 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendars/AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-primary=/calendarView/delta?$deltatoken=GwcmAwdd2b&startDateTime=2026-10-29T09:00:00Z&endDateTime=2027-11-28T09:00:00Z",
+  "value": [
+    {
+      "id": "AAMkAGI2THVSAAA=",
+      "@removed": { "reason": "deleted" }
+    },
+    {
+      "id": "AAMkAGI2THVSAAC=",
+      "subject": "Called off",
+      "isCancelled": true,
+      "start": { "dateTime": "2026-12-02T08:30:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-02T09:30:00.0000000", "timeZone": "UTC" }
+    },
+    {
+      "id": "AAMkAGI2THVSAAD=",
+      "subject": "Moved lunch",
+      "body": { "contentType": "text", "content": "" },
+      "start": { "dateTime": "2026-12-03T11:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-03T12:00:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false,
+      "showAs": "busy",
+      "sensitivity": "normal",
+      "location": { "displayName": "" }
+    }
+  ]
+}

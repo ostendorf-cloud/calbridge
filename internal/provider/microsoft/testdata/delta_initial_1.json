@@ -1,0 +1,26 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars/AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-primary=/calendarView/delta?$skiptoken=R0usmcCM996atia&startDateTime=2026-10-29T09:00:00Z&endDateTime=2027-11-28T09:00:00Z",
+  "value": [
+    {
+      "@odata.etag": "W/\"DwAAABYAAAAqLpsn\"",
+      "id": "AAMkAGI2THVSAAA=",
+      "iCalUId": "040000008200E00074C5B7101A82E00800000000A1B2C3D4E5F6",
+      "subject": "Planning review",
+      "body": { "contentType": "text", "content": "Agenda" },
+      "start": { "dateTime": "2026-12-01T08:30:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-01T09:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false,
+      "showAs": "busy",
+      "sensitivity": "normal",
+      "location": { "displayName": "Room 4.12" }
+    },
+    {
+      "id": "AAMkAGI2THVSAAZ=",
+      "subject": "Left the window",
+      "@removed": { "reason": "changed" }
+    }
+  ]
+}
