@@ -18,6 +18,12 @@ import (
 // covers any more. One edge failing does not stop the others: the pass
 // returns what it did together with the errors it collected.
 //
+// The returned error joins the edges' errors and names none of them.
+// Report.Edges holds the outcome of each edge by id, so a caller that has
+// to act on one edge's failure, such as telling the person their
+// credential was refused, reads it there. A pass that could not list the
+// edges returns an error and no entry in Report.Edges.
+//
 // The schedule itself belongs to the caller. Nothing here depends on a
 // push notification having been delivered, which is what makes a pass
 // the floor under every edge rather than a repair for an unlucky one.
@@ -42,8 +48,15 @@ func (e *Engine) Run(ctx context.Context, userID uuid.UUID) (Report, error) {
 	)
 
 	for _, edge := range edges {
-		ran, err := e.runEdge(ctx, edge)
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, fmt.Errorf("run edges of user %s: %w", userID, err))
+
+			break
+		}
+
+		ran, err := e.RunEdge(ctx, edge)
 		report.merge(ran)
+		report.Edges = append(report.Edges, EdgeResult{EdgeID: edge.ID, Err: err})
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -52,8 +65,16 @@ func (e *Engine) Run(ctx context.Context, userID uuid.UUID) (Report, error) {
 	return report, errors.Join(errs...)
 }
 
-// runEdge reconciles one edge, or tears it down where its grant is gone.
-func (e *Engine) runEdge(ctx context.Context, edge storage.Edge) (Report, error) {
+// RunEdge is the pass over one edge: it reconciles the edge, or tears it
+// down where no grant covers it any more. It is what Run does for each
+// edge, bounded by Options.EdgeTimeout, and what a caller reaches for when
+// one edge needs a pass of its own, such as a new one.
+//
+// The caller prevents two passes over one edge at the same time.
+func (e *Engine) RunEdge(ctx context.Context, edge storage.Edge) (Report, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	defer cancel()
+
 	coverage, err := e.Coverage(ctx, edge)
 	if err != nil {
 		return Report{}, err

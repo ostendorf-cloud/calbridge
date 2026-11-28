@@ -169,10 +169,18 @@ type Options struct {
 	// Now reads the current moment, which the rolling window is measured
 	// from. The zero value means time.Now.
 	Now func() time.Time
+	// EdgeTimeout bounds the pass over one edge in Run and RunEdge, so one
+	// provider that never answers cannot hold every other edge behind it.
+	// The zero value means DefaultEdgeTimeout.
+	EdgeTimeout time.Duration
 	// Logger receives the degradations a pass survives. The zero value
 	// discards them.
 	Logger *slog.Logger
 }
+
+// DefaultEdgeTimeout is the bound on one edge's pass where Options names
+// none.
+const DefaultEdgeTimeout = 5 * time.Minute
 
 // Engine applies edges. Every method is safe to call concurrently for
 // different edges; two passes over one edge at the same time would write
@@ -186,6 +194,7 @@ type Engine struct {
 	binder    Binder
 	window    Window
 	now       func() time.Time
+	timeout   time.Duration
 	log       *slog.Logger
 }
 
@@ -224,6 +233,10 @@ func New(opts Options) (*Engine, error) {
 	if now == nil {
 		now = time.Now
 	}
+	timeout := opts.EdgeTimeout
+	if timeout <= 0 {
+		timeout = DefaultEdgeTimeout
+	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
@@ -238,6 +251,7 @@ func New(opts Options) (*Engine, error) {
 		binder:    opts.Binder,
 		window:    window,
 		now:       now,
+		timeout:   timeout,
 		log:       logger,
 	}, nil
 }

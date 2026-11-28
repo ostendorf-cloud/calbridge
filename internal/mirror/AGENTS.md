@@ -12,6 +12,11 @@ copies. This package decides when that happens and what the engine reaches a pro
 - A source the user can no longer reach binds to the zero endpoint, not an error. The engine's
   teardown needs only the target.
 - `Service` is the trigger, the per-user lock and the record of refused credentials.
+- A pass runs through `Engine.Run`, one edge through `Engine.RunEdge`. The engine decides whether
+  a grant still covers an edge and tears it down. The service holds no copy of that decision.
+- `Report.Edges` says which edge each outcome belongs to. That is how a refusal reaches the right
+  edge. The error `Run` returns joins them and names none.
+- The engine bounds one edge's pass with its own `EdgeTimeout`.
 
 ## Triggers
 

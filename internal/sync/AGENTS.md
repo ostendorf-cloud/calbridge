@@ -23,6 +23,14 @@ It is the only package meant to know what a detail level means.
 - A mirrored event edited by hand in the target is overwritten on the next reconcile.
 - A revoked grant takes the edge with it. See `docs/adr/`.
 
+## Passes over edges
+
+- `Run` is the pass over one user's edges. `RunEdge` is the pass over one. Both bound an edge by
+  `Options.EdgeTimeout`.
+- `Report.Edges` holds each edge's own outcome, so a caller can tell which edge a refused
+  credential belongs to. The error `Run` returns names no edge.
+- A caller never copies the grant decision or the teardown. It calls `Run` or `RunEdge`.
+
 ## The one edit not overwritten
 
 - A single overridden occurrence in a target that keeps its overrides inside the master's own

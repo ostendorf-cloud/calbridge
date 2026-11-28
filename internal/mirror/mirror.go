@@ -55,15 +55,12 @@ const (
 	// drops the trigger and logs it, because the scheduled pass covers
 	// whatever the trigger would have.
 	queueSize = 64
-	// edgeTimeout bounds one edge's pass, so one provider that never
-	// answers cannot hold every other edge behind it.
-	edgeTimeout = 5 * time.Minute
 )
 
 // Engine is the part of internal/sync the service drives.
 type Engine interface {
-	Coverage(ctx context.Context, edge storage.Edge) (sync.Coverage, error)
-	Reconcile(ctx context.Context, b sync.Binding) (sync.Report, error)
+	Run(ctx context.Context, userID uuid.UUID) (sync.Report, error)
+	RunEdge(ctx context.Context, edge storage.Edge) (sync.Report, error)
 	DeleteEdge(ctx context.Context, b sync.Binding) (sync.Report, error)
 	EnforceGrants(ctx context.Context, grant storage.CalendarGrant) (sync.Report, error)
 }
@@ -247,7 +244,10 @@ func (s *Service) handle(ctx context.Context, queued job) {
 		return
 	}
 
-	if err := s.runEdge(ctx, edge); err != nil {
+	_, err = s.engine.RunEdge(ctx, edge)
+	s.note(edge.ID, err)
+
+	if err != nil {
 		s.log.Warn("pass over a new edge failed", "edge", edge.ID, "reason", reason(err))
 	}
 }
@@ -272,7 +272,10 @@ func (s *Service) enforceGrant(ctx context.Context, grant storage.CalendarGrant)
 	s.collect(ctx, grant.GranteeUserID)
 }
 
-// passUser runs every edge of one user.
+// passUser runs every edge of one user and records, per edge, whether the
+// provider refused its credential. The engine decides which edges a grant
+// still covers and tears down the rest, and Report.Edges says which edge
+// each outcome belongs to.
 func (s *Service) passUser(ctx context.Context, userID uuid.UUID) {
 	unlock, err := s.lock(ctx, userID)
 	if err != nil {
@@ -281,72 +284,33 @@ func (s *Service) passUser(ctx context.Context, userID uuid.UUID) {
 	}
 	defer unlock()
 
-	var edges []storage.Edge
+	report, err := s.engine.Run(ctx, userID)
 
-	if err := s.store.WithUser(ctx, userID, func(ctx context.Context) error {
-		found, err := s.store.Edges().List(ctx)
-		if err != nil {
-			return err
+	for _, result := range report.Edges {
+		s.note(result.EdgeID, result.Err)
+
+		if result.Err != nil {
+			s.log.Warn("pass over an edge failed", "edge", result.EdgeID, "user", userID, "reason", reason(result.Err))
 		}
-		edges = found
+	}
 
-		return nil
-	}); err != nil {
+	if ctx.Err() != nil {
+		return
+	}
+
+	// An error with no edge outcome behind it is the engine failing to list
+	// the edges. Every other error is an edge's own, logged above.
+	if err != nil && len(report.Edges) == 0 {
 		s.log.Error("list the edges of a user", "user", userID, "error", err)
 
 		return
 	}
 
-	for _, edge := range edges {
-		if ctx.Err() != nil {
-			return
-		}
-
-		if err := s.runEdge(ctx, edge); err != nil {
-			s.log.Warn("pass over an edge failed", "edge", edge.ID, "user", userID, "reason", reason(err))
-		}
-	}
-
 	s.collect(ctx, userID)
 }
 
-// runEdge reconciles one edge, or tears it down where no grant covers it
-// any more, and records whether the provider refused the credential. The
-// caller holds the user's lock.
-//
-// The decision whether a grant still covers the edge is the engine's own
-// (sync.CheckGrants), and so is the teardown. Calling sync.Engine.Run
-// would do the same, but its error does not say which edge a refused
-// credential belonged to, and the person has to be told.
-func (s *Service) runEdge(ctx context.Context, edge storage.Edge) error {
-	ctx, cancel := context.WithTimeout(ctx, edgeTimeout)
-	defer cancel()
-
-	coverage, err := s.engine.Coverage(ctx, edge)
-	if err != nil {
-		return err
-	}
-
-	if err := sync.CheckGrants(edge, coverage); err != nil {
-		if !errors.Is(err, sync.ErrGrantMissing) && !errors.Is(err, sync.ErrGrantExceeded) {
-			return err
-		}
-
-		return s.tearDownUncovered(ctx, edge)
-	}
-
-	binding, err := s.binder.Bind(ctx, edge)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.engine.Reconcile(ctx, binding)
-	s.note(edge.ID, err)
-
-	return err
-}
-
-// tearDownUncovered takes down an edge no grant covers. The engine's
+// tearDownUncovered takes down an edge whose source is gone with its grant,
+// where the engine refuses to delete an edge it cannot read. The engine's
 // teardown of that case is EnforceGrants, and it reads only the grantee
 // and the calendar of the grant it is given, so the edge's own two
 // calendars stand in for the row that no longer exists.
