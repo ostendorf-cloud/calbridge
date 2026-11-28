@@ -31,3 +31,11 @@
 ## Grants
 
 - The grant screen is the ledger of what was shared out and in, and where a share is revoked.
+
+## Tokens
+
+- `TokensView` at `/tokens` mints and revokes the API tokens an MCP client uses. See
+  `docs/calbridge-mcp.md`.
+- The secret is in exactly one answer, the one that mints. The view holds it in memory, shows it
+  with a sentence that says so, and drops it on dismiss. It is never stored and never listed.
+- The lifetime is a fixed choice of 7, 30, 90 or 365 days. The server enforces 1 to 365.

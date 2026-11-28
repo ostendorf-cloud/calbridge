@@ -111,6 +111,7 @@ const navItems = computed(() => [
   { href: '/', label: t('nav.home') },
   { href: '/canvas', label: t('nav.canvas'), current: true },
   { href: '/grants', label: t('nav.grants') },
+  { href: '/tokens', label: t('nav.tokens') },
 ])
 
 /** Created before the VueFlow component below mounts, so the store it
