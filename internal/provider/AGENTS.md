@@ -60,6 +60,25 @@
   - A lost notification costs a delay, because the reconcile loop reads the calendar anyway.
 - Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
 
+## microsoft
+
+- `internal/provider/microsoft` is the Microsoft 365 connector on Microsoft Graph, on the standard
+  library alone. It is partial: OAuth, the credential, the token cache, the request client and the
+  calendar methods. It is not a `provider.Connector` yet. See `docs/deliberate-gaps.md`.
+- `AuthURL`, `Exchange` and `Revoke` are the OAuth flow. `AuthURL` and `Exchange` use PKCE with
+  `NewVerifier`. The tenant defaults to `organizations` and is checked before it enters a path.
+- The identity platform rotates the refresh token on every refresh. `WithRotation` names the hook
+  that receives each new credential. The hook runs before the new access token is used, and a
+  failing hook caches nothing.
+- `Revoke` returns `ErrGrantRemains`, because no endpoint revokes one refresh token.
+- A 429, or a 503 or 504 with `Retry-After`, is a `*RateLimitError` that carries the delay. The
+  connector never sleeps or retries it.
+- A link in a response, such as `@odata.nextLink`, is followed only when it names `https` and
+  `graph.microsoft.com` under `/v1.0`.
+- The connector marks a calendar it created with the name suffix ` (calbridge)`. It deletes only a
+  calendar that is editable, not the default and carries the suffix.
+- Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
+
 ## providertest
 
 - `internal/providertest` holds the in-memory connector every consumer of `internal/provider`

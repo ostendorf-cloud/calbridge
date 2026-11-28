@@ -1,0 +1,36 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#me/calendars",
+  "value": [
+    {
+      "id": "AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-mirror=",
+      "name": "Work mirror (calbridge)",
+      "color": "auto",
+      "isDefaultCalendar": false,
+      "changeKey": "nfZyf7VcrEKLNoU37KWlkQAAAAAAeg==",
+      "canShare": true,
+      "canViewPrivateItems": true,
+      "canEdit": true,
+      "owner": {
+        "name": "Ada Example",
+        "address": "ada@contoso.example"
+      }
+    },
+    {
+      "id": "AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-lookalike=",
+      "name": "Shared (calbridge)",
+      "color": "auto",
+      "isDefaultCalendar": false,
+      "changeKey": "nfZyf7VcrEKLNoU37KWlkQAAAAAAew==",
+      "canShare": false,
+      "canViewPrivateItems": false,
+      "canEdit": false,
+      "owner": {
+        "name": "Someone Else",
+        "address": "someone@contoso.example"
+      }
+    },
+    {
+      "name": "Entry without an id"
+    }
+  ]
+}

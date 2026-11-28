@@ -1,0 +1,34 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#me/calendars",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars?$skip=2",
+  "value": [
+    {
+      "id": "AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-primary=",
+      "name": "Calendar",
+      "color": "auto",
+      "isDefaultCalendar": true,
+      "changeKey": "nfZyf7VcrEKLNoU37KWlkQAAAAAAeA==",
+      "canShare": true,
+      "canViewPrivateItems": true,
+      "canEdit": true,
+      "owner": {
+        "name": "Ada Example",
+        "address": "ada@contoso.example"
+      }
+    },
+    {
+      "id": "AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-team=",
+      "name": "Team holidays",
+      "color": "lightBlue",
+      "isDefaultCalendar": false,
+      "changeKey": "nfZyf7VcrEKLNoU37KWlkQAAAAAAeQ==",
+      "canShare": false,
+      "canViewPrivateItems": false,
+      "canEdit": false,
+      "owner": {
+        "name": "Facilities",
+        "address": "facilities@contoso.example"
+      }
+    }
+  ]
+}

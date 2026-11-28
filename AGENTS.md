@@ -21,8 +21,8 @@ record the agreed layout for issues still ahead. Every other path already exists
 - `internal/config` loads the configuration from the environment once, at startup, through
   govue's `envconf`. See `internal/config/AGENTS.md`.
 - `internal/httpapi` builds the HTTP handler. See `internal/httpapi/AGENTS.md`.
-- `internal/provider`, `internal/provider/caldav`, `internal/provider/google` and
-  `internal/providertest` hold the connectors. See `internal/provider/AGENTS.md`.
+- `internal/provider`, `internal/provider/caldav`, `internal/provider/google`,
+  `internal/provider/microsoft` and `internal/providertest` hold the connectors. See `internal/provider/AGENTS.md`.
 - `internal/sync` turns a source change into target operations. See `internal/sync/AGENTS.md`.
 - `internal/storage` and `internal/storage/postgres` hold the repositories. See
   `internal/storage/AGENTS.md`.

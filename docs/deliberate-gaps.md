@@ -65,6 +65,43 @@ What the code does not do yet, on purpose.
 - No Google response was captured from a live account. The recorded bodies under
   `internal/provider/google/testdata` are written to the documented shapes.
 
+## The Microsoft connector is partial and not wired
+
+- `internal/provider/microsoft` holds the OAuth flow, the credential, the access token cache, the
+  request client and the calendar methods. It does not implement `provider.Connector` yet. Reading
+  and writing events, the capabilities and the change notification subscriptions are issue 11's
+  later slices.
+- No `main.go` line registers it. The registry wiring, the connection route, the webhook route
+  and the calendar discovery are separate follow-up issues, as for Google.
+- A real Microsoft tenant needs an Entra app registration with the delegated `Calendars.ReadWrite`
+  permission. A work or school tenant may require an administrator's consent.
+
+## Microsoft rotates the refresh token on every refresh
+
+- The identity platform answers a refresh with a new refresh token. The connector hands the new
+  credential to the `WithRotation` hook before it uses the new access token, and fails the call
+  where the hook fails.
+- Nothing supplies a hook yet, because no code stores a connection. The wiring issue must store
+  the new bytes through the same path that encrypts the first ones.
+- Until a hook exists, a rotated token lives in process memory only. After a restart the stored
+  token may be dead, and the connection asks for a new consent.
+
+## A Microsoft grant cannot be revoked by the connector
+
+- The identity platform has no endpoint that revokes one refresh token.
+- `Revoke` drops the cached tokens and returns `ErrGrantRemains`. The grant stands at Microsoft
+  until the user removes the application's access in their account, or an administrator withdraws
+  the consent.
+- The disconnect route must treat `ErrGrantRemains` as done and say where the user finishes.
+
+## Microsoft responses were not checked against a live tenant
+
+- No response from a live Microsoft account was read to write the connector.
+- The recorded bodies under `internal/provider/microsoft/testdata` are written to the shapes the
+  Graph and identity platform reference pages document.
+- A calendar carries no zone and no description in Graph. The connector marks the calendars it
+  creates with a name suffix, and the user sees it.
+
 ## The teardown of a shared managed calendar
 
 - `internal/sync`'s teardown removes a managed target calendar at the provider.
