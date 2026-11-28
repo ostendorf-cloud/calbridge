@@ -4,9 +4,10 @@
 package microsoft
 
 import (
-	"errors"
 	"fmt"
 	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/provider"
 )
 
 // Graph names a time zone the way Windows does, such as "W. Europe Standard
@@ -18,15 +19,18 @@ import (
 // territory "001", and nothing builds it at run time from what the API
 // returns.
 //
-// A zone with no entry is refused with ErrUnknownZone and never read as
-// UTC. A silent fallback moves every event of the calendar by the offset
-// difference and looks exactly like the sync working. A Windows zone whose
-// default IANA zone the author could not confirm is left out on purpose,
-// and so is one that Graph names with a custom definition.
+// A zone with no entry is refused with ErrUnknownZone. The two lookups never
+// guess a zone, because reading a wall time in the wrong zone moves an event
+// by the offset difference and looks exactly like the sync working. A
+// caller that holds an exact instant falls back to UTC, which names the same
+// moment. A Windows zone whose default IANA zone the author could not
+// confirm is left out on purpose, and so is one that Graph names with a
+// custom definition.
 
 // ErrUnknownZone reports a time zone this connector holds no translation
-// for, in either direction. The event it came with is not read or written.
-var ErrUnknownZone = errors.New("microsoft time zone has no known counterpart")
+// for, in either direction. It wraps provider.ErrInvalidEvent, so a caller
+// that cannot fall back treats the event as one it cannot read.
+var ErrUnknownZone = fmt.Errorf("microsoft time zone has no known counterpart: %w", provider.ErrInvalidEvent)
 
 // utcZone is the one zone name both catalogues share.
 const utcZone = "UTC"

@@ -3,7 +3,35 @@
 
 package microsoft
 
-import "net/http"
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/ostendorf-cloud/calbridge/internal/provider"
+)
+
+// ReadEvent maps the JSON body of one Graph event onto the normalised event.
+func ReadEvent(raw []byte) (provider.Event, error) {
+	var g gEvent
+	if err := json.Unmarshal(raw, &g); err != nil {
+		return provider.Event{}, err
+	}
+
+	return g.toEvent()
+}
+
+// EventBody returns the JSON body a write of the event sends.
+func EventBody(event provider.Event) ([]byte, error) {
+	g, err := fromEvent(event)
+	if err != nil {
+		return nil, err
+	}
+
+	return json.Marshal(g)
+}
+
+// HTMLToText exposes the markup reduction.
+func HTMLToText(markup string) string { return htmlToText(markup) }
 
 // CachedTokens returns how many access token entries the connector holds.
 // It is the one way a test sees the cache grow.
