@@ -72,6 +72,7 @@ type Store interface {
 	BinderStore
 
 	Edges() storage.EdgeRepository
+	CalendarGrants() storage.CalendarGrantRepository
 	ListEdgeOwners(ctx context.Context) ([]uuid.UUID, error)
 }
 
@@ -86,6 +87,12 @@ type Options struct {
 	Binder *Binder
 	// Interval is how often the scheduled pass runs.
 	Interval time.Duration
+	// Pusher opens and closes the provider's change notification channels.
+	// Nil means no push: every edge then waits for the scheduled pass.
+	Pusher Pusher
+	// OAuth connects and removes accounts of the provider that signs in
+	// through a consent screen. Nil means no such connection is offered.
+	OAuth OAuth
 	// Logger receives what a pass survives. Nil discards it.
 	Logger *slog.Logger
 }
@@ -97,6 +104,8 @@ type Service struct {
 	engine   Engine
 	binder   *Binder
 	interval time.Duration
+	pusher   Pusher
+	oauth    OAuth
 	log      *slog.Logger
 
 	jobs  chan job
@@ -145,6 +154,8 @@ func New(opts Options) (*Service, error) {
 		engine:   opts.Engine,
 		binder:   opts.Binder,
 		interval: opts.Interval,
+		pusher:   opts.Pusher,
+		oauth:    opts.OAuth,
 		log:      logger,
 		jobs:     make(chan job, queueSize),
 		refused:  map[uuid.UUID]struct{}{},
@@ -244,6 +255,8 @@ func (s *Service) handle(ctx context.Context, queued job) {
 		return
 	}
 
+	s.watchEdge(ctx, edge)
+
 	_, err = s.engine.RunEdge(ctx, edge)
 	s.note(edge.ID, err)
 
@@ -283,6 +296,8 @@ func (s *Service) passUser(ctx context.Context, userID uuid.UUID) {
 		return
 	}
 	defer unlock()
+
+	s.watchUser(ctx, userID)
 
 	report, err := s.engine.Run(ctx, userID)
 
@@ -378,6 +393,7 @@ func (s *Service) DeleteEdge(ctx context.Context, userID, edgeID uuid.UUID) erro
 	}
 
 	s.forget(edge.ID)
+	s.unwatch(ctx, edge, binding.Source)
 	s.collect(ctx, userID)
 
 	return nil

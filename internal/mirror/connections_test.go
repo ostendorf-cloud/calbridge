@@ -1,0 +1,453 @@
+// Copyright 2026 Simon Ostendorf
+// SPDX-License-Identifier: Elastic-2.0
+
+package mirror_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/calbridge/internal/mirror"
+	"github.com/ostendorf-cloud/calbridge/internal/provider"
+	"github.com/ostendorf-cloud/calbridge/internal/providertest"
+	"github.com/ostendorf-cloud/calbridge/internal/storage"
+)
+
+// fakeOAuth stands in for the Google connector's consent side.
+type fakeOAuth struct {
+	events *eventLog
+
+	calendars   []provider.Calendar
+	exchangeErr error
+	listErr     error
+	encodeErr   error
+	revokeErr   error
+
+	authState string
+	revoked   int
+}
+
+func (*fakeOAuth) Provider() provider.ID { return providertest.ProviderID }
+
+func (*fakeOAuth) Label() string { return "Fake Calendar" }
+
+func (f *fakeOAuth) AuthURL(state string) (string, error) {
+	f.authState = state
+
+	return "https://consent.example.com/?state=" + state, nil
+}
+
+func (f *fakeOAuth) Exchange(context.Context, string) (provider.Credential, error) {
+	if f.exchangeErr != nil {
+		return nil, f.exchangeErr
+	}
+
+	return providertest.CredentialFor("placeholder"), nil
+}
+
+func (f *fakeOAuth) Encode(provider.Credential) ([]byte, error) {
+	if f.encodeErr != nil {
+		return nil, f.encodeErr
+	}
+
+	return []byte(validCredential), nil
+}
+
+func (f *fakeOAuth) Calendars(context.Context, provider.Credential) ([]provider.Calendar, error) {
+	return f.calendars, f.listErr
+}
+
+func (f *fakeOAuth) Revoke(context.Context, provider.Credential) error {
+	f.revoked++
+
+	if f.events != nil {
+		f.events.add("revoke")
+	}
+
+	return f.revokeErr
+}
+
+func newOAuthService(
+	t *testing.T,
+	w *world,
+	oauth mirror.OAuth,
+	pusher mirror.Pusher,
+	logs *logBuffer,
+) *mirror.Service {
+	t.Helper()
+
+	opts := mirror.Options{
+		Store:    w.store,
+		Engine:   newFakeEngine(w.store),
+		Binder:   newBinder(t, w),
+		Interval: time.Hour,
+		OAuth:    oauth,
+		Pusher:   pusher,
+	}
+
+	if logs != nil {
+		opts.Logger = slog.New(slog.NewTextHandler(logs, nil))
+	}
+
+	service, err := mirror.New(opts)
+	if err != nil {
+		t.Fatalf("mirror.New() error = %v", err)
+	}
+
+	return service
+}
+
+// connectionsOf lists a user's connections and calendars.
+func connectionsOf(t *testing.T, w *world, userID uuid.UUID) ([]storage.Connection, []storage.Calendar) {
+	t.Helper()
+
+	var (
+		connections []storage.Connection
+		calendars   []storage.Calendar
+	)
+
+	err := w.store.WithUser(context.Background(), userID, func(ctx context.Context) error {
+		var err error
+
+		if connections, err = w.store.Connections().List(ctx); err != nil {
+			return err
+		}
+
+		calendars, err = w.store.Calendars().List(ctx)
+
+		return err
+	})
+	if err != nil {
+		t.Fatalf("list connections: %v", err)
+	}
+
+	return connections, calendars
+}
+
+func TestService_AuthURL(t *testing.T) {
+	t.Parallel()
+
+	t.Run("builds the address for the caller's state", func(t *testing.T) {
+		t.Parallel()
+
+		oauth := &fakeOAuth{}
+		service := newOAuthService(t, newWorld(t), oauth, nil, nil)
+
+		got, err := service.AuthURL("abc")
+		if err != nil {
+			t.Fatalf("AuthURL() error = %v", err)
+		}
+
+		if oauth.authState != "abc" || !strings.Contains(got, "state=abc") {
+			t.Errorf("AuthURL() = %q with state %q, want the caller's state", got, oauth.authState)
+		}
+	})
+
+	t.Run("without a connector there is nothing to connect", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+
+		plain, err := mirror.New(mirror.Options{
+			Store:    w.store,
+			Engine:   newFakeEngine(w.store),
+			Binder:   newBinder(t, w),
+			Interval: time.Hour,
+		})
+		if err != nil {
+			t.Fatalf("mirror.New() error = %v", err)
+		}
+
+		if _, err := plain.AuthURL("abc"); !errors.Is(err, mirror.ErrNoOAuth) {
+			t.Errorf("AuthURL() error = %v, want ErrNoOAuth", err)
+		}
+
+		if _, err := plain.Connect(context.Background(), w.grantee, "code"); !errors.Is(err, mirror.ErrNoOAuth) {
+			t.Errorf("Connect() error = %v, want ErrNoOAuth", err)
+		}
+	})
+}
+
+func TestService_Connect(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	t.Run("stores the connection and every calendar it reaches, unmanaged", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{calendars: []provider.Calendar{
+			{ID: "work", Name: "Work"},
+			{ID: "me@example.com", Name: "Me", Primary: true},
+		}}
+
+		user := uuid.New()
+
+		connection, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code")
+		if err != nil {
+			t.Fatalf("Connect() error = %v", err)
+		}
+
+		connections, calendars := connectionsOf(t, w, user)
+		if len(connections) != 1 || connections[0].ID != connection.ID {
+			t.Fatalf("connections = %+v, want the returned one", connections)
+		}
+
+		if connection.DisplayName != "Me" {
+			t.Errorf("DisplayName = %q, want the primary calendar's name", connection.DisplayName)
+		}
+
+		if string(connection.Credentials) != validCredential {
+			t.Errorf("Credentials = %q, want the encoded form", connection.Credentials)
+		}
+
+		if len(calendars) != 2 {
+			t.Fatalf("calendars = %+v, want both", calendars)
+		}
+
+		for _, calendar := range calendars {
+			if calendar.Managed {
+				t.Errorf("calendar %q is managed, want discovered calendars left unmanaged", calendar.ExternalID)
+			}
+
+			if calendar.ConnectionID != connection.ID {
+				t.Errorf("calendar %q belongs to %s, want %s", calendar.ExternalID, calendar.ConnectionID, connection.ID)
+			}
+		}
+	})
+
+	t.Run("a consent that granted too little is returned as it is and stores nothing", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{exchangeErr: fmt.Errorf("scope: %w", mirror.ErrConsentIncomplete)}
+		user := uuid.New()
+
+		_, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code")
+		if !errors.Is(err, mirror.ErrConsentIncomplete) {
+			t.Fatalf("Connect() error = %v, want ErrConsentIncomplete", err)
+		}
+
+		if connections, _ := connectionsOf(t, w, user); len(connections) != 0 {
+			t.Errorf("connections = %+v, want none", connections)
+		}
+	})
+
+	t.Run("revokes the grant when the calendars cannot be listed", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{listErr: errors.New("list refused")}
+		user := uuid.New()
+
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code"); err == nil {
+			t.Fatal("Connect() error = nil, want the listing failure")
+		}
+
+		if oauth.revoked != 1 {
+			t.Errorf("revoked %d times, want once so no grant is left without a row", oauth.revoked)
+		}
+
+		if connections, _ := connectionsOf(t, w, user); len(connections) != 0 {
+			t.Errorf("connections = %+v, want none", connections)
+		}
+	})
+
+	t.Run("revokes the grant when the credential cannot be encoded", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{encodeErr: errors.New("encode refused")}
+
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, uuid.New(), "code"); err == nil {
+			t.Fatal("Connect() error = nil, want the encoding failure")
+		}
+
+		if oauth.revoked != 1 {
+			t.Errorf("revoked %d times, want once", oauth.revoked)
+		}
+	})
+}
+
+func TestService_Disconnect(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	// freeConnection is a connection of the grantee that no edge and no
+	// grant names.
+	freeConnection := func(t *testing.T, w *world) (storage.Connection, storage.Calendar) {
+		t.Helper()
+
+		connection := w.connection(ctx, t, w.grantee, validCredential)
+
+		return connection, w.calendar(ctx, t, w.grantee, connection, false)
+	}
+
+	t.Run("stops the channels before the token is revoked, then removes the rows", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		pushable(w)
+
+		connection, calendar := freeConnection(t, w)
+		events := &eventLog{}
+		oauth := &fakeOAuth{events: events}
+		pusher := &fakePusher{events: events}
+
+		if err := newOAuthService(t, w, oauth, pusher, nil).Disconnect(ctx, w.grantee, connection.ID); err != nil {
+			t.Fatalf("Disconnect() error = %v", err)
+		}
+
+		want := []string{"unwatch:" + calendar.ExternalID, "revoke"}
+		got := events.all()
+
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+			t.Errorf("events = %v, want %v", got, want)
+		}
+
+		connections, calendars := connectionsOf(t, w, w.grantee)
+		for _, remaining := range connections {
+			if remaining.ID == connection.ID {
+				t.Error("the connection row is still stored")
+			}
+		}
+
+		for _, remaining := range calendars {
+			if remaining.ConnectionID == connection.ID {
+				t.Errorf("calendar %s of the connection is still stored", remaining.ID)
+			}
+		}
+	})
+
+	t.Run("a failed unwatch is logged and the removal goes on", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		pushable(w)
+
+		connection, _ := freeConnection(t, w)
+		oauth := &fakeOAuth{}
+		pusher := &fakePusher{unwatched: fmt.Errorf("stop refused %s: %w", leakedText, provider.ErrCredentialRejected)}
+
+		var logs logBuffer
+
+		if err := newOAuthService(t, w, oauth, pusher, &logs).Disconnect(ctx, w.grantee, connection.ID); err != nil {
+			t.Fatalf("Disconnect() error = %v", err)
+		}
+
+		if oauth.revoked != 1 {
+			t.Errorf("revoked %d times, want once", oauth.revoked)
+		}
+
+		got := logs.String()
+		if !strings.Contains(got, "reason=credential_refused") || strings.Contains(got, leakedText) {
+			t.Errorf("the log must carry the reason and no provider text:\n%s", got)
+		}
+	})
+
+	t.Run("keeps the rows when the revocation fails", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		connection, _ := freeConnection(t, w)
+		oauth := &fakeOAuth{revokeErr: errors.New("revoke refused")}
+
+		err := newOAuthService(t, w, oauth, nil, nil).Disconnect(ctx, w.grantee, connection.ID)
+		if err == nil {
+			t.Fatal("Disconnect() error = nil, want the revocation failure")
+		}
+
+		_, calendars := connectionsOf(t, w, w.grantee)
+
+		var found bool
+
+		for _, calendar := range calendars {
+			found = found || calendar.ConnectionID == connection.ID
+		}
+
+		if !found {
+			t.Error("the calendar rows are gone, want them kept so the person can retry")
+		}
+	})
+
+	t.Run("a grant the provider no longer accepts does not hold the row back", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		connection, _ := freeConnection(t, w)
+		oauth := &fakeOAuth{revokeErr: provider.ErrCredentialRejected}
+
+		if err := newOAuthService(t, w, oauth, nil, nil).Disconnect(ctx, w.grantee, connection.ID); err != nil {
+			t.Fatalf("Disconnect() error = %v, want the dead grant to count as revoked", err)
+		}
+
+		connections, _ := connectionsOf(t, w, w.grantee)
+		for _, remaining := range connections {
+			if remaining.ID == connection.ID {
+				t.Error("the connection row is still stored")
+			}
+		}
+	})
+
+	t.Run("refuses while an edge names a calendar of the connection", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		pushable(w)
+		w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+
+		events := &eventLog{}
+		oauth := &fakeOAuth{events: events}
+		pusher := &fakePusher{events: events}
+
+		err := newOAuthService(t, w, oauth, pusher, nil).Disconnect(ctx, w.grantee, w.granteeConnection.ID)
+		if !errors.Is(err, mirror.ErrConnectionInUse) {
+			t.Fatalf("Disconnect() error = %v, want ErrConnectionInUse", err)
+		}
+
+		if got := events.all(); len(got) != 0 {
+			t.Errorf("events = %v, want no channel stopped and no token revoked", got)
+		}
+	})
+
+	t.Run("refuses while a grant names a calendar of the connection", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{}
+
+		err := newOAuthService(t, w, oauth, nil, nil).Disconnect(ctx, w.owner, w.ownerConnection.ID)
+		if !errors.Is(err, mirror.ErrConnectionInUse) {
+			t.Fatalf("Disconnect() error = %v, want ErrConnectionInUse", err)
+		}
+
+		if oauth.revoked != 0 {
+			t.Errorf("revoked %d times, want none", oauth.revoked)
+		}
+	})
+
+	t.Run("a connection of somebody else is not found", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{}
+
+		err := newOAuthService(t, w, oauth, nil, nil).Disconnect(ctx, w.grantee, w.ownerConnection.ID)
+		if !errors.Is(err, storage.ErrNotFound) {
+			t.Fatalf("Disconnect() error = %v, want ErrNotFound", err)
+		}
+
+		if oauth.revoked != 0 {
+			t.Errorf("revoked %d times, want none", oauth.revoked)
+		}
+	})
+}
