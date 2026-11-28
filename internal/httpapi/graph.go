@@ -496,19 +496,66 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 		provisioned = &made
 	}
 
+	created, edgeID, err := a.storeEdge(r.Context(), userID, req, sourceID, level, provisioned, nil)
+	if err != nil {
+		if provisioned != nil {
+			a.discardTarget(r.Context(), userID, *provisioned)
+		}
+
+		return err
+	}
+
+	// A reconcile of the new edge runs soon after, without waiting for the
+	// scheduled pass. The answer does not wait for it.
+	a.mirror.EdgeCreated(userID, edgeID)
+
+	return api.Write(w, http.StatusCreated, created)
+}
+
+// Audit records one change inside the transaction that makes it. A change
+// calls it after its write succeeded, and the transaction rolls back when
+// it returns an error, so a change that cannot be recorded does not happen.
+// The web routes pass nil. The MCP server passes a recorder that names the
+// token.
+type Audit func(ctx context.Context, action storage.MCPAuditAction, subject uuid.UUID) error
+
+func (audit Audit) record(ctx context.Context, action storage.MCPAuditAction, subject uuid.UUID) error {
+	if audit == nil {
+		return nil
+	}
+
+	if err := audit(ctx, action, subject); err != nil {
+		return fmt.Errorf("httpapi: record audit entry: %w", err)
+	}
+
+	return nil
+}
+
+// storeEdge is the second scope of handleCreateEdge, and the whole of an
+// edge into an existing calendar. The MCP server reaches it through Graph.
+//
+// The scope reads the user's edges and names a calendar in a new one. A
+// teardown of the last edge on that calendar counts the edges and then
+// deletes the calendar, so the two must not interleave. The lock is held
+// for the scope alone, never across a provider call. The release is
+// deferred, so a panic inside the scope, which net/http recovers, does not
+// leave the user's lock held until a restart.
+func (a *app) storeEdge(
+	ctx context.Context,
+	userID uuid.UUID,
+	req createEdgeRequest,
+	sourceID uuid.UUID,
+	level storage.DetailLevel,
+	provisioned *provisionedTarget,
+	audit Audit,
+) (edgeResponse, uuid.UUID, error) {
 	var (
 		created edgeResponse
 		edgeID  uuid.UUID
 	)
 
-	// The second scope reads the user's edges and names a calendar in a new
-	// one. A teardown of the last edge on that calendar counts the edges and
-	// then deletes the calendar, so the two must not interleave. The lock is
-	// held for the scope alone, never across a provider call. The release is
-	// deferred, so a panic inside the scope, which net/http recovers, does
-	// not leave the user's lock held until a restart.
-	err = a.withMirrorLock(r.Context(), userID, func() error {
-		return a.store.WithUser(r.Context(), userID, func(ctx context.Context) error {
+	err := a.withMirrorLock(ctx, userID, func() error {
+		return a.store.WithUser(ctx, userID, func(ctx context.Context) error {
 			reach, err := a.reachable(ctx)
 			if err != nil {
 				return err
@@ -552,6 +599,10 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 				return edgeWriteError(err)
 			}
 
+			if err := audit.record(ctx, storage.MCPAuditActionCreateEdge, stored.ID); err != nil {
+				return err
+			}
+
 			created = edgeFor(stored)
 			created.CreatedCalendar = createdCalendar
 			edgeID = stored.ID
@@ -559,27 +610,19 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		})
 	})
-	if err != nil {
-		if provisioned != nil {
-			a.discardTarget(r.Context(), userID, *provisioned)
-		}
 
-		return err
-	}
-
-	// A reconcile of the new edge runs soon after, without waiting for the
-	// scheduled pass. The answer does not wait for it.
-	a.mirror.EdgeCreated(userID, edgeID)
-
-	return api.Write(w, http.StatusCreated, created)
+	return created, edgeID, err
 }
+
+// busyCode is the code of errMirrorBusy.
+const busyCode = "busy"
 
 // errMirrorBusy answers a request that waited for the user's mirror lock
 // and gave up. A pass or a teardown holds that lock for as long as it
 // talks to a provider, so the answer says to try again, not that anything
 // failed.
 func errMirrorBusy() error {
-	return api.New(http.StatusServiceUnavailable, "busy",
+	return api.New(http.StatusServiceUnavailable, busyCode,
 		"calbridge is still working on this account, try again in a moment").Exposed()
 }
 
@@ -801,46 +844,63 @@ func (a *app) handleUpdateEdge(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 
-		edge, err := a.store.Edges().FindByID(ctx, edgeID)
-		if err != nil {
-			if errors.Is(err, storage.ErrNotFound) {
-				return errEdgeNotFound()
-			}
+		updated, err = a.updateEdgeLevel(ctx, edgeID, level, nil)
 
-			return fmt.Errorf("httpapi: find edge: %w", err)
-		}
-
-		reach, err := a.reachable(ctx)
-		if err != nil {
-			return err
-		}
-
-		// The grant is re-checked against the level being asked for, not
-		// the one already stored: widening an edge is exactly the move a
-		// grant has to stop.
-		edge.DetailLevel = level
-		if err := a.checkWithinGrants(ctx, edge, reach); err != nil {
-			return err
-		}
-
-		stored, err := a.store.Edges().UpdateDetailLevel(ctx, edgeID, level)
-		if err != nil {
-			if errors.Is(err, storage.ErrNotFound) {
-				return errEdgeNotFound()
-			}
-
-			return fmt.Errorf("httpapi: update edge: %w", err)
-		}
-
-		updated = edgeFor(stored)
-		updated.CredentialRefused = a.mirror.CredentialRefused(stored.ID)
-
-		return nil
+		return err
 	}); err != nil {
 		return err
 	}
 
 	return api.Write(w, http.StatusOK, updated)
+}
+
+// updateEdgeLevel is the body of handleUpdateEdge, inside a scope the
+// caller opened. The MCP server reaches it through Graph.
+func (a *app) updateEdgeLevel(
+	ctx context.Context,
+	edgeID uuid.UUID,
+	level storage.DetailLevel,
+	audit Audit,
+) (edgeResponse, error) {
+	edge, err := a.store.Edges().FindByID(ctx, edgeID)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return edgeResponse{}, errEdgeNotFound()
+		}
+
+		return edgeResponse{}, fmt.Errorf("httpapi: find edge: %w", err)
+	}
+
+	reach, err := a.reachable(ctx)
+	if err != nil {
+		return edgeResponse{}, err
+	}
+
+	// The grant is re-checked against the level being asked for, not
+	// the one already stored: widening an edge is exactly the move a
+	// grant has to stop.
+	edge.DetailLevel = level
+	if err := a.checkWithinGrants(ctx, edge, reach); err != nil {
+		return edgeResponse{}, err
+	}
+
+	stored, err := a.store.Edges().UpdateDetailLevel(ctx, edgeID, level)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return edgeResponse{}, errEdgeNotFound()
+		}
+
+		return edgeResponse{}, fmt.Errorf("httpapi: update edge: %w", err)
+	}
+
+	if err := audit.record(ctx, storage.MCPAuditActionUpdateEdge, stored.ID); err != nil {
+		return edgeResponse{}, err
+	}
+
+	updated := edgeFor(stored)
+	updated.CredentialRefused = a.mirror.CredentialRefused(stored.ID)
+
+	return updated, nil
 }
 
 // handleDeleteEdge removes one edge.
@@ -918,78 +978,95 @@ func (a *app) handleCreateGrant(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 
-		level, err := detailLevelFrom(req.MaxDetailLevel)
-		if err != nil {
-			return err
-		}
+		var err error
 
-		calendarID, err := calendarIDFrom(req.CalendarID)
-		if err != nil {
-			return err
-		}
+		created, err = a.createGrant(ctx, userID, req, nil)
 
-		if req.GranteeEmail == "" {
-			return api.Invalid("enter the email address of the account to share with")
-		}
-
-		// Deliberately against the pool rather than the scoped
-		// transaction: it answers for an address that is not the
-		// caller's own, which no scope would admit. See
-		// storage.SharingRepository.
-		granteeID, err := a.store.Sharing().FindUserIDByEmail(ctx, req.GranteeEmail)
-		if err != nil {
-			if errors.Is(err, storage.ErrNotFound) {
-				return api.NotFound("no account exists for this email address")
-			}
-
-			return fmt.Errorf("httpapi: find grantee: %w", err)
-		}
-
-		if granteeID == userID {
-			return api.Invalid("a calendar cannot be shared with its own account")
-		}
-
-		// Scoped, so a calendar belonging to somebody else and one that
-		// never existed are refused identically, and a grant can only
-		// ever name a calendar this user actually owns.
-		if _, err := a.store.Calendars().FindByID(ctx, calendarID); err != nil {
-			if errors.Is(err, storage.ErrNotFound) {
-				return errCalendarNotFound()
-			}
-
-			return fmt.Errorf("httpapi: find calendar: %w", err)
-		}
-
-		grant, err := a.store.CalendarGrants().Create(ctx, storage.CalendarGrant{
-			OwnerUserID:    userID,
-			GranteeUserID:  granteeID,
-			CalendarID:     calendarID,
-			MaxDetailLevel: level,
-		})
-		if err != nil {
-			switch {
-			case errors.Is(err, storage.ErrConflict):
-				return api.Conflict("this calendar is already shared with that account")
-			case errors.Is(err, storage.ErrNotFound):
-				return errCalendarNotFound()
-			default:
-				return fmt.Errorf("httpapi: create grant: %w", err)
-			}
-		}
-
-		created = grantResponse{
-			ID:                grant.ID.String(),
-			CalendarID:        grant.CalendarID.String(),
-			CounterpartyEmail: req.GranteeEmail,
-			MaxDetailLevel:    string(grant.MaxDetailLevel),
-		}
-
-		return nil
+		return err
 	}); err != nil {
 		return err
 	}
 
 	return api.Write(w, http.StatusCreated, created)
+}
+
+// createGrant is the body of handleCreateGrant, inside a scope the caller
+// opened. The MCP server reaches it through Graph.
+func (a *app) createGrant(
+	ctx context.Context,
+	userID uuid.UUID,
+	req createGrantRequest,
+	audit Audit,
+) (grantResponse, error) {
+	level, err := detailLevelFrom(req.MaxDetailLevel)
+	if err != nil {
+		return grantResponse{}, err
+	}
+
+	calendarID, err := calendarIDFrom(req.CalendarID)
+	if err != nil {
+		return grantResponse{}, err
+	}
+
+	if req.GranteeEmail == "" {
+		return grantResponse{}, api.Invalid("enter the email address of the account to share with")
+	}
+
+	// Deliberately against the pool rather than the scoped
+	// transaction: it answers for an address that is not the
+	// caller's own, which no scope would admit. See
+	// storage.SharingRepository.
+	granteeID, err := a.store.Sharing().FindUserIDByEmail(ctx, req.GranteeEmail)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return grantResponse{}, api.NotFound("no account exists for this email address")
+		}
+
+		return grantResponse{}, fmt.Errorf("httpapi: find grantee: %w", err)
+	}
+
+	if granteeID == userID {
+		return grantResponse{}, api.Invalid("a calendar cannot be shared with its own account")
+	}
+
+	// Scoped, so a calendar belonging to somebody else and one that
+	// never existed are refused identically, and a grant can only
+	// ever name a calendar this user actually owns.
+	if _, err := a.store.Calendars().FindByID(ctx, calendarID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return grantResponse{}, errCalendarNotFound()
+		}
+
+		return grantResponse{}, fmt.Errorf("httpapi: find calendar: %w", err)
+	}
+
+	grant, err := a.store.CalendarGrants().Create(ctx, storage.CalendarGrant{
+		OwnerUserID:    userID,
+		GranteeUserID:  granteeID,
+		CalendarID:     calendarID,
+		MaxDetailLevel: level,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, storage.ErrConflict):
+			return grantResponse{}, api.Conflict("this calendar is already shared with that account")
+		case errors.Is(err, storage.ErrNotFound):
+			return grantResponse{}, errCalendarNotFound()
+		default:
+			return grantResponse{}, fmt.Errorf("httpapi: create grant: %w", err)
+		}
+	}
+
+	if err := audit.record(ctx, storage.MCPAuditActionCreateGrant, grant.ID); err != nil {
+		return grantResponse{}, err
+	}
+
+	return grantResponse{
+		ID:                grant.ID.String(),
+		CalendarID:        grant.CalendarID.String(),
+		CounterpartyEmail: req.GranteeEmail,
+		MaxDetailLevel:    string(grant.MaxDetailLevel),
+	}, nil
 }
 
 // handleDeleteGrant revokes one grant. Either side may do it, matching
