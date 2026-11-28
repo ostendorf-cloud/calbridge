@@ -25,15 +25,17 @@ What the code does not do yet, on purpose.
 ## The Google connector is not wired
 
 - `internal/provider/google` implements the connector, but no `main.go` line registers it.
-  The wiring and the connection route belong to issue 51.
+  The registry wiring and the connection route have no issue: decision needed from the owner of
+  the repo. Issue 120 wires the push webhook only.
 - `google.Watcher` opens, renews and stops the push channels. Nothing constructs one yet, so no
   channel exists and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is
-  mounted only when it is set. Changes are read by the reconcile loop alone until issue 51.
+  mounted only when it is set. Changes are read by the reconcile loop alone until issue 120
+  builds the push dependency.
 - A real Google account needs the OAuth verification. Issues 44 and 53 track it.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
   is refused, and the reconcile loop covers the gap until a channel is opened again.
-- The `Watcher` does not rebuild its channels after a restart. Issue 51 decides where it learns
-  which calendars to watch.
+- The `Watcher` does not rebuild its channels after a restart. Where it learns
+  which calendars to watch has no issue: decision needed from the owner of the repo.
 
 ## The Google webhook has no rate limiter
 
@@ -41,7 +43,7 @@ What the code does not do yet, on purpose.
   Every other such route does.
 - Neither existing budget fits. Both are sized for people, not for Google's senders.
 - Sharing the login budget would let a flood of notifications spend what a login needs.
-- A third limiter needs its own configuration and chart values. Issue 51 sizes it when it wires
+- A third limiter needs its own configuration and chart values. Issue 120 sizes it when it wires
   the route. The route is mounted only when `Deps.GooglePush` is set, and nothing sets it yet.
 - Until then the route reads no body and touches no store. It does one map lookup and one
   constant time compare.

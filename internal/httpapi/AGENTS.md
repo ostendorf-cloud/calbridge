@@ -74,7 +74,7 @@ The file's own doc comment writes them out.
 - The Google webhook is the one route reachable without a session that carries no limiter.
   - Neither existing budget fits. Both are sized for people, not for Google's senders. Sharing
     the login budget would also let a flood of notifications spend what a login needs.
-  - A third limiter needs its own configuration and chart values. Issue 51 sizes it when it
+  - A third limiter needs its own configuration and chart values. Issue 120 sizes it when it
     wires the route.
   - Until then the route reads no body, touches no store and does one map lookup and one
     constant time compare. `docs/deliberate-gaps.md` records the exception.
