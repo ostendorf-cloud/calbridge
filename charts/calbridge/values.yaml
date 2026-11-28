@@ -174,6 +174,15 @@ config:
   drainDelay: "5s"
   logLevel: "info"
 
+  # RECONCILE_INTERVAL: how often the sync engine runs its scheduled full
+  # pass. Empty by default, which renders no variable and leaves the
+  # service on its own default (10m). The service accepts 1m to 24h.
+  # values.schema.json is narrower on purpose: it takes one whole number
+  # and one unit, m, h or d, so it can check the bounds exactly, for
+  # example "30m", "6h" or "1d". "90s" and "1h30m" are valid for the
+  # service but refused here.
+  reconcileInterval: ""
+
   # TRUSTED_PROXY_CIDRS: comma separated CIDRs (or bare addresses) the
   # rate limiters trust to have appended the real client address to
   # X-Forwarded-For. Empty by default, which keys them on the TCP peer:

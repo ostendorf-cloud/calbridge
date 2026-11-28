@@ -56,6 +56,12 @@ spec:
               value: {{ .Values.config.logLevel | quote }}
             - name: DRAIN_DELAY
               value: {{ .Values.config.drainDelay | quote }}
+            # Rendered only when set: an unset value leaves the service on
+            # its own default, so the chart never repeats it.
+            {{- with .Values.config.reconcileInterval }}
+            - name: RECONCILE_INTERVAL
+              value: {{ . | quote }}
+            {{- end }}
             # No credentials here: internal/config.Config.DatabaseURL
             # carries no credentials by its own contract; DATABASE_USER
             # and DATABASE_PASSWORD below are assembled into a real

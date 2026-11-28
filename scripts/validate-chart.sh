@@ -67,6 +67,7 @@ names=(
   "landing service account disabled"
   "application ingress and landing httproute together"
   "registration closed"
+  "reconcile interval set"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -84,6 +85,7 @@ sets=(
   "${baseline},landing.serviceAccount.create=false"
   "${baseline},ingress.enabled=true,ingress.className=nginx,ingress.hosts[0].host=app.calbridge.example.org,ingress.hosts[0].paths[0].path=/,ingress.hosts[0].paths[0].pathType=Prefix,landing.httproute.enabled=true,landing.httproute.parentRefs[0].name=eg"
   "${baseline},config.registrationClosed=true"
+  "${baseline},config.reconcileInterval=30m"
 )
 
 for i in "${!names[@]}"; do
@@ -137,6 +139,8 @@ if [ "$mode" = "lint" ]; then
     "landing.config.operator.postalCode whitespace only"
     "landing.config.operator.city whitespace only"
     "landing.config.operator.email whitespace only"
+    "config.reconcileInterval below the service minimum of one minute"
+    "config.reconcileInterval above the service maximum of 24 hours"
   )
 
   fail_sets=(
@@ -160,6 +164,8 @@ if [ "$mode" = "lint" ]; then
     "${baseline},landing.config.operator.postalCode=   "
     "${baseline},landing.config.operator.city=   "
     "${baseline},landing.config.operator.email=   "
+    "${baseline},config.reconcileInterval=30s"
+    "${baseline},config.reconcileInterval=25h"
   )
 
   fail_messages=(
@@ -183,6 +189,8 @@ if [ "$mode" = "lint" ]; then
     "at '/landing/config/operator/postalCode': '   ' does not match pattern"
     "at '/landing/config/operator/city': '   ' does not match pattern"
     "at '/landing/config/operator/email': '   ' does not match pattern"
+    "at '/config/reconcileInterval': '30s' does not match pattern"
+    "at '/config/reconcileInterval': '25h' does not match pattern"
   )
 
   for i in "${!fail_names[@]}"; do
