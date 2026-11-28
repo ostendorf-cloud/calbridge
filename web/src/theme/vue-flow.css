@@ -41,6 +41,12 @@
   stroke-dasharray: 6 4;
 }
 
+.vue-flow__edge.edge-credential-refused.selected .vue-flow__edge-path,
+.vue-flow__edge.edge-credential-refused:focus .vue-flow__edge-path,
+.vue-flow__edge.edge-credential-refused:focus-visible .vue-flow__edge-path {
+  stroke: var(--color-accent-strong);
+}
+
 .vue-flow__edge.edge-credential-refused .vue-flow__edge-text {
   fill: var(--color-danger-text);
 }
