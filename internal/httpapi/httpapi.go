@@ -99,6 +99,9 @@
 //	DELETE /api/v1/edges/{id}                       removes one edge
 //	POST   /api/v1/grants                           shares one calendar with another account, up to a detail level
 //	DELETE /api/v1/grants/{id}                      revokes one grant, from either side
+//	POST   /api/v1/connections/google/start         answers the consent address, when Deps.Connections is set
+//	GET    /api/v1/connections/google/callback      finishes the consent and redirects to the SPA
+//	DELETE /api/v1/connections/{id}                 removes a connection, 409 while edges or shares use it
 //
 // A login starts a session cookie, /me answers with the session's own
 // csrf_token, and every unsafe route spends it. Both login paths end at
@@ -347,6 +350,13 @@ type Deps struct {
 	// deployment without a Google connector exposes nothing extra.
 	GooglePush PushNotifier
 
+	// Connections links and unlinks provider accounts: the start and
+	// callback routes of a consent flow and the delete route. Nil, the
+	// default, mounts none of them. Start answers 404 while no connector
+	// signs in through a consent screen, and delete works for any
+	// connection of the caller.
+	Connections Connections
+
 	// Now is the clock the TOTP check runs against. Nil is time.Now; a
 	// test passes a fixed one.
 	Now func() time.Time
@@ -484,6 +494,8 @@ func NewHandler(d Deps) (Handlers, error) {
 		csrfKey:            csrfKey,
 		store:              d.Store,
 		mirror:             d.Mirror,
+		connections:        d.Connections,
+		logins:             logins,
 		local:              auth.NewLocal(d.Store, d.Now, authOptions...),
 		logger:             d.Logger,
 		registrationClosed: d.RegistrationClosed,
@@ -606,6 +618,16 @@ func NewHandler(d Deps) (Handlers, error) {
 		mux.Handle("GET "+ProviderCallbackPath(id), openRoute(handlers.Callback()))
 	}
 
+	// The connection routes. The callback is a top level navigation back
+	// from the provider, so it is an openRoute like a sign-in callback and
+	// finds its user in the session cookie, which is SameSite Lax. Start
+	// and delete are ordinary routes behind the CSRF protector.
+	if d.Connections != nil {
+		mux.Handle("POST "+GoogleConnectionStartPath, route(api.Handle(a.handleStartConnection)))
+		mux.Handle("GET "+GoogleConnectionCallbackPath, openRoute(api.Handle(a.handleConnectionCallback)))
+		mux.Handle("DELETE /api/v1/connections/{id}", route(api.Handle(a.handleDeleteConnection)))
+	}
+
 	// Google's push notifications carry no session and no CSRF token, so
 	// the route sits outside the protector. The channel's own random
 	// token, checked in constant time, is its authentication.
@@ -674,7 +696,14 @@ type app struct {
 	store    Store
 	mirror   Mirror
 	local    *auth.Local
-	logger   *slog.Logger
+
+	// connections and logins serve the connection routes. logins is the
+	// codec the sign-in providers use, so a flow in flight shares its
+	// cookie.
+	connections Connections
+	logins      *session.Codec
+
+	logger *slog.Logger
 
 	// registrationClosed is what GET /api/v1/auth/providers reports as
 	// registration_open, inverted, for the SPA to hide its signup offer.
