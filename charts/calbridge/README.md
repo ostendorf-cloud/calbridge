@@ -266,9 +266,11 @@ Google can tell the service that a calendar changed instead of waiting for the n
 reconcile. It sends a request to `POST /api/v1/hooks/google`. A notification carries no change data.
 It only starts one more full pass, which reads every calendar the way the schedule does.
 
-- `config.webhook.baseUrl` turns the route on. It is the public HTTPS base URL, for example
-  `https://calbridge.example.com`, and the service appends the route to it.
+- `config.webhook.baseUrl` turns the route on, together with `config.googleCalendar.clientId`.
+  It is the public HTTPS base URL, for example `https://calbridge.example.com`, and the service
+  appends the route to it.
 - Empty, the default, mounts no route and the scheduled reconcile alone keeps calendars current.
+  Without `config.googleCalendar.clientId` the route is not mounted either, whatever the base URL.
 - Google delivers over HTTPS only. The service refuses another scheme, a path, a query and
   credentials at start.
 - It is not `config.authBaseUrl`. A sign-in setup may run over plain HTTP, where push cannot.
