@@ -241,6 +241,26 @@ func (r *fakeEdges) ListByCalendar(ctx context.Context, calendarID uuid.UUID) ([
 	return out, nil
 }
 
+// CountNamingCalendar counts past the scope, the way
+// edges_naming_calendar does: the edges of every user count.
+func (r *fakeEdges) CountNamingCalendar(ctx context.Context, calendarID, exceptEdgeID uuid.UUID) (int64, error) {
+	if _, err := scopeOf(ctx); err != nil {
+		return 0, err
+	}
+
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	var count int64
+	for id, edge := range r.store.edges {
+		if id != exceptEdgeID && (edge.SourceCalendarID == calendarID || edge.TargetCalendarID == calendarID) {
+			count++
+		}
+	}
+
+	return count, nil
+}
+
 func (r *fakeEdges) UpdateDetailLevel(ctx context.Context, id uuid.UUID, level storage.DetailLevel) (storage.Edge, error) {
 	edge, err := r.FindByID(ctx, id)
 	if err != nil {

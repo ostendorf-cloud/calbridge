@@ -138,6 +138,7 @@ $$;`
 GRANT USAGE ON SCHEMA public TO ` + syncTestRole + `;
 GRANT SELECT, INSERT, UPDATE ON users TO ` + syncTestRole + `;
 GRANT EXECUTE ON FUNCTION users_find_by_email(text) TO ` + syncTestRole + `;
+GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO ` + syncTestRole + `;
 GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO ` + syncTestRole + `;
 GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO ` + syncTestRole + `;`
 

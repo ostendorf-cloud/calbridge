@@ -306,6 +306,28 @@ func (r *edges) ListByCalendar(ctx context.Context, calendarID uuid.UUID) ([]sto
 	return found, nil
 }
 
+// CountNamingCalendar implements storage.EdgeRepository. It needs a scope
+// and then counts past it, like edges_naming_calendar: the edges of every
+// user count, and only the count leaves.
+func (r *edges) CountNamingCalendar(_ context.Context, calendarID, exceptEdgeID uuid.UUID) (int64, error) {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	if _, err := r.store.scoped(); err != nil {
+		return 0, err
+	}
+
+	var count int64
+
+	for id, edge := range r.store.edges {
+		if id != exceptEdgeID && (edge.SourceCalendarID == calendarID || edge.TargetCalendarID == calendarID) {
+			count++
+		}
+	}
+
+	return count, nil
+}
+
 // UpdateDetailLevel implements storage.EdgeRepository.
 func (r *edges) UpdateDetailLevel(
 	_ context.Context,

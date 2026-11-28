@@ -15,11 +15,15 @@ It is the only package meant to know what a detail level means.
   position and no delivered notification.
 - The teardown of an edge removes every event it wrote, the edge row included. That holds for
   an edge whose grant was revoked too.
-- The teardown removes a managed target calendar only when no other edge of the user names it,
-  as source or as target. The calendar then outlives the first teardown and goes with the last.
-  The check reads in the edge user's scope, so an edge of another user is not seen.
-  Check and delete are not one transaction: two teardowns of the last two edges can both keep
-  the calendar, which leaks it and never deletes one in use.
+- The teardown removes a managed calendar, its target or its source, only when no other edge
+  names it, as source or as target. The calendar then outlives the first teardown and goes with
+  the last, whichever edge that is. A calendar the user picked is never removed.
+  The check counts the edges of every user, through `EdgeRepository.CountNamingCalendar`, so an
+  edge another user holds over a shared calendar keeps it too.
+  Check and delete are not one transaction. The caller serialises them per user under the mirror
+  lock, which edge creation takes too, so the edges of one user cannot change between the two.
+  Two teardowns of the last edges of two users can still both keep the calendar. That leaks it
+  and never deletes one in use.
 - A mirrored event edited by hand in the target is overwritten on the next reconcile.
 - A revoked grant takes the edge with it. See `docs/adr/`.
 

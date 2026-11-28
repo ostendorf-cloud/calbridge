@@ -11,6 +11,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const countEdgesNamingCalendar = `-- name: CountEdgesNamingCalendar :one
+
+SELECT edges_naming_calendar($1, $2)::bigint AS edge_count
+`
+
+type CountEdgesNamingCalendarParams struct {
+	CalendarID   uuid.UUID
+	ExceptEdgeID uuid.UUID
+}
+
+// The one edges read that is not scoped to the asking user. It counts the
+// edges of every user that name one calendar, other than the edge given,
+// through edges_naming_calendar, a SECURITY DEFINER function that returns
+// the count and no row; see db/migrations. internal/sync asks it before it
+// removes a managed calendar, which an edge of another user may still use.
+func (q *Queries) CountEdgesNamingCalendar(ctx context.Context, arg CountEdgesNamingCalendarParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countEdgesNamingCalendar, arg.CalendarID, arg.ExceptEdgeID)
+	var edge_count int64
+	err := row.Scan(&edge_count)
+	return edge_count, err
+}
+
 const createEdge = `-- name: CreateEdge :one
 
 INSERT INTO edges (user_id, source_calendar_id, target_calendar_id, detail_level)

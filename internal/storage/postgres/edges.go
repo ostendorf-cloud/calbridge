@@ -91,6 +91,27 @@ func (r *edgeRepository) ListByCalendar(ctx context.Context, calendarID uuid.UUI
 	return edges, nil
 }
 
+// CountNamingCalendar implements storage.EdgeRepository. It counts the
+// edges of every user through edges_naming_calendar, a SECURITY DEFINER
+// function, so row level security does not hide another user's edge from
+// it. It still runs in the caller's transaction and needs its scope.
+func (r *edgeRepository) CountNamingCalendar(ctx context.Context, calendarID, exceptEdgeID uuid.UUID) (int64, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	count, err := sqlcgen.New(tx).CountEdgesNamingCalendar(ctx, sqlcgen.CountEdgesNamingCalendarParams{
+		CalendarID:   calendarID,
+		ExceptEdgeID: exceptEdgeID,
+	})
+	if err != nil {
+		return 0, mapReadError(err)
+	}
+
+	return count, nil
+}
+
 // UpdateDetailLevel implements storage.EdgeRepository.
 func (r *edgeRepository) UpdateDetailLevel(ctx context.Context, id uuid.UUID, detailLevel storage.DetailLevel) (storage.Edge, error) {
 	tx, err := txFromContext(ctx)

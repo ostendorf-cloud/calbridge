@@ -32,6 +32,15 @@ WHERE (source_calendar_id = $1 OR target_calendar_id = $1)
   AND user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
 ORDER BY created_at;
 
+-- The one edges read that is not scoped to the asking user. It counts the
+-- edges of every user that name one calendar, other than the edge given,
+-- through edges_naming_calendar, a SECURITY DEFINER function that returns
+-- the count and no row; see db/migrations. internal/sync asks it before it
+-- removes a managed calendar, which an edge of another user may still use.
+
+-- name: CountEdgesNamingCalendar :one
+SELECT edges_naming_calendar(sqlc.arg(calendar_id), sqlc.arg(except_edge_id))::bigint AS edge_count;
+
 -- name: UpdateEdgeDetailLevel :one
 UPDATE edges
 SET detail_level = $2,

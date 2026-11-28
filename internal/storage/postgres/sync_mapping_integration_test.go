@@ -361,3 +361,102 @@ func TestEdgeListByCalendar(t *testing.T) {
 		}
 	})
 }
+
+// TestEdgeCountNamingCalendar holds down what the teardown of a managed
+// calendar asks: how many edges of any user name it. The grantee's edge
+// reads the owner's calendar across a grant, so under row level security
+// the owner's scope lists none of it, and the count has to see it anyway.
+func TestEdgeCountNamingCalendar(t *testing.T) {
+	adminURL := requireDatabaseURL(t)
+
+	ctx := context.Background()
+
+	adminPool, err := pgxpool.New(ctx, adminURL)
+	if err != nil {
+		t.Fatalf("open admin pool: %v", err)
+	}
+	t.Cleanup(adminPool.Close)
+
+	store := restrictedStore(ctx, t, adminPool, adminURL)
+	fixture := seedSharing(ctx, t, store)
+
+	var granteeEdge storage.Edge
+
+	if err := store.WithUser(ctx, fixture.grantee.ID, func(ctx context.Context) error {
+		var err error
+		granteeEdge, err = store.Edges().Create(ctx, storage.Edge{
+			UserID:           fixture.grantee.ID,
+			SourceCalendarID: fixture.ownerCalendar.ID,
+			TargetCalendarID: fixture.granteeCalendar.ID,
+			DetailLevel:      fixture.grantDetailLevel,
+		})
+
+		return err
+	}); err != nil {
+		t.Fatalf("create the grantee's edge: %v", err)
+	}
+
+	count := func(t *testing.T, scope uuid.UUID, calendarID, except uuid.UUID) int64 {
+		t.Helper()
+
+		var got int64
+
+		if err := store.WithUser(ctx, scope, func(ctx context.Context) error {
+			var err error
+			got, err = store.Edges().CountNamingCalendar(ctx, calendarID, except)
+
+			return err
+		}); err != nil {
+			t.Fatalf("count the edges over calendar %s: %v", calendarID, err)
+		}
+
+		return got
+	}
+
+	t.Run("the owner's scope lists none of the grantee's edge", func(t *testing.T) {
+		var listed []storage.Edge
+
+		if err := store.WithUser(ctx, fixture.owner.ID, func(ctx context.Context) error {
+			var err error
+			listed, err = store.Edges().ListByCalendar(ctx, fixture.ownerCalendar.ID)
+
+			return err
+		}); err != nil {
+			t.Fatalf("list edges: %v", err)
+		}
+
+		if len(listed) != 0 {
+			t.Fatalf("edges the owner lists over their calendar: got %d, want none", len(listed))
+		}
+	})
+
+	t.Run("an edge of another user counts, as source and as target", func(t *testing.T) {
+		for name, calendarID := range map[string]uuid.UUID{
+			"source": fixture.ownerCalendar.ID,
+			"target": fixture.granteeCalendar.ID,
+		} {
+			if got := count(t, fixture.owner.ID, calendarID, uuid.Nil); got != 1 {
+				t.Errorf("edges over the %s calendar counted from the owner's scope: got %d, want 1", name, got)
+			}
+		}
+	})
+
+	t.Run("the edge given is left out", func(t *testing.T) {
+		if got := count(t, fixture.grantee.ID, fixture.ownerCalendar.ID, granteeEdge.ID); got != 0 {
+			t.Fatalf("edges over the calendar besides the grantee's own: got %d, want none", got)
+		}
+	})
+
+	t.Run("a calendar no edge names has none", func(t *testing.T) {
+		if got := count(t, fixture.owner.ID, uuid.New(), uuid.Nil); got != 0 {
+			t.Fatalf("edges over an unknown calendar: got %d, want none", got)
+		}
+	})
+
+	t.Run("CountNamingCalendar refuses a call with no user scope", func(t *testing.T) {
+		_, err := store.Edges().CountNamingCalendar(ctx, fixture.ownerCalendar.ID, uuid.Nil)
+		if !errors.Is(err, storage.ErrNoUserScope) {
+			t.Fatalf("got %v, want %v", err, storage.ErrNoUserScope)
+		}
+	})
+}

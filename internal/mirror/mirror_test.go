@@ -46,6 +46,13 @@ type fakeEngine struct {
 	// gate, when set, holds every pass over an edge until it is closed, so a
 	// test can keep a pass over one user running.
 	gate chan struct{}
+
+	// overlap, when set, makes DeleteEdge remove the target calendar the way
+	// the engine does, after waiting up to this long for a second teardown.
+	// calendarRemovals records each removal.
+	overlap          time.Duration
+	waiter           chan struct{}
+	calendarRemovals []uuid.UUID
 }
 
 func newFakeEngine(store *storagetest.Store) *fakeEngine {
@@ -128,7 +135,75 @@ func (f *fakeEngine) DeleteEdge(ctx context.Context, b sync.Binding) (sync.Repor
 		return sync.Report{}, err
 	}
 
-	return sync.Report{}, f.removeEdge(ctx, b.Edge)
+	if err := f.removeEdge(ctx, b.Edge); err != nil {
+		return sync.Report{}, err
+	}
+
+	if f.overlap > 0 {
+		return f.removeLastCalendar(ctx, b)
+	}
+
+	return sync.Report{}, nil
+}
+
+// removeLastCalendar models the engine's check then delete: the target
+// calendar goes at the provider when no other edge names it. The pause
+// between the row going and the count is what lets two teardowns that run
+// at once both see no edge left.
+func (f *fakeEngine) removeLastCalendar(ctx context.Context, b sync.Binding) (sync.Report, error) {
+	f.meetPartner()
+
+	var others int64
+
+	err := f.store.WithUser(ctx, b.Edge.UserID, func(ctx context.Context) error {
+		count, err := f.store.Edges().CountNamingCalendar(ctx, b.Edge.TargetCalendarID, b.Edge.ID)
+		others = count
+
+		return err
+	})
+	if err != nil {
+		return sync.Report{}, err
+	}
+
+	if others > 0 {
+		return sync.Report{}, nil
+	}
+
+	f.mu.Lock()
+	f.calendarRemovals = append(f.calendarRemovals, b.Edge.TargetCalendarID)
+	f.mu.Unlock()
+
+	return sync.Report{CalendarDeleted: true}, nil
+}
+
+// meetPartner holds a teardown for up to overlap, until a second one
+// arrives. A teardown the service serialises meets no partner and goes on
+// alone once the time is up.
+func (f *fakeEngine) meetPartner() {
+	f.mu.Lock()
+
+	if f.waiter != nil {
+		close(f.waiter)
+		f.waiter = nil
+		f.mu.Unlock()
+
+		return
+	}
+
+	waiter := make(chan struct{})
+	f.waiter = waiter
+
+	f.mu.Unlock()
+
+	select {
+	case <-waiter:
+	case <-time.After(f.overlap):
+		f.mu.Lock()
+		if f.waiter == waiter {
+			f.waiter = nil
+		}
+		f.mu.Unlock()
+	}
 }
 
 func (f *fakeEngine) EnforceGrants(ctx context.Context, grant storage.CalendarGrant) (sync.Report, error) {
@@ -512,6 +587,135 @@ func TestService_Run(t *testing.T) {
 			service.EdgeCreated(w.grantee, uuid.New())
 			service.GrantRevoked(w.grant)
 		}
+	})
+}
+
+func TestService_DeleteEdge_twoTeardownsOfTheLastEdgesRemoveTheCalendarOnce(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	w := newWorld(t)
+	writer := w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+	reader := w.edge(ctx, t, w.shared.ID, storage.DetailLevelFull)
+	engine := newFakeEngine(w.store)
+	engine.overlap = 200 * time.Millisecond
+	service := newService(t, w, w.store, engine)
+
+	var group stdsync.WaitGroup
+
+	errs := make(chan error, 2)
+
+	for _, edge := range []storage.Edge{writer, reader} {
+		group.Add(1)
+
+		go func() {
+			defer group.Done()
+
+			errs <- service.DeleteEdge(ctx, w.grantee, edge.ID)
+		}()
+	}
+
+	group.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("DeleteEdge() error = %v", err)
+		}
+	}
+
+	engine.mu.Lock()
+	removals := append([]uuid.UUID(nil), engine.calendarRemovals...)
+	engine.mu.Unlock()
+
+	if len(removals) != 1 || removals[0] != w.target.ID {
+		t.Errorf("the target calendar was removed %v, want once", removals)
+	}
+}
+
+func TestService_Lock(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	t.Run("holds a teardown of the same user until it is released", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		edge := w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		service := newService(t, w, w.store, engine)
+
+		unlock, err := service.Lock(ctx, w.grantee)
+		if err != nil {
+			t.Fatalf("Lock() error = %v", err)
+		}
+
+		done := make(chan error, 1)
+
+		go func() { done <- service.DeleteEdge(ctx, w.grantee, edge.ID) }()
+
+		select {
+		case err := <-done:
+			unlock()
+			t.Fatalf("DeleteEdge() returned %v while the lock was held", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+
+		unlock()
+
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("DeleteEdge() error = %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("DeleteEdge() did not run after the lock was released")
+		}
+	})
+
+	t.Run("ends the wait with the context", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		service := newService(t, w, w.store, newFakeEngine(w.store))
+
+		unlock, err := service.Lock(ctx, w.grantee)
+		if err != nil {
+			t.Fatalf("Lock() error = %v", err)
+		}
+		defer unlock()
+
+		waitCtx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		defer cancel()
+
+		if _, err := service.Lock(waitCtx, w.grantee); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Lock() error = %v, want %v", err, context.DeadlineExceeded)
+		}
+	})
+
+	t.Run("leaves another user free", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		service := newService(t, w, w.store, newFakeEngine(w.store))
+
+		unlock, err := service.Lock(ctx, w.grantee)
+		if err != nil {
+			t.Fatalf("Lock() error = %v", err)
+		}
+		defer unlock()
+
+		waitCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+
+		other, err := service.Lock(waitCtx, w.owner)
+		if err != nil {
+			t.Fatalf("Lock() of another user error = %v", err)
+		}
+
+		other()
 	})
 }
 

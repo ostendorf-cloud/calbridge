@@ -152,11 +152,20 @@ type SharingRepository interface {
 // ListByCalendar answers the question internal/sync asks when a grant is
 // revoked: which of this user's edges touch that calendar, on either
 // side, and therefore have to stop and give back what they wrote.
+//
+// CountNamingCalendar is the one method that reads past the scope. It
+// counts the edges of every user, other than exceptEdgeID, that name the
+// calendar as source or as target, and returns the count and no row. A
+// calendar shared across a grant is named by edges of more than one user,
+// and the check before a managed calendar is removed has to see all of
+// them. The scope still has to exist, so a call outside WithUser fails
+// like every other method.
 type EdgeRepository interface {
 	Create(ctx context.Context, edge Edge) (Edge, error)
 	FindByID(ctx context.Context, id uuid.UUID) (Edge, error)
 	List(ctx context.Context) ([]Edge, error)
 	ListByCalendar(ctx context.Context, calendarID uuid.UUID) ([]Edge, error)
+	CountNamingCalendar(ctx context.Context, calendarID, exceptEdgeID uuid.UUID) (int64, error)
 	UpdateDetailLevel(ctx context.Context, id uuid.UUID, detailLevel DetailLevel) (Edge, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
