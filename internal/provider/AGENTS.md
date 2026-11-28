@@ -75,8 +75,8 @@
   connector never sleeps or retries it.
 - A link in a response, such as `@odata.nextLink`, is followed only when it names `https` and
   `graph.microsoft.com` under `/v1.0`.
-- The connector marks a calendar it created with the name suffix ` (calbridge)`. It deletes only a
-  calendar that is editable, not the default and carries the suffix.
+- The connector marks a calendar it created with the name suffix `(calbridge)`, set off by one
+  space. It deletes only a calendar that is editable, not the default and carries the suffix.
 - Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
 
 ## providertest
