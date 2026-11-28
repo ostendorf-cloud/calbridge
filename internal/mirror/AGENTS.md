@@ -22,6 +22,12 @@ copies. This package decides when that happens and what the engine reaches a pro
 
 - A scheduled pass every `RECONCILE_INTERVAL`, and one at start. This is the floor. It needs no
   notification to have arrived.
+- A push notification calls `Service.Trigger`, which asks for one more full pass and never
+  blocks. It reads no calendar id, so it reconciles every edge, the same pass the schedule makes.
+  - Calls while one is pending are one request.
+  - Two triggered passes start at least `Options.TriggerGap` apart, ten seconds by default.
+    The gap is what keeps a stream of notifications from becoming a request rate at the providers.
+  - A scheduled pass also answers a request that is still waiting.
 - A queued pass over one edge after the API creates it.
 - A queued `EnforceGrants` after the API revokes a grant. It runs here because the covered edges
   belong to the grantee, outside the owner's scope.

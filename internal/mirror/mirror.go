@@ -10,11 +10,19 @@
 //
 // # What triggers a pass
 //
-// Three things, in order of how much the system relies on them.
+// Four things, in order of how much the system relies on them.
 //
 // A schedule is the floor. Every Interval, Run reconciles every edge of
 // every user who owns one. It depends on no notification having arrived,
 // which is the property internal/sync's full reconcile exists to give.
+//
+// A push notification shortens the wait. Trigger asks for one more full
+// pass and never blocks. Any number of calls while a pass runs or waits
+// become one pass, and two triggered passes start at least TriggerGap
+// apart, so a stream of notifications can cost a pass every TriggerGap and
+// no more. A notification names a calendar, but this trigger does not read
+// it: it reconciles every edge, the same pass the schedule makes. Lost
+// notifications cost a delay, because the schedule runs anyway.
 //
 // Creating an edge queues a pass over that edge, so a person drawing one
 // does not wait a whole interval to see it work.
@@ -55,6 +63,11 @@ const (
 	// drops the trigger and logs it, because the scheduled pass covers
 	// whatever the trigger would have.
 	queueSize = 64
+	// defaultTriggerGap is the least time between the start of one pass
+	// and the start of a pass Trigger asked for. A full pass reads every
+	// calendar of every edge, so the gap is what keeps a stream of push
+	// notifications from becoming a request rate against the providers.
+	defaultTriggerGap = 10 * time.Second
 )
 
 // Engine is the part of internal/sync the service drives.
@@ -93,6 +106,9 @@ type Options struct {
 	// OAuth connects and removes accounts of the provider that signs in
 	// through a consent screen. Nil means no such connection is offered.
 	OAuth OAuth
+	// TriggerGap is the least time between the start of a pass and the
+	// start of one that Trigger asked for. Zero or less is ten seconds.
+	TriggerGap time.Duration
 	// Logger receives what a pass survives. Nil discards it.
 	Logger *slog.Logger
 }
@@ -106,7 +122,12 @@ type Service struct {
 	interval time.Duration
 	pusher   Pusher
 	oauth    OAuth
+	gap      time.Duration
 	log      *slog.Logger
+
+	// trigger holds at most one pending request for a pass, which is what
+	// makes any number of Trigger calls one pass.
+	trigger chan struct{}
 
 	jobs  chan job
 	locks stdsync.Map
@@ -149,6 +170,11 @@ func New(opts Options) (*Service, error) {
 		logger = slog.New(slog.DiscardHandler)
 	}
 
+	gap := opts.TriggerGap
+	if gap <= 0 {
+		gap = defaultTriggerGap
+	}
+
 	return &Service{
 		store:    opts.Store,
 		engine:   opts.Engine,
@@ -156,30 +182,81 @@ func New(opts Options) (*Service, error) {
 		interval: opts.Interval,
 		pusher:   opts.Pusher,
 		oauth:    opts.OAuth,
+		gap:      gap,
 		log:      logger,
+		trigger:  make(chan struct{}, 1),
 		jobs:     make(chan job, queueSize),
 		refused:  map[uuid.UUID]struct{}{},
 	}, nil
 }
 
 // Run works until ctx ends: one full pass at start, then one every
-// interval, with the queued triggers handled between them. It returns nil
-// when ctx ends.
+// interval, with the queued triggers handled between them. A Trigger
+// makes one more full pass, held back until the gap since the last pass
+// start has gone by. It returns nil when ctx ends.
 func (s *Service) Run(ctx context.Context) error {
 	ticker := time.NewTicker(s.interval)
 	defer ticker.Stop()
 
-	s.Pass(ctx)
+	var (
+		lastPass time.Time
+		// wait is the timer of a requested pass that is held back by the
+		// gap, and due is its channel. Both are nil while none waits.
+		wait *time.Timer
+		due  <-chan time.Time
+	)
+
+	defer func() {
+		if wait != nil {
+			wait.Stop()
+		}
+	}()
+
+	pass := func() {
+		lastPass = time.Now()
+		s.Pass(ctx)
+	}
+
+	// A scheduled pass reads everything a requested one would, so it also
+	// answers a request that was still waiting.
+	scheduled := func() {
+		if wait != nil {
+			wait.Stop()
+			wait, due = nil, nil
+		}
+
+		pass()
+	}
+
+	scheduled()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			s.Pass(ctx)
+			scheduled()
+		case <-s.trigger:
+			if wait == nil {
+				wait = time.NewTimer(max(0, s.gap-time.Since(lastPass)))
+				due = wait.C
+			}
+		case <-due:
+			wait, due = nil, nil
+			pass()
 		case queued := <-s.jobs:
 			s.handle(ctx, queued)
 		}
+	}
+}
+
+// Trigger asks for one more full pass, as a push notification does. It
+// never blocks and keeps no count: a call while one is already pending is
+// the same request.
+func (s *Service) Trigger() {
+	select {
+	case s.trigger <- struct{}{}:
+	default:
 	}
 }
 
