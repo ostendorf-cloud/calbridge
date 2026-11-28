@@ -191,6 +191,11 @@ type Connector struct {
 	mu sync.Mutex
 	// tokens holds the access token of each connection, keyed by connection.
 	tokens map[string]accessToken
+	// generations counts the revocations of each connection. A refresh notes
+	// the count before it asks the platform, and stores its answer only if
+	// the count is still the same. A connection never revoked has no entry,
+	// which reads as zero.
+	generations map[string]uint64
 }
 
 // String renders the connector without the OAuth client secret or any token
@@ -240,9 +245,10 @@ func WithRotation(hook RotationHook) Option {
 // New returns a connector.
 func New(opts ...Option) *Connector {
 	c := &Connector{
-		client: defaultClient(nil),
-		now:    time.Now,
-		tokens: make(map[string]accessToken),
+		client:      defaultClient(nil),
+		now:         time.Now,
+		tokens:      make(map[string]accessToken),
+		generations: make(map[string]uint64),
 	}
 	for _, opt := range opts {
 		opt(c)

@@ -683,6 +683,42 @@ func TestConnector_Revoke_DropsTheAccessTokenWhicheverCredentialIsPassed(t *test
 	}
 }
 
+func TestConnector_Revoke_DuringARefreshIsNotUndoneWhenItReturns(t *testing.T) {
+	t.Parallel()
+
+	s := newFakeServer()
+	c, cred := newConnector(t, s)
+	s.on(http.MethodGet, calendarsURL, reply(http.StatusOK, emptyList))
+	// The first refresh is still in flight when the connection is revoked.
+	s.on(http.MethodPost, tokenEndpoint, sequence(
+		func(req call) answer {
+			if err := c.Revoke(context.Background(), cred); !errors.Is(err, microsoft.ErrGrantRemains) {
+				t.Errorf("revoke: got %v, want ErrGrantRemains", err)
+			}
+
+			return tokenGrant(grantedScope, "")(req)
+		},
+		tokenGrant(grantedScope, ""),
+	))
+
+	if _, err := c.Calendars(context.Background(), cred); err != nil {
+		t.Fatalf("calendars: %v", err)
+	}
+	if n := c.CachedTokens(); n != 0 {
+		t.Fatalf("%d cache entries after the refresh returned, want 0: the revoke was undone", n)
+	}
+
+	if _, err := c.Calendars(context.Background(), cred); err != nil {
+		t.Fatalf("calendars after the revoke: %v", err)
+	}
+	if n := s.count(http.MethodPost, tokenEndpoint); n != 2 {
+		t.Errorf("%d token requests, want 2: the token of the revoked refresh must not be served", n)
+	}
+	if n := c.CachedTokens(); n != 1 {
+		t.Errorf("%d cache entries after a refresh begun after the revoke, want 1", n)
+	}
+}
+
 func TestConnector_Revoke_Refusals(t *testing.T) {
 	t.Parallel()
 

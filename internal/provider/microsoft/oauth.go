@@ -259,6 +259,7 @@ func (c *Connector) Revoke(_ context.Context, cred provider.Credential) error {
 func (c *Connector) accessTokenFor(ctx context.Context, mc Credential) (string, error) {
 	c.mu.Lock()
 	cached, ok := c.tokens[mc.connection]
+	generation := c.generations[mc.connection]
 	c.mu.Unlock()
 	// An entry of another grant of the same connection is no hit.
 	ok = ok && cached.knows(mc.refreshToken)
@@ -297,13 +298,17 @@ func (c *Connector) accessTokenFor(ctx context.Context, mc Credential) (string, 
 		}
 	}
 
-	return c.storeFor(mc, used, tok), nil
+	return c.storeFor(mc, used, generation, tok), nil
 }
 
 // store caches the access token of one response for a credential and
 // returns its value.
 func (c *Connector) store(mc Credential, tok tokenResponse) string {
-	return c.storeFor(mc, mc.refreshToken, tok)
+	c.mu.Lock()
+	generation := c.generations[mc.connection]
+	c.mu.Unlock()
+
+	return c.storeFor(mc, mc.refreshToken, generation, tok)
 }
 
 // storeFor caches the access token of one response as the connection's one
@@ -313,7 +318,12 @@ func (c *Connector) store(mc Credential, tok tokenResponse) string {
 // behind. The credential the caller holds stays known, so a caller that has
 // not loaded the rotated credential finds the entry instead of refreshing a
 // second time.
-func (c *Connector) storeFor(mc Credential, used string, tok tokenResponse) string {
+//
+// generation is the connection's revocation count from before the request
+// that produced tok started. When a revocation has bumped it since, the
+// response belongs to a grant the caller dropped, so it is returned for the
+// call in flight and never cached.
+func (c *Connector) storeFor(mc Credential, used string, generation uint64, tok tokenResponse) string {
 	refresh := used
 	if tok.RefreshToken != "" {
 		refresh = tok.RefreshToken
@@ -330,6 +340,9 @@ func (c *Connector) storeFor(mc Credential, used string, tok tokenResponse) stri
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	if c.generations[mc.connection] != generation {
+		return tok.AccessToken
+	}
 	c.tokens[mc.connection] = entry
 
 	return tok.AccessToken
@@ -354,10 +367,14 @@ func (c *Connector) invalidate(mc Credential) {
 // is what a revocation calls for. It does not matter which credential of the
 // connection the caller holds, the old one or the rotated one: the access
 // token is the connection's and is gone either way.
+//
+// It also bumps the connection's generation, so a refresh that started before
+// the revocation does not cache its answer when it returns.
 func (c *Connector) forget(mc Credential) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	c.generations[mc.connection]++
 	delete(c.tokens, mc.connection)
 }
 
