@@ -115,8 +115,8 @@ func parseRule(lines []string) (rule, error) {
 			return rule{}, fmt.Errorf("recurrence line %q has no value: %w", line, ErrUnsupportedRecurrence)
 		}
 
-		property, params, _ := strings.Cut(name, ";")
-		if strings.ToUpper(strings.TrimSpace(property)) != "EXDATE" && params != "" {
+		property, params, hasParams := strings.Cut(name, ";")
+		if strings.ToUpper(strings.TrimSpace(property)) != "EXDATE" && hasParams {
 			return rule{}, fmt.Errorf("recurrence line %q: %w", name, ErrUnsupportedRecurrence)
 		}
 
@@ -130,7 +130,7 @@ func parseRule(lines []string) (rule, error) {
 				return rule{}, err
 			}
 		case "EXDATE":
-			if err := parsed.readExDates(params, value); err != nil {
+			if err := parsed.readExDates(hasParams, params, value); err != nil {
 				return rule{}, err
 			}
 		default:
@@ -248,17 +248,22 @@ func (r *rule) readByDay(value string) error {
 
 // readExDates reads one EXDATE line, which excludes the occurrences it
 // names from the series. params is what follows the property name up to
-// the colon, without the leading semicolon.
+// the colon, without the leading semicolon, and hasParams reports that
+// the semicolon was there at all: an empty parameter list is refused, not
+// read as none.
 //
 // With a TZID parameter every value is a wall clock reading in that zone.
 // The zone is loaded here, so a zone nobody knows is refused when the
 // line is read and not when the series is expanded. A value that names its
 // own moment, with a trailing Z, or one that names a day only, has no
 // wall clock reading to place in a zone, so TZID next to either is refused.
-func (r *rule) readExDates(params, value string) error {
-	zone, err := readExDateZone(params)
-	if err != nil {
-		return err
+func (r *rule) readExDates(hasParams bool, params, value string) error {
+	var zone *time.Location
+	if hasParams {
+		var err error
+		if zone, err = readExDateZone(params); err != nil {
+			return err
+		}
 	}
 
 	for _, raw := range strings.Split(value, ",") {
@@ -279,14 +284,10 @@ func (r *rule) readExDates(params, value string) error {
 }
 
 // readExDateZone reads the parameters of an EXDATE line and returns the
-// zone its TZID names, or nil when it names none. TZID is the only
-// parameter read: anything else changes what the values mean in a way
-// this expander does not carry.
+// zone its TZID names. TZID is the only parameter read: anything else,
+// an empty list included, changes what the values mean in a way this
+// expander does not carry.
 func readExDateZone(params string) (*time.Location, error) {
-	if strings.TrimSpace(params) == "" {
-		return nil, nil
-	}
-
 	var zone *time.Location
 
 	for _, param := range strings.Split(params, ";") {

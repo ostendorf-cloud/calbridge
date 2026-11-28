@@ -93,6 +93,16 @@ func TestParseRule(t *testing.T) {
 			wantErr: ErrUnsupportedRecurrence,
 		},
 		{
+			name:    "a rule with an empty parameter list",
+			lines:   []string{"RRULE;:FREQ=WEEKLY"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date with an empty parameter list",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
 			name:    "an added date in a zone",
 			lines:   []string{"RRULE:FREQ=WEEKLY", "RDATE;TZID=Europe/Berlin:20260311T090000"},
 			wantErr: ErrUnsupportedRecurrence,
