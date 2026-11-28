@@ -227,6 +227,39 @@ config:
   # section.
   registrationClosed: false
 
+  # --------------------------------------------------------------------
+  # Push notifications
+  # --------------------------------------------------------------------
+  webhook:
+    # WEBHOOK_BASE_URL: the public HTTPS base URL Google delivers push
+    # notifications to, for example "https://calbridge.example.com". The
+    # service appends /api/v1/hooks/google to it. Google accepts HTTPS
+    # only, so internal/config refuses any other scheme, a path, a query
+    # and credentials. It is its own setting and not authBaseUrl, because
+    # sign-in may be set up over plain HTTP where push cannot be. Empty by
+    # default, which mounts no webhook route: the scheduled reconcile
+    # still runs and only the push shortcut is missing. See README.md's
+    # "Google push notifications" section.
+    baseUrl: ""
+
+    # The webhook's own rate limits, apart from the two budgets sized for
+    # people: Google's senders are not people, and a flood of
+    # notifications must not spend what a login needs. Two token buckets
+    # protect the route. One is kept per notification channel and one for
+    # the whole route. The defaults suit a few hundred channels. A request
+    # over either budget gets a 429 with Retry-After.
+    google:
+      # GOOGLE_WEBHOOK_RATE_LIMIT_BURST and GOOGLE_WEBHOOK_RATE_LIMIT_PER:
+      # the per channel bucket, between 1 and 100000 tokens and a Go
+      # duration of one second to one hour.
+      rateLimitBurst: 30
+      rateLimitPer: "1m"
+      # GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST and
+      # GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER: the bucket for the whole
+      # route, between 1 and 1000000 tokens and the same duration range.
+      globalRateLimitBurst: 300
+      globalRateLimitPer: "1m"
+
   # Google, Microsoft and Apple sign-in, each independent and off by
   # default: a provider is offered only once its clientId below is set, at
   # which point its client secret becomes required too (see

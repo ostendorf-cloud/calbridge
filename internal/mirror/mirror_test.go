@@ -634,6 +634,114 @@ func TestService_DeleteEdge_twoTeardownsOfTheLastEdgesRemoveTheCalendarOnce(t *t
 	}
 }
 
+func newGapService(t *testing.T, w *world, engine mirror.Engine, gap time.Duration) *mirror.Service {
+	t.Helper()
+
+	service, err := mirror.New(mirror.Options{
+		Store:      w.store,
+		Engine:     engine,
+		Binder:     newBinder(t, w),
+		Interval:   time.Hour,
+		TriggerGap: gap,
+	})
+	if err != nil {
+		t.Fatalf("mirror.New() error = %v", err)
+	}
+
+	return service
+}
+
+func TestService_Trigger(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	t.Run("makes one more full pass without a scheduled one", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		service := newGapService(t, w, engine, time.Millisecond)
+
+		stop := runUntil(t, service)
+		waitFor(t, engine.reconcileCh) // the pass at start
+
+		service.Trigger()
+		waitFor(t, engine.reconcileCh)
+		stop()
+
+		if got := engine.reconciledCount(); got != 2 {
+			t.Errorf("reconciled = %d, want the pass at start and the triggered one", got)
+		}
+	})
+
+	t.Run("coalesces every call made during a pass into one", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		engine.gate = make(chan struct{})
+		service := newGapService(t, w, engine, time.Millisecond)
+
+		stop := runUntil(t, service)
+		// The pass at start is held inside Reconcile by the gate.
+		waitFor(t, engine.reconcileCh)
+
+		for range 1000 {
+			service.Trigger()
+		}
+		close(engine.gate)
+		waitFor(t, engine.reconcileCh)
+
+		// No third pass follows: wait out far more than the gap.
+		select {
+		case <-engine.reconcileCh:
+			t.Error("a second triggered pass ran, want the calls coalesced into one")
+		case <-time.After(200 * time.Millisecond):
+		}
+		stop()
+
+		if got := engine.reconciledCount(); got != 2 {
+			t.Errorf("reconciled = %d, want the pass at start and one triggered pass", got)
+		}
+	})
+
+	t.Run("holds a triggered pass back by the gap", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		w.edge(ctx, t, w.own.ID, storage.DetailLevelFull)
+		engine := newFakeEngine(w.store)
+		gap := 400 * time.Millisecond
+		service := newGapService(t, w, engine, gap)
+
+		started := time.Now()
+		stop := runUntil(t, service)
+		waitFor(t, engine.reconcileCh)
+
+		service.Trigger()
+		waitFor(t, engine.reconcileCh)
+		stop()
+
+		if elapsed := time.Since(started); elapsed < gap {
+			t.Errorf("triggered pass started %v after the pass at start, want at least %v", elapsed, gap)
+		}
+	})
+
+	t.Run("never blocks a caller with no one running", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		service := newService(t, w, w.store, newFakeEngine(w.store))
+
+		for range 1000 {
+			service.Trigger()
+		}
+	})
+}
+
 func TestService_Lock(t *testing.T) {
 	t.Parallel()
 

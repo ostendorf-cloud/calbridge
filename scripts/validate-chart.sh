@@ -69,6 +69,7 @@ names=(
   "registration closed"
   "reconcile interval set"
   "google calendar connection"
+  "google push webhook configured"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -88,6 +89,7 @@ sets=(
   "${baseline},config.registrationClosed=true"
   "${baseline},config.reconcileInterval=30m"
   "${baseline},config.authBaseUrl=https://calbridge.example.com,config.googleCalendar.clientId=calendar-client-id"
+  "${baseline},config.webhook.baseUrl=https://calbridge.example.org,config.webhook.google.rateLimitBurst=5,config.webhook.google.rateLimitPer=30s,config.webhook.google.globalRateLimitBurst=50,config.webhook.google.globalRateLimitPer=10m"
 )
 
 for i in "${!names[@]}"; do

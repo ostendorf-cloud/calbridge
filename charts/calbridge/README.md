@@ -260,6 +260,30 @@ Both paths create an account on first use, so both sit behind one switch. Set
 A closed instance has no invite flow, so a new person can only be added by opening it again
 for as long as it takes them to sign up.
 
+## Google push notifications
+
+Google can tell the service that a calendar changed instead of waiting for the next scheduled
+reconcile. It sends a request to `POST /api/v1/hooks/google`. A notification carries no change data.
+It only starts one more full pass, which reads every calendar the way the schedule does.
+
+- `config.webhook.baseUrl` turns the route on, together with `config.googleCalendar.clientId`.
+  It is the public HTTPS base URL, for example `https://calbridge.example.com`, and the service
+  appends the route to it.
+- Empty, the default, mounts no route and the scheduled reconcile alone keeps calendars current.
+  Without `config.googleCalendar.clientId` the route is not mounted either, whatever the base URL.
+- Google delivers over HTTPS only. The service refuses another scheme, a path, a query and
+  credentials at start.
+- It is not `config.authBaseUrl`. A sign-in setup may run over plain HTTP, where push cannot.
+- The ingress or route must reach the service from the internet. The route sits outside the
+  session and the CSRF check, because Google sends neither. The channel's own random token is its
+  authentication.
+- Notifications are rate limited apart from the sign-in routes, per notification channel and for
+  the whole route. A request over either budget gets a `429` with `Retry-After`.
+- An unknown channel gets the same `204` an accepted notification does.
+- The token never appears in a response or a log line.
+
+Opening, renewing and stopping channels belongs to the Google connection, not to this setting.
+
 ## Why `config.databaseUrl` is plain here
 
 `config.databaseUrl` is a plain value, not read from `existingSecret`, because
@@ -345,6 +369,9 @@ value depends on the ingress controller or Gateway implementation in the
 cluster; consult its own documentation for the pod network or source
 address its data plane uses to reach a Service, and verify the resolved
 address changes per client rather than staying fixed before relying on it.
+
+The Google push route has a third, separate budget, kept per notification channel and for
+the whole route rather than per client address. See "Google push notifications" above.
 
 ## The public landing server
 
@@ -477,6 +504,9 @@ for the full list `cmd/calbridge` reads today.
 | `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |
+| `config.webhook.baseUrl` | `WEBHOOK_BASE_URL`, the public HTTPS base URL Google delivers push notifications to. No path, query or credentials. Empty mounts no webhook route. See "Google push notifications" above. | `""` |
+| `config.webhook.google.rateLimitBurst` / `config.webhook.google.rateLimitPer` | `GOOGLE_WEBHOOK_RATE_LIMIT_BURST` and `GOOGLE_WEBHOOK_RATE_LIMIT_PER`, the per channel bucket of the push route. A burst of 1 to 100000 and a Go duration of one second to one hour. | `30` / `1m` |
+| `config.webhook.google.globalRateLimitBurst` / `config.webhook.google.globalRateLimitPer` | `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER`, the bucket for the whole push route. A burst of 1 to 1000000 and the same duration range. | `300` / `1m` |
 | `landing.config.appUrl` | `APP_URL`, the application's own public base URL the landing server links every call to action at. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.name` / `.street` / `.postalCode` / `.city` / `.email` | `OPERATOR_NAME`, `OPERATOR_STREET`, `OPERATOR_POSTAL_CODE`, `OPERATOR_CITY` and `OPERATOR_EMAIL`, the operator the imprint, privacy statement and terms name. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.country` / `.phone` / `.representative` / `.register` / `.vatId` / `.contentResponsible` / `.dataProtection` | `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE` and `OPERATOR_DATA_PROTECTION`. Optional. Empty renders no variable and leaves the line out of the pages. | `""` |

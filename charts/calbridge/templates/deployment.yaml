@@ -91,6 +91,16 @@ spec:
               value: {{ .Values.config.publicSiteUrl | quote }}
             - name: REGISTRATION_CLOSED
               value: {{ .Values.config.registrationClosed | default false | quote }}
+            - name: WEBHOOK_BASE_URL
+              value: {{ .Values.config.webhook.baseUrl | quote }}
+            - name: GOOGLE_WEBHOOK_RATE_LIMIT_BURST
+              value: {{ .Values.config.webhook.google.rateLimitBurst | int | quote }}
+            - name: GOOGLE_WEBHOOK_RATE_LIMIT_PER
+              value: {{ .Values.config.webhook.google.rateLimitPer | quote }}
+            - name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+              value: {{ .Values.config.webhook.google.globalRateLimitBurst | int | quote }}
+            - name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+              value: {{ .Values.config.webhook.google.globalRateLimitPer | quote }}
             # A provider's CLIENT_ID, ISSUER and CLIENT_SECRET render together,
             # only once its clientId is set: an unset clientId already means
             # "not offered" (see values.yaml), and omitting the block then

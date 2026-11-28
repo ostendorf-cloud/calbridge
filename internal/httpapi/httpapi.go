@@ -58,8 +58,9 @@
 // routes a request needs no session to reach at all, see "The session
 // and CSRF contract" below. The Google webhook, GoogleWebhookPath, is on
 // Public too, mounted outside the CSRF protector, since a provider's
-// push notification carries no session and no token to check. It has no
-// rate limiter yet: see docs/deliberate-gaps.md.
+// push notification carries no session and no token to check. It carries
+// a rate limiter of its own, per channel and for the whole route, and is
+// mounted only with one: see WebhookLimits.
 //
 // The two provider sign-in routes stay behind the protector like every
 // other, even though one of them is reached by a cross-site redirect
@@ -357,6 +358,13 @@ type Deps struct {
 	// connection of the caller.
 	Connections Connections
 
+	// GoogleWebhookLimits is the rate limit budget of that route, a bucket
+	// per channel and one for the whole route. It is read only when
+	// GooglePush is set, and then it is required: NewHandler returns
+	// ErrWebhookBudget for an unusable budget instead of mounting the
+	// route without a limiter.
+	GoogleWebhookLimits WebhookLimits
+
 	// Now is the clock the TOTP check runs against. Nil is time.Now; a
 	// test passes a fixed one.
 	Now func() time.Time
@@ -430,6 +438,14 @@ func NewHandler(d Deps) (Handlers, error) {
 		ClientIP: clientip.NewResolver(d.TrustedProxyCIDRs),
 	})
 	fail(err)
+
+	// The webhook's limiter is built only for a route that is mounted, and
+	// a route that is mounted has one or the build fails. See googleWebhook.
+	var pushLimiter *webhookLimiter
+	if d.GooglePush != nil {
+		pushLimiter, err = newWebhookLimiter(d.GoogleWebhookLimits)
+		fail(err)
+	}
 
 	csrfKey := make([]byte, csrfKeyBytes)
 	if _, err := rand.Read(csrfKey); err != nil {
@@ -630,9 +646,13 @@ func NewHandler(d Deps) (Handlers, error) {
 
 	// Google's push notifications carry no session and no CSRF token, so
 	// the route sits outside the protector. The channel's own random
-	// token, checked in constant time, is its authentication.
+	// token, checked in constant time, is its authentication. It is the
+	// one route reachable with no session whose limiter is not one of the
+	// two above, since both are sized for people: googleWebhook takes the
+	// limiter as an argument, so there is no way to mount it without one,
+	// and the build above refused a budget it could not use.
 	if d.GooglePush != nil {
-		mux.Handle("POST "+GoogleWebhookPath, googleWebhook(d.GooglePush))
+		mux.Handle("POST "+GoogleWebhookPath, googleWebhook(d.GooglePush, pushLimiter))
 	}
 
 	// /metrics, /healthz and /readyz are deliberately registered here as

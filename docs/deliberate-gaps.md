@@ -33,34 +33,32 @@ What the code does not do yet, on purpose.
   be deleted either, because the binder cannot build its endpoint and the delete stops before
   the engine runs.
 
-## Google push channels wait for the watcher
+## Google push is a shortcut, not the floor
 
-- `main.go` registers the Google connector when the client is configured. The service watches
-  the source calendar of every edge at each pass and stops a channel when the last own edge that
-  read it goes, through `mirror.Options.Pusher`.
-- Nothing constructs a `google.Watcher` or sets `mirror.Options.Pusher` yet, so no channel is
-  opened and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is mounted
-  only when it is set. Changes are read by the reconcile loop alone until issue 120 builds both.
+- `main.go` registers the Google connector when the client is configured. With `WEBHOOK_BASE_URL`
+  set as well, it builds one `google.Watcher` and gives it to `mirror.Options.Pusher` and
+  `Deps.GooglePush`. Without either, no channel is opened and the route is not mounted.
+- A notification asks for one more full pass and names no calendar. Passes started this way are
+  at least `TriggerGap` apart, ten seconds, so a busy calendar costs a pass per gap.
+- The scheduled pass stays the floor. A lost notification costs a delay.
 - A grantee's edge on an owner's calendar is invisible to the owner. Deleting it never stops the
   channel, and removing the owner's last own edge does not either while a grant names the
-  calendar. The channel lingers until the next restart or its expiry.
+  calendar. Revoking the grant stops no channel.
+  - The renewal loop replaces every channel the watcher holds, whether or not an edge still
+    reads its calendar. Such a channel lives until the next restart or until the owner
+    disconnects the connection, which needs the grants and edges on its calendars gone first.
+  - Each renewal is one watch call and one stop call at Google with the owner's credential. A
+    renewal runs once the channel is within an hour of its expiry. Each notification on the
+    channel asks for a full pass.
+  - Dropping a channel that no edge read during the last pass would remove the cost. That is
+    not built.
 - A real Google account needs the OAuth verification. Issues 44 and 53 track it.
 - Nothing here ran against a live Google account. The connection flow, the calendar listing,
   the revocation and the channel calls are tested against fakes only.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
-  is refused. The first pass opens the channels again.
-
-## The Google webhook has no rate limiter
-
-- `POST /api/v1/hooks/google` is reachable without a session and carries no rate limiter.
-  Every other such route does.
-- Neither existing budget fits. Both are sized for people, not for Google's senders.
-- Sharing the login budget would let a flood of notifications spend what a login needs.
-- A third limiter needs its own configuration and chart values. Issue 120 sizes it when it wires
-  the route. The route is mounted only when `Deps.GooglePush` is set, and nothing sets it yet.
-- Until then the route reads no body and touches no store. It does one map lookup and one
-  constant time compare.
-- `internal/httpapi/AGENTS.md` records the same exception under "Rate limits".
+  is answered with `204`, which starts no pass. The first pass opens the channels again.
+  - A channel opened before the restart keeps delivering at Google until Google lets it expire.
+    Nothing stops it, because the service no longer holds its id.
 
 ## Google cannot write an occurrence
 

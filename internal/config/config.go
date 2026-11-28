@@ -85,6 +85,29 @@ const (
 	defaultGrantRateLimitPer   = time.Minute
 )
 
+// The Google push webhook is reachable with no session and is called by
+// Google's senders, not by people, so neither budget above fits it. Sharing
+// the login budget would also let a flood of notifications spend what a
+// login needs. Its two buckets are sized for a notification stream:
+//
+//   - A channel is one calendar. A burst of edits in one calendar sends
+//     a burst of notifications, and each one only wakes the reconcile loop,
+//     which coalesces them. Thirty a minute for one channel is far above
+//     what a person editing one calendar produces.
+//   - The global bucket bounds the whole route whatever the channel id,
+//     which is what stops a flood of random ids that each get a bucket of
+//     their own. Ten channels' worth, so a handful of busy calendars never
+//     starve each other.
+//
+// A refused notification costs a delay only: the scheduled reconcile reads
+// the calendar anyway.
+const (
+	defaultGoogleWebhookRateLimitBurst       = 30
+	defaultGoogleWebhookRateLimitPer         = time.Minute
+	defaultGoogleWebhookGlobalRateLimitBurst = 300
+	defaultGoogleWebhookGlobalRateLimitPer   = time.Minute
+)
+
 // The reconcile interval bounds. A pass reads both calendars of every edge
 // from the zero sync token, so a short interval is a request rate against
 // the providers, and the lower bound is what keeps a typo from becoming
@@ -158,6 +181,26 @@ type Config struct {
 	// bucket above.
 	GrantRateLimitBurst int
 	GrantRateLimitPer   time.Duration
+
+	// WebhookBaseURL is the public HTTPS base URL, scheme and host with no
+	// path, that push providers send their notifications to. The address a
+	// Google channel is opened with is this value plus
+	// httpapi.GoogleWebhookPath. Empty by default, which means no push
+	// channel is opened and the scheduled reconcile alone reads changes. It
+	// is its own setting and not AuthBaseURL, because Google refuses a
+	// notification address that is not HTTPS and a local sign-in setup may
+	// run over plain HTTP.
+	WebhookBaseURL string
+
+	// GoogleWebhookRateLimitBurst and GoogleWebhookRateLimitPer configure
+	// the per channel token bucket of the Google push webhook. The
+	// Global pair is the bucket the whole route shares. See
+	// defaultGoogleWebhookRateLimitBurst for why neither is one of the
+	// buckets above.
+	GoogleWebhookRateLimitBurst       int
+	GoogleWebhookRateLimitPer         time.Duration
+	GoogleWebhookGlobalRateLimitBurst int
+	GoogleWebhookGlobalRateLimitPer   time.Duration
 
 	// ReconcileInterval is how often internal/mirror runs a full pass
 	// over every user's edges. It is the floor under every edge: a
@@ -322,6 +365,22 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.GrantRateLimitBurst = l.Int("GRANT_RATE_LIMIT_BURST", defaultGrantRateLimitBurst, 0, 100_000)
 	cfg.GrantRateLimitPer = l.Duration(
 		"GRANT_RATE_LIMIT_PER", defaultGrantRateLimitPer, time.Second, time.Hour)
+
+	// A zero burst would refuse every notification, which is switching the
+	// webhook off in a way a missing channel does better, so the minimum is
+	// one.
+	cfg.GoogleWebhookRateLimitBurst = l.Int(
+		"GOOGLE_WEBHOOK_RATE_LIMIT_BURST", defaultGoogleWebhookRateLimitBurst, 1, 100_000)
+	cfg.GoogleWebhookRateLimitPer = l.Duration(
+		"GOOGLE_WEBHOOK_RATE_LIMIT_PER", defaultGoogleWebhookRateLimitPer, time.Second, time.Hour)
+	cfg.GoogleWebhookGlobalRateLimitBurst = l.Int(
+		"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST", defaultGoogleWebhookGlobalRateLimitBurst, 1, 1_000_000)
+	cfg.GoogleWebhookGlobalRateLimitPer = l.Duration(
+		"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER", defaultGoogleWebhookGlobalRateLimitPer, time.Second, time.Hour)
+
+	webhookBaseURL := strings.TrimSuffix(strings.TrimSpace(l.String("WEBHOOK_BASE_URL", "")), "/")
+	fail(checkWebhookBaseURL(webhookBaseURL))
+	cfg.WebhookBaseURL = webhookBaseURL
 
 	trustedProxyCIDRs, err := clientip.ParseCIDRs(l.String("TRUSTED_PROXY_CIDRS", ""))
 	fail(err)
@@ -508,6 +567,37 @@ func checkPublicSiteURL(publicSiteURL string) error {
 
 	if strings.TrimSuffix(parsed.Path, "/") != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("PUBLIC_SITE_URL: %q must carry scheme and host only, no path", publicSiteURL)
+	}
+
+	return nil
+}
+
+// checkWebhookBaseURL requires an absolute https URL with a host, no
+// credentials, no path, no query and no fragment, once WebhookBaseURL is
+// set. Google refuses a notification address that is not HTTPS, so a value
+// that is not would otherwise fail far from its cause, when the first
+// channel is opened. The message names the variable and never the value,
+// because a value with credentials in it must not be echoed.
+func checkWebhookBaseURL(baseURL string) error {
+	if baseURL == "" {
+		return nil
+	}
+
+	if namesCredentialsBeforeHost(baseURL) {
+		return errors.New("WEBHOOK_BASE_URL: must not contain credentials")
+	}
+
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return errors.New("WEBHOOK_BASE_URL: is not a valid URL")
+	}
+
+	if parsed.Scheme != "https" || parsed.Host == "" {
+		return errors.New("WEBHOOK_BASE_URL: must be an absolute https URL")
+	}
+
+	if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("WEBHOOK_BASE_URL: must carry scheme and host only, no path")
 	}
 
 	return nil

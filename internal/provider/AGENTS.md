@@ -63,6 +63,9 @@
   - The `sync` message calls no sink.
   - A renewal opens the new channel before it stops the old one.
   - The address must be HTTPS.
+  - `cmd/calbridge/googlepush.go` builds the one Watcher, only with a connector and
+    `WEBHOOK_BASE_URL`. The route and `mirror.Options.Pusher` get that same instance, and both
+    stay nil without it. The Watcher renews its channels in a loop beside the mirror.
   - A lost notification costs a delay, because the reconcile loop reads the calendar anyway.
 - Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
 

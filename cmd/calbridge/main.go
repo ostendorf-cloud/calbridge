@@ -28,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/mirror"
 	"github.com/ostendorf-cloud/calbridge/internal/provider"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/caldav"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/postgres"
 	"github.com/ostendorf-cloud/calbridge/internal/sync"
@@ -85,9 +86,29 @@ func run() error {
 		return err
 	}
 
-	mirrorService, err := newMirror(store, cfg, logger)
+	// The Watcher needs the service's Trigger as its sink, and the service
+	// needs the Watcher as its Pusher. The sink reads mirrorService only
+	// when a notification arrives, which can happen only once the handler
+	// is serving, long after the assignment below.
+	var mirrorService *mirror.Service
+
+	connector := newGoogleConnector(cfg)
+
+	push, err := wireGooglePush(cfg, connector, func() { mirrorService.Trigger() })
 	if err != nil {
 		return err
+	}
+
+	mirrorService, err = newMirror(store, cfg, logger, connector, push.Pusher)
+	if err != nil {
+		return err
+	}
+
+	webhookLimits := httpapi.WebhookLimits{
+		ChannelBurst: cfg.GoogleWebhookRateLimitBurst,
+		ChannelPer:   cfg.GoogleWebhookRateLimitPer,
+		GlobalBurst:  cfg.GoogleWebhookGlobalRateLimitBurst,
+		GlobalPer:    cfg.GoogleWebhookGlobalRateLimitPer,
 	}
 
 	handlers, err := httpapi.NewHandler(httpapi.Deps{
@@ -102,6 +123,8 @@ func run() error {
 		RateLimitPer:        cfg.RateLimitPer,
 		GrantRateLimitBurst: cfg.GrantRateLimitBurst,
 		GrantRateLimitPer:   cfg.GrantRateLimitPer,
+		GooglePush:          push.Notifier,
+		GoogleWebhookLimits: webhookLimits,
 		TrustedProxyCIDRs:   cfg.TrustedProxyCIDRs,
 		Store:               store,
 		Mirror:              mirrorService,
@@ -126,9 +149,20 @@ func run() error {
 		}
 	}()
 
+	// The channels are renewed beside the mirror and stop with it. With
+	// push off, renew returns at once.
+	renewDone := make(chan struct{})
+
+	go func() {
+		defer close(renewDone)
+
+		push.renew(mirrorCtx, logger)
+	}()
+
 	defer func() {
 		stopMirror()
 		<-mirrorDone
+		<-renewDone
 	}()
 
 	return httpserver.RunAdmin(ctx, httpserver.Config{
@@ -154,7 +188,17 @@ func run() error {
 // newMirror builds the provider registry, the sync engine and the service
 // that runs it. A connector is one Register call, so a later provider is a
 // line here and a package, not an edit to the engine.
-func newMirror(store *postgres.Store, cfg config.Config, logger *slog.Logger) (*mirror.Service, error) {
+//
+// connector is the one Google connector, nil without a client, and pusher
+// is the Watcher built from it, nil while push is off. main builds both
+// first because the route and the service must share one Watcher.
+func newMirror(
+	store *postgres.Store,
+	cfg config.Config,
+	logger *slog.Logger,
+	connector *google.Connector,
+	pusher mirror.Pusher,
+) (*mirror.Service, error) {
 	registry := provider.NewRegistry()
 
 	if err := registry.Register(caldav.New()); err != nil {
@@ -163,7 +207,7 @@ func newMirror(store *postgres.Store, cfg config.Config, logger *slog.Logger) (*
 
 	var oauth mirror.OAuth
 
-	if connector := newGoogleConnector(cfg); connector != nil {
+	if connector != nil {
 		if err := registry.Register(connector); err != nil {
 			return nil, fmt.Errorf("calbridge: register the google connector: %w", err)
 		}
@@ -194,6 +238,7 @@ func newMirror(store *postgres.Store, cfg config.Config, logger *slog.Logger) (*
 		Engine:   engine,
 		Binder:   binder,
 		Interval: cfg.ReconcileInterval,
+		Pusher:   pusher,
 		OAuth:    oauth,
 		Logger:   logger,
 	})
