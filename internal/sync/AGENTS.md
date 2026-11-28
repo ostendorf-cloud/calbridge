@@ -18,6 +18,8 @@ It is the only package meant to know what a detail level means.
 - The teardown removes a managed target calendar only when no other edge of the user names it,
   as source or as target. The calendar then outlives the first teardown and goes with the last.
   The check reads in the edge user's scope, so an edge of another user is not seen.
+  Check and delete are not one transaction: two teardowns of the last two edges can both keep
+  the calendar, which leaks it and never deletes one in use.
 - A mirrored event edited by hand in the target is overwritten on the next reconcile.
 - A revoked grant takes the edge with it. See `docs/adr/`.
 
