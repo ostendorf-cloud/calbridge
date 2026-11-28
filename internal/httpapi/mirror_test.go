@@ -426,6 +426,63 @@ func TestAnEdgeRequestThatCannotGetTheMirrorLockAnswersBusyAndDiscardsTheCalenda
 	}
 }
 
+// panicOnEdgeCreate is a store whose edge repository panics on Create. It
+// stands in for a bug inside the second scope, which runs under the
+// mirror lock.
+type panicOnEdgeCreate struct {
+	*storagetest.Store
+}
+
+func (s panicOnEdgeCreate) Edges() storage.EdgeRepository {
+	return panicEdges{EdgeRepository: s.Store.Edges()}
+}
+
+type panicEdges struct {
+	storage.EdgeRepository
+}
+
+func (panicEdges) Create(context.Context, storage.Edge) (storage.Edge, error) {
+	panic("edge repository failure")
+}
+
+func TestAPanicInsideTheLockedScopeStillReleasesTheMirrorLock(t *testing.T) {
+	serial(t)
+
+	deps := testDeps(t)
+	store := testStore(t, deps)
+
+	mirror, ok := deps.Mirror.(*fakeMirror)
+	if !ok {
+		t.Fatalf("deps.Mirror is a %T, want the fake mirror", deps.Mirror)
+	}
+
+	mirror.store = store
+	deps.Store = panicOnEdgeCreate{Store: store}
+
+	_, baseURL := testClient(t, build(t, deps))
+
+	owner := signIn(t, store, baseURL, testEmail)
+	account, source := seedAccountCalendar(t, store, owner.userID, "Work Google", "Work")
+
+	resp := do(t, owner.client, http.MethodPost, baseURL+"/api/v1/edges",
+		createTargetBody(source.ID, account.ID), owner.csrf)
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want %d for a panic in the second scope", resp.StatusCode, http.StatusInternalServerError)
+	}
+
+	// A lock the panic left held would never come free, so this wait ends
+	// at its deadline instead of with the lock.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	unlock, err := mirror.Lock(ctx, owner.userID)
+	if err != nil {
+		t.Fatalf("the mirror lock is still held after a panic inside the scope: %v", err)
+	}
+
+	unlock()
+}
+
 func TestACreateRefusedByTheProviderIsAnswered(t *testing.T) {
 	serial(t)
 

@@ -504,69 +504,61 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 	// The second scope reads the user's edges and names a calendar in a new
 	// one. A teardown of the last edge on that calendar counts the edges and
 	// then deletes the calendar, so the two must not interleave. The lock is
-	// held for the scope alone, never across a provider call.
-	unlock, err := a.lockMirror(r.Context(), userID)
-	if err != nil {
-		if provisioned != nil {
-			a.discardTarget(r.Context(), userID, *provisioned)
-		}
-
-		return err
-	}
-
-	err = a.store.WithUser(r.Context(), userID, func(ctx context.Context) error {
-		reach, err := a.reachable(ctx)
-		if err != nil {
-			return err
-		}
-
-		if !reach.has(sourceID) {
-			return errCalendarNotFound()
-		}
-
-		targetID, createdCalendar, err := a.resolveTarget(ctx, userID, req, provisioned, reach)
-		if err != nil {
-			return err
-		}
-
-		edge := storage.Edge{
-			UserID:           userID,
-			SourceCalendarID: sourceID,
-			TargetCalendarID: targetID,
-			DetailLevel:      level,
-		}
-
-		if err := a.checkWithinGrants(ctx, edge, reach); err != nil {
-			return err
-		}
-
-		existing, err := a.store.Edges().List(ctx)
-		if err != nil {
-			return fmt.Errorf("httpapi: list edges: %w", err)
-		}
-
-		if err := sync.CheckLoop(existing, edge); err != nil {
-			if errors.Is(err, sync.ErrLoop) {
-				return api.Conflict("this edge would copy a calendar back to itself")
+	// held for the scope alone, never across a provider call. The release is
+	// deferred, so a panic inside the scope, which net/http recovers, does
+	// not leave the user's lock held until a restart.
+	err = a.withMirrorLock(r.Context(), userID, func() error {
+		return a.store.WithUser(r.Context(), userID, func(ctx context.Context) error {
+			reach, err := a.reachable(ctx)
+			if err != nil {
+				return err
 			}
 
-			return fmt.Errorf("httpapi: check loop: %w", err)
-		}
+			if !reach.has(sourceID) {
+				return errCalendarNotFound()
+			}
 
-		stored, err := a.store.Edges().Create(ctx, edge)
-		if err != nil {
-			return edgeWriteError(err)
-		}
+			targetID, createdCalendar, err := a.resolveTarget(ctx, userID, req, provisioned, reach)
+			if err != nil {
+				return err
+			}
 
-		created = edgeFor(stored)
-		created.CreatedCalendar = createdCalendar
-		edgeID = stored.ID
+			edge := storage.Edge{
+				UserID:           userID,
+				SourceCalendarID: sourceID,
+				TargetCalendarID: targetID,
+				DetailLevel:      level,
+			}
 
-		return nil
+			if err := a.checkWithinGrants(ctx, edge, reach); err != nil {
+				return err
+			}
+
+			existing, err := a.store.Edges().List(ctx)
+			if err != nil {
+				return fmt.Errorf("httpapi: list edges: %w", err)
+			}
+
+			if err := sync.CheckLoop(existing, edge); err != nil {
+				if errors.Is(err, sync.ErrLoop) {
+					return api.Conflict("this edge would copy a calendar back to itself")
+				}
+
+				return fmt.Errorf("httpapi: check loop: %w", err)
+			}
+
+			stored, err := a.store.Edges().Create(ctx, edge)
+			if err != nil {
+				return edgeWriteError(err)
+			}
+
+			created = edgeFor(stored)
+			created.CreatedCalendar = createdCalendar
+			edgeID = stored.ID
+
+			return nil
+		})
 	})
-
-	unlock()
-
 	if err != nil {
 		if provisioned != nil {
 			a.discardTarget(r.Context(), userID, *provisioned)
@@ -591,18 +583,22 @@ func errMirrorBusy() error {
 		"calbridge is still working on this account, try again in a moment").Exposed()
 }
 
-// lockMirror waits for the user's mirror lock, at most providerCallTimeout.
-// The returned function releases it.
-func (a *app) lockMirror(ctx context.Context, userID uuid.UUID) (func(), error) {
+// withMirrorLock waits for the user's mirror lock, at most
+// providerCallTimeout, and runs scope while it holds it. The lock is
+// released when scope returns or panics. A wait that ends first answers
+// errMirrorBusy and runs nothing.
+func (a *app) withMirrorLock(ctx context.Context, userID uuid.UUID, scope func() error) error {
 	lockCtx, cancel := context.WithTimeout(ctx, providerCallTimeout)
 	defer cancel()
 
 	unlock, err := a.mirror.Lock(lockCtx, userID)
 	if err != nil {
-		return nil, errMirrorBusy()
+		return errMirrorBusy()
 	}
 
-	return unlock, nil
+	defer unlock()
+
+	return scope()
 }
 
 // provisionedTarget is a calendar the provider has created for an edge
