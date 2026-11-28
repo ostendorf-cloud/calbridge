@@ -43,7 +43,15 @@ What the code does not do yet, on purpose.
 - The scheduled pass stays the floor. A lost notification costs a delay.
 - A grantee's edge on an owner's calendar is invisible to the owner. Deleting it never stops the
   channel, and removing the owner's last own edge does not either while a grant names the
-  calendar. The channel lingers until the next restart or its expiry.
+  calendar. Revoking the grant stops no channel.
+  - The renewal loop replaces every channel the watcher holds, whether or not an edge still
+    reads its calendar. Such a channel lives until the next restart or until the owner
+    disconnects the connection, which needs the grants and edges on its calendars gone first.
+  - Each renewal is one watch call and one stop call at Google with the owner's credential. A
+    renewal runs once the channel is within an hour of its expiry. Each notification on the
+    channel asks for a full pass.
+  - Dropping a channel that no edge read during the last pass would remove the cost. That is
+    not built.
 - A real Google account needs the OAuth verification. Issues 44 and 53 track it.
 - Nothing here ran against a live Google account. The connection flow, the calendar listing,
   the revocation and the channel calls are tested against fakes only.
