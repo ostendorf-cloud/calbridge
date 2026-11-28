@@ -1,0 +1,9 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('me')/calendars('AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-primary%3D')/events(singleValueExtendedProperties())/$entity",
+  "id": "AAMkAGI2THVSAAB=",
+  "subject": "Company holiday",
+  "singleValueExtendedProperties": [
+    { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_edge", "value": "edge-1" },
+    { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_source", "value": "source-1" }
+  ]
+}

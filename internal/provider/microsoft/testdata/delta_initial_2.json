@@ -1,0 +1,38 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendars/AQMkADAwATM3ZmYAZS0wYzBhLTBiYWQtMDACLTAwCgBGAAADwQ1-primary=/calendarView/delta?$deltatoken=GwcmAwdd1a&startDateTime=2026-10-29T09:00:00Z&endDateTime=2027-11-28T09:00:00Z",
+  "value": [
+    {
+      "id": "AAMkAGI2THVSAAB=",
+      "iCalUId": "040000008200E00074C5B7101A82E00800000000B1C2D3E4F5A6",
+      "subject": "Company holiday",
+      "body": { "contentType": "text", "content": "" },
+      "start": { "dateTime": "2026-12-23T23:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-24T23:00:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": true,
+      "showAs": "free",
+      "sensitivity": "normal",
+      "location": { "displayName": "" }
+    },
+    {
+      "id": "AAMkAGI2THVSAAE=",
+      "subject": "Weekly sync",
+      "type": "occurrence",
+      "seriesMasterId": "AAMkAGI2THVSAAM=",
+      "start": { "dateTime": "2026-12-07T09:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-07T09:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false
+    },
+    {
+      "id": "AAMkAGI2THVSAAC=",
+      "subject": "Called off",
+      "isCancelled": true,
+      "start": { "dateTime": "2026-12-02T08:30:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-02T09:30:00.0000000", "timeZone": "UTC" }
+    }
+  ]
+}

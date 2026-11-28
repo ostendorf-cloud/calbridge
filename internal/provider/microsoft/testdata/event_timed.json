@@ -1,0 +1,43 @@
+{
+  "@odata.etag": "W/\"DwAAABYAAAAqLpsn\"",
+  "id": "AAMkAGI2THVSAAA=",
+  "iCalUId": "040000008200E00074C5B7101A82E00800000000A1B2C3D4E5F6",
+  "createdDateTime": "2026-11-02T08:15:30.1234567Z",
+  "lastModifiedDateTime": "2026-11-03T09:00:00Z",
+  "subject": "Planning review",
+  "body": {
+    "contentType": "text",
+    "content": "Agenda:\r\n1. Roadmap\r\n2. Budget\r\n"
+  },
+  "start": { "dateTime": "2026-12-01T08:30:00.0000000", "timeZone": "UTC" },
+  "end": { "dateTime": "2026-12-01T09:30:00.0000000", "timeZone": "UTC" },
+  "originalStartTimeZone": "W. Europe Standard Time",
+  "originalEndTimeZone": "W. Europe Standard Time",
+  "isAllDay": false,
+  "isCancelled": false,
+  "showAs": "tentative",
+  "sensitivity": "private",
+  "location": { "displayName": "Room 4.12" },
+  "organizer": { "emailAddress": { "name": "Mara Voss", "address": "mara.voss@contoso.example" } },
+  "attendees": [
+    {
+      "type": "required",
+      "status": { "response": "accepted" },
+      "emailAddress": { "name": "Jonas Weber", "address": "jonas.weber@contoso.example" }
+    },
+    {
+      "type": "optional",
+      "status": { "response": "tentativelyAccepted" },
+      "emailAddress": { "name": "Lea Koch", "address": "lea.koch@contoso.example" }
+    },
+    {
+      "type": "resource",
+      "status": { "response": "accepted" },
+      "emailAddress": { "name": "Room 4.12", "address": "room412@contoso.example" }
+    }
+  ],
+  "singleValueExtendedProperties": [
+    { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_edge", "value": "edge-1" },
+    { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_source", "value": "source-1" }
+  ]
+}

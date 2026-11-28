@@ -20,7 +20,8 @@
     verifier and refuses a session of another user.
   - Every callback outcome is a 303 to `/?connection=<word>`. No provider text reaches the address.
   - A delete answers 409 while an edge or a share names a calendar of the connection.
-- A later issue adds the endpoint Microsoft Graph pushes change notifications to.
+- `webhook_microsoft.go` carries `POST /api/v1/hooks/microsoft`, mounted only with
+  `Deps.MicrosoftPush` and `Deps.MicrosoftWebhookLimits`. See `docs/microsoft-connector.md`.
 
 ## The Google webhook
 
@@ -84,15 +85,16 @@ The file's own doc comment writes them out.
 
 ## Rate limits
 
-- There are three budgets, not one.
-- The routes a request reaches with no session carry one.
-- `POST /api/v1/grants` carries its own, so an ordinary share cannot spend what a login needs.
-- The Google webhook carries its own, because neither of the other two fits. Both are sized for
-  people, not for Google's senders, and sharing the login budget would let a flood of
-  notifications spend what a login needs.
-  - It is two token buckets: one per `X-Goog-Channel-ID` and one for the whole route.
-  - The channel bucket is taken first, so a flooded channel stops at its own bucket and spends
-    nothing global.
+- There are four budgets, not one.
+  - The routes a request reaches with no session carry one.
+  - `POST /api/v1/grants` carries its own, so a share cannot spend what a login needs.
+  - The Google webhook and the Microsoft webhook carry one each. A flood of notifications must
+    not spend what a login needs.
+- A webhook budget is two token buckets: one for the whole route and one per sender id.
+  - Google takes the channel bucket first, keyed by `X-Goog-Channel-ID`. A flooded channel stops
+    at its own bucket and spends nothing global.
+  - Microsoft takes the route bucket first, before the body is read. Then each notification takes
+    its subscription's bucket, and one over it is dropped.
   - An empty id or one above 128 bytes shares one bucket. That keeps the key set bounded.
-  - The variables are `GOOGLE_WEBHOOK_RATE_LIMIT_*` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_*`.
-    See `internal/config/AGENTS.md`.
+  - Google reads `GOOGLE_WEBHOOK_RATE_LIMIT_*` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_*`, see
+    `internal/config/AGENTS.md`. Microsoft has no variables yet, the caller sets the `Deps` field.

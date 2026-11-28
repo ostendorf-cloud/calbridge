@@ -1,0 +1,14 @@
+{
+  "id": "AAMkAGI2THVSAAB=",
+  "iCalUId": "040000008200E00074C5B7101A82E00800000000B1C2D3E4F5A6",
+  "subject": "Company holiday",
+  "body": { "contentType": "html", "content": "<html><head><style>p { color: red }</style></head><body><p>Office closed.</p><p>Back on&nbsp;Monday<br>Enjoy &amp; rest</p></body></html>" },
+  "start": { "dateTime": "2026-12-23T23:00:00.0000000", "timeZone": "UTC" },
+  "end": { "dateTime": "2026-12-24T23:00:00.0000000", "timeZone": "UTC" },
+  "originalStartTimeZone": "W. Europe Standard Time",
+  "originalEndTimeZone": "W. Europe Standard Time",
+  "isAllDay": true,
+  "showAs": "free",
+  "sensitivity": "normal",
+  "location": { "displayName": "" }
+}

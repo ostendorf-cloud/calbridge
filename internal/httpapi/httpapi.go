@@ -60,7 +60,9 @@
 // Public too, mounted outside the CSRF protector, since a provider's
 // push notification carries no session and no token to check. It carries
 // a rate limiter of its own, per channel and for the whole route, and is
-// mounted only with one: see WebhookLimits.
+// mounted only with one: see WebhookLimits. The Microsoft webhook,
+// MicrosoftWebhookPath, is mounted the same way, with the budget in
+// MicrosoftWebhookLimits.
 //
 // The two provider sign-in routes stay behind the protector like every
 // other, even though one of them is reached by a cross-site redirect
@@ -365,6 +367,17 @@ type Deps struct {
 	// route without a limiter.
 	GoogleWebhookLimits WebhookLimits
 
+	// MicrosoftPush receives Microsoft Graph's change notifications at
+	// MicrosoftWebhookPath, and answers the handshake that validates a
+	// new subscription. Nil, the default, mounts no such route.
+	MicrosoftPush MicrosoftNotifier
+
+	// MicrosoftWebhookLimits is the rate limit budget of that route. Its
+	// Channel pair is kept per subscription id. It is read only when
+	// MicrosoftPush is set, and then it is required, like
+	// GoogleWebhookLimits.
+	MicrosoftWebhookLimits WebhookLimits
+
 	// Now is the clock the TOTP check runs against. Nil is time.Now; a
 	// test passes a fixed one.
 	Now func() time.Time
@@ -444,6 +457,11 @@ func NewHandler(d Deps) (Handlers, error) {
 	var pushLimiter *webhookLimiter
 	if d.GooglePush != nil {
 		pushLimiter, err = newWebhookLimiter(d.GoogleWebhookLimits)
+		fail(err)
+	}
+	var graphLimiter *webhookLimiter
+	if d.MicrosoftPush != nil {
+		graphLimiter, err = newWebhookLimiter(d.MicrosoftWebhookLimits)
 		fail(err)
 	}
 
@@ -653,6 +671,13 @@ func NewHandler(d Deps) (Handlers, error) {
 	// and the build above refused a budget it could not use.
 	if d.GooglePush != nil {
 		mux.Handle("POST "+GoogleWebhookPath, googleWebhook(d.GooglePush, pushLimiter))
+	}
+
+	// Graph's notifications carry no session either, and the same holds:
+	// the subscription's clientState is the authentication, and the route
+	// cannot be mounted without a limiter. See microsoftWebhook.
+	if d.MicrosoftPush != nil {
+		mux.Handle("POST "+MicrosoftWebhookPath, microsoftWebhook(d.MicrosoftPush, graphLimiter))
 	}
 
 	// /metrics, /healthz and /readyz are deliberately registered here as

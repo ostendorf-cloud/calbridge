@@ -8,10 +8,13 @@
 //
 // # What exists
 //
-// This package holds the connection and the calendar list: the OAuth flow,
-// the credential, the access token cache, the request client and the
-// calendar methods. Reading and writing events and the change notification
-// subscriptions are not here yet. See docs/deliberate-gaps.md.
+// This package implements provider.Connector. The OAuth flow, the
+// credential, the access token cache and the request client are the
+// connection. The calendar methods list and create calendars, Changes reads
+// events through the calendarView delta endpoint, and the event methods
+// write them. Watcher keeps the change notification subscriptions. See
+// docs/adr/0003-microsoft-connector-reads-by-delta-window-and-renews-in-place.md
+// and docs/deliberate-gaps.md.
 //
 // # Authentication
 //

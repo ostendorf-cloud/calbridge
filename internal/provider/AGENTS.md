@@ -71,9 +71,10 @@
 
 ## microsoft
 
-- `internal/provider/microsoft` is the Microsoft 365 connector on Microsoft Graph, on the standard
-  library alone. It is partial: OAuth, the credential, the token cache, the request client and the
-  calendar methods. It is not a `provider.Connector` yet. See `docs/deliberate-gaps.md`.
+- `internal/provider/microsoft` is the Microsoft 365 connector. See `docs/microsoft-connector.md`.
+- A write refuses a series, an instance, a cancelled event and a floating time with
+  `ErrUnsupported`. A read skips the occurrences, exceptions and masters of a series.
+  `Watcher.Notify` compares each subscription's `clientState` in constant time.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth flow. `AuthURL` and `Exchange` use PKCE with
   `NewVerifier`. The tenant defaults to `organizations` and is checked before it enters a path.
 - The identity platform rotates the refresh token on every refresh. `WithRotation` names the hook
