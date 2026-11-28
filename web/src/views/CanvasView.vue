@@ -33,6 +33,7 @@ import {
   type Node as FlowNode,
 } from '@vue-flow/core'
 import {
+  ApiError,
   isApiError,
   GovueBadge,
   GovueButton,
@@ -77,6 +78,9 @@ interface EdgeDto {
   source_calendar_id: string
   target_calendar_id: string
   detail_level: string
+  /** True while the provider turns away the credential this edge works
+   *  with. GET /graph and the edge answers always send it. */
+  credential_refused?: boolean
 }
 
 interface DetailLevelDto {
@@ -94,6 +98,10 @@ interface GraphResponse {
 interface CreatedEdgeResponse extends EdgeDto {
   created_calendar?: CalendarDto
 }
+
+/** The code the API answers a request with, and marks an edge with, while
+ *  the provider turns the stored credential away. */
+const CREDENTIAL_REFUSED = 'credential_refused'
 
 const i18n = useI18n()
 const { t } = i18n
@@ -191,6 +199,17 @@ function allowedLevels(source?: CalendarDto, target?: CalendarDto): DetailLevelD
   return levels.slice(Math.max(...capIndexes))
 }
 
+/** failureMessage words a failed request for the person. A refused
+ *  credential names its cause and says what to do, in the shown locale: the
+ *  server's own text is English and not meant to be shown as it is. Every
+ *  other API error keeps the server's message. */
+function failureMessage(error: unknown): string {
+  if (!isApiError(error)) {
+    return t('canvas.unexpectedError')
+  }
+  return error.code === CREDENTIAL_REFUSED ? t('canvas.credentialRefused.error') : error.message
+}
+
 function applyCreatedEdge(created: CreatedEdgeResponse): void {
   edges.value = [
     ...edges.value,
@@ -199,6 +218,7 @@ function applyCreatedEdge(created: CreatedEdgeResponse): void {
       source_calendar_id: created.source_calendar_id,
       target_calendar_id: created.target_calendar_id,
       detail_level: created.detail_level,
+      credential_refused: created.credential_refused,
     },
   ]
   if (created.created_calendar) {
@@ -327,7 +347,10 @@ const flowEdges = computed<FlowEdge[]>(() =>
     source: calendarNodeId(edge.source_calendar_id),
     target: calendarNodeId(edge.target_calendar_id),
     type: 'smoothstep',
-    label: detailLevelLabel(edge.detail_level),
+    label: edge.credential_refused
+      ? `${detailLevelLabel(edge.detail_level)} · ${t('canvas.credentialRefused.badge')}`
+      : detailLevelLabel(edge.detail_level),
+    class: edge.credential_refused ? 'edge-credential-refused' : undefined,
   })),
 )
 
@@ -406,7 +429,23 @@ const connectForm = useForm<ConnectFormFields>({
     } else {
       body.target = { account_id: values.newTargetAccountId, name: values.newTargetName }
     }
-    const created = await apiClient.post<CreatedEdgeResponse>('/edges', body)
+    let created: CreatedEdgeResponse
+    try {
+      created = await apiClient.post<CreatedEdgeResponse>('/edges', body)
+    } catch (error) {
+      // useForm shows an ApiError's own message, so the refused credential
+      // is re-raised with the localized one.
+      if (isApiError(error) && error.code === CREDENTIAL_REFUSED) {
+        throw new ApiError({
+          code: error.code,
+          message: failureMessage(error),
+          status: error.status,
+          requestId: error.requestId,
+          cause: error,
+        })
+      }
+      throw error
+    }
     applyCreatedEdge(created)
     connectAnnouncement.value = ''
     connectForm.reset()
@@ -501,7 +540,7 @@ async function onConnect(connection: Connection): Promise<void> {
     applyCreatedEdge(created)
     openEditor(created.id)
   } catch (error) {
-    canvasError.value = isApiError(error) ? error.message : t('canvas.unexpectedError')
+    canvasError.value = failureMessage(error)
   }
 }
 
@@ -557,7 +596,7 @@ async function saveEditor(): Promise<void> {
     edges.value = edges.value.map((edge) => (edge.id === updated.id ? updated : edge))
     editorOpen.value = false
   } catch (error) {
-    editorError.value = isApiError(error) ? error.message : t('canvas.unexpectedError')
+    editorError.value = failureMessage(error)
   } finally {
     editorSaving.value = false
   }
@@ -597,7 +636,7 @@ async function confirmDeleteEdge(): Promise<void> {
     edges.value = edges.value.filter((edge) => edge.id !== deleteTargetId.value)
     deleteDialogOpen.value = false
   } catch (error) {
-    canvasError.value = isApiError(error) ? error.message : t('canvas.unexpectedError')
+    canvasError.value = failureMessage(error)
   } finally {
     deleteLoading.value = false
   }
@@ -804,6 +843,12 @@ async function confirmDeleteEdge(): Promise<void> {
                 {{ calendarById(edge.target_calendar_id)?.name }}
               </p>
               <p class="text-sm text-text-muted">{{ detailLevelLabel(edge.detail_level) }}</p>
+              <div v-if="edge.credential_refused" class="mt-1 flex flex-col gap-1">
+                <GovueBadge kind="danger" class="self-start">
+                  {{ t('canvas.credentialRefused.badge') }}
+                </GovueBadge>
+                <p class="text-sm text-danger-text">{{ t('canvas.credentialRefused.hint') }}</p>
+              </div>
             </div>
             <div class="flex gap-2">
               <GovueButton type="button" variant="secondary" @click="openEditor(edge.id)">

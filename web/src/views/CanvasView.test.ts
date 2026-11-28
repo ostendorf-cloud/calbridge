@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import de from '../i18n/locales/de.json'
 import en from '../i18n/locales/en.json'
 import { apiClient } from '../api'
 import CanvasView from './CanvasView.vue'
@@ -484,6 +485,149 @@ describe('CanvasView', () => {
 
     expect(apiClient.del).toHaveBeenCalledWith('/edges/edge-1')
     await waitFor(() => expect(screen.queryByText('Work → Personal')).toBeNull())
+  })
+
+  it('marks an edge whose credential the provider refused, and only that edge', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      accounts,
+      calendars: ownCalendars,
+      edges: [
+        {
+          id: 'edge-1',
+          source_calendar_id: 'cal-work',
+          target_calendar_id: 'cal-personal',
+          detail_level: 'title_time',
+          credential_refused: true,
+        },
+        {
+          id: 'edge-2',
+          source_calendar_id: 'cal-personal',
+          target_calendar_id: 'cal-work',
+          detail_level: 'busy_block',
+          credential_refused: false,
+        },
+      ],
+      grants: { given: [], received: [] },
+      detail_levels: detailLevels,
+    })
+    renderCanvasView()
+
+    const refusedRow = (await screen.findByText('Work → Personal')).closest('li')
+    const healthyRow = screen.getByText('Personal → Work').closest('li')
+    if (!refusedRow || !healthyRow) {
+      throw new Error('an edge row did not render')
+    }
+
+    expect(within(refusedRow).getByText('Credential refused')).toBeVisible()
+    expect(
+      within(refusedRow).getByText(
+        'The provider refused the credential of this account. Reconnect the account to resume mirroring.',
+      ),
+    ).toBeVisible()
+    expect(within(healthyRow).queryByText('Credential refused')).toBeNull()
+  })
+
+  it('names the cause when the provider refuses the credential on a drag-created edge', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      accounts,
+      calendars: ownCalendars,
+      edges: [],
+      grants: { given: [], received: [] },
+      detail_levels: detailLevels,
+    })
+    vi.mocked(apiClient.post).mockRejectedValue(
+      new ApiError({
+        code: 'credential_refused',
+        message: 'the provider refused the credential of this account, reconnect it and try again',
+        status: 502,
+      }),
+    )
+    renderCanvasView()
+    await screen.findByRole('button', { name: 'Connect from here: Work' })
+
+    await fireEvent.click(sourceHandleFor('Work'))
+    await fireEvent.click(targetHandleFor('Personal'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The provider refused the credential of this account. Reconnect the account and try again.',
+    )
+  })
+
+  it('names the cause when the provider refuses the credential on the form', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      accounts,
+      calendars: ownCalendars,
+      edges: [],
+      grants: { given: [], received: [] },
+      detail_levels: detailLevels,
+    })
+    vi.mocked(apiClient.post).mockRejectedValue(
+      new ApiError({
+        code: 'credential_refused',
+        message: 'the provider refused the credential of this account, reconnect it and try again',
+        status: 502,
+      }),
+    )
+    const user = userEvent.setup()
+    renderCanvasView()
+    await screen.findByRole('button', { name: 'Connect from here: Work' })
+
+    await chooseOption('Source', 'Work (Work Google)')
+    await chooseOption('Target calendar', 'Personal (Personal Outlook)')
+    await user.click(screen.getByRole('button', { name: 'Create connection' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The provider refused the credential of this account. Reconnect the account and try again.',
+    )
+  })
+
+  it('words the refused credential in German when the locale is German', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      accounts,
+      calendars: ownCalendars,
+      edges: [
+        {
+          id: 'edge-1',
+          source_calendar_id: 'cal-work',
+          target_calendar_id: 'cal-personal',
+          detail_level: 'title_time',
+          credential_refused: true,
+        },
+      ],
+      grants: { given: [], received: [] },
+      detail_levels: detailLevels,
+    })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', name: 'canvas', component: CanvasView }],
+    })
+    const i18n = createI18n({ legacy: false, locale: 'de', messages: { de } })
+    render(CanvasView, { global: { plugins: [router, i18n] } })
+
+    expect(await screen.findByText('Zugangsdaten abgelehnt')).toBeVisible()
+    expect(
+      screen.getByText(/Verbinden Sie das Konto erneut, damit die Spiegelung weiterläuft/),
+    ).toBeVisible()
+  })
+
+  it('keeps a generic failure generic', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      accounts,
+      calendars: ownCalendars,
+      edges: [],
+      grants: { given: [], received: [] },
+      detail_levels: detailLevels,
+    })
+    vi.mocked(apiClient.post).mockRejectedValue(
+      new ApiError({ code: ErrorCode.unavailable, message: 'try later', status: 503 }),
+    )
+    renderCanvasView()
+    await screen.findByRole('button', { name: 'Connect from here: Work' })
+
+    await fireEvent.click(sourceHandleFor('Work'))
+    await fireEvent.click(targetHandleFor('Personal'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('try later')
   })
 
   it('redirects to login when the session is not authenticated', async () => {

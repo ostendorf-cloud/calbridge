@@ -34,6 +34,17 @@
   fill: var(--color-surface);
 }
 
+/* An edge whose credential the provider refused. The label text carries the
+   meaning, the colour only repeats it. */
+.vue-flow__edge.edge-credential-refused .vue-flow__edge-path {
+  stroke: var(--color-danger-strong);
+  stroke-dasharray: 6 4;
+}
+
+.vue-flow__edge.edge-credential-refused .vue-flow__edge-text {
+  fill: var(--color-danger-text);
+}
+
 .vue-flow__handle {
   width: 10px;
   height: 10px;

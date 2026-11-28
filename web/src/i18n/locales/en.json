@@ -75,6 +75,11 @@
       "sharedBy": "Shared by {email}",
       "maxDetail": "At most: {level}"
     },
+    "credentialRefused": {
+      "badge": "Credential refused",
+      "hint": "The provider refused the credential of this account. Reconnect the account to resume mirroring.",
+      "error": "The provider refused the credential of this account. Reconnect the account and try again."
+    },
     "connectFromHere": "Connect from here",
     "connectFromHereFor": "Connect from here: {name}",
     "connectAnnouncement": "Connecting from {name}. Choose a target below.",
