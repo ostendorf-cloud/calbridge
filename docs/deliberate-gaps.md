@@ -88,8 +88,9 @@ What the code does not do yet, on purpose.
   needs a `Pusher` that picks by provider.
 - The `Watcher` keeps its subscriptions in memory. After a restart it holds none, and each
   notification is refused as unknown until the mirror calls `Watch` for the calendar again.
-- The connector handles no recurring event. A series, an instance, a cancelled event and a
-  floating time are refused with `ErrUnsupported`.
+- The connector handles no recurring event. A read skips the occurrences, exceptions and series
+  masters of a series, and an incremental run reports them as deletions. A write of a series, an
+  instance, a cancelled event or a floating time is refused with `ErrUnsupported`.
 - Lifecycle notifications from Graph, such as `reauthorizationRequired`, are not handled.
 - A real Microsoft tenant needs an Entra app registration with the delegated `Calendars.ReadWrite`
   permission. A work or school tenant may require an administrator's consent.

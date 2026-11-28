@@ -97,6 +97,49 @@ func TestReadEvent_allDay(t *testing.T) {
 	}
 }
 
+// Whether Graph shifts an all-day event to the UTC instant of local midnight
+// under outlook.timezone="UTC" is not verified, so both shapes must read as
+// the same date.
+func TestReadEvent_allDayZoneWestOfUTC(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pacific = `"originalStartTimeZone":"Pacific Standard Time","originalEndTimeZone":"Pacific Standard Time"`
+		berlin  = `"originalStartTimeZone":"W. Europe Standard Time","originalEndTimeZone":"W. Europe Standard Time"`
+	)
+
+	tests := []struct {
+		name  string
+		start string
+		end   string
+		zones string
+	}{
+		{name: "shifted midnight west of utc", start: "2026-12-24T08:00:00.0000000", end: "2026-12-25T08:00:00.0000000", zones: pacific},
+		{name: "unshifted midnight west of utc", start: "2026-12-24T00:00:00.0000000", end: "2026-12-25T00:00:00.0000000", zones: pacific},
+		{name: "shifted midnight east of utc", start: "2026-12-23T23:00:00.0000000", end: "2026-12-24T23:00:00.0000000", zones: berlin},
+		{name: "unshifted midnight east of utc", start: "2026-12-24T00:00:00.0000000", end: "2026-12-25T00:00:00.0000000", zones: berlin},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			body := `{"isAllDay":true,"start":{"dateTime":"` + tt.start + `","timeZone":"UTC"},"end":{"dateTime":"` + tt.end + `","timeZone":"UTC"},` + tt.zones + `}`
+
+			got, err := microsoft.ReadEvent([]byte(body))
+			if err != nil {
+				t.Fatalf("read event: %v", err)
+			}
+			if want := provider.Date(2026, time.December, 24); !got.Start.Equal(want) {
+				t.Errorf("start = %s, want %s", got.Start, want)
+			}
+			if want := provider.Date(2026, time.December, 25); !got.End.Equal(want) {
+				t.Errorf("end = %s, want %s", got.End, want)
+			}
+		})
+	}
+}
+
 func TestReadEvent_zones(t *testing.T) {
 	t.Parallel()
 

@@ -99,6 +99,7 @@ type gEvent struct {
 	OriginalEndTimeZone   string      `json:"originalEndTimeZone,omitempty"`
 	IsAllDay              bool        `json:"isAllDay"`
 	IsCancelled           bool        `json:"isCancelled,omitempty"`
+	Type                  string      `json:"type,omitempty"`
 	ShowAs                string      `json:"showAs,omitempty"`
 	Sensitivity           string      `json:"sensitivity,omitempty"`
 	Attendees             []gAttendee `json:"attendees,omitempty"`
@@ -106,6 +107,18 @@ type gEvent struct {
 	CreatedDateTime       string      `json:"createdDateTime,omitempty"`
 	LastModifiedDateTime  string      `json:"lastModifiedDateTime,omitempty"`
 	Extended              []gProperty `json:"singleValueExtendedProperties,omitempty"`
+}
+
+// inSeries reports whether the event belongs to a recurring series: an
+// occurrence, an exception or the series master. Only singleInstance is a
+// plain event. An absent type reads as one, as a write body carries none.
+func (g gEvent) inSeries() bool {
+	switch g.Type {
+	case "occurrence", "exception", "seriesMaster":
+		return true
+	default:
+		return false
+	}
 }
 
 // zoneNameOf returns the IANA zone a zone name in a Graph response stands
@@ -133,9 +146,11 @@ func zoneNameOf(name string) (string, error) {
 // returned as the wall clock of the zone it was created in when that zone is
 // known, and as the same instant in UTC when it is not, which is exact and
 // only loses the zone's name. An all-day event is a date in the zone it was
-// created in, and a date cannot be read from an instant without that zone,
-// so an all-day event with an unknown zone is refused unless the instant is
-// a UTC midnight.
+// created in. A UTC midnight is that date as it stands: Graph may return an
+// all-day event unshifted, and a shifted midnight is 00:00 UTC only in a
+// zone at offset zero, where both readings agree. Any other instant is moved
+// into the zone it was created in, and with an unknown zone it is refused,
+// because a date cannot be read from an instant without that zone.
 func readTime(t *gDateTime, original string, allDay bool) (provider.EventTime, error) {
 	if t == nil || t.DateTime == "" {
 		return provider.EventTime{}, fmt.Errorf("microsoft event has no time: %w", provider.ErrInvalidEvent)
@@ -171,9 +186,11 @@ func readTime(t *gDateTime, original string, allDay bool) (provider.EventTime, e
 		case given:
 			// The response is in a zone of its own, so the wall time is the
 			// day the event spans.
+		case at.Hour() == 0 && at.Minute() == 0 && at.Second() == 0:
+			// A UTC midnight is the date itself.
 		case zoneErr == nil:
 			at = at.In(zoneLoc)
-		case at.Hour() != 0 || at.Minute() != 0 || at.Second() != 0:
+		default:
 			return provider.EventTime{}, fmt.Errorf("all-day event created in zone %q: %w", original, ErrUnknownZone)
 		}
 

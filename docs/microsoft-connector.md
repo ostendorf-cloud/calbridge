@@ -12,11 +12,31 @@ decisions behind it. `docs/deliberate-gaps.md` lists what it does not do yet.
 - A stored position whose window has half a year or less left is `ErrSyncTokenInvalid`.
 - The capabilities declare push notifications, calendar creation and content normalisation.
 - They declare no native recurrence, no instance writes, no attendees and no floating times.
-- A series, an instance, a cancelled event and a floating time are refused with `ErrUnsupported`.
+- A series, an instance, a cancelled event and a floating time are refused with `ErrUnsupported`
+  on a write.
+- A read lists no series. `calendarView` returns occurrences and exceptions as events of their own,
+  with `type` `occurrence` or `exception`, and the connector has no instance model.
+  - An incremental run reports each such event, and a series master, as a deletion. That removes
+    a copy of an event that became a series, and is harmless for an id never mirrored.
+  - An initial sync skips them. A calendar mirrors its single events only.
+- A delta page carries no extended properties, and `calendarView/delta` takes no `$expand`.
+  - `Changes` reads the marker of each upserted event with one `GET` of that event and
+    `$expand=singleValueExtendedProperties(...)`.
+  - A page of 100 events costs up to 100 reads. `$batch` would cut that, and is not used yet.
+  - An event that is gone by the read is skipped. The next delta run reports it as removed.
+  - The shape of this read comes from the Graph documentation. No tenant has run it.
 - `CreateEvent` and `UpdateEvent` answer the event with the marker of the input, because a write
   carries no extended properties.
 - `UpdateEvent` sends `If-Match` with the event's ETag.
-- A Windows zone name is translated to IANA in `zones.go`. A zone the table lacks fails the page.
+- A Windows zone name is translated to IANA in `zones.go`.
+  - An unknown zone in the response itself fails the page.
+  - An unknown `originalStartTimeZone` on a timed event reads as the same instant in UTC. The
+    instant stays exact and only the zone's name is lost.
+  - That deviates from the issue comment, which asks for a refusal. The owner decides whether a
+    refusal replaces the fallback.
+  - An all-day event with an unknown zone and a time other than UTC midnight is refused.
+  - An all-day event at UTC midnight is that date as it stands. Any other time moves into the zone
+    the event was created in. Graph's own shape for an all-day event is not verified.
 
 ## Subscriptions
 

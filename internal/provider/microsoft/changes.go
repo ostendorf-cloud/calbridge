@@ -19,7 +19,9 @@ import (
 
 // markerExpand is the $expand value that asks Graph to return the marker
 // properties along with an event. Without them a copy calbridge wrote reads
-// as an event of the source calendar.
+// as an event of the source calendar. The delta function on a calendar view
+// supports no $expand, so the properties are read from the single event, see
+// readMarker.
 const markerExpand = "singleValueExtendedProperties($filter=id eq '" + markerEdgeID + "' or id eq '" + markerSourceID + "')"
 
 // preferRead is the Prefer header of every event read and write. It asks for
@@ -120,10 +122,15 @@ type deltaPage struct {
 // continues its run. The last page is PageStateComplete and its deltaLink is
 // the position for the next run.
 //
-// A calendar view lists the occurrences of a series as events of their own,
-// so a series reaches the engine as plain events and the connector reports
-// no native recurrence. A cancelled meeting and an event that left the
-// window are deletions.
+// A delta page carries no extended properties, so the marker of each event
+// the page upserts is read with one GET of that event. A calendar view lists
+// the occurrences and exceptions of a series as events of their own. Those,
+// and the series master, are not read: the connector reports no native
+// recurrence and no instance, so an occurrence without its master would
+// break provider rule 8. An incremental run reports each as a deletion, which
+// removes a copy of the event from before it became a series and is
+// harmless for an id that was never mirrored. An initial sync skips them. A
+// cancelled meeting and an event that left the window are deletions.
 //
 // Graph answers 410 for a delta link it no longer honours. That is
 // ErrSyncTokenInvalid, as is a token this connector did not issue and one
@@ -169,7 +176,7 @@ func (c *Connector) Changes(ctx context.Context, cred provider.Credential, calen
 		return provider.ChangePage{}, fmt.Errorf("read microsoft changes: %w", err)
 	}
 
-	changes, err := pageChanges(page.Value, from.Initial)
+	changes, err := c.pageChanges(ctx, mc, calendarID, page.Value, from.Initial)
 	if err != nil {
 		return provider.ChangePage{}, err
 	}
@@ -205,7 +212,6 @@ func initialDelta(calendarID string, start, end time.Time) request {
 	q := url.Values{}
 	q.Set("startDateTime", start.UTC().Format(time.RFC3339))
 	q.Set("endDateTime", end.UTC().Format(time.RFC3339))
-	q.Set("$expand", markerExpand)
 
 	return request{
 		method: http.MethodGet,
@@ -214,9 +220,33 @@ func initialDelta(calendarID string, start, end time.Time) request {
 	}
 }
 
+// readMarker reads the marker properties of one event. A delta page carries
+// none. Graph's single event read takes $expand, which the delta function
+// does not. The shape of this call is taken from the Graph documentation of
+// extended properties and has not been run against a tenant.
+func (c *Connector) readMarker(ctx context.Context, mc Credential, calendarID, eventID string) ([]gProperty, error) {
+	var stored gEvent
+	err := c.do(ctx, mc, request{
+		method: http.MethodGet,
+		path:   eventsPath(calendarID) + "/" + segment(eventID),
+		query:  url.Values{"$expand": []string{markerExpand}},
+		prefer: preferRead,
+	}, &stored)
+	if err != nil {
+		return nil, err
+	}
+
+	return stored.Extended, nil
+}
+
 // pageChanges maps one page of a delta run onto changes. An initial sync
-// reports no deletion, so a removed or cancelled event is left out there.
-func pageChanges(items []deltaItem, initial bool) ([]provider.Change, error) {
+// reports no deletion, so a removed, cancelled or series event is left out
+// there.
+//
+// The marker of each upserted event is read on its own, see readMarker. An
+// event that is gone by then is skipped: the next delta run reports it as
+// removed.
+func (c *Connector) pageChanges(ctx context.Context, mc Credential, calendarID string, items []deltaItem, initial bool) ([]provider.Change, error) {
 	changes := make([]provider.Change, 0, len(items))
 
 	for _, item := range items {
@@ -225,13 +255,22 @@ func pageChanges(items []deltaItem, initial bool) ([]provider.Change, error) {
 		}
 		id := provider.EventIDOf(item.ID)
 
-		if item.Removed != nil || item.IsCancelled {
+		if item.Removed != nil || item.IsCancelled || item.inSeries() {
 			if !initial {
 				changes = append(changes, provider.Change{Kind: provider.ChangeKindDelete, EventID: id})
 			}
 
 			continue
 		}
+
+		extended, err := c.readMarker(ctx, mc, calendarID, item.ID)
+		switch {
+		case errors.Is(err, ErrNotFound), errors.Is(err, ErrGone):
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("read marker of microsoft event: %w", err)
+		}
+		item.Extended = extended
 
 		event, err := item.toEvent()
 		if err != nil {

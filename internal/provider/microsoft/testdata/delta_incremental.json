@@ -14,6 +14,28 @@
       "end": { "dateTime": "2026-12-02T09:30:00.0000000", "timeZone": "UTC" }
     },
     {
+      "id": "AAMkAGI2THVSAAE=",
+      "subject": "Weekly sync",
+      "type": "occurrence",
+      "seriesMasterId": "AAMkAGI2THVSAAM=",
+      "start": { "dateTime": "2026-12-14T09:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-14T09:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false
+    },
+    {
+      "id": "AAMkAGI2THVSAAF=",
+      "subject": "Weekly sync, moved",
+      "type": "exception",
+      "seriesMasterId": "AAMkAGI2THVSAAM=",
+      "start": { "dateTime": "2026-12-21T10:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-21T10:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false
+    },
+    {
       "id": "AAMkAGI2THVSAAD=",
       "subject": "Moved lunch",
       "body": { "contentType": "text", "content": "" },

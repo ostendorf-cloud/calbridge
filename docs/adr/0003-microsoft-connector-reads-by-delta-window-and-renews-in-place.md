@@ -22,7 +22,10 @@
   ahead, the engine's own window, and refuses a stored position whose window has half a year left
   or less with `ErrSyncTokenInvalid`.
 - The connector declares no native recurrence and no instance writes, and refuses a series, an
-  instance, a cancelled event and a floating time with `ErrUnsupported`.
+  instance, a cancelled event and a floating time with `ErrUnsupported` on a write. A read skips
+  the occurrences, exceptions and masters of a series.
+- A delta page carries no marker, because the delta function takes no `$expand`. The connector
+  reads the marker of each upserted event with one `GET` of that event.
 - A subscription lives 48 hours and is extended with a PATCH. A subscription Graph no longer knows
   is created again.
 - Every subscription carries its own random `clientState`, compared in constant time on each
@@ -33,6 +36,7 @@
 
 - A calendar with recurring events mirrors only its single events until a later issue models the
   series. The user sees fewer events than the source holds.
+- A page of changed events costs one extra read per upserted event. `$batch` would cut that.
 - A window that nearly ended costs one full read of the calendar, because the engine starts again.
 - The 48 hour lifetime is a value chosen below the documented maximum for calendar events, and it
   is not verified against a tenant. A shorter real maximum would make Graph clamp it, and the

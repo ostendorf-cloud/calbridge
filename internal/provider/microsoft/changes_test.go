@@ -38,8 +38,22 @@ func deltaRoute(t *testing.T) func(call) answer {
 	}
 }
 
+const eventPrefix = eventsURL + "/"
+
+// bare answers the single event read of an event that has no marker.
+func bare(id string) func(call) answer {
+	return reply(http.StatusOK, `{"id":"`+id+`"}`)
+}
+
 func newDeltaConnector(t *testing.T, s *fakeServer) (*microsoft.Connector, microsoft.Credential, *clock) {
 	t.Helper()
+
+	// A delta page carries no extended properties, so each upserted event is
+	// read once more for its marker.
+	s.on(http.MethodGet, eventPrefix+"AAMkAGI2THVSAAA=", bare("AAMkAGI2THVSAAA="))
+	s.on(http.MethodGet, eventPrefix+"AAMkAGI2THVSAAB=", fixture(t, "event_marker.json"))
+	s.on(http.MethodGet, eventPrefix+"AAMkAGI2THVSAAD=", bare("AAMkAGI2THVSAAD="))
+	s.on(http.MethodGet, eventPrefix+"a", bare("a"))
 
 	clk := newClock()
 	c, cred := newConnector(t, s, microsoft.WithClock(clk.Now))
@@ -69,15 +83,17 @@ func TestConnector_Changes_initialSyncThenIncremental(t *testing.T) {
 		t.Errorf("first page does not validate: %v", err)
 	}
 
-	req := s.recorded()[len(s.recorded())-1]
+	req := s.last(t, http.MethodGet, deltaURL)
 	if got := req.query.Get("startDateTime"); got != "2026-10-29T09:00:00Z" {
 		t.Errorf("startDateTime = %q, want 30 days before the clock", got)
 	}
 	if got := req.query.Get("endDateTime"); got != "2027-11-28T09:00:00Z" {
 		t.Errorf("endDateTime = %q, want 365 days after the clock", got)
 	}
-	if got := req.query.Get("$expand"); !strings.Contains(got, "calbridge_edge") {
-		t.Errorf("$expand = %q, want the marker properties", got)
+	for _, key := range []string{"$expand", "$filter", "$select", "$orderby", "$search"} {
+		if req.query.Has(key) {
+			t.Errorf("the delta call carries %s, which a calendar view's delta does not support", key)
+		}
 	}
 	prefer := req.header.Get("Prefer")
 	for _, part := range []string{`outlook.timezone="UTC"`, `outlook.body-content-type="text"`, "odata.maxpagesize=100"} {
@@ -99,7 +115,17 @@ func TestConnector_Changes_initialSyncThenIncremental(t *testing.T) {
 	if got := second.Changes[0].Event.Marker; got != (provider.Marker{Edge: "edge-1", Source: "source-1"}) {
 		t.Errorf("marker = %+v, want the one stored on the event", got)
 	}
-	if got := s.recorded()[len(s.recorded())-1].query.Get("$skiptoken"); got != "R0usmcCM996atia" {
+	read := s.last(t, http.MethodGet, eventPrefix+"AAMkAGI2THVSAAB=")
+	if got := read.query.Get("$expand"); !strings.Contains(got, "calbridge_edge") || !strings.Contains(got, "calbridge_source") {
+		t.Errorf("single event read $expand = %q, want both marker properties", got)
+	}
+	if !strings.Contains(read.header.Get("Prefer"), `outlook.timezone="UTC"`) {
+		t.Errorf("single event read Prefer = %q, want UTC times", read.header.Get("Prefer"))
+	}
+	if got := s.count(http.MethodGet, eventPrefix+"AAMkAGI2THVSAAE="); got != 0 {
+		t.Errorf("%d reads of an occurrence, want none", got)
+	}
+	if got := s.last(t, http.MethodGet, deltaURL).query.Get("$skiptoken"); got != "R0usmcCM996atia" {
 		t.Errorf("second call skiptoken = %q, want the one from the nextLink", got)
 	}
 	if !second.State.Storable() {
@@ -120,6 +146,8 @@ func TestConnector_Changes_initialSyncThenIncremental(t *testing.T) {
 	}{
 		{provider.ChangeKindDelete, provider.EventIDOf("AAMkAGI2THVSAAA=")},
 		{provider.ChangeKindDelete, provider.EventIDOf("AAMkAGI2THVSAAC=")},
+		{provider.ChangeKindDelete, provider.EventIDOf("AAMkAGI2THVSAAE=")},
+		{provider.ChangeKindDelete, provider.EventIDOf("AAMkAGI2THVSAAF=")},
 		{provider.ChangeKindUpsert, provider.EventIDOf("AAMkAGI2THVSAAD=")},
 	}
 	if len(incremental.Changes) != len(want) {
@@ -133,8 +161,54 @@ func TestConnector_Changes_initialSyncThenIncremental(t *testing.T) {
 	if err := incremental.Validate(); err != nil {
 		t.Errorf("incremental page does not validate: %v", err)
 	}
-	if got := s.recorded()[len(s.recorded())-1].query.Get("$deltatoken"); got != "GwcmAwdd1a" {
+	if got := s.last(t, http.MethodGet, deltaURL).query.Get("$deltatoken"); got != "GwcmAwdd1a" {
 		t.Errorf("incremental deltatoken = %q, want the one from the deltaLink", got)
+	}
+}
+
+func TestConnector_Changes_markerRead(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		fn          func(call) answer
+		wantChanges int
+		wantErr     error
+	}{
+		{name: "event gone since the page", fn: reply(http.StatusNotFound, `{"error":{"code":"ErrorItemNotFound"}}`), wantChanges: 0},
+		{name: "server error fails the page", fn: reply(http.StatusInternalServerError, `{}`), wantErr: microsoft.ErrServer},
+		{name: "event without a marker", fn: bare("AAMkAGI2THVSAAA="), wantChanges: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newFakeServer()
+			c, cred, _ := newDeltaConnector(t, s)
+			s.on(http.MethodGet, deltaURL, deltaRoute(t))
+			s.on(http.MethodGet, eventPrefix+"AAMkAGI2THVSAAA=", tt.fn)
+
+			page, err := c.Changes(context.Background(), cred, primaryID, provider.SyncToken{})
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("error = %v, want %v", err, tt.wantErr)
+				}
+
+				return
+			}
+			if err != nil {
+				t.Fatalf("changes: %v", err)
+			}
+			if len(page.Changes) != tt.wantChanges {
+				t.Fatalf("changes = %+v, want %d", page.Changes, tt.wantChanges)
+			}
+			for _, change := range page.Changes {
+				if !change.Event.Marker.IsZero() {
+					t.Errorf("marker = %+v, want none", change.Event.Marker)
+				}
+			}
+		})
 	}
 }
 

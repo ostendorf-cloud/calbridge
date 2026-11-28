@@ -72,7 +72,8 @@
 ## microsoft
 
 - `internal/provider/microsoft` is the Microsoft 365 connector. See `docs/microsoft-connector.md`.
-- It refuses a series, an instance, a cancelled event and a floating time with `ErrUnsupported`.
+- A write refuses a series, an instance, a cancelled event and a floating time with
+  `ErrUnsupported`. A read skips the occurrences, exceptions and masters of a series.
   `Watcher.Notify` compares each subscription's `clientState` in constant time.
 - `AuthURL`, `Exchange` and `Revoke` are the OAuth flow. `AuthURL` and `Exchange` use PKCE with
   `NewVerifier`. The tenant defaults to `organizations` and is checked before it enters a path.

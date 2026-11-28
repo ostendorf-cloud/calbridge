@@ -14,11 +14,18 @@
       "isAllDay": true,
       "showAs": "free",
       "sensitivity": "normal",
-      "location": { "displayName": "" },
-      "singleValueExtendedProperties": [
-        { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_edge", "value": "edge-1" },
-        { "id": "String {5d2f6b3a-9c41-4e7d-8a15-3b7c0e9f2a64} Name calbridge_source", "value": "source-1" }
-      ]
+      "location": { "displayName": "" }
+    },
+    {
+      "id": "AAMkAGI2THVSAAE=",
+      "subject": "Weekly sync",
+      "type": "occurrence",
+      "seriesMasterId": "AAMkAGI2THVSAAM=",
+      "start": { "dateTime": "2026-12-07T09:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-07T09:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "originalEndTimeZone": "W. Europe Standard Time",
+      "isAllDay": false
     },
     {
       "id": "AAMkAGI2THVSAAC=",
