@@ -57,9 +57,10 @@ What the code does not do yet, on purpose.
   `iCalUID`. It is paid on every reconcile pass, and one refused call fails that pass. That a
   response to it lists the cancelled occurrences is the documented shape and was not checked
   against a live account.
-- Google writes its own exclusions as `EXDATE;TZID=...`. The sync engine's `parseRule` refuses
-  that form, so such a series cannot be expanded into a target without native recurrence. Issue
-  121 covers it. The lines this connector writes carry no parameter, for that reason.
+- Google writes its own exclusions as `EXDATE;TZID=...`. The sync engine's `parseRule` reads
+  that form and applies the zone to the excluded dates. A zone it cannot load, and a `TZID` on a
+  date, a UTC value or a series without a zone, is refused with `ErrUnsupportedRecurrence`.
+  The lines this connector writes still carry no parameter.
 - The connector declares no instance writes, so it refuses such a write with `ErrUnsupported`.
 - An occurrence moved or edited at Google is read as an override that names its master.
 - No Google response was captured from a live account. The recorded bodies under
