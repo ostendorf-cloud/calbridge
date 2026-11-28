@@ -56,7 +56,9 @@ What the code does not do yet, on purpose.
 - Nothing here ran against a live Google account. The connection flow, the calendar listing,
   the revocation and the channel calls are tested against fakes only.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
-  is refused. The first pass opens the channels again.
+  is answered with `204`, which starts no pass. The first pass opens the channels again.
+  - A channel opened before the restart keeps delivering at Google until Google lets it expire.
+    Nothing stops it, because the service no longer holds its id.
 
 ## Google cannot write an occurrence
 
