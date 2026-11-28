@@ -37,6 +37,18 @@
 - `internal/provider/caldav` is the generic CalDAV connector, driven by one profile per server.
 - iCloud is the first profile. The package is the only connector so far.
 
+## google
+
+- `internal/provider/google` is the Google Calendar connector, on the standard library alone.
+- The refresh token is the stored credential. `EncodeCredential` and `DecodeCredential` carry it,
+  and the credential prints redacted. The caller encrypts the bytes at rest.
+- `AuthURL`, `Exchange` and `Revoke` are the OAuth connection flow. They are not on the
+  `Connector` interface.
+- A write sends `sendUpdates=none`, so a mirrored event never mails an attendee.
+- It deletes a calendar only after reading that the account owns it and that calbridge's
+  description is on it.
+- Tests replay hand written bodies from `testdata/` through a fake `Doer`. No live account is used.
+
 ## providertest
 
 - `internal/providertest` holds the in-memory connector every consumer of `internal/provider`
