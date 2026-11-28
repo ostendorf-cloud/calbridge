@@ -50,9 +50,15 @@ func segment(s string) string { return url.PathEscape(s) }
 // carries the bearer token and a response must not be able to aim it
 // somewhere else. Only the path and the query survive, so the request is
 // built from this package's own base.
+//
+// The path must be clean already: a link with a "." or ".." segment, written
+// plainly or percent encoded, a double slash or an encoded separator is
+// refused instead of normalised. The server could resolve such a path to
+// another API version than the prefix check saw.
 func followLink(link string) (request, error) {
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "https" || u.Host != apiHost || u.User != nil || !strings.HasPrefix(u.Path, apiPathPrefix+"/") {
+	if err != nil || u.Scheme != "https" || u.Host != apiHost || u.User != nil ||
+		!strings.HasPrefix(u.Path, apiPathPrefix+"/") || !cleanPath(u.EscapedPath()) {
 		return request{}, fmt.Errorf("microsoft page link does not name the api: %w", ErrServer)
 	}
 
@@ -61,6 +67,30 @@ func followLink(link string) (request, error) {
 		path:   strings.TrimPrefix(u.EscapedPath(), apiPathPrefix),
 		query:  u.Query(),
 	}, nil
+}
+
+// cleanPath reports whether an escaped URL path has no dot segment, no empty
+// segment and no segment that hides a separator once percent decoded.
+func cleanPath(escaped string) bool {
+	segments := strings.Split(strings.TrimPrefix(escaped, "/"), "/")
+	for i, seg := range segments {
+		decoded, err := url.PathUnescape(seg)
+		if err != nil {
+			return false
+		}
+
+		switch {
+		case decoded == "." || decoded == "..":
+			return false
+		case strings.ContainsAny(decoded, `/\`):
+			return false
+		case decoded == "" && i != len(segments)-1:
+			// An empty segment inside the path is a double slash.
+			return false
+		}
+	}
+
+	return true
 }
 
 // do sends a request as the credential and decodes the answer into out

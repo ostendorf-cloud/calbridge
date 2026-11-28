@@ -81,6 +81,18 @@ func TestConnector_Calendars_RefusesAForeignNextLink(t *testing.T) {
 		{name: "other port", link: "https://graph.microsoft.com:8443/v1.0/me/calendars?$skip=2"},
 		{name: "other api version", link: "https://graph.microsoft.com/beta/me/calendars?$skip=2"},
 		{name: "path that climbs out", link: "https://graph.microsoft.com/v1.0evil/me/calendars"},
+		{name: "dot dot segment into another version", link: "https://graph.microsoft.com/v1.0/../beta/me/calendars?$skip=2"},
+		{name: "dot dot segment later in the path", link: "https://graph.microsoft.com/v1.0/me/../../beta/me/calendars"},
+		{name: "dot segment", link: "https://graph.microsoft.com/v1.0/./me/calendars"},
+		{name: "encoded dot dot segment", link: "https://graph.microsoft.com/v1.0/%2e%2e/beta/me/calendars"},
+		{name: "upper case encoded dot dot segment", link: "https://graph.microsoft.com/v1.0/%2E%2E/beta/me/calendars"},
+		{name: "half encoded dot dot segment", link: "https://graph.microsoft.com/v1.0/.%2e/beta/me/calendars"},
+		{name: "encoded dot segment", link: "https://graph.microsoft.com/v1.0/%2e/me/calendars"},
+		{name: "encoded slash hiding a dot dot", link: "https://graph.microsoft.com/v1.0/..%2fbeta/me/calendars"},
+		{name: "encoded backslash", link: "https://graph.microsoft.com/v1.0/me%5c..%5cbeta/calendars"},
+		{name: "double slash", link: "https://graph.microsoft.com/v1.0//me/calendars"},
+		{name: "double slash later in the path", link: "https://graph.microsoft.com/v1.0/me//calendars"},
+		{name: "bad escape", link: "https://graph.microsoft.com/v1.0/me%zz/calendars"},
 		{name: "not a url", link: "://"},
 	}
 
