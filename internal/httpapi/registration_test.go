@@ -48,7 +48,7 @@ func errorCode(t *testing.T, resp *http.Response) string {
 // switch over HTTP: the endpoint answers 403 with its own code, no account
 // is created, and an account that already exists signs in as before.
 func TestSignUpOnAClosedInstanceIsRefusedAndExistingAccountsStillLogIn(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	deps := testDeps(t)
 	store := testStore(t, deps)

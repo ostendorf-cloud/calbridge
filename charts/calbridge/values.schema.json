@@ -168,6 +168,11 @@
           "type": "string",
           "enum": ["debug", "info", "warn", "error"]
         },
+        "reconcileInterval": {
+          "type": "string",
+          "pattern": "^(([1-9][0-9]{0,2}|1[0-3][0-9]{2}|14[0-3][0-9]|1440)m|([1-9]|1[0-9]|2[0-4])h|1d)?$",
+          "description": "RECONCILE_INTERVAL, how often the scheduled full sync pass runs. One whole number and one unit, m, h or d, from 1m to 24h, for example \"30m\", \"6h\" or \"1d\". Empty renders no variable and keeps the service default of 10m. The service itself also accepts seconds and compound values such as \"1h30m\", which this schema refuses so it can check the bounds exactly."
+        },
         "databaseUrl": {
           "type": "string",
           "minLength": 1,

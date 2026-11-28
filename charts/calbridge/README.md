@@ -446,6 +446,7 @@ for the full list `cmd/calbridge` reads today.
 | `config.adminListenAddr` | `ADMIN_LISTEN_ADDR`. Keep in sync with `service.adminPort`. | `:8081` |
 | `config.drainDelay` | `DRAIN_DELAY`, a Go duration. Must stay above `readinessProbe.periodSeconds` times `readinessProbe.failureThreshold`. | `5s` |
 | `config.logLevel` | Structured log level. | `info` |
+| `config.reconcileInterval` | `RECONCILE_INTERVAL`, how often the scheduled full sync pass runs. One whole number and one unit, `m`, `h` or `d`, from `1m` to `24h`, for example `30m`, `6h` or `1d`. Empty renders no variable and keeps the service default of ten minutes. The service also accepts seconds and compound values such as `1h30m`. The schema refuses those so it can check the bounds exactly. | `""` |
 | `config.databaseUrl` | `DATABASE_URL`, without credentials. Required; no usable default. The role `config.databaseUser` names MUST be `NOSUPERUSER` and `NOBYPASSRLS`. | `""` |
 | `config.databaseUser` | `DATABASE_USER`. Required; no usable default. See "Migrations run as a separate role" above. | `""` |
 | `existingSecret.name` | Name of the existing Secret carrying every key below. Required; no usable default. | `""` |

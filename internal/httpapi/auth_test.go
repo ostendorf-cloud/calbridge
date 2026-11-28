@@ -220,7 +220,7 @@ func TestAnUnconfiguredProviderHasNoRoutes(t *testing.T) {
 // derives, it takes the account away, and the cookie that reached it
 // stops working.
 func TestDeleteAccountRemovesTheAccountAndEndsTheSession(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	deps := testDeps(t)
 	store := testStore(t, deps)
@@ -279,7 +279,7 @@ func TestDeleteAccountNeedsASession(t *testing.T) {
 // an existing account and cannot be avoided, since the address is unique
 // across calbridge.
 func TestSignUpRefusesAnAddressThatAlreadyHasAnAccount(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	client, baseURL := testClient(t, buildTestHandlers(t, nil))
 

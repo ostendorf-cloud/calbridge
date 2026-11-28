@@ -23,6 +23,8 @@ Nothing here imports a provider SDK or generated sqlc code directly.
   own an edge (`edge_owners`), which the scheduled reconcile walks.
 - Each is revoked from `PUBLIC` in `db/migrations`. The explicit grant to the application role
   decides who may call it.
+- Each pins `search_path` with `pg_temp` last. An integration test reads `pg_proc.proconfig`, so
+  a new `SECURITY DEFINER` function that omits it fails the test.
 - Each nulls in its own body whatever its callers have no business with.
 - `grant_counterparties` returns `SETOF users`, the only shape sqlc can resolve. It returns no
   password hash and no TOTP secret in it.

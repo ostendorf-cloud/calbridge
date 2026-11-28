@@ -570,7 +570,7 @@ func TestMeWithoutASessionIsUnauthenticated(t *testing.T) {
 // wrong, the answer is the same 401. internal/auth collapses them on
 // purpose and this route must not pull them apart again.
 func TestLoginRefusalsAllLookTheSame(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	deps := testDeps(t)
 	validBody := seedAccount(t, testStore(t, deps))
@@ -605,7 +605,7 @@ func TestLoginRefusalsAllLookTheSame(t *testing.T) {
 // signup hands back the enrolment, the code it produces logs in, /me
 // answers the session and its csrf token, and logout spends that token.
 func TestSignUpThenLoginThenMeThenLogout(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	client, baseURL := testClient(t, buildTestHandlers(t, nil))
 
@@ -696,7 +696,7 @@ const wrongCredentials = `{"email":"nobody@example.com","password":"a-long-enoug
 // clientip.Resolver keys by the loopback address all of them connect
 // from.
 func TestSignupAndLoginAreRateLimited(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	tests := map[string]struct {
 		path, body     string
@@ -711,7 +711,7 @@ func TestSignupAndLoginAreRateLimited(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+			serial(t)
 
 			deps := testDeps(t)
 			deps.RateLimitBurst = 2
@@ -747,7 +747,7 @@ func TestSignupAndLoginAreRateLimited(t *testing.T) {
 // share the same TCP peer but carry different client addresses in it get
 // their own separate budget.
 func TestLoginRateLimitKeyHonoursTrustedProxyOnly(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	loginAs := func(t *testing.T, client *http.Client, baseURL, forwardedFor string) int {
 		t.Helper()
@@ -771,7 +771,7 @@ func TestLoginRateLimitKeyHonoursTrustedProxyOnly(t *testing.T) {
 	}
 
 	t.Run("no trusted proxy configured ignores a forged header", func(t *testing.T) {
-		t.Parallel()
+		serial(t)
 
 		deps := testDeps(t)
 		deps.RateLimitBurst = 1
@@ -797,7 +797,7 @@ func TestLoginRateLimitKeyHonoursTrustedProxyOnly(t *testing.T) {
 	})
 
 	t.Run("a configured trusted proxy honours the header", func(t *testing.T) {
-		t.Parallel()
+		serial(t)
 
 		loopback, err := clientip.ParseCIDRs("127.0.0.1/32")
 		if err != nil {
@@ -850,7 +850,7 @@ func sessionCookie(resp *http.Response) (*http.Cookie, bool) {
 // config.Config.SessionAllowPlainHTTP's own doc comment promises a
 // deployment that never sets SESSION_ALLOW_PLAIN_HTTP.
 func TestSessionCookieIsSecureByDefault(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	deps := testDeps(t)
 	body := seedAccount(t, testStore(t, deps))
@@ -880,7 +880,7 @@ func TestSessionCookieIsSecureByDefault(t *testing.T) {
 // HTTP run still gets a working session cookie instead of one a browser
 // refuses to store at all.
 func TestSessionCookieDropsSecureWhenPlainHTTPIsAllowed(t *testing.T) {
-	t.Parallel()
+	serial(t)
 
 	deps := testDeps(t)
 	deps.AllowPlainHTTP = true

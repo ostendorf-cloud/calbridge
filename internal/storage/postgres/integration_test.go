@@ -1221,6 +1221,126 @@ func TestTheSecurityDefinerLookupsAreNotExecutableByPublic(t *testing.T) {
 	}
 }
 
+// TestEverySecurityDefinerFunctionPinsPgTempLast covers the search_path
+// of each SECURITY DEFINER function. Each one pins the setting so the
+// schema lookup order is explicit and pg_temp is searched last. The check
+// reads pg_proc.proconfig rather than a migration file, so it holds for
+// whatever the migrations have left behind, and a future SECURITY DEFINER
+// function is covered without an edit here.
+func TestEverySecurityDefinerFunctionPinsPgTempLast(t *testing.T) {
+	adminURL := requireDatabaseURL(t)
+
+	ctx := context.Background()
+
+	adminPool, err := pgxpool.New(ctx, adminURL)
+	if err != nil {
+		t.Fatalf("open admin pool: %v", err)
+	}
+	t.Cleanup(adminPool.Close)
+
+	rows, err := adminPool.Query(ctx, `
+SELECT proname, proconfig
+FROM pg_proc
+WHERE prosecdef
+  AND pronamespace = 'public'::regnamespace
+ORDER BY proname`)
+	if err != nil {
+		t.Fatalf("read the SECURITY DEFINER functions: %v", err)
+	}
+	defer rows.Close()
+
+	found := map[string]bool{}
+
+	for rows.Next() {
+		var (
+			name   string
+			config []string
+		)
+
+		if err := rows.Scan(&name, &config); err != nil {
+			t.Fatalf("scan a SECURITY DEFINER function: %v", err)
+		}
+
+		found[name] = true
+
+		if !searchPathEndsInPgTemp(config) {
+			t.Errorf("%s has proconfig %q; a SECURITY DEFINER function must set search_path with pg_temp last",
+				name, config)
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate the SECURITY DEFINER functions: %v", err)
+	}
+
+	// An empty result would pass the loop above for the wrong reason, so
+	// the four functions this schema is known to carry must be present.
+	for _, name := range []string{
+		"users_find_by_email",
+		"identities_find_by_provider_subject",
+		"grant_counterparties",
+		"edge_owners",
+	} {
+		if !found[name] {
+			t.Errorf("%s is not a SECURITY DEFINER function in the public schema; the check saw nothing to hold down", name)
+		}
+	}
+}
+
+// searchPathEndsInPgTemp reports whether a function's proconfig carries a
+// search_path whose last entry is pg_temp. A function with no search_path
+// setting at all fails, the same as one that omits pg_temp or names it
+// anywhere but last.
+func searchPathEndsInPgTemp(proconfig []string) bool {
+	const prefix = "search_path="
+
+	for _, setting := range proconfig {
+		value, ok := strings.CutPrefix(setting, prefix)
+		if !ok {
+			continue
+		}
+
+		entries := strings.Split(value, ",")
+
+		return strings.TrimSpace(entries[len(entries)-1]) == "pg_temp"
+	}
+
+	return false
+}
+
+// TestSearchPathCheckRejectsEverySettingThatDoesNotEndInPgTemp holds the
+// check above down without a database: it needs no Postgres, so it shows
+// the check can fail, which a run that skips cannot.
+func TestSearchPathCheckRejectsEverySettingThatDoesNotEndInPgTemp(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		proconfig []string
+		want      bool
+	}{
+		"pg_temp last":              {proconfig: []string{"search_path=pg_catalog, public, pg_temp"}, want: true},
+		"pg_temp last, no spaces":   {proconfig: []string{"search_path=pg_catalog,public,pg_temp"}, want: true},
+		"pg_temp alone":             {proconfig: []string{"search_path=pg_temp"}, want: true},
+		"another setting first":     {proconfig: []string{"statement_timeout=5s", "search_path=pg_catalog, public, pg_temp"}, want: true},
+		"pg_temp not named":         {proconfig: []string{"search_path=pg_catalog, public"}, want: false},
+		"pg_temp first":             {proconfig: []string{"search_path=pg_temp, pg_catalog, public"}, want: false},
+		"pg_temp in the middle":     {proconfig: []string{"search_path=pg_catalog, pg_temp, public"}, want: false},
+		"no search_path at all":     {proconfig: []string{"statement_timeout=5s"}, want: false},
+		"no settings at all":        {proconfig: nil, want: false},
+		"a schema that ends in tmp": {proconfig: []string{"search_path=pg_catalog, public, pg_temp_1"}, want: false},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := searchPathEndsInPgTemp(test.proconfig); got != test.want {
+				t.Fatalf("searchPathEndsInPgTemp(%q) = %v, want %v", test.proconfig, got, test.want)
+			}
+		})
+	}
+}
+
 // TestASignInLookupNeverFindsAnotherUsersCalendarConnection is the same
 // security boundary internal/auth's own test holds down, asserted here
 // against the real schema: the pre-login lookup is given a provider

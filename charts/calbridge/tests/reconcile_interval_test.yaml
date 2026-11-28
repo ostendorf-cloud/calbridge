@@ -1,0 +1,131 @@
+suite: reconcile interval environment
+templates:
+  - templates/deployment.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders no RECONCILE_INTERVAL by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+          any: true
+
+  - it: renders the configured interval
+    set:
+      config:
+        reconcileInterval: 30m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+            value: 30m
+
+  - it: accepts the shortest interval the service accepts
+    set:
+      config:
+        reconcileInterval: 1m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+            value: 1m
+
+  - it: accepts the longest interval the service accepts in minutes, hours and days
+    set:
+      config:
+        reconcileInterval: 1440m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+            value: 1440m
+
+  - it: accepts 24h
+    set:
+      config:
+        reconcileInterval: 24h
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+            value: 24h
+
+  - it: accepts 1d
+    set:
+      config:
+        reconcileInterval: 1d
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RECONCILE_INTERVAL
+            value: 1d
+
+  - it: refuses an interval below one minute
+    set:
+      config:
+        reconcileInterval: 30s
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
+
+  - it: refuses zero minutes
+    set:
+      config:
+        reconcileInterval: 0m
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
+
+  - it: refuses an interval above 24 hours in hours
+    set:
+      config:
+        reconcileInterval: 25h
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
+
+  - it: refuses an interval above 24 hours in minutes
+    set:
+      config:
+        reconcileInterval: 1441m
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
+
+  - it: refuses an interval above 24 hours in days
+    set:
+      config:
+        reconcileInterval: 2d
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
+
+  - it: refuses a value that is not a duration
+    set:
+      config:
+        reconcileInterval: often
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/reconcileInterval"
