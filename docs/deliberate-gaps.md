@@ -25,8 +25,8 @@ What the code does not do yet, on purpose.
 ## The Google connector is not wired
 
 - `internal/provider/google` implements the connector, but no `main.go` line registers it.
-  The registry wiring and the connection route have no issue: decision needed from the owner of
-  the repo. Issue 120 wires the push webhook only.
+  Issue 122 covers the registry wiring and the connection route. Issue 120 wires the push
+  webhook only.
 - `google.Watcher` opens, renews and stops the push channels. Nothing constructs one yet, so no
   channel exists and `Deps.GooglePush` stays nil. The route at `httpapi.GoogleWebhookPath` is
   mounted only when it is set. Changes are read by the reconcile loop alone until issue 120
@@ -35,7 +35,7 @@ What the code does not do yet, on purpose.
 - Channel state is held in memory. After a restart a notification names an unknown channel and
   is refused, and the reconcile loop covers the gap until a channel is opened again.
 - The `Watcher` does not rebuild its channels after a restart. Where it learns
-  which calendars to watch has no issue: decision needed from the owner of the repo.
+  which calendars to watch is part of issue 122.
 
 ## The Google webhook has no rate limiter
 
