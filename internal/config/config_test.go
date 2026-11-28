@@ -317,6 +317,102 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
+	t.Run("the google webhook budgets have their own defaults", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(nil))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.GoogleWebhookRateLimitBurst != 30 || cfg.GoogleWebhookRateLimitPer != time.Minute {
+			t.Errorf("per channel budget = %d per %v, want 30 per 1m",
+				cfg.GoogleWebhookRateLimitBurst, cfg.GoogleWebhookRateLimitPer)
+		}
+		if cfg.GoogleWebhookGlobalRateLimitBurst != 300 || cfg.GoogleWebhookGlobalRateLimitPer != time.Minute {
+			t.Errorf("global budget = %d per %v, want 300 per 1m",
+				cfg.GoogleWebhookGlobalRateLimitBurst, cfg.GoogleWebhookGlobalRateLimitPer)
+		}
+		if cfg.WebhookBaseURL != "" {
+			t.Errorf("WebhookBaseURL = %q, want empty by default", cfg.WebhookBaseURL)
+		}
+	})
+
+	t.Run("the google webhook budgets are configured separately", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"RATE_LIMIT_BURST":                       "5",
+			"GOOGLE_WEBHOOK_RATE_LIMIT_BURST":        "7",
+			"GOOGLE_WEBHOOK_RATE_LIMIT_PER":          "30s",
+			"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST": "70",
+			"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER":   "2m",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.GoogleWebhookRateLimitBurst != 7 || cfg.GoogleWebhookRateLimitPer != 30*time.Second {
+			t.Errorf("per channel budget = %d per %v, want 7 per 30s",
+				cfg.GoogleWebhookRateLimitBurst, cfg.GoogleWebhookRateLimitPer)
+		}
+		if cfg.GoogleWebhookGlobalRateLimitBurst != 70 || cfg.GoogleWebhookGlobalRateLimitPer != 2*time.Minute {
+			t.Errorf("global budget = %d per %v, want 70 per 2m",
+				cfg.GoogleWebhookGlobalRateLimitBurst, cfg.GoogleWebhookGlobalRateLimitPer)
+		}
+		if cfg.RateLimitBurst != 5 {
+			t.Errorf("RateLimitBurst = %d, want 5; the webhook settings must not reach the login limiter",
+				cfg.RateLimitBurst)
+		}
+	})
+
+	t.Run("a google webhook budget outside its bounds is an error", func(t *testing.T) {
+		t.Parallel()
+
+		for name, env := range map[string]map[string]string{
+			"zero burst":        {"GOOGLE_WEBHOOK_RATE_LIMIT_BURST": "0"},
+			"short period":      {"GOOGLE_WEBHOOK_RATE_LIMIT_PER": "100ms"},
+			"zero global burst": {"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST": "0"},
+			"short global":      {"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER": "100ms"},
+		} {
+			if _, err := Load(validEnv(env)); err == nil {
+				t.Errorf("%s: Load() error = nil, want an error", name)
+			}
+		}
+	})
+
+	t.Run("the webhook base URL is https only", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{"WEBHOOK_BASE_URL": "https://calbridge.example.com/"}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.WebhookBaseURL != "https://calbridge.example.com" {
+			t.Errorf("WebhookBaseURL = %q, want the trailing slash trimmed", cfg.WebhookBaseURL)
+		}
+
+		for _, value := range []string{
+			"http://calbridge.example.com",
+			"calbridge.example.com",
+			"https://calbridge.example.com/api",
+			"https://calbridge.example.com?x=1",
+			"https://user:secret@calbridge.example.com",
+			"user:secret@calbridge.example.com",
+		} {
+			_, err := Load(validEnv(map[string]string{"WEBHOOK_BASE_URL": value}))
+			if err == nil {
+				t.Errorf("WEBHOOK_BASE_URL %q: Load() error = nil, want an error", value)
+
+				continue
+			}
+			if !strings.Contains(err.Error(), "WEBHOOK_BASE_URL") {
+				t.Errorf("WEBHOOK_BASE_URL %q: error %q does not name the variable", value, err)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Errorf("WEBHOOK_BASE_URL %q: error echoes the credentials: %q", value, err)
+			}
+		}
+	})
+
 	t.Run("no sign-in provider is configured by default", func(t *testing.T) {
 		t.Parallel()
 
