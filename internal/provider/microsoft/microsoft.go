@@ -228,13 +228,7 @@ func WithRotation(hook RotationHook) Option {
 // New returns a connector.
 func New(opts ...Option) *Connector {
 	c := &Connector{
-		client: &http.Client{
-			Timeout: defaultTimeout,
-			// The API answers where it is asked. A redirect is never
-			// followed, so the bearer token cannot be carried to a host
-			// this package did not name.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		client: defaultClient(nil),
 		now:    time.Now,
 		tokens: make(map[string]accessToken),
 	}
@@ -243,6 +237,20 @@ func New(opts ...Option) *Connector {
 	}
 
 	return c
+}
+
+// defaultClient returns the HTTP client the connector uses unless WithClient
+// replaces it. A nil transport means http.DefaultTransport. Only a test
+// passes another one, to run the production policy against a canned server.
+func defaultClient(transport http.RoundTripper) *http.Client {
+	return &http.Client{
+		Timeout:   defaultTimeout,
+		Transport: transport,
+		// The API answers where it is asked. A redirect is never
+		// followed, so the bearer token cannot be carried to a host
+		// this package did not name.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
 var _ provider.CredentialDecoder = (*Connector)(nil)
