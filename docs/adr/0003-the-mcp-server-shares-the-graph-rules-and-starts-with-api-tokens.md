@@ -49,6 +49,10 @@
 - The MCP server needs the database credentials of the application role. A compromised process
   reaches the same rows the web service does, bounded by row level security.
 - The MCP server needs the encryption key to build the store, although no tool decrypts anything.
+- A trigger refuses every `UPDATE` of the audit log. The application role keeps `DELETE` on it,
+  because deleting an account removes its rows. A compromised MCP process could therefore
+  delete audit rows of its own user. Removing that privilege needs a separate account deletion
+  path and is left for a later change.
 - A leaked token works until it expires or the user revokes it. The scope and the expiry bound
   the damage, and the audit log names what it did.
 - OAuth is not there yet. A client that cannot send a bearer token cannot connect.

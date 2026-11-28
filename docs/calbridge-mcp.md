@@ -27,7 +27,9 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - An unknown, expired, revoked or malformed token gets the identical 401.
 - The scope `read` allows the read tools. The scope `write` allows all tools.
 - A request without a token never reaches a tool. Each failed attempt is rate limited per client
-  address.
+  address. `AUTH_FAIL_RATE_LIMIT_BURST` (default 10) and `AUTH_FAIL_RATE_LIMIT_PER` (default
+  `1m`) set the limit. A request over it gets 429 with `Retry-After`. A valid token spends
+  nothing.
 
 ## Tools
 
@@ -54,6 +56,12 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - A trigger refuses every update to the table, from any role. Only the deletion of the whole
   account removes rows.
 - The row never holds the token secret or its hash.
+
+## Deployment
+
+- The Helm chart renders the server under the `mcp` values key. It is off until `mcp.enabled`.
+- It reads the application's `DATABASE_*` settings and `ENCRYPTION_KEY` from the same Secret.
+- No workflow publishes the image yet. `Dockerfile.mcp` builds it.
 
 ## Not yet
 
