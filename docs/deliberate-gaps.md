@@ -35,6 +35,18 @@ What the code does not do yet, on purpose.
 - The `Watcher` does not rebuild its channels after a restart. Issue 51 decides where it learns
   which calendars to watch.
 
+## The Google webhook has no rate limiter
+
+- `POST /api/v1/hooks/google` is reachable without a session and carries no rate limiter.
+  Every other such route does.
+- Neither existing budget fits. Both are sized for people, not for Google's senders.
+- Sharing the login budget would let a flood of notifications spend what a login needs.
+- A third limiter needs its own configuration and chart values. Issue 51 sizes it when it wires
+  the route. The route is mounted only when `Deps.GooglePush` is set, and nothing sets it yet.
+- Until then the route reads no body and touches no store. It does one map lookup and one
+  constant time compare.
+- `internal/httpapi/AGENTS.md` records the same exception under "Rate limits".
+
 ## Google cannot express a cancelled occurrence or write an occurrence
 
 - A cancelled occurrence of a recurring event is a deletion of a derived id. The connector
