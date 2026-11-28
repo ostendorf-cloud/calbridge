@@ -260,6 +260,22 @@ config:
       issuer: ""
 
   # --------------------------------------------------------------------
+  # Google Calendar connection
+  # --------------------------------------------------------------------
+  # The OAuth client calbridge connects a Google Calendar account with.
+  # It is a separate registration from config.auth.google above: that one
+  # signs a person in, this one asks for calendar access. Empty by
+  # default, which leaves the connection unoffered. Once clientId is set,
+  # its client secret is read from existingSecret.googleCalendarClientSecretKey
+  # and config.authBaseUrl becomes required: Google is sent
+  # "<AUTH_BASE_URL>/api/v1/connections/google/callback" as the redirect
+  # URL, and the same address must be registered at Google. See
+  # README.md's "Google Calendar connection" section.
+  googleCalendar:
+    # GOOGLE_CALENDAR_CLIENT_ID.
+    clientId: ""
+
+  # --------------------------------------------------------------------
   # Database
   # --------------------------------------------------------------------
   # databaseUrl is deliberately plain, not secret: internal/config.Config's
@@ -338,6 +354,9 @@ existingSecret:
   googleClientSecretKey: "AUTH_GOOGLE_CLIENT_SECRET"
   microsoftClientSecretKey: "AUTH_MICROSOFT_CLIENT_SECRET"
   appleClientSecretKey: "AUTH_APPLE_CLIENT_SECRET"
+  # Client secret key for the Google Calendar connection, read only once
+  # config.googleCalendar.clientId is set.
+  googleCalendarClientSecretKey: "GOOGLE_CALENDAR_CLIENT_SECRET"
 
 # A pre-install,pre-upgrade Helm hook Job that runs "dbmate up" against the
 # same connection config.databaseUrl/databaseUser/existingSecret.name above

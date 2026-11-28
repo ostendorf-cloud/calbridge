@@ -224,6 +224,21 @@ lives under as something with an expiry date, re-mint it on a schedule, and roll
 before the old one runs out. Google and Microsoft client secrets have their own expiry policies
 set per application at those providers, which is worth checking when the credential is created.
 
+## Google Calendar connection
+
+A person connects a Google Calendar account through `POST /api/v1/connections/google/start`. It
+uses its own OAuth client, separate from the Google sign-in client above: sign-in asks for
+identity, the connection asks for calendar access, and the two have different consent screens.
+
+- `config.googleCalendar.clientId` sets `GOOGLE_CALENDAR_CLIENT_ID`. Empty means no Google
+  connection is offered.
+- The client secret is read from the existing `Secret` under
+  `existingSecret.googleCalendarClientSecretKey`, default `GOOGLE_CALENDAR_CLIENT_SECRET`.
+- `config.authBaseUrl` is required once the client id is set. Register
+  `<AUTH_BASE_URL>/api/v1/connections/google/callback` as an authorised redirect URI at Google.
+  A mismatch is how Google rejects the connection, not a failure this chart catches at render
+  time.
+
 ## Closing registration
 
 Registration is open by default. Until `config.registrationClosed` is `true`, an instance

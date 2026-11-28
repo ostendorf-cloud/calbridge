@@ -213,7 +213,40 @@ type Config struct {
 	// internal/httpapi read this slice and nothing else to decide which
 	// buttons exist.
 	AuthProviders []AuthProvider
+
+	// GoogleCalendar is the OAuth client calbridge connects a Google
+	// Calendar account with. It is a separate registration from the
+	// google entry of AuthProviders: that one signs a person in and asks
+	// for identity only, this one asks for calendar access and carries a
+	// different consent screen. The zero value means no Google Calendar
+	// connection is offered.
+	GoogleCalendar GoogleCalendar
 }
+
+// googleConnectionCallbackPath is the route Google sends the browser back
+// to once a person has consented to calendar access. It is appended to
+// AuthBaseURL, and internal/httpapi mounts the same path.
+const googleConnectionCallbackPath = "/api/v1/connections/google/callback"
+
+// GoogleCalendar is the client registration of the Google Calendar
+// connector. ClientSecret follows the same _FILE convention as every
+// other secret here and must never be logged or put into an error.
+type GoogleCalendar struct {
+	// ClientID is this application's calendar client at Google. Empty
+	// means the connector is not wired and no connection is offered.
+	ClientID string
+
+	// ClientSecret authenticates the code exchange and the revocation.
+	ClientSecret string
+
+	// RedirectURL is AuthBaseURL plus the connection callback path. It
+	// has to match what is registered at Google exactly. Empty whenever
+	// ClientID is empty.
+	RedirectURL string
+}
+
+// Configured reports whether the Google Calendar connector is wired.
+func (g GoogleCalendar) Configured() bool { return g.ClientID != "" }
 
 // AuthProvider is one sign-in provider's client registration.
 // ClientSecret follows the same _FILE convention every other secret
@@ -302,6 +335,10 @@ func Load(getenv func(string) string) (Config, error) {
 	fail(err)
 	cfg.AuthProviders = providers
 
+	googleCalendar, err := loadGoogleCalendar(l, cfg.AuthBaseURL)
+	fail(err)
+	cfg.GoogleCalendar = googleCalendar
+
 	publicSiteURL := strings.TrimSuffix(strings.TrimSpace(l.String("PUBLIC_SITE_URL", "")), "/")
 	fail(checkPublicSiteURL(publicSiteURL))
 	cfg.PublicSiteURL = publicSiteURL
@@ -362,6 +399,37 @@ func loadAuthProviders(l *envconf.Loader, baseURL string) ([]AuthProvider, error
 	}
 
 	return providers, errors.Join(problems...)
+}
+
+// loadGoogleCalendar reads the Google Calendar client registration. Like a
+// sign-in provider, it is configured by its client id: empty means no
+// connection is offered, and a half-set pair is reported rather than
+// silently skipped. A configured client needs AUTH_BASE_URL, because
+// Google compares the redirect URL literally.
+//
+// No error here carries a secret's value.
+func loadGoogleCalendar(l *envconf.Loader, baseURL string) (GoogleCalendar, error) {
+	clientID := strings.TrimSpace(l.String("GOOGLE_CALENDAR_CLIENT_ID", ""))
+	clientSecret := l.SecretOrFile("GOOGLE_CALENDAR_CLIENT_SECRET")
+
+	switch {
+	case clientID == "" && clientSecret == "":
+		return GoogleCalendar{}, nil
+	case clientID == "":
+		return GoogleCalendar{}, errors.New("GOOGLE_CALENDAR_CLIENT_SECRET is set without GOOGLE_CALENDAR_CLIENT_ID")
+	case clientSecret == "":
+		return GoogleCalendar{}, errors.New("GOOGLE_CALENDAR_CLIENT_SECRET is required once GOOGLE_CALENDAR_CLIENT_ID is set")
+	}
+
+	if err := checkAuthBaseURL(baseURL); err != nil {
+		return GoogleCalendar{}, fmt.Errorf("the Google Calendar client needs it: %w", err)
+	}
+
+	return GoogleCalendar{
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		RedirectURL:  baseURL + googleConnectionCallbackPath,
+	}, nil
 }
 
 // checkAuthBaseURL requires an absolute http or https URL with a host and
