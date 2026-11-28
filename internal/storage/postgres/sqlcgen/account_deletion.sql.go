@@ -9,6 +9,19 @@ import (
 	"context"
 )
 
+const deleteAPITokensForUser = `-- name: DeleteAPITokensForUser :execrows
+DELETE FROM api_tokens
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+`
+
+func (q *Queries) DeleteAPITokensForUser(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAPITokensForUser)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteCalendarGrantsForUser = `-- name: DeleteCalendarGrantsForUser :execrows
 DELETE FROM calendar_grants
 WHERE owner_user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
@@ -66,8 +79,34 @@ func (q *Queries) DeleteEdgesForUser(ctx context.Context) (int64, error) {
 }
 
 const deleteEventMappingsForUser = `-- name: DeleteEventMappingsForUser :execrows
-
 DELETE FROM event_mapping
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+`
+
+func (q *Queries) DeleteEventMappingsForUser(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEventMappingsForUser)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteIdentitiesForUser = `-- name: DeleteIdentitiesForUser :execrows
+DELETE FROM identities
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+`
+
+func (q *Queries) DeleteIdentitiesForUser(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIdentitiesForUser)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteMCPAuditEntriesForUser = `-- name: DeleteMCPAuditEntriesForUser :execrows
+
+DELETE FROM mcp_audit_log
 WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
 `
 
@@ -84,21 +123,11 @@ WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
 // none of them names a user id of its own except through
 // current_setting. postgres.userRepository.DeleteAccount is the only
 // caller, and it runs them in exactly the order they appear here.
-func (q *Queries) DeleteEventMappingsForUser(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEventMappingsForUser)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const deleteIdentitiesForUser = `-- name: DeleteIdentitiesForUser :execrows
-DELETE FROM identities
-WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
-`
-
-func (q *Queries) DeleteIdentitiesForUser(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteIdentitiesForUser)
+// The audit rows go first and the tokens they name next. The audit log
+// is append-only for an UPDATE, and this delete is the one removal it
+// allows.
+func (q *Queries) DeleteMCPAuditEntriesForUser(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMCPAuditEntriesForUser)
 	if err != nil {
 		return 0, err
 	}

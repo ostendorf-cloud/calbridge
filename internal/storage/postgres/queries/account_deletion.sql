@@ -12,6 +12,17 @@
 -- current_setting. postgres.userRepository.DeleteAccount is the only
 -- caller, and it runs them in exactly the order they appear here.
 
+-- The audit rows go first and the tokens they name next. The audit log
+-- is append-only for an UPDATE, and this delete is the one removal it
+-- allows.
+-- name: DeleteMCPAuditEntriesForUser :execrows
+DELETE FROM mcp_audit_log
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid;
+
+-- name: DeleteAPITokensForUser :execrows
+DELETE FROM api_tokens
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid;
+
 -- name: DeleteEventMappingsForUser :execrows
 DELETE FROM event_mapping
 WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid;

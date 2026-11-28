@@ -150,6 +150,19 @@ func (s *Store) Sharing() storage.SharingRepository {
 	return &sharingRepository{pool: s.pool}
 }
 
+// APITokens returns the API token repository. Create, List and Revoke
+// require a context WithUser produced. FindByHash deliberately does not;
+// see storage.APITokenRepository.
+func (s *Store) APITokens() storage.APITokenRepository {
+	return &apiTokenRepository{pool: s.pool}
+}
+
+// MCPAudit returns the MCP audit log repository. Every method on it
+// requires a context WithUser produced; see storage.MCPAuditRepository.
+func (s *Store) MCPAudit() storage.MCPAuditRepository {
+	return &mcpAuditRepository{}
+}
+
 // EventMappings returns the event mapping repository. Every method on it
 // requires a context WithUser produced; see
 // storage.EventMappingRepository.

@@ -9,6 +9,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiToken struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	Scope     string
+	TokenHash []byte
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
 type Calendar struct {
 	ID           uuid.UUID
 	UserID       uuid.UUID
@@ -68,6 +79,15 @@ type Identity struct {
 	UserID    uuid.UUID
 	Provider  string
 	Subject   string
+	CreatedAt pgtype.Timestamptz
+}
+
+type McpAuditLog struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenID   uuid.UUID
+	Action    string
+	SubjectID uuid.UUID
 	CreatedAt pgtype.Timestamptz
 }
 

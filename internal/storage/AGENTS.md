@@ -24,6 +24,8 @@ Nothing here imports a provider SDK or generated sqlc code directly.
   every user that name one calendar (`edges_naming_calendar`), which a teardown asks before it
   removes a managed calendar. It takes a calendar id and an edge id to leave out, and returns a
   count, never a row.
+- A sixth, `api_tokens_find_by_hash`, finds an API token by the SHA-256 hash of its secret. A
+  request carries a token and no user, so no scope exists yet.
 - Each is revoked from `PUBLIC` in `db/migrations`. The explicit grant to the application role
   decides who may call it.
 - Each pins `search_path` with `pg_temp` last. An integration test reads `pg_proc.proconfig`, so
@@ -41,6 +43,15 @@ Nothing here imports a provider SDK or generated sqlc code directly.
 - It deliberately does not embed `storage.Calendar`. The policy admits the owner's
   `external_id`, the provider's own identifier, and nothing above the database is to have a
   field to put it in.
+
+## API tokens and the audit log
+
+- `api_tokens` holds the SHA-256 hash of a token secret. No repository method returns the hash
+  or takes the secret.
+- A token is revoked by a timestamp, never deleted, so an audit row keeps something to name.
+- `mcp_audit_log` is append-only. A trigger refuses every `UPDATE` from any role. Account
+  deletion removes a user's rows, the only removal.
+- `MCPAuditRepository.Record` runs on the transaction of the change it describes.
 
 ## storagetest
 

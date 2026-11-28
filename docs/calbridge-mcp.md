@@ -51,7 +51,8 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - Every successful `create_edge`, `update_edge` and `create_grant` writes a row to `mcp_audit_log`.
 - The row holds the user, the token, the action, the subject and the time.
 - The row is written in the transaction of the change. If the row fails, the change rolls back.
-- The application role can read and insert the table and cannot change or delete a row.
+- A trigger refuses every update to the table, from any role. Only the deletion of the whole
+  account removes rows.
 - The row never holds the token secret or its hash.
 
 ## Not yet

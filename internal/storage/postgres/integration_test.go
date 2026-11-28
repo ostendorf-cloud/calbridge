@@ -1207,6 +1207,7 @@ func TestTheSecurityDefinerLookupsAreNotExecutableByPublic(t *testing.T) {
 		"grant_counterparties()",
 		"edge_owners()",
 		"edges_naming_calendar(uuid, uuid)",
+		"api_tokens_find_by_hash(bytea)",
 	} {
 		var executableByPublic bool
 
@@ -1275,13 +1276,14 @@ ORDER BY proname`)
 	}
 
 	// An empty result would pass the loop above for the wrong reason, so
-	// the five functions this schema is known to carry must be present.
+	// the six functions this schema is known to carry must be present.
 	for _, name := range []string{
 		"users_find_by_email",
 		"identities_find_by_provider_subject",
 		"grant_counterparties",
 		"edge_owners",
 		"edges_naming_calendar",
+		"api_tokens_find_by_hash",
 	} {
 		if !found[name] {
 			t.Errorf("%s is not a SECURITY DEFINER function in the public schema; the check saw nothing to hold down", name)
@@ -1658,6 +1660,25 @@ func TestDeleteAccountRemovesEverythingTheUserOwns(t *testing.T) {
 			return err
 		}
 
+		token, err := store.APITokens().Create(ctx, storage.APIToken{
+			UserID:    user.ID,
+			Name:      "an agent",
+			Scope:     storage.APITokenScopeWrite,
+			ExpiresAt: time.Now().UTC().Add(time.Hour),
+		}, []byte("0123456789abcdef0123456789abcdef"))
+		if err != nil {
+			return err
+		}
+
+		if _, err := store.MCPAudit().Record(ctx, storage.MCPAuditEntry{
+			UserID:    user.ID,
+			TokenID:   token.ID,
+			Action:    storage.MCPAuditActionCreateEdge,
+			SubjectID: edge.ID,
+		}); err != nil {
+			return err
+		}
+
 		_, err = store.EventMappings().Create(ctx, storage.EventMapping{
 			UserID:        user.ID,
 			EdgeID:        edge.ID,
@@ -1678,7 +1699,9 @@ func TestDeleteAccountRemovesEverythingTheUserOwns(t *testing.T) {
 		t.Fatalf("DeleteAccount() error = %v", err)
 	}
 
-	tables := []string{"identities", "connections", "calendars", "edges", "event_mapping"}
+	tables := []string{
+		"identities", "connections", "calendars", "edges", "event_mapping", "api_tokens", "mcp_audit_log",
+	}
 	for _, table := range tables {
 		var left int
 
@@ -1784,8 +1807,9 @@ GRANT EXECUTE ON FUNCTION identities_find_by_provider_subject(text, text) TO ` +
 GRANT EXECUTE ON FUNCTION grant_counterparties() TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION edge_owners() TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO ` + testAppRole + `;
-GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO ` + testAppRole + `;
-GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO ` + testAppRole + `;
+GRANT EXECUTE ON FUNCTION api_tokens_find_by_hash(bytea) TO ` + testAppRole + `;
+GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants, mcp_audit_log TO ` + testAppRole + `;
+GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens TO ` + testAppRole + `;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ` + testAppRole + `;`
 
 	// Role creation and the grants share one transaction under the

@@ -232,3 +232,59 @@ type EventMapping struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
+
+// APITokenScope is what an API token may do. See docs/adr/0003.
+type APITokenScope string
+
+// The scopes an API token carries.
+const (
+	// APITokenScopeRead reaches the read tools only.
+	APITokenScopeRead APITokenScope = "read"
+	// APITokenScopeWrite also reaches the tools that create or change an
+	// edge or a grant.
+	APITokenScopeWrite APITokenScope = "write"
+)
+
+// APIToken is a bearer credential a client uses to act as one user. The
+// secret itself and its hash are not on this type: the secret is shown
+// once when it is minted and never stored, and the hash is written once
+// and read only by the lookup that authenticates a request.
+type APIToken struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	Scope     APITokenScope
+	ExpiresAt time.Time
+	// RevokedAt is nil until the user revokes the token. A revoked token
+	// stays as a row so the audit log keeps something to point at.
+	RevokedAt *time.Time
+	CreatedAt time.Time
+}
+
+// Usable reports whether the token authenticates a request at the given
+// time: not revoked and not yet expired.
+func (t APIToken) Usable(at time.Time) bool {
+	return t.RevokedAt == nil && at.Before(t.ExpiresAt)
+}
+
+// MCPAuditAction names what an audited change did.
+type MCPAuditAction string
+
+// The changes the MCP server audits.
+const (
+	MCPAuditActionCreateEdge  MCPAuditAction = "create_edge"
+	MCPAuditActionUpdateEdge  MCPAuditAction = "update_edge"
+	MCPAuditActionCreateGrant MCPAuditAction = "create_grant"
+)
+
+// MCPAuditEntry is one change an API token made. SubjectID is the edge
+// or the grant the action created or changed. The row holds no secret
+// and no hash.
+type MCPAuditEntry struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenID   uuid.UUID
+	Action    MCPAuditAction
+	SubjectID uuid.UUID
+	CreatedAt time.Time
+}

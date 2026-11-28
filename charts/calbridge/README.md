@@ -83,13 +83,14 @@ is not drift and adding a privilege is:
 ```sql
 GRANT USAGE ON SCHEMA public TO <config.databaseUser>;
 GRANT SELECT, INSERT, UPDATE, DELETE ON users TO <config.databaseUser>;
-GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO <config.databaseUser>;
-GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO <config.databaseUser>;
+GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants, mcp_audit_log TO <config.databaseUser>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION users_find_by_email(text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION identities_find_by_provider_subject(text, text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION grant_counterparties() TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION edge_owners() TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO <config.databaseUser>;
+GRANT EXECUTE ON FUNCTION api_tokens_find_by_hash(bytea) TO <config.databaseUser>;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO <config.databaseUser>;
 ```
@@ -101,12 +102,16 @@ Three things about that list are deliberate rather than incidental:
   account deletion, which does hold it. `calendars`, `identities` and `calendar_grants` get no
   `UPDATE` because none of them has an update query; for `calendars` that withheld privilege is
   a guarantee an integration test asserts directly, so granting it here without revisiting that
-  test would weaken a check rather than widen a permission.
-- The five `EXECUTE` grants are the only way `config.databaseUser` reads a row it does not
+  test would weaken a check rather than widen a permission. `mcp_audit_log` gets no `UPDATE`
+  either, and a trigger refuses one from any role, so the log is append-only for a role that
+  holds the privilege by a default grant too.
+- The six `EXECUTE` grants are the only way `config.databaseUser` reads a row it does not
   own, or counts one: a local account by email (also what resolves the address a grant names), a
   sign-in identity by `(provider, subject)`, the addresses on the other side of a grant, the ids
-  of the users who own an edge, which the scheduled reconcile starts from, and the number of
-  edges that name one calendar, which a teardown asks before it removes a managed calendar.
+  of the users who own an edge, which the scheduled reconcile starts from, the number of
+  edges that name one calendar, which a teardown asks before it removes a managed calendar,
+  and the API token a request's hash names, which authenticates the MCP server before any user
+  is known.
   Each function is revoked from `PUBLIC` in `db/migrations`, so these grants are what actually decide
   who may call them.
 - `ALTER DEFAULT PRIVILEGES` covers a table a later migration adds, and only one added after it
