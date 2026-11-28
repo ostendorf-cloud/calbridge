@@ -121,6 +121,38 @@ func TestEngine_Recurrence_removesAnOccurrenceTheRuleStoppedProducing(t *testing
 	}
 }
 
+func TestEngine_Recurrence_expandsASeriesWithAZonedExclusion(t *testing.T) {
+	t.Parallel()
+
+	// Google writes its own cancelled occurrences as EXDATE;TZID=... lines
+	// on the master. The series is expanded without the excluded one.
+	h := newHarness(t, setup{window: shortWindow})
+	source := h.put(weekly("RRULE:FREQ=WEEKLY;COUNT=4", "EXDATE;TZID=Europe/Berlin:20260311T090000"))
+
+	wantActions(t, h.apply(source), "create/none", "create/none", "create/none")
+
+	if got := len(h.copies()); got != 3 {
+		t.Fatalf("copies: got %d, want 3", got)
+	}
+}
+
+func TestEngine_Recurrence_reportsAZonedExclusionInAZoneNobodyKnows(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t, setup{window: shortWindow})
+	source := h.put(weekly("RRULE:FREQ=WEEKLY;COUNT=4", "EXDATE;TZID=Mars/Olympus_Mons:20260311T090000"))
+
+	_, err := h.engine.Apply(context.Background(), h.binding, provider.Change{
+		Kind:    provider.ChangeKindUpsert,
+		EventID: source.ID,
+		Event:   source,
+	})
+	if !errors.Is(err, sync.ErrUnsupportedRecurrence) {
+		t.Fatalf("got %v, want %v", err, sync.ErrUnsupportedRecurrence)
+	}
+	wantWrites(t, h.target, 0, 0, 0)
+}
+
 func TestEngine_Recurrence_leavesNothingBehindWhenTheDetailLevelIsLowered(t *testing.T) {
 	t.Parallel()
 

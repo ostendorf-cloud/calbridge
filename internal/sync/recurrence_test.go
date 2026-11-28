@@ -32,8 +32,89 @@ func TestParseRule(t *testing.T) {
 			lines: []string{"RRULE:FREQ=WEEKLY", "EXDATE:20260311T090000"},
 		},
 		{
+			name:  "an excluded date in a zone",
+			lines: []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin:20260311T090000"},
+		},
+		{
+			name:  "several excluded dates in a zone",
+			lines: []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin:20260311T090000,20260318T090000"},
+		},
+		{
+			name:  "an excluded date in a quoted zone",
+			lines: []string{"RRULE:FREQ=WEEKLY", `EXDATE;TZID="Europe/Berlin":20260311T090000`},
+		},
+		{
+			name:  "an excluded date with a lower case parameter name",
+			lines: []string{"RRULE:FREQ=WEEKLY", "exdate;tzid=Europe/Berlin:20260311T090000"},
+		},
+		{
+			name:    "an excluded date in a zone nobody knows",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Mars/Olympus_Mons:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date with an empty zone",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date in the zone of the machine",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Local:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date that names two zones",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin;TZID=Europe/Paris:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date in UTC that also names a zone",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin:20260311T080000Z"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded day that names a zone",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin:20260311"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date with a parameter the expander does not implement",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;VALUE=DATE:20260311"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date with a zone and a second parameter",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;TZID=Europe/Berlin;VALUE=DATE-TIME:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "a rule with a parameter",
+			lines:   []string{"RRULE;TZID=Europe/Berlin:FREQ=WEEKLY"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "a rule with an empty parameter list",
+			lines:   []string{"RRULE;:FREQ=WEEKLY"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an excluded date with an empty parameter list",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "EXDATE;:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "an added date in a zone",
+			lines:   []string{"RRULE:FREQ=WEEKLY", "RDATE;TZID=Europe/Berlin:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
 			name:    "no rule at all",
 			lines:   []string{"EXDATE:20260311T090000"},
+			wantErr: ErrUnsupportedRecurrence,
+		},
+		{
+			name:    "no rule but a zoned excluded date",
+			lines:   []string{"EXDATE;TZID=Europe/Berlin:20260311T090000"},
 			wantErr: ErrUnsupportedRecurrence,
 		},
 		{
@@ -134,6 +215,107 @@ func TestRule_occurrences(t *testing.T) {
 			name:  "an excluded date written in UTC",
 			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE:20260311T080000Z"},
 			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			name:  "an excluded date in the series' own zone",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=Europe/Berlin:20260311T090000"},
+			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			// 1 April is summer time in Berlin. The wall clock reading is
+			// the same one the series repeats, so it matches as written.
+			name:  "an excluded date in the series' own zone after the clocks change",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=5", "EXDATE;TZID=Europe/Berlin:20260401T090000"},
+			want:  []string{"20260304T090000", "20260311T090000", "20260318T090000", "20260325T090000"},
+		},
+		{
+			name:  "several excluded dates in the series' own zone",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=4", "EXDATE;TZID=Europe/Berlin:20260311T090000,20260325T090000"},
+			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			name:  "a zoned and a UTC excluded date in one series",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=4", "EXDATE;TZID=Europe/Berlin:20260311T090000", "EXDATE:20260325T080000Z"},
+			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			// The United States changed its clocks on 8 March, three weeks
+			// before Berlin. In between the two zones are five hours apart,
+			// not six, so 04:00 in New York is 09:00 in Berlin.
+			name:  "an excluded date in another zone while only that zone has changed its clocks",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=America/New_York:20260311T040000"},
+			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			// 03:00 in New York would be 09:00 in Berlin on a day the zones
+			// are six hours apart, which 11 March is not.
+			name:  "an excluded date in another zone that misses by the usual offset",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=America/New_York:20260311T030000"},
+			want:  []string{"20260304T090000", "20260311T090000", "20260318T090000"},
+		},
+		{
+			name:  "an excluded date in another zone after both zones have changed their clocks",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=5", "EXDATE;TZID=America/New_York:20260401T030000"},
+			want:  []string{"20260304T090000", "20260311T090000", "20260318T090000", "20260325T090000"},
+		},
+		{
+			// Before the first change both zones are on standard time and
+			// six hours apart, so 03:00 in New York is 09:00 in Berlin.
+			name:  "an excluded date in another zone before either has changed its clocks",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=2", "EXDATE;TZID=America/New_York:20260304T030000"},
+			want:  []string{"20260311T090000"},
+		},
+		{
+			// Berlin leaves summer time on 25 October. 24 October is still
+			// summer time there and in New York, six hours apart.
+			name:  "an excluded date in another zone the day before Berlin ends summer time",
+			lines: []string{"RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=America/New_York:20261024T030000"},
+			start: provider.Zoned(time.Date(2026, time.October, 24, 9, 0, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20261025T090000", "20261026T090000", "20261027T090000"},
+		},
+		{
+			// From 25 October Berlin is on winter time while New York is
+			// still on summer time, so the two are five hours apart.
+			name:  "an excluded date in another zone the day Berlin ends summer time",
+			lines: []string{"RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=America/New_York:20261025T040000"},
+			start: provider.Zoned(time.Date(2026, time.October, 24, 9, 0, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20261024T090000", "20261026T090000", "20261027T090000"},
+		},
+		{
+			name:  "an excluded date in another zone that misses the day Berlin ends summer time by the old offset",
+			lines: []string{"RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=America/New_York:20261025T030000"},
+			start: provider.Zoned(time.Date(2026, time.October, 24, 9, 0, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20261024T090000", "20261025T090000", "20261026T090000", "20261027T090000"},
+		},
+		{
+			// 19:30 on 10 March in New York is already 00:30 on 11 March in
+			// Berlin, so the excluded day is the one after the written one.
+			name:  "an excluded date in another zone on the day before the occurrence",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=America/New_York:20260310T193000"},
+			start: provider.Zoned(time.Date(2026, time.March, 4, 0, 30, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20260304T003000", "20260318T003000"},
+		},
+		{
+			name:  "an excluded date in another name for the same offset",
+			lines: []string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=Europe/Paris:20260311T090000"},
+			want:  []string{"20260304T090000", "20260318T090000"},
+		},
+		{
+			// 02:30 on 29 March does not exist in Berlin, the clocks jump
+			// from 02:00 to 03:00. The series still names that reading, and
+			// an exclusion written in the same zone names it the same way.
+			name:  "an excluded date in the series' own zone at a reading the clocks skip",
+			lines: []string{"RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=Europe/Berlin:20260329T023000"},
+			start: provider.Zoned(time.Date(2026, time.March, 27, 2, 30, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20260327T023000", "20260328T023000", "20260330T023000"},
+		},
+		{
+			// 02:30 on 25 October happens twice in Berlin. The exclusion
+			// names the reading, so it drops the occurrence once.
+			name:  "an excluded date in the series' own zone at a reading the clocks repeat",
+			lines: []string{"RRULE:FREQ=DAILY;COUNT=3", "EXDATE;TZID=Europe/Berlin:20261025T023000"},
+			start: provider.Zoned(time.Date(2026, time.October, 24, 2, 30, 0, 0, time.UTC), "Europe/Berlin"),
+			want:  []string{"20261024T023000", "20261026T023000"},
 		},
 		{
 			name:  "a floating series up to a wall clock reading",
@@ -253,6 +435,38 @@ func TestRule_occurrences_refusesASeriesLargerThanTheLimit(t *testing.T) {
 
 	if _, err := parsed.occurrences(start, from, to); !errors.Is(err, ErrRecurrenceTooLarge) {
 		t.Fatalf("got %v, want %v", err, ErrRecurrenceTooLarge)
+	}
+}
+
+func TestRule_occurrences_refusesAZonedExclusionOnASeriesWithoutAZone(t *testing.T) {
+	t.Parallel()
+
+	// A floating or an all-day series has no zone to read the exclusion
+	// in. Guessing one would drop the wrong occurrence or none at all.
+	from := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, time.December, 31, 0, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		start provider.EventTime
+	}{
+		{name: "a floating series", start: provider.Floating(time.Date(2026, time.March, 4, 9, 0, 0, 0, time.UTC))},
+		{name: "an all-day series", start: provider.Date(2026, time.March, 4)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			parsed, err := parseRule([]string{"RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE;TZID=Europe/Berlin:20260311T090000"})
+			if err != nil {
+				t.Fatalf("parse rule: %v", err)
+			}
+
+			if _, err := parsed.occurrences(tt.start, from, to); !errors.Is(err, ErrUnsupportedRecurrence) {
+				t.Fatalf("got %v, want %v", err, ErrUnsupportedRecurrence)
+			}
+		})
 	}
 }
 

@@ -71,6 +71,11 @@ type stamp struct {
 	// utc reports that the value carried a trailing Z, so at is an
 	// absolute moment rather than a wall clock reading.
 	utc bool
+	// dateOnly reports that the value named a day and no time of day.
+	dateOnly bool
+	// zone is the zone a TZID parameter named. at is then a wall clock
+	// reading in that zone, which is not necessarily the series' own.
+	zone *time.Location
 }
 
 // rule is the part of RFC 5545's recurrence grammar this package
@@ -98,7 +103,8 @@ var weekdays = map[string]time.Weekday{
 
 // parseRule reads the recurrence lines of a repeating master. It accepts
 // one RRULE and any number of EXDATE lines, and refuses everything else,
-// so a series the expander would get wrong is never written at all.
+// so a series the expander would get wrong is never written at all. An
+// EXDATE line may carry a TZID parameter. No other line takes a parameter.
 func parseRule(lines []string) (rule, error) {
 	parsed := rule{interval: 1}
 	seenRule := false
@@ -109,7 +115,12 @@ func parseRule(lines []string) (rule, error) {
 			return rule{}, fmt.Errorf("recurrence line %q has no value: %w", line, ErrUnsupportedRecurrence)
 		}
 
-		switch strings.ToUpper(strings.TrimSpace(name)) {
+		property, params, hasParams := strings.Cut(name, ";")
+		if strings.ToUpper(strings.TrimSpace(property)) != "EXDATE" && hasParams {
+			return rule{}, fmt.Errorf("recurrence line %q: %w", name, ErrUnsupportedRecurrence)
+		}
+
+		switch strings.ToUpper(strings.TrimSpace(property)) {
 		case "RRULE":
 			if seenRule {
 				return rule{}, fmt.Errorf("more than one RRULE: %w", ErrUnsupportedRecurrence)
@@ -119,11 +130,11 @@ func parseRule(lines []string) (rule, error) {
 				return rule{}, err
 			}
 		case "EXDATE":
-			if err := parsed.readExDates(value); err != nil {
+			if err := parsed.readExDates(hasParams, params, value); err != nil {
 				return rule{}, err
 			}
 		default:
-			return rule{}, fmt.Errorf("recurrence line %q: %w", name, ErrUnsupportedRecurrence)
+			return rule{}, fmt.Errorf("recurrence line %q: %w", property, ErrUnsupportedRecurrence)
 		}
 	}
 
@@ -236,17 +247,88 @@ func (r *rule) readByDay(value string) error {
 }
 
 // readExDates reads one EXDATE line, which excludes the occurrences it
-// names from the series.
-func (r *rule) readExDates(value string) error {
+// names from the series. params is what follows the property name up to
+// the colon, without the leading semicolon, and hasParams reports that
+// the semicolon was there at all: an empty parameter list is refused, not
+// read as none.
+//
+// With a TZID parameter every value is a wall clock reading in that zone.
+// The zone is loaded here, so a zone nobody knows is refused when the
+// line is read and not when the series is expanded. A value that names its
+// own moment, with a trailing Z, or one that names a day only, has no
+// wall clock reading to place in a zone, so TZID next to either is refused.
+func (r *rule) readExDates(hasParams bool, params, value string) error {
+	var zone *time.Location
+	if hasParams {
+		var err error
+		if zone, err = readExDateZone(params); err != nil {
+			return err
+		}
+	}
+
 	for _, raw := range strings.Split(value, ",") {
 		excluded, err := parseStamp(strings.TrimSpace(raw))
 		if err != nil {
 			return err
 		}
+		if zone != nil {
+			if excluded.utc || excluded.dateOnly {
+				return fmt.Errorf("EXDATE value %q names a zone and is not a local date and time: %w", raw, ErrUnsupportedRecurrence)
+			}
+			excluded.zone = zone
+		}
 		r.exDates = append(r.exDates, excluded)
 	}
 
 	return nil
+}
+
+// readExDateZone reads the parameters of an EXDATE line and returns the
+// zone its TZID names. TZID is the only parameter read: anything else,
+// an empty list included, changes what the values mean in a way this
+// expander does not carry.
+func readExDateZone(params string) (*time.Location, error) {
+	var zone *time.Location
+
+	for _, param := range strings.Split(params, ";") {
+		key, raw, found := strings.Cut(param, "=")
+		if !found || strings.ToUpper(strings.TrimSpace(key)) != "TZID" {
+			return nil, fmt.Errorf("EXDATE parameter %q: %w", param, ErrUnsupportedRecurrence)
+		}
+		if zone != nil {
+			return nil, fmt.Errorf("EXDATE names more than one TZID: %w", ErrUnsupportedRecurrence)
+		}
+
+		name := strings.TrimSpace(raw)
+		if len(name) >= 2 && strings.HasPrefix(name, `"`) && strings.HasSuffix(name, `"`) {
+			name = name[1 : len(name)-1]
+		}
+
+		loc, err := loadZone(name)
+		if err != nil {
+			return nil, err
+		}
+		zone = loc
+	}
+
+	return zone, nil
+}
+
+// loadZone loads an IANA zone by name. The name is data from a remote
+// calendar, so the two names Go resolves without a zone database entry
+// are refused: an empty name reads as UTC and "Local" as the zone of the
+// machine the service happens to run on.
+func loadZone(name string) (*time.Location, error) {
+	if name == "" || name == "Local" {
+		return nil, fmt.Errorf("EXDATE zone %q is not an IANA zone: %w", name, ErrUnsupportedRecurrence)
+	}
+
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("EXDATE zone %q is not known: %w: %w", name, err, ErrUnsupportedRecurrence)
+	}
+
+	return loc, nil
 }
 
 // parseStamp reads an RFC 5545 date or date-time, keeping whether it was
@@ -256,18 +338,19 @@ func (r *rule) readExDates(value string) error {
 // against, so the Z is never dropped.
 func parseStamp(value string) (stamp, error) {
 	layouts := []struct {
-		layout string
-		utc    bool
+		layout   string
+		utc      bool
+		dateOnly bool
 	}{
-		{"20060102T150405Z", true},
-		{"20060102T150405", false},
-		{"20060102", false},
+		{"20060102T150405Z", true, false},
+		{"20060102T150405", false, false},
+		{"20060102", false, true},
 	}
 
 	for _, candidate := range layouts {
 		at, err := time.ParseInLocation(candidate.layout, value, time.UTC)
 		if err == nil {
-			return stamp{at: at, utc: candidate.utc}, nil
+			return stamp{at: at, utc: candidate.utc, dateOnly: candidate.dateOnly}, nil
 		}
 	}
 
@@ -342,12 +425,32 @@ func (r rule) limitsFor(start provider.EventTime) (limits, error) {
 }
 
 // reading returns the stamp as a wall clock reading in the series' zone.
+//
+// A reading in the series' own zone already is one, and is returned as
+// written. That keeps a reading the clocks skip or repeat at its own
+// place in the series instead of moving it through an instant. A reading
+// in another zone is placed on the timeline in that zone and read back in
+// the series' zone, so each side uses the offset in force on that day.
+// Neither a floating nor an all-day series has a zone to read it in, and
+// is refused.
 func (s stamp) reading(start provider.EventTime) (time.Time, error) {
-	if !s.utc {
+	switch {
+	case s.zone != nil:
+		if start.Kind != provider.TimeKindZoned {
+			return time.Time{}, fmt.Errorf("a %s series has no zone to read %q in: %w", start.Kind, s.zone, ErrUnsupportedRecurrence)
+		}
+		if s.zone.String() == start.Zone {
+			return s.at, nil
+		}
+
+		at := time.Date(s.at.Year(), s.at.Month(), s.at.Day(), s.at.Hour(), s.at.Minute(), s.at.Second(), 0, s.zone)
+
+		return wallReading(at, start)
+	case s.utc:
+		return wallReading(s.at, start)
+	default:
 		return s.at, nil
 	}
-
-	return wallReading(s.at, start)
 }
 
 // stampKey renders a wall clock reading as the key EXDATE matching uses.
