@@ -155,9 +155,19 @@ func (w *Watcher) Watch(ctx context.Context, cred provider.Credential, calendarI
 		return err
 	}
 
+	// A concurrent Watch for the same calendar may have installed a channel
+	// while this one was opening. The first one stays, and this one is
+	// stopped at Google, because nothing else would ever stop it.
 	w.mu.Lock()
-	w.install(ch)
+	_, lost := w.byKey[key]
+	if !lost {
+		w.install(ch)
+	}
 	w.mu.Unlock()
+
+	if lost {
+		return w.stop(ctx, ch)
+	}
 
 	return nil
 }

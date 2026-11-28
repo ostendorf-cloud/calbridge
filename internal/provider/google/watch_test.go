@@ -126,6 +126,82 @@ func TestWatcher_Watch_OpensOneChannelPerCalendar(t *testing.T) {
 	}
 }
 
+func TestWatcher_Watch_ConcurrentCallsLeaveOneChannel(t *testing.T) {
+	t.Parallel()
+
+	ws := newWatchSetup(t)
+
+	// Both calls reach Google before either answer returns, so both open a
+	// channel. The wait gives up after a while, which keeps the test valid
+	// for an implementation that lets only one call reach Google.
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	answerWatch := watchedAt(ws.now.Add(7 * 24 * time.Hour))
+	ws.s.on(http.MethodPost, watchURL, func(c call) answer {
+		arrived.Done()
+		done := make(chan struct{})
+		go func() { arrived.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
+		}
+
+		return answerWatch(c)
+	})
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = ws.w.Watch(context.Background(), ws.cred, "alex@example.com")
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatalf("watch: %v", err)
+		}
+	}
+
+	opened := map[string]string{}
+	stopped := map[string]bool{}
+	for _, c := range ws.s.recorded() {
+		target := c.host + c.path
+		if c.method != http.MethodPost || (target != watchURL && target != stopURL) {
+			continue
+		}
+		var body struct{ ID, Token string }
+		if err := json.Unmarshal([]byte(c.body), &body); err != nil {
+			t.Fatalf("body: %v", err)
+		}
+		if target == watchURL {
+			opened[body.ID] = body.Token
+		} else {
+			stopped[body.ID] = true
+		}
+	}
+
+	live := 0
+	for id, token := range opened {
+		err := ws.w.Notify(id, token, "1", "exists")
+		switch {
+		case stopped[id]:
+			if !errors.Is(err, google.ErrUnknownChannel) {
+				t.Errorf("a stopped channel still delivers: %v", err)
+			}
+		case err != nil:
+			t.Errorf("the channel kept at Google is refused: %v", err)
+		default:
+			live++
+		}
+	}
+	if live != 1 {
+		t.Errorf("%d channels open and %d stopped, want exactly one left running", len(opened), len(stopped))
+	}
+}
+
 func TestWatcher_Watch_GivesEachChannelItsOwnToken(t *testing.T) {
 	t.Parallel()
 
