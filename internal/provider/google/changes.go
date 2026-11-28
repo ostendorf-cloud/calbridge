@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/provider"
 )
@@ -66,10 +68,11 @@ type eventsPage struct {
 //
 // The zero token starts an initial sync: a full listing, with the events
 // Google reports as cancelled left out, because an initial sync reports no
-// deletion, except a cancelled occurrence of a series. Every page but the
-// last is PageStateContinued, because a Google page token only continues the
-// run it came from. The last one is PageStateComplete, and its token is the
-// nextSyncToken for the next run.
+// deletion. A cancelled occurrence of a series is no deletion in either
+// kind of sync: it is an EXDATE line on the master, see pageChanges. Every
+// page but the last is PageStateContinued, because a Google page token only
+// continues the run it came from. The last one is PageStateComplete, and
+// its token is the nextSyncToken for the next run.
 //
 // Google answers 410 for a sync token it no longer honours. That is
 // ErrSyncTokenInvalid, and so is any token this connector did not issue.
@@ -109,15 +112,9 @@ func (c *Connector) Changes(ctx context.Context, cred provider.Credential, calen
 		return provider.ChangePage{}, fmt.Errorf("read google changes: %w", err)
 	}
 
-	changes := make([]provider.Change, 0, len(page.Items))
-	for _, item := range page.Items {
-		change, ok, err := item.toChange(initial)
-		if err != nil {
-			return provider.ChangePage{}, err
-		}
-		if ok {
-			changes = append(changes, change)
-		}
+	changes, err := c.pageChanges(ctx, gc, calendarID, page.Items, initial)
+	if err != nil {
+		return provider.ChangePage{}, err
 	}
 
 	switch {
@@ -138,37 +135,241 @@ func (c *Connector) Changes(ctx context.Context, cred provider.Credential, calen
 	}
 }
 
-// toChange maps one listed event onto a change. ok is false for an event
-// that is not reported: a cancelled one in an initial sync that belongs to
-// no series.
+// pageChanges maps one page of listed events onto changes.
 //
-// A cancelled event, which is how Google reports a deletion in an
-// incremental sync, carries little more than its id, so it is read before
-// anything else is.
+// A cancelled event that belongs to no series is how Google reports a
+// deletion in an incremental sync. It carries little more than its id, so
+// it is read before anything else is. An initial sync reports no deletion,
+// so there it is left out.
 //
-// A cancelled occurrence of a series is the exception in an initial sync.
-// The master's recurrence lines do not record it, so dropping it would let
-// the series be mirrored with the occurrence the user deleted. It names its
-// series in recurringEventId or originalStartTime, and is reported as a
-// deletion.
-func (g gEvent) toChange(initial bool) (provider.Change, bool, error) {
-	if g.ID == "" {
-		return provider.Change{}, false, fmt.Errorf("google event has no id: %w", ErrServer)
-	}
-	id := provider.EventIDOf(g.ID)
+// A cancelled occurrence of a series is never a change of its own. Its id
+// is an event of its own in the engine's id space, not an occurrence of the
+// master, so a delete under it removes no copy and an initial sync may not
+// report one. Google does not record it in the master's recurrence lines
+// either, so it is carried on the master as an EXDATE line, the way a
+// CalDAV master carries one.
+//
+// A series is resolved, and its master reported again with every cancelled
+// occurrence it holds, when the page holds the master, a cancelled
+// occurrence of it, or in an incremental sync any other occurrence of it.
+// The master alone would lose the exclusions of the occurrences cancelled
+// in an earlier page or run, and an occurrence cancelled alone would carry
+// no master to put the exclusion on.
+func (c *Connector) pageChanges(ctx context.Context, gc Credential, calendarID string, items []gEvent, initial bool) ([]provider.Change, error) {
+	var (
+		changes  = make([]provider.Change, 0, len(items))
+		masters  = map[string]gEvent{}
+		masterAt = map[string]int{}
+		gone     = map[string]bool{}
+		// touched holds the series the page names, with the original start
+		// of every cancelled occurrence the page lists for it.
+		touched = map[string][]*gTime{}
+	)
 
-	if g.Status == statusCancelled {
-		if initial && g.RecurringEventID == "" && g.OriginalStartTime == nil {
-			return provider.Change{}, false, nil
+	for _, item := range items {
+		if item.ID == "" {
+			return nil, fmt.Errorf("google event has no id: %w", ErrServer)
 		}
 
-		return provider.Change{Kind: provider.ChangeKindDelete, EventID: id}, true, nil
+		if item.Status == statusCancelled {
+			switch {
+			case item.RecurringEventID != "":
+				touched[item.RecurringEventID] = append(touched[item.RecurringEventID], item.OriginalStartTime)
+			case initial:
+				gone[item.ID] = true
+			default:
+				gone[item.ID] = true
+				changes = append(changes, provider.Change{Kind: provider.ChangeKindDelete, EventID: provider.EventIDOf(item.ID)})
+			}
+
+			continue
+		}
+
+		event, err := item.toEvent()
+		if err != nil {
+			return nil, fmt.Errorf("google event: %w", err)
+		}
+		switch {
+		case item.RecurringEventID != "" && !initial:
+			// An occurrence restored after it was cancelled arrives alone,
+			// and the master's earlier EXDATE would keep it out.
+			touched[item.RecurringEventID] = append(touched[item.RecurringEventID], nil)
+		case item.RecurringEventID == "" && len(event.Recurrence.Rule) > 0:
+			masters[item.ID] = item
+			masterAt[item.ID] = len(changes)
+		}
+		changes = append(changes, provider.Change{Kind: provider.ChangeKindUpsert, EventID: event.ID, Event: event})
 	}
 
-	event, err := g.toEvent()
+	series := make([]string, 0, len(masters)+len(touched))
+	for id := range masters {
+		series = append(series, id)
+	}
+	for id := range touched {
+		if _, inPage := masters[id]; !inPage {
+			series = append(series, id)
+		}
+	}
+	slices.Sort(series)
+
+	for _, id := range series {
+		if gone[id] {
+			continue
+		}
+
+		master, inPage := masters[id]
+		if !inPage {
+			read, ok, err := c.readMaster(ctx, gc, calendarID, id)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			master = read
+		}
+
+		lines, err := c.exclusions(ctx, gc, calendarID, master, touched[id])
+		if err != nil {
+			return nil, err
+		}
+
+		if inPage {
+			at := masterAt[id]
+			changes[at].Event.Recurrence.Rule = withLines(changes[at].Event.Recurrence.Rule, lines)
+
+			continue
+		}
+		event, err := master.toEvent()
+		if err != nil {
+			return nil, fmt.Errorf("google event: %w", err)
+		}
+		event.Recurrence.Rule = withLines(event.Recurrence.Rule, lines)
+		changes = append(changes, provider.Change{Kind: provider.ChangeKindUpsert, EventID: event.ID, Event: event})
+	}
+
+	return changes, nil
+}
+
+// readMaster reads the master of a series the page named only through an
+// occurrence. ok is false where there is no repeating master to report: it
+// is gone or cancelled, and the deletion arrives as a change of its own.
+func (c *Connector) readMaster(ctx context.Context, gc Credential, calendarID, masterID string) (gEvent, bool, error) {
+	var master gEvent
+	err := c.do(ctx, gc, request{method: http.MethodGet, path: eventsPath(calendarID) + "/" + segment(masterID)}, &master)
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrGone):
+		return gEvent{}, false, nil
+	case err != nil:
+		return gEvent{}, false, fmt.Errorf("read google series master: %w", err)
+	}
+	if master.Status == statusCancelled || len(master.Recurrence) == 0 {
+		return gEvent{}, false, nil
+	}
+
+	return master, true, nil
+}
+
+// exclusions returns the EXDATE lines for every cancelled occurrence of the
+// series: the ones the page listed, and the ones Google holds. The series is
+// asked for by its iCalUID, which every occurrence shares with its master,
+// with showDeleted and no singleEvents, the one form of events.list that
+// still lists a cancelled occurrence.
+func (c *Connector) exclusions(ctx context.Context, gc Credential, calendarID string, master gEvent, listed []*gTime) ([]string, error) {
+	cancelled := listed
+	if master.ICalUID != "" {
+		held, err := c.cancelledOccurrences(ctx, gc, calendarID, master)
+		if err != nil {
+			return nil, err
+		}
+		cancelled = append(cancelled, held...)
+	}
+
+	var lines []string
+	for _, original := range cancelled {
+		if original == nil {
+			continue
+		}
+		line, err := exdateLine(original)
+		if err != nil {
+			return nil, fmt.Errorf("original start of a cancelled occurrence: %w", err)
+		}
+		lines = append(lines, line)
+	}
+	slices.Sort(lines)
+
+	return slices.Compact(lines), nil
+}
+
+// cancelledOccurrences lists the original starts of the series' cancelled
+// occurrences.
+func (c *Connector) cancelledOccurrences(ctx context.Context, gc Credential, calendarID string, master gEvent) ([]*gTime, error) {
+	var out []*gTime
+
+	pageToken := ""
+	for range maxListPages {
+		q := url.Values{}
+		q.Set("iCalUID", master.ICalUID)
+		q.Set("showDeleted", "true")
+		q.Set("maxResults", fmt.Sprint(eventsPageSize))
+		if pageToken != "" {
+			q.Set("pageToken", pageToken)
+		}
+
+		var page eventsPage
+		if err := c.do(ctx, gc, request{method: http.MethodGet, path: eventsPath(calendarID), query: q}, &page); err != nil {
+			return nil, fmt.Errorf("read google series occurrences: %w", err)
+		}
+		for _, item := range page.Items {
+			if item.Status == statusCancelled && item.RecurringEventID == master.ID && item.OriginalStartTime != nil {
+				out = append(out, item.OriginalStartTime)
+			}
+		}
+
+		if page.NextPageToken == "" {
+			return out, nil
+		}
+		pageToken = page.NextPageToken
+	}
+
+	return nil, fmt.Errorf("google series has more than %d pages of occurrences: %w", maxListPages, ErrServer)
+}
+
+// maxListPages bounds the read of one series' occurrences, so a server
+// handing out pages forever fails instead of running forever.
+const maxListPages = 100
+
+// exdateLine renders the original start of a cancelled occurrence as the
+// EXDATE line the sync engine reads. It carries no parameter, because the
+// engine reads a line with no TZID: a date is written as a date, and a
+// date and time as the UTC instant it names, which the engine turns back
+// into the series' own wall clock.
+func exdateLine(original *gTime) (string, error) {
+	at, err := parseTime(original)
 	if err != nil {
-		return provider.Change{}, false, fmt.Errorf("google event: %w", err)
+		return "", err
+	}
+	if at.Kind == provider.TimeKindDate {
+		return "EXDATE:" + at.Wall.Format("20060102"), nil
 	}
 
-	return provider.Change{Kind: provider.ChangeKindUpsert, EventID: id, Event: event}, true, nil
+	loc, err := time.LoadLocation(at.Zone)
+	if err != nil {
+		return "", fmt.Errorf("zone %q: %w", at.Zone, provider.ErrInvalidEvent)
+	}
+	w := at.Wall
+	instant := time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), 0, loc)
+
+	return "EXDATE:" + instant.UTC().Format("20060102T150405Z"), nil
+}
+
+// withLines adds the lines a rule does not hold yet.
+func withLines(rule, lines []string) []string {
+	for _, line := range lines {
+		if !slices.Contains(rule, line) {
+			rule = append(rule, line)
+		}
+	}
+
+	return rule
 }

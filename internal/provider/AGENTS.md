@@ -46,6 +46,8 @@
   `Connector` interface.
 - A write sends `sendUpdates=none` and no attendee list. The capability `Attendees` is false,
   because Google may still mail a guest with `sendUpdates=none`.
+- A cancelled occurrence of a series is never a deletion. `Changes` records it as an `EXDATE`
+  line on the master and reports the master again, in an initial sync as in an incremental one.
 - It deletes a calendar only after reading that the account owns it and that calbridge's
   description is on it.
 - `Watcher` keeps the `events.watch` channels: it opens, renews and stops them and verifies each

@@ -7,6 +7,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,21 +62,70 @@ func tokenFor(t *testing.T, nextSync string) provider.SyncToken {
 	return page.Token
 }
 
+const masterURL = eventsURL + "/evt4series"
+
+// seriesAware answers the read of one series' occurrences, the request
+// that names an iCalUID, from the series fixture, and every other request
+// with next.
+func seriesAware(t *testing.T, next func(call) answer) func(call) answer {
+	t.Helper()
+
+	series := fixture(t, "events_series.json")
+
+	return func(call call) answer {
+		if call.query.Get("iCalUID") == "evt4series@google.com" {
+			return series(call)
+		}
+
+		return next(call)
+	}
+}
+
 func initialSync(t *testing.T) (*fakeServer, *google.Connector, google.Credential) {
 	t.Helper()
 
 	s := newFakeServer()
 	c, cred := newConnector(t, s)
 	page1, page2 := fixture(t, "events_initial_page1.json"), fixture(t, "events_initial_page2.json")
-	s.on(http.MethodGet, eventsURL, func(call call) answer {
+	s.on(http.MethodGet, eventsURL, seriesAware(t, func(call call) answer {
 		if call.query.Get("pageToken") == "events-page-2" {
 			return page2(call)
 		}
 
 		return page1(call)
-	})
+	}))
+	s.on(http.MethodGet, masterURL, fixture(t, "event_master.json"))
 
 	return s, c, cred
+}
+
+// lastPage returns the query of the most recent page request, which is
+// the one request to the events collection that names no iCalUID.
+func lastPage(t *testing.T, s *fakeServer) url.Values {
+	t.Helper()
+
+	calls := s.recorded()
+	for i := len(calls) - 1; i >= 0; i-- {
+		c := calls[i]
+		if c.method == http.MethodGet && c.host+c.path == eventsURL && c.query.Get("iCalUID") == "" {
+			return c.query
+		}
+	}
+	t.Fatal("no page request was made")
+
+	return nil
+}
+
+// exdates returns the EXDATE lines of a rule.
+func exdates(rule []string) []string {
+	var out []string
+	for _, line := range rule {
+		if strings.HasPrefix(line, "EXDATE") {
+			out = append(out, line)
+		}
+	}
+
+	return out
 }
 
 func TestConnector_Changes_InitialSync(t *testing.T) {
@@ -88,7 +140,7 @@ func TestConnector_Changes_InitialSync(t *testing.T) {
 	if first.State != provider.PageStateContinued {
 		t.Errorf("first page is %s, want a continuation: a Google page token is no stored position", first.State)
 	}
-	if got := s.last(t, http.MethodGet, eventsURL).query; got.Get("syncToken") != "" || got.Get("pageToken") != "" {
+	if got := lastPage(t, s); got.Get("syncToken") != "" || got.Get("pageToken") != "" {
 		t.Errorf("the first request carries %v", got)
 	}
 
@@ -99,23 +151,18 @@ func TestConnector_Changes_InitialSync(t *testing.T) {
 
 	ids := make([]string, 0, len(changes))
 	for _, ch := range changes {
-		// A cancelled occurrence of a series is the one deletion an initial
-		// sync reports: the master's rule does not record it.
-		wantKind := provider.ChangeKindUpsert
-		if ch.EventID == "evt4series_20261216T080000Z" {
-			wantKind = provider.ChangeKindDelete
-		}
-		if ch.Kind != wantKind {
-			t.Errorf("%s: an initial sync reports %s, want %s", ch.EventID, ch.Kind, wantKind)
+		// An initial sync reports no deletion. A cancelled occurrence of a
+		// series is an EXDATE line on the master instead.
+		if ch.Kind != provider.ChangeKindUpsert {
+			t.Errorf("%s: an initial sync reports %s, want upsert", ch.EventID, ch.Kind)
 		}
 		ids = append(ids, ch.EventID)
 	}
 	want := []string{
-		"evt1plain", "evt2allday", "evt4series", "evt4series_20261209T080000Z",
-		"evt4series_20261216T080000Z", "evt5utc",
+		"evt1plain", "evt2allday", "evt4series", "evt4series_20261209T080000Z", "evt5utc",
 	}
 	if len(ids) != len(want) {
-		t.Fatalf("ids %v, want %v (a cancelled event of no series is not reported)", ids, want)
+		t.Fatalf("ids %v, want %v (a cancelled event is not reported)", ids, want)
 	}
 	for i := range want {
 		if ids[i] != want[i] {
@@ -127,7 +174,7 @@ func TestConnector_Changes_InitialSync(t *testing.T) {
 
 	// The second request repeats the first one's parameters and adds the
 	// page token.
-	if got := s.last(t, http.MethodGet, eventsURL).query; got.Get("pageToken") != "events-page-2" || got.Get("syncToken") != "" {
+	if got := lastPage(t, s); got.Get("pageToken") != "events-page-2" || got.Get("syncToken") != "" {
 		t.Errorf("the second request carries %v", got)
 	}
 }
@@ -192,8 +239,24 @@ func TestConnector_Changes_MapsEvents(t *testing.T) {
 		t.Parallel()
 
 		e := byID["evt4series"]
-		if !e.Recurrence.IsMaster() || len(e.Recurrence.Rule) != 2 || e.Recurrence.Rule[0] != "RRULE:FREQ=WEEKLY;BYDAY=WE" {
+		if !e.Recurrence.IsMaster() || len(e.Recurrence.Rule) != 4 || e.Recurrence.Rule[0] != "RRULE:FREQ=WEEKLY;BYDAY=WE" {
 			t.Errorf("recurrence %+v", e.Recurrence)
+		}
+	})
+
+	t.Run("a series master carries every cancelled occurrence as an EXDATE", func(t *testing.T) {
+		t.Parallel()
+
+		// Google's own line stays. The two cancelled occurrences are the
+		// UTC instants of 09:00 in Berlin, which the engine reads back into
+		// the series' own clock.
+		want := []string{
+			"EXDATE;TZID=Europe/Berlin:20261223T090000",
+			"EXDATE:20261216T080000Z",
+			"EXDATE:20261230T080000Z",
+		}
+		if got := exdates(byID["evt4series"].Recurrence.Rule); !slices.Equal(got, want) {
+			t.Errorf("exclusions %v, want %v", got, want)
 		}
 	})
 
@@ -228,10 +291,10 @@ func TestConnector_Changes_Incremental(t *testing.T) {
 	s, c, cred := initialSync(t)
 	_, last := readAll(t, c, cred, provider.SyncToken{})
 
-	s.on(http.MethodGet, eventsURL, fixture(t, "events_incremental.json"))
+	s.on(http.MethodGet, eventsURL, seriesAware(t, fixture(t, "events_incremental.json")))
 	changes, next := readAll(t, c, cred, last.Token)
 
-	if got := s.last(t, http.MethodGet, eventsURL).query.Get("syncToken"); got != "sync-token-after-initial" {
+	if got := lastPage(t, s).Get("syncToken"); got != "sync-token-after-initial" {
 		t.Errorf("sync token sent %q", got)
 	}
 	if next.State != provider.PageStateComplete {
@@ -244,7 +307,9 @@ func TestConnector_Changes_Incremental(t *testing.T) {
 	}{
 		{"evt1plain", provider.ChangeKindUpsert},
 		{"evt2allday", provider.ChangeKindDelete},
-		{"evt4series_20261216T080000Z", provider.ChangeKindDelete},
+		// The cancelled occurrence is no deletion. The master comes back
+		// with the exclusion instead.
+		{"evt4series", provider.ChangeKindUpsert},
 	}
 	if len(changes) != len(want) {
 		t.Fatalf("%d changes, want %d", len(changes), len(want))
@@ -254,10 +319,13 @@ func TestConnector_Changes_Incremental(t *testing.T) {
 			t.Errorf("change %d is %s %s, want %s %s", i, changes[i].Kind, changes[i].EventID, w.kind, w.id)
 		}
 	}
+	if got := exdates(changes[2].Event.Recurrence.Rule); !slices.Equal(got, []string{"EXDATE:20261216T080000Z", "EXDATE:20261230T080000Z"}) {
+		t.Errorf("master exclusions %v", got)
+	}
 
 	// The next run starts from the new position.
 	s.on(http.MethodGet, eventsURL, reply(http.StatusOK, `{"items":[],"nextSyncToken":"sync-token-3"}`))
-	if _, _ = readAll(t, c, cred, next.Token); s.last(t, http.MethodGet, eventsURL).query.Get("syncToken") != "sync-token-after-incremental" {
+	if _, _ = readAll(t, c, cred, next.Token); lastPage(t, s).Get("syncToken") != "sync-token-after-incremental" {
 		t.Errorf("the next run does not start from the stored position")
 	}
 }

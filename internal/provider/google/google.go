@@ -54,7 +54,11 @@
 // # Recurrence
 //
 // A repeating master carries its RRULE, EXRULE, RDATE and EXDATE lines
-// as Google stores them, so NativeRecurrence is true. An overridden
+// as Google stores them, so NativeRecurrence is true. Google keeps a
+// cancelled occurrence as an event of its own and records no EXDATE for it
+// in the master, so Changes adds one, with no parameter, for every
+// cancelled occurrence of a master it reports. It reads the series by its
+// iCalUID for that. An overridden
 // occurrence is reported as its own event with Recurrence.MasterID and
 // OriginalStart. The connector does not write one on its own, so
 // InstanceWrites is false: no instance id format was verified against
