@@ -145,9 +145,13 @@ Selective calendar mirroring across providers, one detail level per edge.
   credential or reaches a calendar the user has not already connected by hand.
 - It authenticates either by OAuth against calbridge's own accounts, for a client that speaks the
   MCP authorisation flow, or by a scoped API token the user mints and revokes in the UI, shown once
-  and stored hashed.
+  and stored hashed. The API token ships first and OAuth follows in a separate change.
 - It calls the same authorisation rules as the web API rather than its own copy, so a grant bounds
-  an agent exactly as it bounds a person.
+  an agent exactly as it bounds a person. It imports them from `internal/httpapi` and reads the
+  store directly, with no HTTP call to the web service.
+- It speaks streamable HTTP. Every edge or grant an agent creates or changes lands in an audit log
+  that names the token. See `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`
+  and `docs/calbridge-mcp.md`.
 
 ## Alternatives
 
@@ -199,6 +203,10 @@ Selective calendar mirroring across providers, one detail level per edge.
   does that scale per connected account?
 - Does a grant travel with the calendar when the grantee builds a second edge from the mirrored
   copy, or does the mirror end the chain?
+- How does an MCP agent create a target calendar without holding a provider credential? Next step:
+  decide with the OAuth change, since the process would need a connector.
+- Which pull request carries OAuth for MCP clients? Next step: the owner opens it after the API
+  token change merges.
 
 ## Decisions to record as ADRs
 
@@ -224,7 +232,8 @@ Selective calendar mirroring across providers, one detail level per edge.
 - A provider identity used for sign-in is never linked to a provider account someone else connected
   as a calendar.
 - The MCP server is its own binary, may not touch connections, and authenticates by OAuth or a
-  scoped API token.
+  scoped API token, recorded in
+  `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`.
 
 ## Delivery order
 
