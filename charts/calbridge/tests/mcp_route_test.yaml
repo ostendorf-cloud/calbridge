@@ -1,0 +1,117 @@
+suite: mcp routes
+templates:
+  - templates/mcp-ingress.yaml
+  - templates/mcp-httproute.yaml
+set:
+  mcp:
+    enabled: true
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders one Ingress and no HTTPRoute when the Ingress is enabled
+    set:
+      mcp:
+        ingress:
+          enabled: true
+          className: nginx
+          hosts:
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/mcp-ingress.yaml
+      - isKind:
+          of: Ingress
+        template: templates/mcp-ingress.yaml
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+        template: templates/mcp-ingress.yaml
+      - equal:
+          path: spec.rules[0].host
+          value: mcp.example.org
+        template: templates/mcp-ingress.yaml
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: RELEASE-NAME-calbridge-mcp
+        template: templates/mcp-ingress.yaml
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 8080
+        template: templates/mcp-ingress.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/mcp-httproute.yaml
+
+  - it: renders one HTTPRoute and no Ingress when the HTTPRoute is enabled
+    set:
+      mcp:
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+              namespace: gateway-system
+              sectionName: https
+          hostnames:
+            - mcp.example.org
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/mcp-httproute.yaml
+      - isKind:
+          of: HTTPRoute
+        template: templates/mcp-httproute.yaml
+      - equal:
+          path: spec.parentRefs[0].name
+          value: eg
+        template: templates/mcp-httproute.yaml
+      - equal:
+          path: spec.parentRefs[0].namespace
+          value: gateway-system
+        template: templates/mcp-httproute.yaml
+      - equal:
+          path: spec.hostnames[0]
+          value: mcp.example.org
+        template: templates/mcp-httproute.yaml
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: RELEASE-NAME-calbridge-mcp
+        template: templates/mcp-httproute.yaml
+      - equal:
+          path: spec.rules[0].backendRefs[0].port
+          value: 8080
+        template: templates/mcp-httproute.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/mcp-ingress.yaml
+
+  - it: fails the render when the HTTPRoute names no Gateway
+    set:
+      mcp:
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.httproute.enabled is true but mcp.httproute.parentRefs names no Gateway: set at
+            least one parentRefs entry's name.
+        template: templates/mcp-httproute.yaml

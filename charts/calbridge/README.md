@@ -464,6 +464,38 @@ page, or installs the application standalone (`landing.config.appUrl` and
 `config.publicSiteUrl` are two independent, unrelated settings: setting one
 does not imply or require the other).
 
+## The MCP server
+
+`mcp.enabled` adds a third workload, off by default: `cmd/calbridge-mcp`, the Model Context
+Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
+`templates/mcp-deployment.yaml`, `templates/mcp-service.yaml`,
+`templates/mcp-serviceaccount.yaml`, `templates/mcp-ingress.yaml` and
+`templates/mcp-httproute.yaml`, and nothing at all while `mcp.enabled` is false.
+
+- It signs a client in with an API token, minted on the application's token page.
+- It shares the application's database settings and Secret: `config.databaseUrl`,
+  `config.databaseUser` and `existingSecret` feed both. It connects as the same
+  `NOSUPERUSER` and `NOBYPASSRLS` role, so row level security protects it as it does the
+  application. It also holds `ENCRYPTION_KEY`, because the store decrypts a credential at its
+  boundary, even though no tool reads one.
+- `mcp.ingress.enabled` and `mcp.httproute.enabled` are mutually exclusive and off by default,
+  exactly like the application's own pair. The endpoint is `POST /mcp`.
+- `mcp.config.listenAddr` and `mcp.config.adminListenAddr` must encode the same ports as
+  `mcp.service.port` and `mcp.service.adminPort`. The render fails otherwise.
+- `mcp.config.trustedProxyCIDRs` works like `config.trustedProxyCIDRs`. The failed token attempt
+  limit keys on the resolved client address, so set it behind a route.
+- `mcp.config.authFailRateLimitBurst` and `mcp.config.authFailRateLimitPer` set that limit. A
+  valid token spends nothing.
+
+```sh
+helm install calbridge charts/calbridge \
+  --set mcp.enabled=true \
+  --set mcp.httproute.enabled=true \
+  --set mcp.httproute.parentRefs[0].name=my-gateway \
+  --set mcp.httproute.parentRefs[0].namespace=gateway-system \
+  --set mcp.httproute.hostnames[0]=mcp.calbridge.example.com
+```
+
 ## Database
 
 This chart ships with no Postgres subchart: the database is a connection this chart takes as
@@ -515,6 +547,10 @@ for the full list `cmd/calbridge` reads today.
 | `landing.config.appUrl` | `APP_URL`, the application's own public base URL the landing server links every call to action at. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.name` / `.street` / `.postalCode` / `.city` / `.email` | `OPERATOR_NAME`, `OPERATOR_STREET`, `OPERATOR_POSTAL_CODE`, `OPERATOR_CITY` and `OPERATOR_EMAIL`, the operator the imprint, privacy statement and terms name. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.country` / `.phone` / `.representative` / `.register` / `.vatId` / `.contentResponsible` / `.dataProtection` | `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE` and `OPERATOR_DATA_PROTECTION`. Optional. Empty renders no variable and leaves the line out of the pages. | `""` |
+| `mcp.enabled` | Renders the MCP server's Deployment, Service and ServiceAccount. See "The MCP server" above. | `false` |
+| `mcp.ingress.enabled` / `mcp.httproute.enabled` | The MCP server's own route. Mutually exclusive. | `false` |
+| `mcp.config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS` of the MCP server. | `""` |
+| `mcp.config.authFailRateLimitBurst` / `mcp.config.authFailRateLimitPer` | `AUTH_FAIL_RATE_LIMIT_BURST` and `AUTH_FAIL_RATE_LIMIT_PER`, the failed bearer attempts one client address may make and the interval that refills one. | `10` / `"1m"` |
 | `config.auth.google.clientId` / `config.auth.microsoft.clientId` / `config.auth.apple.clientId` | `AUTH_GOOGLE_CLIENT_ID` / `AUTH_MICROSOFT_CLIENT_ID` / `AUTH_APPLE_CLIENT_ID`. Empty means that provider's sign-in is not offered. See "Provider sign-in" above. | `""` |
 | `config.auth.google.issuer` / `config.auth.microsoft.issuer` / `config.auth.apple.issuer` | `AUTH_GOOGLE_ISSUER` / `AUTH_MICROSOFT_ISSUER` / `AUTH_APPLE_ISSUER`. Empty falls back to `internal/auth`'s own documented default issuer. See "Provider sign-in" above. | `""` |
 | `existingSecret.googleClientSecretKey` / `existingSecret.microsoftClientSecretKey` / `existingSecret.appleClientSecretKey` | Keys for each provider's client secret in that Secret. See "Provider sign-in" above. | `AUTH_GOOGLE_CLIENT_SECRET` / `AUTH_MICROSOFT_CLIENT_SECRET` / `AUTH_APPLE_CLIENT_SECRET` |

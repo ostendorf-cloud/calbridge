@@ -98,6 +98,29 @@ The same podLabels guard as above, for the landing server's own selector.
 {{- end -}}
 
 {{/*
+The same guards once more, for the optional MCP server. They run whether
+or not mcp.enabled is set, so a bad value fails early rather than at the
+moment someone turns the server on.
+*/}}
+{{- if and .Values.mcp.ingress.enabled .Values.mcp.httproute.enabled -}}
+{{ fail "mcp.ingress.enabled and mcp.httproute.enabled cannot both be true: enable at most one route to the MCP Service." }}
+{{- end -}}
+
+{{- if ne (include "calbridge.portFromAddr" .Values.mcp.config.listenAddr) (.Values.mcp.service.port | toString) -}}
+{{ fail (printf "mcp.config.listenAddr (%s) and mcp.service.port (%v) disagree on the port: both must name the same container port." .Values.mcp.config.listenAddr .Values.mcp.service.port) }}
+{{- end -}}
+
+{{- if ne (include "calbridge.portFromAddr" .Values.mcp.config.adminListenAddr) (.Values.mcp.service.adminPort | toString) -}}
+{{ fail (printf "mcp.config.adminListenAddr (%s) and mcp.service.adminPort (%v) disagree on the port: both must name the same container port." .Values.mcp.config.adminListenAddr .Values.mcp.service.adminPort) }}
+{{- end -}}
+
+{{- range $key, $_ := .Values.mcp.podLabels -}}
+{{- if or (eq $key "app.kubernetes.io/name") (eq $key "app.kubernetes.io/instance") -}}
+{{ fail (printf "mcp.podLabels must not set %s: it collides with the MCP server's own immutable selector label." $key) }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 A provider's client secret, like DATABASE_PASSWORD and ENCRYPTION_KEY, is
 only ever read from the Secret existingSecret.name points at, never from a
 default value. There is deliberately no guard here for a clientId set

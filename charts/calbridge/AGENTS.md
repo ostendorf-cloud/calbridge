@@ -3,13 +3,15 @@
 `charts/calbridge/` is the Helm chart for the real deployment. It has no Postgres subchart, the
 shape `charts/solobill` uses.
 
-- It renders two workloads, not one.
+- It renders two workloads, and a third on request.
 - The application: `templates/deployment.yaml` and friends.
 - The public landing server, under the `landing` values key: `templates/landing-deployment.yaml`
   and friends.
+- The MCP server, under the `mcp` values key: `templates/mcp-deployment.yaml` and friends.
+  It is off until `mcp.enabled`, and it reuses the application's database settings and Secret.
 - Each workload exposes its own service through either an `Ingress` or a Gateway API
   `HTTPRoute`, chosen in values.
-- Neither is enabled by default on either workload.
+- Neither is enabled by default on any workload.
 - Each pair is independent of the other's.
 
 ## Validation

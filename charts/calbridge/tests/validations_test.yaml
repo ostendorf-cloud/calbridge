@@ -154,3 +154,74 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: fails the render when mcp.config.listenAddr and mcp.service.port disagree
+    set:
+      mcp:
+        config:
+          listenAddr: ":9000"
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.config.listenAddr (:9000) and mcp.service.port (8080) disagree on the port:
+            both must name the same container port.
+
+  - it: fails the render when mcp.config.adminListenAddr and mcp.service.adminPort disagree
+    set:
+      mcp:
+        config:
+          adminListenAddr: ":9001"
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.config.adminListenAddr (:9001) and mcp.service.adminPort (8081) disagree on
+            the port: both must name the same container port.
+
+  - it: renders fine when every mcp listen address matches its service port
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails the render when mcp.podLabels sets the selector's name label
+    set:
+      mcp:
+        podLabels:
+          app.kubernetes.io/name: evil
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.podLabels must not set app.kubernetes.io/name: it collides with the MCP
+            server's own immutable selector label.
+
+  - it: fails the render when mcp.podLabels sets the selector's instance label
+    set:
+      mcp:
+        podLabels:
+          app.kubernetes.io/instance: evil
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.podLabels must not set app.kubernetes.io/instance: it collides with the MCP
+            server's own immutable selector label.
+
+  - it: fails the render when both mcp routes are enabled
+    set:
+      mcp:
+        ingress:
+          enabled: true
+        httproute:
+          enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            mcp.ingress.enabled and mcp.httproute.enabled cannot both be true: enable at most
+            one route to the MCP Service.
+
+  - it: fails the render when the mcp failed attempt burst is out of range
+    set:
+      mcp:
+        config:
+          authFailRateLimitBurst: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "authFailRateLimitBurst"
