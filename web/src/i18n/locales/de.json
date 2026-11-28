@@ -75,6 +75,11 @@
       "sharedBy": "Geteilt von {email}",
       "maxDetail": "Höchstens: {level}"
     },
+    "credentialRefused": {
+      "badge": "Zugangsdaten abgelehnt",
+      "hint": "Der Anbieter hat die Zugangsdaten dieses Kontos abgelehnt. Verbinden Sie das Konto erneut, damit die Spiegelung weiterläuft.",
+      "error": "Der Anbieter hat die Zugangsdaten dieses Kontos abgelehnt. Verbinden Sie das Konto erneut und versuchen Sie es dann noch einmal."
+    },
     "connectFromHere": "Verbindung von hier aus starten",
     "connectFromHereFor": "Verbindung von hier aus starten: {name}",
     "connectAnnouncement": "Verbindung von {name} wird vorbereitet. Wählen Sie unten ein Ziel.",

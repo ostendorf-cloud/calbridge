@@ -22,6 +22,8 @@
 - The Vue Flow canvas draws calendars as nodes grouped by account.
 - The calendars shared with this account are nodes of their own.
 - An edge is drawn by dragging one node onto another. The detail level is edited on the edge.
+- An edge with `credential_refused` shows a badge and a hint in the edge list, and a marked label
+  on the canvas. A `credential_refused` answer shows a localized message, never the server text.
 - Every action on the canvas is reachable without a pointer drag.
 - That is not a refinement. An edge that can only be created by dragging cannot be created from
   a keyboard, and drawing edges is the product.
