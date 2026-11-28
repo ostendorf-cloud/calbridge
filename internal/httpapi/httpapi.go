@@ -341,6 +341,11 @@ type Deps struct {
 	// to an existing account is unaffected.
 	RegistrationClosed bool
 
+	// GooglePush receives Google's push notifications at
+	// GoogleWebhookPath. Nil, the default, mounts no such route, so a
+	// deployment without a Google connector exposes nothing extra.
+	GooglePush PushNotifier
+
 	// Now is the clock the TOTP check runs against. Nil is time.Now; a
 	// test passes a fixed one.
 	Now func() time.Time
@@ -598,6 +603,13 @@ func NewHandler(d Deps) (Handlers, error) {
 	for id, handlers := range providerHandlers {
 		mux.Handle("GET "+ProviderLoginPath(id), openRoute(handlers.Login()))
 		mux.Handle("GET "+ProviderCallbackPath(id), openRoute(handlers.Callback()))
+	}
+
+	// Google's push notifications carry no session and no CSRF token, so
+	// the route sits outside the protector. The channel's own random
+	// token, checked in constant time, is its authentication.
+	if d.GooglePush != nil {
+		mux.Handle("POST "+GoogleWebhookPath, googleWebhook(d.GooglePush))
 	}
 
 	// /metrics, /healthz and /readyz are deliberately registered here as
