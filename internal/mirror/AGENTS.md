@@ -32,6 +32,9 @@ copies. This package decides when that happens and what the engine reaches a pro
 
 - One lock per user covers a pass, a delete and a grant teardown. The engine leaves two passes
   over one edge to its caller.
+- `Service.Lock` hands the same lock to `internal/httpapi`. Edge creation holds it for its second
+  database scope, so a teardown cannot count the edges of a calendar between that scope's check
+  and its write. It is never held across a provider call.
 - The lock is a one slot channel, not a mutex. A waiter stops when its context ends, so a delete
   behind a long pass answers at its deadline.
 - A provider call never runs inside an open database scope. The binder opens short scopes and

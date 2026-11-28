@@ -474,6 +474,15 @@ func (s *Service) lock(ctx context.Context, userID uuid.UUID) (func(), error) {
 	}
 }
 
+// Lock takes the user's lock for a caller outside the service. Edge
+// creation holds it while it checks the edges and writes the new row, so a
+// teardown cannot count the edges of a calendar between that check and that
+// write. The wait ends with ctx. The caller releases the lock with the
+// returned function and must not hold it across a provider call.
+func (s *Service) Lock(ctx context.Context, userID uuid.UUID) (func(), error) {
+	return s.lock(ctx, userID)
+}
+
 // collect deletes the calendars calbridge created for a user that no edge
 // of theirs names any more. The engine removes such a calendar at the
 // provider when its edge goes, and the row naming it stays behind, since

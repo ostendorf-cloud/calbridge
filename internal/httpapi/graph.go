@@ -87,6 +87,7 @@ type Mirror interface {
 	DiscardCalendar(ctx context.Context, userID, connectionID uuid.UUID, externalID string) error
 	EdgeCreated(userID, edgeID uuid.UUID)
 	DeleteEdge(ctx context.Context, userID, edgeID uuid.UUID) error
+	Lock(ctx context.Context, userID uuid.UUID) (unlock func(), err error)
 	GrantRevoked(grant storage.CalendarGrant)
 	CredentialRefused(edgeID uuid.UUID) bool
 }
@@ -500,7 +501,20 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 		edgeID  uuid.UUID
 	)
 
-	if err := a.store.WithUser(r.Context(), userID, func(ctx context.Context) error {
+	// The second scope reads the user's edges and names a calendar in a new
+	// one. A teardown of the last edge on that calendar counts the edges and
+	// then deletes the calendar, so the two must not interleave. The lock is
+	// held for the scope alone, never across a provider call.
+	unlock, err := a.lockMirror(r.Context(), userID)
+	if err != nil {
+		if provisioned != nil {
+			a.discardTarget(r.Context(), userID, *provisioned)
+		}
+
+		return err
+	}
+
+	err = a.store.WithUser(r.Context(), userID, func(ctx context.Context) error {
 		reach, err := a.reachable(ctx)
 		if err != nil {
 			return err
@@ -549,7 +563,11 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 		edgeID = stored.ID
 
 		return nil
-	}); err != nil {
+	})
+
+	unlock()
+
+	if err != nil {
 		if provisioned != nil {
 			a.discardTarget(r.Context(), userID, *provisioned)
 		}
@@ -562,6 +580,29 @@ func (a *app) handleCreateEdge(w http.ResponseWriter, r *http.Request) error {
 	a.mirror.EdgeCreated(userID, edgeID)
 
 	return api.Write(w, http.StatusCreated, created)
+}
+
+// errMirrorBusy answers a request that waited for the user's mirror lock
+// and gave up. A pass or a teardown holds that lock for as long as it
+// talks to a provider, so the answer says to try again, not that anything
+// failed.
+func errMirrorBusy() error {
+	return api.New(http.StatusServiceUnavailable, "busy",
+		"calbridge is still working on this account, try again in a moment").Exposed()
+}
+
+// lockMirror waits for the user's mirror lock, at most providerCallTimeout.
+// The returned function releases it.
+func (a *app) lockMirror(ctx context.Context, userID uuid.UUID) (func(), error) {
+	lockCtx, cancel := context.WithTimeout(ctx, providerCallTimeout)
+	defer cancel()
+
+	unlock, err := a.mirror.Lock(lockCtx, userID)
+	if err != nil {
+		return nil, errMirrorBusy()
+	}
+
+	return unlock, nil
 }
 
 // provisionedTarget is a calendar the provider has created for an edge

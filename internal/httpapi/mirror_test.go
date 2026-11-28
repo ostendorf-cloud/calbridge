@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,11 +26,17 @@ import (
 type fakeMirror struct {
 	mu sync.Mutex
 
-	// createErr, deleteErr and discardErr are returned by the matching
-	// method when set.
+	// createErr, deleteErr, discardErr and lockErr are returned by the
+	// matching method when set.
 	createErr  error
 	deleteErr  error
 	discardErr error
+	lockErr    error
+
+	// slots holds the per-user locks, and lockRequested announces each call
+	// to Lock before it waits.
+	slots         map[uuid.UUID]chan struct{}
+	lockRequested chan struct{}
 
 	// afterCreate runs once the provider has made a calendar and before
 	// CreateCalendar returns, so a test can change the world between the
@@ -103,6 +111,60 @@ func (f *fakeMirror) DeleteEdge(_ context.Context, _, edgeID uuid.UUID) error {
 	f.deleted = append(f.deleted, edgeID)
 
 	return f.deleteErr
+}
+
+func (f *fakeMirror) initLocksLocked() {
+	if f.slots == nil {
+		f.slots = make(map[uuid.UUID]chan struct{})
+		f.lockRequested = make(chan struct{}, 16)
+	}
+}
+
+// lockRequests is the channel Lock announces its callers on.
+func (f *fakeMirror) lockRequests() <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.initLocksLocked()
+
+	return f.lockRequested
+}
+
+// Lock is a per-user one slot lock like the service's. It announces every
+// call on lockRequested before it waits, so a test can tell a handler that
+// is queued behind a held lock from one that never asked for it.
+func (f *fakeMirror) Lock(ctx context.Context, userID uuid.UUID) (func(), error) {
+	f.mu.Lock()
+
+	if f.lockErr != nil {
+		f.mu.Unlock()
+
+		return nil, f.lockErr
+	}
+
+	f.initLocksLocked()
+
+	slot, ok := f.slots[userID]
+	if !ok {
+		slot = make(chan struct{}, 1)
+		f.slots[userID] = slot
+	}
+
+	requested := f.lockRequested
+
+	f.mu.Unlock()
+
+	select {
+	case requested <- struct{}{}:
+	default:
+	}
+
+	select {
+	case slot <- struct{}{}:
+		return func() { <-slot }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (f *fakeMirror) GrantRevoked(grant storage.CalendarGrant) {
@@ -245,6 +307,114 @@ func TestAnEdgeWhoseStoreWriteFailsAfterTheProviderCreateDiscardsTheCalendar(t *
 		createTargetBody(source.ID, account.ID), owner.csrf))
 	if refused.status != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", refused.status, http.StatusNotFound)
+	}
+
+	if len(mirror.discarded) != 1 || mirror.discarded[0] != "provider-calendar-1" {
+		t.Errorf("the mirror discarded %v, want the calendar the provider created", mirror.discarded)
+	}
+
+	if len(mirror.queued) != 0 {
+		t.Errorf("the mirror was asked to reconcile %d edges, want none", len(mirror.queued))
+	}
+}
+
+func TestAnEdgeIsStoredOnlyWhileNoTeardownHoldsTheMirrorLock(t *testing.T) {
+	serial(t)
+
+	store, baseURL, mirror := graphHandlersWithMirror(t)
+
+	owner := signIn(t, store, baseURL, testEmail)
+	account, source := seedAccountCalendar(t, store, owner.userID, "Work Google", "Work")
+
+	requests := mirror.lockRequests()
+
+	// A teardown of the user's last edge holds the lock while it counts the
+	// edges and removes the calendar.
+	unlock, err := mirror.Lock(t.Context(), owner.userID)
+	if err != nil {
+		t.Fatalf("take the lock as a teardown: %v", err)
+	}
+
+	<-requests
+
+	answered := make(chan int, 1)
+
+	go func() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL+"/api/v1/edges",
+			strings.NewReader(createTargetBody(source.ID, account.ID)))
+		if err != nil {
+			answered <- 0
+
+			return
+		}
+
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", owner.csrf)
+
+		resp, err := owner.client.Do(req)
+		if err != nil {
+			answered <- 0
+
+			return
+		}
+
+		_ = resp.Body.Close()
+
+		answered <- resp.StatusCode
+	}()
+
+	select {
+	case <-requests:
+	case <-time.After(10 * time.Second):
+		unlock()
+		t.Fatal("the edge request never asked for the mirror lock, so it can run beside a teardown")
+	}
+
+	select {
+	case status := <-answered:
+		unlock()
+		t.Fatalf("the edge request answered %d while a teardown held the lock", status)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	if store.CountEdges() != 0 {
+		unlock()
+		t.Fatalf("the store holds %d edges while a teardown holds the lock, want none", store.CountEdges())
+	}
+
+	unlock()
+
+	select {
+	case status := <-answered:
+		if status != http.StatusCreated {
+			t.Fatalf("status = %d, want %d once the teardown released the lock", status, http.StatusCreated)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the edge request did not finish after the lock was released")
+	}
+
+	if store.CountEdges() != 1 {
+		t.Errorf("the store holds %d edges, want the one the request created", store.CountEdges())
+	}
+}
+
+func TestAnEdgeRequestThatCannotGetTheMirrorLockAnswersBusyAndDiscardsTheCalendar(t *testing.T) {
+	serial(t)
+
+	store, baseURL, mirror := graphHandlersWithMirror(t)
+	mirror.lockErr = context.DeadlineExceeded
+
+	owner := signIn(t, store, baseURL, testEmail)
+	account, source := seedAccountCalendar(t, store, owner.userID, "Work Google", "Work")
+
+	refused := readRefusal(t, do(t, owner.client, http.MethodPost, baseURL+"/api/v1/edges",
+		createTargetBody(source.ID, account.ID), owner.csrf))
+	if refused.status != http.StatusServiceUnavailable || refused.code != "busy" {
+		t.Errorf("answer = %+v, want a 503 busy", refused)
+	}
+
+	if store.CountEdges() != 0 {
+		t.Errorf("the store holds %d edges, want none", store.CountEdges())
 	}
 
 	if len(mirror.discarded) != 1 || mirror.discarded[0] != "provider-calendar-1" {

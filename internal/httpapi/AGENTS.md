@@ -40,6 +40,9 @@ The file's own doc comment writes them out.
 - The calendar row is written once, with the provider's own id. The application role has no
   `UPDATE` on `calendars`.
 - A failed second scope discards the provider calendar again.
+- The second scope runs under `Mirror.Lock`, the lock the teardown holds. A wait of more than
+  `providerCallTimeout` answers `503 busy` and discards the provider calendar. The lock is
+  released before any provider call.
 - Deleting an edge runs the teardown before the row goes. Revoking a grant queues the teardown of
   the edges it covered.
 - A handler never logs or returns a raw mirror error. The framework logs what a handler returns, so

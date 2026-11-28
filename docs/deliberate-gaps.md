@@ -105,6 +105,10 @@ What the code does not do yet, on purpose.
 
 ## The teardown of a shared managed calendar
 
-- `internal/sync`'s teardown removes a managed target calendar at the provider.
-- It does so even when a second edge writes into the same calendar.
-- That is the engine's contract and out of scope for the wiring. See `internal/sync/AGENTS.md`.
+- `internal/sync`'s teardown removes a managed calendar at the provider only when no edge of any
+  user names it. See `internal/sync/AGENTS.md`.
+- The check and the delete are one step under one user's lock only. Two teardowns of the last
+  edges of two users can both keep the calendar. It then stays at the provider with no edge.
+- A grantee's last edge over an owner's managed calendar can remove it at the provider. The row
+  and the grant stay until the grant goes.
+- A source whose grant was revoked binds to the zero endpoint, so its teardown never removes it.
