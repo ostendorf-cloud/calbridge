@@ -17,6 +17,19 @@
 - The rules are not copied. A graph rule changes in `internal/httpapi/graph.go`, once, for both
   surfaces.
 
+## What `internal/httpapi` gives it
+
+- `graph_service.go` is the exported `Graph`, the same rule bodies without a web session. The two
+  entrances cannot give two answers.
+  - Each change takes an `Audit` hook that runs inside the change's transaction. Its error
+    rolls the change back.
+  - `Refusal` turns an error into the status, code and message a caller may show. A server
+    fault collapses to a generic 500. Only the `busy` answer keeps its code.
+- `tokens.go` carries `GET` and `POST /api/v1/tokens` and `DELETE /api/v1/tokens/{id}`.
+  - A mint answers the secret once with `Cache-Control: no-store`. A list never shows one.
+  - A token of another account is refused as a token that does not exist.
+  - A user holds at most 25 live tokens. A lifetime is 1 to 365 days.
+
 ## Authentication
 
 - A bearer token `cbt_...` is hashed with SHA-256 and looked up by hash. See `internal/apitoken`.
