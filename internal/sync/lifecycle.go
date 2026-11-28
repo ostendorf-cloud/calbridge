@@ -177,9 +177,10 @@ func (e *Engine) DeleteEdge(ctx context.Context, b Binding) (Report, error) {
 }
 
 // Teardown deletes every event the edge wrote, forgets every mapping row
-// it held, and removes the target calendar where calbridge created it and
-// no other edge names. A calendar the user picked is left standing, with
-// the events that were not this edge's untouched.
+// it held, and removes the managed calendars it names, target and source,
+// where calbridge created them and no other edge names them. A calendar
+// the user picked is left standing, with the events that were not this
+// edge's untouched.
 func (e *Engine) Teardown(ctx context.Context, b Binding) (Report, error) {
 	if err := b.validate(); err != nil {
 		return Report{}, err
@@ -265,7 +266,7 @@ func (e *Engine) tearDown(ctx context.Context, b Binding, reason Reason) (Report
 		return report, fmt.Errorf("edge %s: forget mappings: %w", b.Edge.ID, err)
 	}
 
-	removed, err := e.removeManagedCalendar(ctx, b)
+	removed, err := e.removeManagedCalendars(ctx, b)
 	if err != nil {
 		return report, err
 	}
@@ -328,29 +329,66 @@ func (e *Engine) sweepMarked(ctx context.Context, b Binding, deleted map[string]
 	return report, errors.Join(errs...)
 }
 
-// removeManagedCalendar deletes the target calendar where calbridge
-// created it. A calendar the user picked for the edge is never removed,
-// and neither is one whose connector cannot create a calendar in the
-// first place. A managed calendar another edge of the user still names,
-// as its source or its target, stays: that edge would lose the calendar
-// it reads or writes. The last edge to go takes the calendar with it.
-func (e *Engine) removeManagedCalendar(ctx context.Context, b Binding) (bool, error) {
-	if !b.Target.Managed || !b.Target.Connector.Capabilities().CalendarCreation {
+// removeManagedCalendars removes the managed calendars the edge names,
+// the target and the source alike. A calendar only a reader edge kept
+// would otherwise outlive every edge: the last edge to go is the one
+// reading it, and its own target is a calendar the user picked. It reports
+// whether any calendar was removed.
+//
+// Both sides are tried even when the first fails, so one provider error
+// does not leave the other calendar behind. A retry is safe because a
+// connector treats a calendar already gone as removed.
+func (e *Engine) removeManagedCalendars(ctx context.Context, b Binding) (bool, error) {
+	var (
+		removed bool
+		errs    []error
+	)
+
+	for _, side := range []struct {
+		endpoint   Endpoint
+		calendarID uuid.UUID
+	}{
+		{b.Target, b.Edge.TargetCalendarID},
+		{b.Source, b.Edge.SourceCalendarID},
+	} {
+		gone, err := e.removeManagedCalendar(ctx, b.Edge, side.endpoint, side.calendarID)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+		removed = removed || gone
+	}
+
+	return removed, errors.Join(errs...)
+}
+
+// removeManagedCalendar deletes one calendar of the edge where calbridge
+// created it. A calendar the user picked is never removed, and neither is
+// one whose connector cannot create a calendar in the first place. A
+// managed calendar another edge still names, as its source or its target,
+// stays: that edge would lose the calendar it reads or writes. The last
+// edge to go takes the calendar with it, whichever side it names it on.
+//
+// A source that no grant covers any more binds to the zero endpoint. It is
+// not managed, so nothing is removed through it.
+func (e *Engine) removeManagedCalendar(ctx context.Context, edge storage.Edge, endpoint Endpoint, calendarID uuid.UUID) (bool, error) {
+	if !endpoint.Managed || !endpoint.Connector.Capabilities().CalendarCreation {
 		return false, nil
 	}
 
-	used, err := e.usedByAnotherEdge(ctx, b.Edge, b.Edge.TargetCalendarID)
+	used, err := e.usedByAnotherEdge(ctx, edge, calendarID)
 	if err != nil {
 		return false, err
 	}
 	if used {
-		e.log.Info("keeping a managed calendar another edge uses", "edge", b.Edge.ID, "calendar", b.Edge.TargetCalendarID)
+		e.log.Info("keeping a managed calendar another edge uses", "edge", edge.ID, "calendar", calendarID)
 
 		return false, nil
 	}
 
-	if err := b.Target.Connector.DeleteCalendar(ctx, b.Target.Credential, b.Target.CalendarID); err != nil {
-		return false, fmt.Errorf("edge %s: delete managed calendar %q: %w", b.Edge.ID, b.Target.CalendarID, err)
+	if err := endpoint.Connector.DeleteCalendar(ctx, endpoint.Credential, endpoint.CalendarID); err != nil {
+		return false, fmt.Errorf("edge %s: delete managed calendar %q: %w", edge.ID, endpoint.CalendarID, err)
 	}
 
 	return true, nil

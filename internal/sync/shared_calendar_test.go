@@ -151,6 +151,105 @@ func TestEngine_DeleteEdge_removesTheSharedManagedCalendarWithTheLastWriter(t *t
 	}
 }
 
+func TestEngine_DeleteEdge_removesAManagedCalendarWithTheLastEdgeWhicheverItIs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		// readerFirst is whether the edge reading the calendar goes before
+		// the edge writing into it.
+		readerFirst bool
+	}{
+		{name: "the writer goes last", readerFirst: true},
+		{name: "the reader goes last", readerFirst: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newHarness(t, setup{managed: true})
+			h.put(meeting("Jour fixe", 4, 9))
+			h.reconcile()
+
+			reader := readingFromTheTarget(t, h)
+			if _, err := h.engine.Reconcile(context.Background(), reader); err != nil {
+				t.Fatalf("reconcile the reader edge: %v", err)
+			}
+
+			first, last := h.binding, reader
+			if tt.readerFirst {
+				first, last = reader, h.binding
+			}
+
+			kept, err := h.engine.DeleteEdge(context.Background(), first)
+			if err != nil {
+				t.Fatalf("delete the first edge: %v", err)
+			}
+			if kept.CalendarDeleted || !holdsCalendar(t, h.target, h.targetCal) {
+				t.Fatal("the first deletion removed a managed calendar the other edge still names")
+			}
+
+			report, err := h.engine.DeleteEdge(context.Background(), last)
+			if err != nil {
+				t.Fatalf("delete the last edge: %v", err)
+			}
+			if !report.CalendarDeleted {
+				t.Fatal("the last deletion kept the managed calendar no edge names")
+			}
+			if holdsCalendar(t, h.target, h.targetCal) {
+				t.Fatal("the managed calendar outlived its last edge")
+			}
+		})
+	}
+}
+
+func TestEngine_DeleteEdge_neverRemovesACalendarCalbridgeDidNotCreate(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		readerFirst bool
+	}{
+		{name: "the writer goes last", readerFirst: true},
+		{name: "the reader goes last", readerFirst: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := newHarness(t, setup{managed: false})
+			h.put(meeting("Jour fixe", 4, 9))
+			h.reconcile()
+
+			reader := readingFromTheTarget(t, h)
+			if _, err := h.engine.Reconcile(context.Background(), reader); err != nil {
+				t.Fatalf("reconcile the reader edge: %v", err)
+			}
+
+			order := []sync.Binding{h.binding, reader}
+			if tt.readerFirst {
+				order = []sync.Binding{reader, h.binding}
+			}
+
+			for _, binding := range order {
+				report, err := h.engine.DeleteEdge(context.Background(), binding)
+				if err != nil {
+					t.Fatalf("delete edge %s: %v", binding.Edge.ID, err)
+				}
+				if report.CalendarDeleted {
+					t.Fatalf("the deletion of edge %s reported a calendar calbridge did not create as removed", binding.Edge.ID)
+				}
+			}
+
+			if !holdsCalendar(t, h.target, h.targetCal) {
+				t.Fatal("a calendar calbridge did not create was removed")
+			}
+		})
+	}
+}
+
 func TestEngine_DeleteEdge_keepsTheCopiesOfTheEdgeThatStays(t *testing.T) {
 	t.Parallel()
 

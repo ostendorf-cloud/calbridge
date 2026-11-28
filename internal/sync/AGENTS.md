@@ -15,8 +15,9 @@ It is the only package meant to know what a detail level means.
   position and no delivered notification.
 - The teardown of an edge removes every event it wrote, the edge row included. That holds for
   an edge whose grant was revoked too.
-- The teardown removes a managed target calendar only when no other edge of the user names it,
-  as source or as target. The calendar then outlives the first teardown and goes with the last.
+- The teardown removes a managed calendar, its target or its source, only when no other edge
+  names it, as source or as target. The calendar then outlives the first teardown and goes with
+  the last, whichever edge that is. A calendar the user picked is never removed.
   The check counts the edges of every user, through `EdgeRepository.CountNamingCalendar`, so an
   edge another user holds over a shared calendar keeps it too.
   Check and delete are not one transaction: two teardowns of the last two edges can both keep
