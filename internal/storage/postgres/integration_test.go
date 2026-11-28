@@ -1275,12 +1275,13 @@ ORDER BY proname`)
 	}
 
 	// An empty result would pass the loop above for the wrong reason, so
-	// the four functions this schema is known to carry must be present.
+	// the five functions this schema is known to carry must be present.
 	for _, name := range []string{
 		"users_find_by_email",
 		"identities_find_by_provider_subject",
 		"grant_counterparties",
 		"edge_owners",
+		"edges_naming_calendar",
 	} {
 		if !found[name] {
 			t.Errorf("%s is not a SECURITY DEFINER function in the public schema; the check saw nothing to hold down", name)

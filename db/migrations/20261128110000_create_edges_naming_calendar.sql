@@ -14,15 +14,15 @@
 -- source or as target. The caller passes the edge being torn down, which
 -- is still stored while its copies go, so it is left out by id.
 --
--- search_path is pinned so a caller cannot influence what "edges"
--- resolves to. EXECUTE is revoked from PUBLIC because PostgreSQL grants
+-- search_path is pinned, with pg_temp last, so a caller cannot influence
+-- what "edges" resolves to. EXECUTE is revoked from PUBLIC because PostgreSQL grants
 -- it there by default, and the explicit grant to the application role
 -- (docker-compose.yaml's "grant-app-role" service, charts/calbridge's
 -- README for a cluster operator) is what decides who may call it.
 CREATE FUNCTION edges_naming_calendar(calendar_id uuid, except_edge_id uuid) RETURNS bigint
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
     SELECT count(*)
     FROM edges
