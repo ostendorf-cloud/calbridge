@@ -83,8 +83,8 @@ is not drift and adding a privilege is:
 ```sql
 GRANT USAGE ON SCHEMA public TO <config.databaseUser>;
 GRANT SELECT, INSERT, UPDATE, DELETE ON users TO <config.databaseUser>;
-GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants, mcp_audit_log TO <config.databaseUser>;
-GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens TO <config.databaseUser>;
+GRANT SELECT, INSERT, DELETE ON identities, calendars, mcp_audit_log TO <config.databaseUser>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens, calendar_grants TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION users_find_by_email(text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION identities_find_by_provider_subject(text, text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION grant_counterparties() TO <config.databaseUser>;
@@ -99,8 +99,9 @@ Three things about that list are deliberate rather than incidental:
 
 - Each table gets exactly the privileges its own repository in `internal/storage/postgres`
   uses, and no more. `users` gets no `DELETE` because nothing deletes a user row other than
-  account deletion, which does hold it. `calendars`, `identities` and `calendar_grants` get no
-  `UPDATE` because none of them has an update query; for `calendars` that withheld privilege is
+  account deletion, which does hold it. `calendar_grants` gets `UPDATE` for the MCP tool that
+  changes a grant's level, the one column its update query sets. `calendars` and `identities`
+  get no `UPDATE` because neither has an update query; for `calendars` that withheld privilege is
   a guarantee an integration test asserts directly, so granting it here without revisiting that
   test would weaken a check rather than widen a permission. `mcp_audit_log` gets no `UPDATE`
   either, and a trigger refuses one from any role, so the log is append-only for a role that

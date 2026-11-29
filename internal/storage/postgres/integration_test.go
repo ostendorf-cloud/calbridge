@@ -1808,8 +1808,8 @@ GRANT EXECUTE ON FUNCTION grant_counterparties() TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION edge_owners() TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO ` + testAppRole + `;
 GRANT EXECUTE ON FUNCTION api_tokens_find_by_hash(bytea) TO ` + testAppRole + `;
-GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants, mcp_audit_log TO ` + testAppRole + `;
-GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens TO ` + testAppRole + `;
+GRANT SELECT, INSERT, DELETE ON identities, calendars, mcp_audit_log TO ` + testAppRole + `;
+GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens, calendar_grants TO ` + testAppRole + `;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ` + testAppRole + `;`
 
 	// Role creation and the grants share one transaction under the
@@ -2186,6 +2186,60 @@ func TestAGrantIsWhatLetsAGranteeReadTheSharedCalendar(t *testing.T) {
 
 	if len(unrelated) != 0 {
 		t.Fatalf("an account no grant names sees %d shared calendars, want none", len(unrelated))
+	}
+}
+
+// TestOnlyTheOwnerOfAGrantCanChangeItsLevel holds down the one update the
+// application role may run on calendar_grants. The query names the owner
+// itself, and the policy's WITH CHECK is a second refusal behind it.
+func TestOnlyTheOwnerOfAGrantCanChangeItsLevel(t *testing.T) {
+	adminURL := requireDatabaseURL(t)
+
+	ctx := context.Background()
+
+	adminPool, err := pgxpool.New(ctx, adminURL)
+	if err != nil {
+		t.Fatalf("open admin pool: %v", err)
+	}
+	t.Cleanup(adminPool.Close)
+
+	store := restrictedStore(ctx, t, adminPool, adminURL)
+	fixture := seedSharing(ctx, t, store)
+
+	update := func(userID uuid.UUID, id uuid.UUID, level storage.DetailLevel) (storage.CalendarGrant, error) {
+		var changed storage.CalendarGrant
+
+		err := store.WithUser(ctx, userID, func(ctx context.Context) error {
+			var err error
+			changed, err = store.CalendarGrants().UpdateMaxDetailLevel(ctx, id, level)
+
+			return err
+		})
+
+		return changed, err
+	}
+
+	for name, userID := range map[string]uuid.UUID{"the grantee": fixture.grantee.ID, "an unrelated account": fixture.unrelated.ID} {
+		if _, err := update(userID, fixture.grant.ID, storage.DetailLevelFull); !errors.Is(err, storage.ErrNotFound) {
+			t.Errorf("%s changing the grant: error = %v, want ErrNotFound", name, err)
+		}
+	}
+
+	if _, err := update(fixture.owner.ID, uuid.New(), storage.DetailLevelFull); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("the owner changing a grant that does not exist: error = %v, want ErrNotFound", err)
+	}
+
+	changed, err := update(fixture.owner.ID, fixture.grant.ID, storage.DetailLevelBusyBlock)
+	if err != nil {
+		t.Fatalf("the owner changing the grant: %v", err)
+	}
+
+	if changed.ID != fixture.grant.ID || changed.MaxDetailLevel != storage.DetailLevelBusyBlock {
+		t.Errorf("changed grant = %+v, want the same grant at busy_block", changed)
+	}
+
+	if changed.OwnerUserID != fixture.owner.ID || changed.GranteeUserID != fixture.grantee.ID {
+		t.Errorf("changed grant = %+v, want the parties unchanged", changed)
 	}
 }
 
