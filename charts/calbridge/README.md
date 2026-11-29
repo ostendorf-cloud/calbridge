@@ -487,6 +487,13 @@ Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
   limit keys on the resolved client address, so set it behind a route.
 - `mcp.config.authFailRateLimitBurst` and `mcp.config.authFailRateLimitPer` set that limit. A
   valid token spends nothing.
+- `mcp.config.grantRateLimitBurst` and `mcp.config.grantRateLimitPer` limit the grant tools,
+  `create_grant` and `update_grant`, like the web route for a grant is limited. The budget is
+  per user. The defaults are the application's own, `10` per `1m`. A burst of `0` refuses every
+  grant change.
+- `mcp.config.allowedOrigins` lists browser origins that may call the endpoint. A request with
+  no `Origin` header is always allowed. A request with one is refused with a 403 unless it is
+  listed. The default lists none.
 
 ```sh
 helm install calbridge charts/calbridge \
@@ -552,6 +559,8 @@ for the full list `cmd/calbridge` reads today.
 | `mcp.ingress.enabled` / `mcp.httproute.enabled` | The MCP server's own route. Mutually exclusive. | `false` |
 | `mcp.config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS` of the MCP server. | `""` |
 | `mcp.config.authFailRateLimitBurst` / `mcp.config.authFailRateLimitPer` | `AUTH_FAIL_RATE_LIMIT_BURST` and `AUTH_FAIL_RATE_LIMIT_PER`, the failed bearer attempts one client address may make and the interval that refills one. | `10` / `"1m"` |
+| `mcp.config.grantRateLimitBurst` / `mcp.config.grantRateLimitPer` | `GRANT_RATE_LIMIT_BURST` and `GRANT_RATE_LIMIT_PER`, the grant changes one user may make through the tools and the interval that refills one. | `10` / `"1m"` |
+| `mcp.config.allowedOrigins` | `ALLOWED_ORIGINS`, comma separated browser origins allowed to call the endpoint. A request with no `Origin` header is always allowed. | `""` |
 | `config.auth.google.clientId` / `config.auth.microsoft.clientId` / `config.auth.apple.clientId` | `AUTH_GOOGLE_CLIENT_ID` / `AUTH_MICROSOFT_CLIENT_ID` / `AUTH_APPLE_CLIENT_ID`. Empty means that provider's sign-in is not offered. See "Provider sign-in" above. | `""` |
 | `config.auth.google.issuer` / `config.auth.microsoft.issuer` / `config.auth.apple.issuer` | `AUTH_GOOGLE_ISSUER` / `AUTH_MICROSOFT_ISSUER` / `AUTH_APPLE_ISSUER`. Empty falls back to `internal/auth`'s own documented default issuer. See "Provider sign-in" above. | `""` |
 | `existingSecret.googleClientSecretKey` / `existingSecret.microsoftClientSecretKey` / `existingSecret.appleClientSecretKey` | Keys for each provider's client secret in that Secret. See "Provider sign-in" above. | `AUTH_GOOGLE_CLIENT_SECRET` / `AUTH_MICROSOFT_CLIENT_SECRET` / `AUTH_APPLE_CLIENT_SECRET` |

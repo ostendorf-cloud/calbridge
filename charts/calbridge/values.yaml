@@ -690,6 +690,18 @@ mcp:
     # burst from 1 to 10000 and an interval from 1s to 1h.
     authFailRateLimitBurst: 10
     authFailRateLimitPer: "1m"
+    # GRANT_RATE_LIMIT_BURST and GRANT_RATE_LIMIT_PER: the grant changes
+    # one user may make through the tools.
+    # The defaults are the web route's own. The server accepts a burst
+    # from 0 to 100000, where 0 refuses every grant change, and an interval
+    # from 1s to 1h.
+    grantRateLimitBurst: 10
+    grantRateLimitPer: "1m"
+    # ALLOWED_ORIGINS: comma separated browser origins, each scheme://host
+    # with an optional port. A request with no Origin header is always
+    # allowed, because an MCP client is not a browser. A request with one
+    # is refused unless it is listed. Empty lists none.
+    allowedOrigins: ""
 
 migrationJob:
   enabled: true

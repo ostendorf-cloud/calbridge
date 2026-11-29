@@ -470,7 +470,7 @@
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1 },
         "config": {
           "type": "object",
-          "required": ["listenAddr", "adminListenAddr", "drainDelay", "authFailRateLimitBurst", "authFailRateLimitPer"],
+          "required": ["listenAddr", "adminListenAddr", "drainDelay", "authFailRateLimitBurst", "authFailRateLimitPer", "grantRateLimitBurst", "grantRateLimitPer"],
           "properties": {
             "listenAddr": { "type": "string", "minLength": 1 },
             "adminListenAddr": { "type": "string", "minLength": 1 },
@@ -493,6 +493,21 @@
               "type": "string",
               "minLength": 1,
               "description": "AUTH_FAIL_RATE_LIMIT_PER, a Go duration from 1s to 1h that refills one failed attempt, for example \"1m\"."
+            },
+            "grantRateLimitBurst": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "GRANT_RATE_LIMIT_BURST, the grant changes one user may make through the tools. 0 refuses every grant change."
+            },
+            "grantRateLimitPer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "GRANT_RATE_LIMIT_PER, a Go duration from 1s to 1h that refills one grant change, for example \"1m\"."
+            },
+            "allowedOrigins": {
+              "type": "string",
+              "description": "ALLOWED_ORIGINS, comma separated browser origins that may call the endpoint. A request with no Origin header is always allowed."
             }
           }
         }

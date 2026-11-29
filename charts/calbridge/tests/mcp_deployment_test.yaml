@@ -159,6 +159,50 @@ tests:
             name: AUTH_FAIL_RATE_LIMIT_BURST
             value: "10"
 
+  - it: sets the grant change limit and no allowed origin by default
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_BURST
+            value: "10"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_PER
+            value: "1m"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_ORIGINS
+            value: ""
+
+  - it: passes a changed grant change limit and allowed origins through
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        config:
+          grantRateLimitBurst: 4
+          grantRateLimitPer: "5m"
+          allowedOrigins: "https://claude.ai,http://localhost:6274"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_BURST
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_PER
+            value: "5m"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_ORIGINS
+            value: "https://claude.ai,http://localhost:6274"
+
   - it: shares the application's database settings and reads both secrets from the existing Secret
     template: templates/mcp-deployment.yaml
     asserts:
@@ -194,7 +238,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 11
+          count: 14
 
   - it: runs as non root with a read only root filesystem and no capabilities
     template: templates/mcp-deployment.yaml

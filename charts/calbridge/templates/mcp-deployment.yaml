@@ -79,6 +79,12 @@ spec:
               value: {{ .Values.mcp.config.authFailRateLimitBurst | quote }}
             - name: AUTH_FAIL_RATE_LIMIT_PER
               value: {{ .Values.mcp.config.authFailRateLimitPer | quote }}
+            - name: GRANT_RATE_LIMIT_BURST
+              value: {{ .Values.mcp.config.grantRateLimitBurst | quote }}
+            - name: GRANT_RATE_LIMIT_PER
+              value: {{ .Values.mcp.config.grantRateLimitPer | quote }}
+            - name: ALLOWED_ORIGINS
+              value: {{ .Values.mcp.config.allowedOrigins | default "" | quote }}
           {{- if .Values.mcp.startupProbe.enabled }}
           startupProbe:
             httpGet:

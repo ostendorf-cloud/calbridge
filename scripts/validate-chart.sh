@@ -101,7 +101,7 @@ sets=(
   "${baseline},mcp.enabled=true,mcp.httproute.enabled=true,mcp.httproute.parentRefs[0].name=eg,mcp.httproute.parentRefs[0].namespace=gateway-system,mcp.httproute.parentRefs[0].sectionName=https,mcp.httproute.hostnames[0]=mcp.calbridge.example.org"
   "${baseline},mcp.enabled=true,mcp.startupProbe.enabled=true"
   "${baseline},mcp.enabled=true,mcp.serviceAccount.create=false"
-  "${baseline},mcp.enabled=true,mcp.config.trustedProxyCIDRs=10.0.0.0/8,mcp.config.authFailRateLimitBurst=3,mcp.config.authFailRateLimitPer=30s"
+  "${baseline},mcp.enabled=true,mcp.config.trustedProxyCIDRs=10.0.0.0/8,mcp.config.authFailRateLimitBurst=3,mcp.config.authFailRateLimitPer=30s,mcp.config.grantRateLimitBurst=4,mcp.config.grantRateLimitPer=5m,mcp.config.allowedOrigins=https://claude.ai"
 )
 
 for i in "${!names[@]}"; do
@@ -164,6 +164,7 @@ if [ "$mode" = "lint" ]; then
     "mcp.podLabels setting the reserved app.kubernetes.io/name selector key"
     "mcp.podLabels setting the reserved app.kubernetes.io/instance selector key"
     "mcp.config.authFailRateLimitBurst below one"
+    "mcp.config.grantRateLimitBurst below zero"
   )
 
   fail_sets=(
@@ -196,6 +197,7 @@ if [ "$mode" = "lint" ]; then
     "${baseline},mcp.podLabels.app\.kubernetes\.io/name=evil"
     "${baseline},mcp.podLabels.app\.kubernetes\.io/instance=evil"
     "${baseline},mcp.config.authFailRateLimitBurst=0"
+    "${baseline},mcp.config.grantRateLimitBurst=-1"
   )
 
   fail_messages=(
@@ -228,6 +230,7 @@ if [ "$mode" = "lint" ]; then
     "mcp.podLabels must not set app.kubernetes.io/name: it collides with the MCP server's own immutable selector label."
     "mcp.podLabels must not set app.kubernetes.io/instance: it collides with the MCP server's own immutable selector label."
     "at '/mcp/config/authFailRateLimitBurst': minimum: got 0, want 1"
+    "at '/mcp/config/grantRateLimitBurst': minimum: got -1, want 0"
   )
 
   for i in "${!fail_names[@]}"; do
