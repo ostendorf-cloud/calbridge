@@ -1069,6 +1069,80 @@ func (a *app) createGrant(
 	}, nil
 }
 
+// updateGrant changes the maximum detail level of one grant, inside a
+// scope the caller opened. The MCP server reaches it through Graph. No
+// web route calls it: the web API has no grant update.
+//
+// Only the owner may change a grant. The grantee can read the row, so the
+// refusal for them says what is wrong rather than pretending the row is
+// missing. Everyone else gets the answer for a grant that does not exist.
+//
+// Narrowing a grant makes no teardown call here. An edge that copies more
+// than the narrowed grant allows is torn down by the next scheduled pass
+// of the main service, the same check a revoked grant meets. See
+// docs/adr/0002-a-revoked-grant-deletes-the-edge.md.
+func (a *app) updateGrant(
+	ctx context.Context,
+	userID uuid.UUID,
+	grantID, maxDetailLevel string,
+	audit Audit,
+) (grantResponse, error) {
+	id, err := uuid.Parse(grantID)
+	if err != nil {
+		return grantResponse{}, errGrantNotFound()
+	}
+
+	level, err := detailLevelFrom(maxDetailLevel)
+	if err != nil {
+		return grantResponse{}, err
+	}
+
+	grant, err := a.store.CalendarGrants().FindByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return grantResponse{}, errGrantNotFound()
+		}
+
+		return grantResponse{}, fmt.Errorf("httpapi: find grant: %w", err)
+	}
+
+	if grant.OwnerUserID != userID {
+		return grantResponse{}, api.PermissionDenied("only the account that shared the calendar may change the share")
+	}
+
+	stored, err := a.store.CalendarGrants().UpdateMaxDetailLevel(ctx, id, level)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return grantResponse{}, errGrantNotFound()
+		}
+
+		return grantResponse{}, fmt.Errorf("httpapi: update grant: %w", err)
+	}
+
+	if err := audit.record(ctx, storage.MCPAuditActionUpdateGrant, stored.ID); err != nil {
+		return grantResponse{}, err
+	}
+
+	counterparties, err := a.store.Sharing().ListGrantCounterparties(ctx)
+	if err != nil {
+		return grantResponse{}, fmt.Errorf("httpapi: list grant counterparties: %w", err)
+	}
+
+	updated := grantResponse{
+		ID:             stored.ID.String(),
+		CalendarID:     stored.CalendarID.String(),
+		MaxDetailLevel: string(stored.MaxDetailLevel),
+	}
+
+	for _, counterparty := range counterparties {
+		if counterparty.UserID == stored.GranteeUserID {
+			updated.CounterpartyEmail = counterparty.Email
+		}
+	}
+
+	return updated, nil
+}
+
 // handleDeleteGrant revokes one grant. Either side may do it, matching
 // calendar_grants' own policy.
 //

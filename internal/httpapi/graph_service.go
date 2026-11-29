@@ -159,6 +159,26 @@ func (g *Graph) CreateGrant(ctx context.Context, userID uuid.UUID, in GrantInput
 	return created, err
 }
 
+// UpdateGrant changes the maximum detail level of a grant the user gave.
+func (g *Graph) UpdateGrant(
+	ctx context.Context,
+	userID uuid.UUID,
+	grantID, maxDetailLevel string,
+	audit Audit,
+) (Grant, error) {
+	var updated Grant
+
+	err := g.core.store.WithUser(ctx, userID, func(ctx context.Context) error {
+		var err error
+
+		updated, err = g.core.updateGrant(ctx, userID, grantID, maxDetailLevel, audit)
+
+		return err
+	})
+
+	return updated, err
+}
+
 // Refusal turns an error the graph rules returned into what a caller may
 // tell its own client: an HTTP status, a stable code and a message.
 //

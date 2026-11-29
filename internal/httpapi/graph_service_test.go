@@ -378,6 +378,110 @@ func TestGraphCreateGrantRecordsTheAuditRow(t *testing.T) {
 	}
 }
 
+func TestGraphUpdateGrant(t *testing.T) {
+	serial(t)
+
+	f := newGraphFixture(t)
+
+	grant, err := f.graph.CreateGrant(t.Context(), f.owner.ID, httpapi.GrantInput{
+		GranteeEmail:   testOtherEmail,
+		CalendarID:     f.ownerCalendar.ID.String(),
+		MaxDetailLevel: string(storage.DetailLevelFull),
+	}, nil)
+	if err != nil {
+		t.Fatalf("CreateGrant() error = %v", err)
+	}
+
+	t.Run("the owner changes the level and the audit row names the grant", func(t *testing.T) {
+		var (
+			gotAction  storage.MCPAuditAction
+			gotSubject uuid.UUID
+		)
+
+		got, err := f.graph.UpdateGrant(t.Context(), f.owner.ID, grant.ID, string(storage.DetailLevelBusyBlock),
+			func(_ context.Context, action storage.MCPAuditAction, subject uuid.UUID) error {
+				gotAction, gotSubject = action, subject
+
+				return nil
+			})
+		if err != nil {
+			t.Fatalf("UpdateGrant() error = %v", err)
+		}
+
+		if got.ID != grant.ID || got.MaxDetailLevel != string(storage.DetailLevelBusyBlock) {
+			t.Errorf("UpdateGrant() = %+v, want the same grant at busy_block", got)
+		}
+
+		if gotAction != storage.MCPAuditActionUpdateGrant || gotSubject.String() != grant.ID {
+			t.Errorf("audit = %q on %s, want update_grant on %s", gotAction, gotSubject, grant.ID)
+		}
+
+		topology, err := f.graph.Topology(t.Context(), f.owner.ID)
+		if err != nil {
+			t.Fatalf("Topology() error = %v", err)
+		}
+
+		if len(topology.Grants.Given) != 1 || topology.Grants.Given[0].MaxDetailLevel != string(storage.DetailLevelBusyBlock) {
+			t.Errorf("given grants = %+v, want one at busy_block", topology.Grants.Given)
+		}
+	})
+
+	// The in-memory store has no transaction, so the roll back itself is
+	// the real store's property. This pins that the failure is returned,
+	// which is what makes the real transaction roll back.
+	t.Run("a failed audit write fails the change", func(t *testing.T) {
+		failure := errors.New("the audit table is gone")
+
+		_, err := f.graph.UpdateGrant(t.Context(), f.owner.ID, grant.ID, string(storage.DetailLevelFull),
+			func(context.Context, storage.MCPAuditAction, uuid.UUID) error { return failure })
+		if !errors.Is(err, failure) {
+			t.Fatalf("UpdateGrant() error = %v, want the audit failure", err)
+		}
+	})
+
+	t.Run("the grantee may not change it", func(t *testing.T) {
+		_, err := f.graph.UpdateGrant(t.Context(), f.other.ID, grant.ID, string(storage.DetailLevelFull), nil)
+		if got := refusalOf(t, err); got.status != http.StatusForbidden || got.code != "permission_denied" {
+			t.Errorf("a grantee answers %+v, want a 403 permission_denied", got)
+		}
+	})
+
+	t.Run("a missing, foreign and unparseable id are one answer", func(t *testing.T) {
+		ownLevel := string(storage.DetailLevelFull)
+
+		call := func(userID uuid.UUID, id string) refusal {
+			_, err := f.graph.UpdateGrant(t.Context(), userID, id, ownLevel, nil)
+
+			return refusalOf(t, err)
+		}
+
+		// A user with no part in the grant sees no row at all.
+		stranger, err := f.store.Users().Create(t.Context(), storage.User{Email: "stranger@example.com", Status: storage.UserStatusActive})
+		if err != nil {
+			t.Fatalf("create a stranger: %v", err)
+		}
+
+		hidden := call(stranger.ID, grant.ID)
+		never := call(stranger.ID, uuid.NewString())
+		garbled := call(stranger.ID, "not-a-uuid")
+
+		if hidden != never || never != garbled {
+			t.Fatalf("answers differ: hidden %+v, missing %+v, unparseable %+v", hidden, never, garbled)
+		}
+
+		if hidden.status != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", hidden.status, http.StatusNotFound)
+		}
+	})
+
+	t.Run("a level that is not one is refused", func(t *testing.T) {
+		_, err := f.graph.UpdateGrant(t.Context(), f.owner.ID, grant.ID, "everything", nil)
+		if got := refusalOf(t, err); got.status != http.StatusBadRequest {
+			t.Errorf("an unknown level answers %+v, want 400", got)
+		}
+	})
+}
+
 func TestRefusalCollapsesAServerFaultButNotTheBusyAnswer(t *testing.T) {
 	t.Parallel()
 
