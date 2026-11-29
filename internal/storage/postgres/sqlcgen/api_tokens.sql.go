@@ -37,7 +37,7 @@ type CreateAPITokenRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// API tokens, per docs/adr/0003. Every query here runs inside a WithUser
+// API tokens, per docs/adr/0004. Every query here runs inside a WithUser
 // transaction except GetAPITokenByHash. The WHERE clauses on user_id are
 // a second layer next to the table's own row level security policy, the
 // same two layer reasoning calendars.sql records.

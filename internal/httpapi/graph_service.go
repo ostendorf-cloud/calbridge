@@ -18,7 +18,7 @@ import (
 // graph rules. cmd/calbridge-mcp is the one caller. The rules themselves
 // stay in graph.go, as methods the web handlers call too, so the two
 // entrances cannot give two answers to one question: see
-// docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md.
+// docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md.
 //
 // Every method opens its own Store.WithUser scope for the user it is
 // given. The caller has authenticated that user and holds no session, so

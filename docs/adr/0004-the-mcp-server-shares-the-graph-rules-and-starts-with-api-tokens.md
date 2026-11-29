@@ -1,4 +1,4 @@
-# 3. The MCP server shares the graph rules and starts with API tokens
+# 4. The MCP server shares the graph rules and starts with API tokens
 
 - Status: accepted
 - Date: 2026-11-28

@@ -4,7 +4,7 @@
 # The binary serves no frontend, so there is no web stage. It imports the
 # graph rules from internal/httpapi and the store from internal/storage,
 # so the whole internal/ tree is copied, as the application's own build
-# does. See docs/calbridge-mcp.md and ADR 0003. The Go and distroless pins
+# does. See docs/calbridge-mcp.md and ADR 0004. The Go and distroless pins
 # mirror the application's Dockerfile, which carries the reasoning.
 FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS build
 

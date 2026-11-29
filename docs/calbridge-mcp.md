@@ -1,7 +1,7 @@
 # calbridge-mcp
 
 `cmd/calbridge-mcp` is the MCP server. It is its own binary and its own deployment. The decision
-is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`.
+is `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`.
 
 - It lets an agent read the sync topology and create or change edges and grants.
 - It may not create, change or delete a provider connection. No tool names one.
@@ -77,7 +77,7 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - A trigger refuses every update to the table, from any role. Only the deletion of the whole
   account removes rows.
 - The application role keeps `DELETE` on the table for that account deletion. A compromised MCP
-  process could delete audit rows of its own user. ADR 0003 records this consequence.
+  process could delete audit rows of its own user. ADR 0004 records this consequence.
 - The row never holds the token secret or its hash.
 
 ## Deployment

@@ -1,6 +1,6 @@
 # internal/mcp
 
-`internal/mcp` is the MCP server over HTTP. See `docs/calbridge-mcp.md` and ADR 0003.
+`internal/mcp` is the MCP server over HTTP. See `docs/calbridge-mcp.md` and ADR 0004.
 
 - `server.go` is a hand-written, minimal streamable HTTP server. `POST /mcp` takes one JSON-RPC
   message and answers JSON. Any other method gets 405. There is no session and no SSE stream.

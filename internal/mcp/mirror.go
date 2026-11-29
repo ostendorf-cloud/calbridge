@@ -22,7 +22,7 @@ var errNoProvider = errors.New("mcp: this process makes no provider calls")
 // credentials in use and runs no sync. A new edge is picked up by the
 // main service's scheduled reconcile, so EdgeCreated has nowhere to send
 // it. The per user lock is a no-op: it serialises only the web handlers of
-// one process, and the cross-process case is the ADR 0003 consequence.
+// one process, and the cross-process case is the ADR 0004 consequence.
 type mirror struct{}
 
 // CreateCalendar implements httpapi.Mirror. It always refuses.

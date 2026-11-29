@@ -1,6 +1,6 @@
 # cmd/calbridge-mcp
 
-`cmd/calbridge-mcp` is the MCP server, issue #14. The design is `docs/calbridge-mcp.md` and ADR 0003.
+`cmd/calbridge-mcp` is the MCP server, issue #14. The design is `docs/calbridge-mcp.md` and ADR 0004.
 
 - `main.go` only wires. The protocol, the tools and the token check live in `internal/mcp`.
 - It imports the graph rules from `internal/httpapi` and the store from `internal/storage`.

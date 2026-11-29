@@ -150,7 +150,7 @@ Selective calendar mirroring across providers, one detail level per edge.
   an agent exactly as it bounds a person. It imports them from `internal/httpapi` and reads the
   store directly, with no HTTP call to the web service.
 - It speaks streamable HTTP. Every edge or grant an agent creates or changes lands in an audit log
-  that names the token. See `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`
+  that names the token. See `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`
   and `docs/calbridge-mcp.md`.
 
 ## Alternatives
@@ -233,7 +233,7 @@ Selective calendar mirroring across providers, one detail level per edge.
   as a calendar.
 - The MCP server is its own binary, may not touch connections, and authenticates by OAuth or a
   scoped API token, recorded in
-  `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`.
+  `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`.
 
 ## Delivery order
 

@@ -1,4 +1,4 @@
--- The audit log of what an API token changed, per docs/adr/0003. Both
+-- The audit log of what an API token changed, per docs/adr/0004. Both
 -- queries run inside the WithUser transaction of the change itself, so a
 -- change and its row commit or roll back together. The table has no
 -- update query, and a trigger refuses an UPDATE from any role.

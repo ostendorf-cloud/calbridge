@@ -233,7 +233,7 @@ type EventMapping struct {
 	UpdatedAt     time.Time
 }
 
-// APITokenScope is what an API token may do. See docs/adr/0003.
+// APITokenScope is what an API token may do. See docs/adr/0004.
 type APITokenScope string
 
 // The scopes an API token carries.
