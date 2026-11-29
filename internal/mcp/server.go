@@ -66,6 +66,13 @@ type Options struct {
 	FailedAttempts *ratelimit.Limiter
 	// ClientIP resolves the address the limit keys on. Nil trusts no proxy.
 	ClientIP *clientip.Resolver
+	// GrantChanges limits the grant tools like the web route for a grant is
+	// limited, per user. Required, and sized from GRANT_RATE_LIMIT_*.
+	GrantChanges *ratelimit.Limiter
+	// AllowedOrigins lists the browser origins that may call the endpoint.
+	// A request with no Origin header is allowed. A request with one is
+	// refused unless it is listed. Each entry is scheme://host[:port].
+	AllowedOrigins []string
 }
 
 // Server is the MCP endpoint. It is safe for concurrent use.
@@ -75,7 +82,10 @@ type Server struct {
 	logger   *slog.Logger
 	now      func() time.Time
 	failures *ratelimit.Limiter
+	// grants is the per user budget of the grant tools.
+	grants   *ratelimit.Limiter
 	clientIP *clientip.Resolver
+	origins  map[string]struct{}
 	tools    []tool
 }
 
@@ -88,6 +98,19 @@ func NewServer(opts Options) (*Server, error) {
 		return nil, errors.New("mcp: a server needs a logger")
 	case opts.FailedAttempts == nil:
 		return nil, errors.New("mcp: a server needs a failed attempt limit")
+	case opts.GrantChanges == nil:
+		return nil, errors.New("mcp: a server needs a grant change limit")
+	}
+
+	origins := make(map[string]struct{}, len(opts.AllowedOrigins))
+
+	for _, raw := range opts.AllowedOrigins {
+		origin, err := normalizeOrigin(raw)
+		if err != nil {
+			return nil, fmt.Errorf("mcp: allowed origin %q: %w", raw, err)
+		}
+
+		origins[origin] = struct{}{}
 	}
 
 	graph, err := httpapi.NewGraph(opts.Store, mirror{}, opts.Logger)
@@ -101,7 +124,9 @@ func NewServer(opts Options) (*Server, error) {
 		logger:   opts.Logger,
 		now:      opts.Now,
 		failures: opts.FailedAttempts,
+		grants:   opts.GrantChanges,
 		clientIP: opts.ClientIP,
+		origins:  origins,
 	}
 
 	if s.now == nil {
@@ -152,6 +177,17 @@ type caller struct {
 }
 
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	// The Origin check comes first and spends nothing: a page in a browser
+	// is refused before it can try a token. A request with no Origin is not
+	// from a browser page and goes on to the token check.
+	if !s.originAllowed(r.Header) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":"forbidden origin"}`)
+
+		return
+	}
+
 	who, ok := s.authenticate(w, r)
 	if !ok {
 		return

@@ -19,11 +19,14 @@ import (
 )
 
 // tool is one MCP tool. A tool that changes something sets write, and only
-// a token of scope write may call it.
+// a token of scope write may call it. A tool that shares a calendar sets
+// limited, and its calls spend the user's grant budget, the same budget
+// idea the web route for a grant has.
 type tool struct {
 	name        string
 	description string
 	write       bool
+	limited     bool
 	schema      map[string]any
 	run         func(ctx context.Context, userID uuid.UUID, audit httpapi.Audit, args json.RawMessage) (any, error)
 }
@@ -181,8 +184,9 @@ func (s *Server) buildTools() []tool {
 		{
 			name: "create_grant",
 			description: "Share one of this user's calendars with another account at a maximum detail level. " +
-				"The grantee may then create edges from it up to that level.",
-			write: true,
+				"The grantee may then create edges from it up to that level. Rate limited like the web route.",
+			write:   true,
+			limited: true,
 			schema: objectSchema([]string{"grantee_email", "calendar_id", "max_detail_level"}, map[string]any{
 				"grantee_email":    stringProperty("Email address of the account that receives the grant."),
 				"calendar_id":      stringProperty("Id of the calendar to share."),
@@ -195,6 +199,30 @@ func (s *Server) buildTools() []tool {
 				}
 
 				return g.CreateGrant(ctx, userID, in, audit)
+			},
+		},
+		{
+			name: "update_grant",
+			description: "Change the maximum detail level of a grant this user gave. Only the owner may. " +
+				"Narrowing a grant takes down the grantee's edges that copy more than the new level, " +
+				"on the next scheduled pass. Rate limited like the web route.",
+			write:   true,
+			limited: true,
+			schema: objectSchema([]string{"grant_id", "max_detail_level"}, map[string]any{
+				"grant_id":         stringProperty("Id of the grant."),
+				"max_detail_level": levelProperty("The new most an edge over the calendar may copy."),
+			}),
+			run: func(ctx context.Context, userID uuid.UUID, audit httpapi.Audit, args json.RawMessage) (any, error) {
+				var in struct {
+					GrantID string `json:"grant_id"`
+					Level   string `json:"max_detail_level"`
+				}
+
+				if err := decodeArgs(args, &in); err != nil {
+					return nil, err
+				}
+
+				return g.UpdateGrant(ctx, userID, in.GrantID, in.Level, audit)
 			},
 		},
 	}
@@ -245,6 +273,13 @@ func (s *Server) callTool(ctx context.Context, who caller, params json.RawMessag
 
 	if picked.write && who.token.Scope != storage.APITokenScopeWrite {
 		return toolFailure(api.PermissionDenied("this token may only read, mint one with the scope write")), nil
+	}
+
+	// The budget is per user. A refused call changes nothing.
+	if picked.limited {
+		if allowed, retry := s.grants.Take(who.token.UserID.String()); !allowed {
+			return toolFailure(api.TooManyRequests(retry)), nil
+		}
 	}
 
 	audit := func(ctx context.Context, action storage.MCPAuditAction, subject uuid.UUID) error {

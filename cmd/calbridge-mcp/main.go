@@ -64,7 +64,9 @@ func run() error {
 		Store:          store,
 		Logger:         logger,
 		FailedAttempts: ratelimit.New(cfg.AuthFailBurst, cfg.AuthFailPer, maxFailureKeys),
+		GrantChanges:   ratelimit.New(cfg.GrantRateLimitBurst, cfg.GrantRateLimitPer, maxFailureKeys),
 		ClientIP:       clientip.NewResolver(cfg.TrustedProxyCIDRs),
+		AllowedOrigins: cfg.AllowedOrigins,
 	})
 	if err != nil {
 		return fmt.Errorf("calbridge-mcp: build the server: %w", err)

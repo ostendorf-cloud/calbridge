@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package mcp is the MCP server's own code: its configuration, the
-// streamable HTTP endpoint, the bearer token check and the eight tools.
+// streamable HTTP endpoint, the bearer token check and the nine tools.
 // The rules a tool applies are not here. They live in internal/httpapi's
 // Graph, the same bodies the web handlers run. See docs/calbridge-mcp.md.
 package mcp
@@ -30,6 +30,10 @@ const encryptionKeyBytes = 32
 const (
 	defaultAuthFailBurst = 10
 	defaultAuthFailPer   = time.Minute
+
+	// The grant budget is the web route's own default, which is signup's.
+	defaultGrantRateLimitBurst = 10
+	defaultGrantRateLimitPer   = time.Minute
 )
 
 // Config is every setting cmd/calbridge-mcp reads from the environment.
@@ -63,6 +67,18 @@ type Config struct {
 	// client address may make.
 	AuthFailBurst int
 	AuthFailPer   time.Duration
+
+	// GrantRateLimitBurst and GrantRateLimitPer bound the grant changes one
+	// user may make through the tools. The
+	// names and defaults match internal/config's, which bound the web route
+	// for the same change.
+	GrantRateLimitBurst int
+	GrantRateLimitPer   time.Duration
+
+	// AllowedOrigins lists the browser origins that may call the endpoint.
+	// A request with no Origin header is always allowed. A request with one
+	// is refused unless it is listed. The default is an empty list.
+	AllowedOrigins []string
 }
 
 // Load reads the configuration through getenv and reports every problem at
@@ -110,6 +126,16 @@ func Load(getenv func(string) string) (Config, error) {
 
 	cfg.AuthFailBurst = l.Int("AUTH_FAIL_RATE_LIMIT_BURST", defaultAuthFailBurst, 1, 10_000)
 	cfg.AuthFailPer = l.Duration("AUTH_FAIL_RATE_LIMIT_PER", defaultAuthFailPer, time.Second, time.Hour)
+
+	cfg.GrantRateLimitBurst = l.Int("GRANT_RATE_LIMIT_BURST", defaultGrantRateLimitBurst, 0, 100_000)
+	cfg.GrantRateLimitPer = l.Duration("GRANT_RATE_LIMIT_PER", defaultGrantRateLimitPer, time.Second, time.Hour)
+
+	origins, err := ParseOrigins(l.String("ALLOWED_ORIGINS", ""))
+	if err != nil {
+		problems = append(problems, fmt.Errorf("ALLOWED_ORIGINS: %w", err))
+	}
+
+	cfg.AllowedOrigins = origins
 
 	if err := errors.Join(append(problems, l.Err())...); err != nil {
 		return Config{}, fmt.Errorf("mcp: load config: %w", err)

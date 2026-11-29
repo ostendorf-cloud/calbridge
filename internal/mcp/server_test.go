@@ -47,6 +47,13 @@ type world struct {
 func newWorld(t *testing.T, burst int) *world {
 	t.Helper()
 
+	return newWorldWith(t, burst, 1000, nil)
+}
+
+// newWorldWith sets the grant change budget and the allowed origins too.
+func newWorldWith(t *testing.T, burst, grantBurst int, origins []string) *world {
+	t.Helper()
+
 	store := storagetest.NewStore()
 	logs := &bytes.Buffer{}
 
@@ -55,6 +62,8 @@ func newWorld(t *testing.T, burst int) *world {
 		Logger:         slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:            func() time.Time { return testNow },
 		FailedAttempts: ratelimit.New(burst, time.Hour, 1000),
+		GrantChanges:   ratelimit.New(grantBurst, time.Hour, 1000),
+		AllowedOrigins: origins,
 	})
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
@@ -145,12 +154,24 @@ type answer struct {
 func (w *world) post(bearer, body string) answer {
 	w.t.Helper()
 
+	return w.postWithOrigins(bearer, body, nil)
+}
+
+// postWithOrigins sends one Origin header line for each value, an empty
+// value included.
+func (w *world) postWithOrigins(bearer, body string, origins []string) answer {
+	w.t.Helper()
+
 	req, err := http.NewRequestWithContext(w.t.Context(), http.MethodPost, w.server.URL+mcp.Path, strings.NewReader(body))
 	if err != nil {
 		w.t.Fatalf("build the request: %v", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+
+	for _, origin := range origins {
+		req.Header.Add("Origin", origin)
+	}
 
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
@@ -372,7 +393,7 @@ func TestTheToolSurfaceHasNoDeleteNoEventAndNoConnectionTool(t *testing.T) {
 
 	want := []string{
 		"list_topology", "list_connections", "list_calendars", "list_edges", "list_grants",
-		"create_edge", "update_edge", "create_grant",
+		"create_edge", "update_edge", "create_grant", "update_grant",
 	}
 
 	if got := w.toolNames(secret); !slices.Equal(got, want) {
@@ -383,7 +404,7 @@ func TestTheToolSurfaceHasNoDeleteNoEventAndNoConnectionTool(t *testing.T) {
 		t.Errorf("ToolNames() = %v, want %v", got, want)
 	}
 
-	for _, forbidden := range []string{"delete", "event", "create_connection", "connect", "update_grant", "delete_edge"} {
+	for _, forbidden := range []string{"delete", "event", "create_connection", "connect", "delete_grant", "delete_edge"} {
 		for _, name := range want {
 			if name == forbidden {
 				t.Errorf("tool %q must not exist", name)
@@ -588,16 +609,32 @@ func TestEveryChangeLeavesAnAuditRowNamingTheToken(t *testing.T) {
 		t.Fatalf("update_edge: %s", got.Text)
 	}
 
-	if got := w.call(secret, "create_grant", map[string]string{
+	madeGrant := w.call(secret, "create_grant", map[string]string{
 		"grantee_email": "other@example.com", "calendar_id": w.ownerWork.ID.String(), "max_detail_level": "title_time",
+	})
+	if madeGrant.IsError {
+		t.Fatalf("create_grant: %s", madeGrant.Text)
+	}
+
+	var grant struct {
+		ID string `json:"id"`
+	}
+
+	if err := json.Unmarshal([]byte(madeGrant.Text), &grant); err != nil {
+		t.Fatalf("decode the grant: %v", err)
+	}
+
+	if got := w.call(secret, "update_grant", map[string]string{
+		"grant_id": grant.ID, "max_detail_level": "busy_block",
 	}); got.IsError {
-		t.Fatalf("create_grant: %s", got.Text)
+		t.Fatalf("update_grant: %s", got.Text)
 	}
 
 	entries := w.store.AuditEntries()
 
 	wantActions := []storage.MCPAuditAction{
-		storage.MCPAuditActionCreateEdge, storage.MCPAuditActionUpdateEdge, storage.MCPAuditActionCreateGrant,
+		storage.MCPAuditActionCreateEdge, storage.MCPAuditActionUpdateEdge,
+		storage.MCPAuditActionCreateGrant, storage.MCPAuditActionUpdateGrant,
 	}
 
 	if len(entries) != len(wantActions) {
@@ -613,6 +650,117 @@ func TestEveryChangeLeavesAnAuditRowNamingTheToken(t *testing.T) {
 	if entries[0].SubjectID.String() != edge.ID || entries[1].SubjectID.String() != edge.ID {
 		t.Errorf("edge entries name %s and %s, want the edge %s", entries[0].SubjectID, entries[1].SubjectID, edge.ID)
 	}
+
+	if entries[2].SubjectID.String() != grant.ID || entries[3].SubjectID.String() != grant.ID {
+		t.Errorf("grant entries name %s and %s, want the grant %s", entries[2].SubjectID, entries[3].SubjectID, grant.ID)
+	}
+}
+
+func TestUpdateGrant(t *testing.T) {
+	w := newWorld(t, 1000)
+	secret, _ := w.token(w.owner, storage.APITokenScopeWrite, testNow.Add(time.Hour))
+	grant := w.grantOf(w.owner, w.other, w.ownerWork, storage.DetailLevelFull)
+
+	t.Run("the owner narrows a grant", func(t *testing.T) {
+		got := w.call(secret, "update_grant", map[string]string{
+			"grant_id": grant.ID.String(), "max_detail_level": "busy_block",
+		})
+		if got.IsError || !strings.Contains(got.Text, `"max_detail_level":"busy_block"`) {
+			t.Fatalf("update_grant answers %+v, want the grant at busy_block", got)
+		}
+
+		listed := w.call(secret, "list_grants", map[string]string{})
+		if !strings.Contains(listed.Text, `"max_detail_level":"busy_block"`) || strings.Contains(listed.Text, `"max_detail_level":"full"`) {
+			t.Errorf("list_grants after the change: %s", listed.Text)
+		}
+	})
+
+	t.Run("the owner widens it again", func(t *testing.T) {
+		if got := w.call(secret, "update_grant", map[string]string{
+			"grant_id": grant.ID.String(), "max_detail_level": "title_time",
+		}); got.IsError {
+			t.Fatalf("update_grant: %s", got.Text)
+		}
+	})
+
+	t.Run("a level that is not one is refused", func(t *testing.T) {
+		got := w.call(secret, "update_grant", map[string]string{"grant_id": grant.ID.String(), "max_detail_level": "everything"})
+		if f := failureOf(t, got); !got.IsError || f.Status != http.StatusBadRequest {
+			t.Errorf("answer = %+v, want 400", got)
+		}
+	})
+
+	t.Run("a grant id that is not an id answers like a missing grant", func(t *testing.T) {
+		malformed := w.call(secret, "update_grant", map[string]string{"grant_id": "nope", "max_detail_level": "full"})
+		missing := w.call(secret, "update_grant", map[string]string{"grant_id": uuid.NewString(), "max_detail_level": "full"})
+
+		if !malformed.IsError || malformed != missing {
+			t.Errorf("a malformed id answers %+v, a missing one %+v, want one answer", malformed, missing)
+		}
+	})
+
+	t.Run("an unknown argument is refused", func(t *testing.T) {
+		got := w.call(secret, "update_grant", map[string]string{
+			"grant_id": grant.ID.String(), "max_detail_level": "full", "grantee_email": "x@example.com",
+		})
+		if !got.IsError {
+			t.Error("an unknown argument was accepted")
+		}
+	})
+
+	t.Run("the grantee may not change it", func(t *testing.T) {
+		granteeSecret, _ := w.token(w.other, storage.APITokenScopeWrite, testNow.Add(time.Hour))
+
+		got := w.call(granteeSecret, "update_grant", map[string]string{
+			"grant_id": grant.ID.String(), "max_detail_level": "full",
+		})
+		if f := failureOf(t, got); !got.IsError || f.Status != http.StatusForbidden {
+			t.Errorf("answer = %+v, want 403", got)
+		}
+	})
+
+	t.Run("a stranger and a missing grant get one answer", func(t *testing.T) {
+		third := w.user("third@example.com")
+		thirdSecret, _ := w.token(third, storage.APITokenScopeWrite, testNow.Add(time.Hour))
+
+		foreign := w.call(thirdSecret, "update_grant", map[string]string{
+			"grant_id": grant.ID.String(), "max_detail_level": "full",
+		})
+		missing := w.call(thirdSecret, "update_grant", map[string]string{
+			"grant_id": uuid.NewString(), "max_detail_level": "full",
+		})
+
+		if !foreign.IsError || foreign != missing {
+			t.Errorf("a foreign grant answers %+v, a missing one %+v, want one answer", foreign, missing)
+		}
+
+		if f := failureOf(t, foreign); f.Status != http.StatusNotFound {
+			t.Errorf("status = %d, want 404", f.Status)
+		}
+	})
+
+	t.Run("a read token is refused", func(t *testing.T) {
+		read, _ := w.token(w.owner, storage.APITokenScopeRead, testNow.Add(time.Hour))
+
+		got := w.call(read, "update_grant", map[string]string{"grant_id": grant.ID.String(), "max_detail_level": "full"})
+		if !got.IsError || !strings.Contains(got.Text, "permission_denied") {
+			t.Errorf("answer = %+v, want permission_denied", got)
+		}
+	})
+
+	t.Run("only the two changes by the owner left a row", func(t *testing.T) {
+		var updates int
+
+		for _, entry := range w.store.AuditEntries() {
+			if entry.Action == storage.MCPAuditActionUpdateGrant {
+				updates++
+			}
+		}
+
+		if updates != 2 {
+			t.Errorf("update_grant audit rows = %d, want 2", updates)
+		}
+	})
 }
 
 func TestNoSecretReachesTheLog(t *testing.T) {
