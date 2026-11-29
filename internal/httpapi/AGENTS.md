@@ -4,8 +4,8 @@
 
 - The admin listener serves liveness, readiness and metrics.
 - The public listener serves signup, login, logout, `GET` and `DELETE /api/v1/me`, the sign-in
-  provider list and a pair of routes per configured provider.
-- It also serves the SPA fallback for the embedded Vue build.
+  provider list and a pair of routes per configured provider. It also serves the SPA fallback
+  for the embedded Vue build.
 - Every account decision belongs to `internal/auth`. This package decodes a request, calls that
   package and turns the answer into JSON or a session cookie.
 - `graph.go` carries the sync graph API the canvas is a view of: `GET /api/v1/graph`, the edge
@@ -54,8 +54,7 @@ The file's own doc comment writes them out.
 - A handler never calls a provider inside `Store.WithUser`. An edge into a calendar calbridge
   creates takes two scopes with `Mirror.CreateCalendar` between them.
 - The calendar row is written once, with the provider's own id. The application role has no
-  `UPDATE` on `calendars`.
-- A failed second scope discards the provider calendar again.
+  `UPDATE` on `calendars`. A failed second scope discards the provider calendar again.
 - The second scope runs under `Mirror.Lock`, the lock the teardown holds. A wait of more than
   `providerCallTimeout` answers `503 busy` and discards the provider calendar. The lock is
   released before any provider call.
@@ -72,18 +71,17 @@ The file's own doc comment writes them out.
   placeholder.
 - It refuses a build whose `index.html` carries no placeholder. See
   `cmd/calbridge-landing/AGENTS.md` for the landing side of the same mechanism.
-- The value is escaped for the attribute it lands in.
-- `PUBLIC_SITE_URL` and `APP_URL` are checked to the same strictness, credentials in the URL
-  included.
+- The value is escaped for the attribute it lands in. `PUBLIC_SITE_URL` and `APP_URL` are
+  checked to the same strictness, credentials in the URL included.
 
 ## Closed registration
 
 - `Deps.RegistrationClosed` closes both ways in, `POST /api/v1/auth/signup` and a first sign-in
   through a provider.
-- A refusal is a 403 with the code `permission_denied`.
-- Both paths build it through `registrationClosedError`.
+- A refusal is a 403 with the code `permission_denied`, built by both paths through
+  `registrationClosedError`.
 - `GET /api/v1/auth/providers` carries `registration_open`, so the login screen can say so.
-- An existing account still signs in.
+  An existing account still signs in.
 
 ## Rate limits
 
