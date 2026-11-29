@@ -30,6 +30,11 @@
 - The token is shown once, stored as a SHA-256 hash, carries an expiry, a scope and a name, and
   is revoked by a timestamp.
 - The scope is `read` or `write`. Only `write` reaches the tools that create or change.
+- The write tools are `create_edge`, `update_edge`, `create_grant` and `update_grant`. The grant
+  change tool lowers or raises the maximum detail level of a grant the caller owns.
+- The two grant tools are rate limited like the web route for a grant. The budget is per user.
+- A request with an `Origin` header is refused unless the operator listed it. A request with no
+  `Origin` header is allowed.
 - Every edge or grant an agent creates or changes writes a row to an append-only audit log in the
   same transaction. The row names the token.
 - The tool set has no tool that touches a provider connection, and no tool that reads event
@@ -42,17 +47,22 @@
 - An agent cannot ask calbridge to create a target calendar. A person does that in the UI.
 - A new edge from the MCP server waits for the next scheduled reconcile. The process runs no
   engine, so it cannot queue a pass.
-- The mirror lock lives in the web service's memory. The MCP process cannot take it, so an edge
-  created there can meet a teardown of the same managed calendar in the web service. The foreign
-  keys still refuse a calendar delete while an edge names it.
+- The mirror lock does nothing in the MCP process. It lives in the web service's memory and
+  `internal/mcp/mirror.go` takes none. An edge created there can meet a teardown of the same
+  managed calendar in the web service. The foreign keys still refuse a calendar delete while an
+  edge names it.
+- A narrower grant takes effect at the web service's next scheduled pass, which checks every
+  grant. The MCP process makes no provider call, so it cannot enforce the change at once.
+- The application role needs `UPDATE` on `calendar_grants` for the grant change tool. It held
+  none before. A cluster that already runs the application adds the grant by hand.
 - The rules package grows an exported surface. A change to it is a change to two entry points.
 - The MCP server needs the database credentials of the application role. A compromised process
   reaches the same rows the web service does, bounded by row level security.
 - The MCP server needs the encryption key to build the store, although no tool decrypts anything.
-- A trigger refuses every `UPDATE` of the audit log. The application role keeps `DELETE` on it,
-  because deleting an account removes its rows. A compromised MCP process could therefore
-  delete audit rows of its own user. Removing that privilege needs a separate account deletion
-  path and is left for a later change.
+- The application role keeps `DELETE` on `mcp_audit_log`. A trigger refuses every `UPDATE`, but
+  deleting an account removes its rows, so the privilege stays. A compromised MCP process could
+  therefore delete audit rows of its own user. An append-only log needs a separate account
+  deletion path and is left for a later change.
 - A leaked token works until it expires or the user revokes it. The scope and the expiry bound
   the damage, and the audit log names what it did.
 - OAuth is not there yet. A client that cannot send a bearer token cannot connect.

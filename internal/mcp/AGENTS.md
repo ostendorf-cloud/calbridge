@@ -6,12 +6,16 @@
   message and answers JSON. Any other method gets 405. There is no session and no SSE stream.
   A notification gets 202. A batch is refused.
 - It supports `initialize`, `ping`, `tools/list` and `tools/call`.
-- `tools.go` lists the tools. Eight exist: five reads, `create_edge`, `update_edge` and
-  `create_grant`.
+- `tools.go` lists the tools. Nine exist: five reads, `create_edge`, `update_edge`,
+  `create_grant` and `update_grant`.
   - A read tool goes through `httpapi.Graph.Topology`. It shows what the web canvas shows.
   - A write tool calls `httpapi.Graph` and passes an audit hook. The hook runs in the change's
     transaction, so a failed audit write rolls the change back.
+  - `create_grant` and `update_grant` share one per user budget, checked after the scope check.
+    A new grant tool carries the `limited` flag. A test fails without it.
   - A new tool needs a test for the refusal shape and a line in `docs/calbridge-mcp.md`.
+- `origin.go` holds the `Origin` rule. An absent header passes. A present one must be on the
+  allow list, or the answer is 403 before authentication.
 - No tool deletes, reads an event, connects an account or returns a credential. A test pins the
   tool list.
 - The rules are not copied. A graph rule changes in `internal/httpapi/graph.go`, once, for both

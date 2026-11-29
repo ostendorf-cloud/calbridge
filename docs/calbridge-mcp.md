@@ -31,6 +31,18 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
   `1m`) set the limit. A request over it gets 429 with `Retry-After`. A valid token spends
   nothing.
 
+## Origin
+
+- A request with no `Origin` header is allowed. An MCP client is not a browser and sends none.
+- A request with an `Origin` header must match an entry of `ALLOWED_ORIGINS`. Otherwise it gets
+  403 before authentication.
+- `ALLOWED_ORIGINS` is a comma separated list of `scheme://host[:port]`. The default is empty, so
+  no browser origin is allowed.
+- The match is exact and case insensitive. An entry with a path or a wildcard is refused at
+  startup, and so is the value `null`.
+- The rule is the conservative reading of the transport guidance. The MCP specification text was
+  not checked against it when this was written.
+
 ## Tools
 
 - `list_topology` returns accounts, calendars, edges, grants and detail levels.
@@ -39,6 +51,14 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - `create_edge` draws an edge between two existing calendars.
 - `update_edge` changes the detail level of an edge.
 - `create_grant` shares one calendar with another account.
+- `update_grant` changes the maximum detail level of a grant the caller owns. A grantee cannot
+  change a grant.
+- A narrower grant takes effect when the web service's next scheduled pass checks its grants. The
+  MCP process makes no provider call.
+- `create_grant` and `update_grant` are rate limited like the web route for a grant. The budget
+  is per user. `GRANT_RATE_LIMIT_BURST` (default 10) and
+  `GRANT_RATE_LIMIT_PER` (default `1m`) set it. A call over it is a tool failure with the code
+  `too_many_requests`. A burst of 0 refuses every grant change.
 - No tool deletes. No tool reads an event.
 
 ## Refusals
@@ -50,17 +70,22 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 
 ## Audit
 
-- Every successful `create_edge`, `update_edge` and `create_grant` writes a row to `mcp_audit_log`.
+- Every successful `create_edge`, `update_edge`, `create_grant` and `update_grant` writes a row to
+  `mcp_audit_log`.
 - The row holds the user, the token, the action, the subject and the time.
 - The row is written in the transaction of the change. If the row fails, the change rolls back.
 - A trigger refuses every update to the table, from any role. Only the deletion of the whole
   account removes rows.
+- The application role keeps `DELETE` on the table for that account deletion. A compromised MCP
+  process could delete audit rows of its own user. ADR 0003 records this consequence.
 - The row never holds the token secret or its hash.
 
 ## Deployment
 
 - The Helm chart renders the server under the `mcp` values key. It is off until `mcp.enabled`.
 - It reads the application's `DATABASE_*` settings and `ENCRYPTION_KEY` from the same Secret.
+- The application role needs `UPDATE` on `calendar_grants` for `update_grant`. A cluster that
+  already runs the application grants it by hand. See the chart README.
 - No workflow publishes the image yet. `Dockerfile.mcp` builds it.
 
 ## Not yet
@@ -68,6 +93,6 @@ is `docs/adr/0003-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - OAuth against local accounts for a client that speaks the MCP authorisation flow.
 - A tool that deletes an edge or a grant.
 - A tool that creates a target calendar.
-- A tool that changes a grant. A grant has no update path today.
+- An audit log the application role cannot delete from.
 - A tool that reports sync state. The refused-credential record lives in the memory of the web
   service, which the MCP process cannot read.
