@@ -72,6 +72,7 @@ const navItems = computed(() => [
   { href: '/', label: t('nav.home') },
   { href: '/canvas', label: t('nav.canvas') },
   { href: '/grants', label: t('nav.grants'), current: true },
+  { href: '/tokens', label: t('nav.tokens') },
 ])
 
 const loading = ref(true)

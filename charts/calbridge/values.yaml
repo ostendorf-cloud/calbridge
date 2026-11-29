@@ -558,6 +558,151 @@ landing:
       contentResponsible: ""
       dataProtection: ""
 
+# --------------------------------------------------------------------
+# The MCP server
+# --------------------------------------------------------------------
+# cmd/calbridge-mcp, the Model Context Protocol server for the calendar
+# graph. See docs/calbridge-mcp.md. It is its own Deployment, Service and
+# optional route, off by default: a deployment that mints no API token
+# needs no second process. It shares the application's database role,
+# encryption key Secret and database settings (config.databaseUrl,
+# config.databaseUser, existingSecret), so nothing here repeats them.
+mcp:
+  enabled: false
+
+  replicaCount: 1
+
+  image:
+    repository: ghcr.io/ostendorf-cloud/calbridge-mcp
+    # Defaults to .Chart.AppVersion when left empty.
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  imagePullSecrets: []
+
+  serviceAccount:
+    # No RBAC is created: this build makes no Kubernetes API calls.
+    create: true
+    annotations: {}
+    name: ""
+
+  podAnnotations: {}
+  podLabels: {}
+
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+
+  # cmd/calbridge-mcp keeps no state on disk, and the distroless base
+  # image needs no writable path of its own.
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+  service:
+    type: ClusterIP
+    # Also the public container port: must match the port encoded in
+    # mcp.config.listenAddr (default ":8080" for both).
+    port: 8080
+    # The administrative container port, matching mcp.config.adminListenAddr
+    # (default ":8081" for both). Liveness, readiness and metrics live
+    # here, and the route below never points at it.
+    adminPort: 8081
+
+  # Disabled by default and mutually exclusive, like the application's
+  # own pair: the render fails with a readable message when both are
+  # enabled (see templates/validations.yaml). The MCP endpoint is
+  # POST /mcp, and it answers to a bearer token alone, so terminate TLS
+  # at the route.
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: mcp.calbridge.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+  httproute:
+    enabled: false
+    annotations: {}
+    parentRefs:
+      - name: ""
+        namespace: ""
+        sectionName: ""
+    hostnames: []
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+  startupProbe:
+    enabled: false
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    failureThreshold: 30
+
+  livenessProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
+
+  readinessProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 2
+    failureThreshold: 1
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+  terminationGracePeriodSeconds: 30
+
+  # Plain, non-secret configuration, mapped 1:1 from
+  # internal/mcp.Config. The database settings and the Secret come from
+  # config and existingSecret above.
+  config:
+    listenAddr: ":8080"
+    adminListenAddr: ":8081"
+    # Must stay above readinessProbe.periodSeconds times
+    # readinessProbe.failureThreshold, like config.drainDelay.
+    drainDelay: "5s"
+    logLevel: "info"
+    # TRUSTED_PROXY_CIDRS: as config.trustedProxyCIDRs. The failed
+    # token attempt limit keys on the resolved client address, so behind
+    # a route set this, or one address budget is shared by every client.
+    trustedProxyCIDRs: ""
+    # AUTH_FAIL_RATE_LIMIT_BURST and AUTH_FAIL_RATE_LIMIT_PER: the failed
+    # bearer attempts one client address may make, and the interval that
+    # refills one. A valid token spends nothing. The server accepts a
+    # burst from 1 to 10000 and an interval from 1s to 1h.
+    authFailRateLimitBurst: 10
+    authFailRateLimitPer: "1m"
+    # GRANT_RATE_LIMIT_BURST and GRANT_RATE_LIMIT_PER: the grant changes
+    # one user may make through the tools.
+    # The defaults are the web route's own. The server accepts a burst
+    # from 0 to 100000, where 0 refuses every grant change, and an interval
+    # from 1s to 1h.
+    grantRateLimitBurst: 10
+    grantRateLimitPer: "1m"
+    # ALLOWED_ORIGINS: comma separated browser origins, each scheme://host
+    # with an optional port. A request with no Origin header is always
+    # allowed, because an MCP client is not a browser. A request with one
+    # is refused unless it is listed. Empty lists none.
+    allowedOrigins: ""
+
 migrationJob:
   enabled: true
   # Required: a separate, higher-privileged role that OWNS every table

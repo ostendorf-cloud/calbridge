@@ -49,6 +49,14 @@ type Store struct {
 	edges       map[uuid.UUID]storage.Edge
 	grants      map[uuid.UUID]storage.CalendarGrant
 
+	// tokens and tokenHashes hold the API tokens and, by hash, which
+	// token each belongs to. audit is the append-only MCP audit log. See
+	// tokens.go.
+	tokens      map[uuid.UUID]storage.APIToken
+	tokenHashes map[string]uuid.UUID
+	tokenOrder  []uuid.UUID
+	audit       []storage.MCPAuditEntry
+
 	// The three slices below keep insertion order, so a List here comes
 	// back in the order the real queries' own "ORDER BY created_at"
 	// gives. A map alone would hand a test a different order on every
@@ -100,6 +108,8 @@ func NewStore() *Store {
 		calendars:   map[uuid.UUID]storage.Calendar{},
 		edges:       map[uuid.UUID]storage.Edge{},
 		grants:      map[uuid.UUID]storage.CalendarGrant{},
+		tokens:      map[uuid.UUID]storage.APIToken{},
+		tokenHashes: map[string]uuid.UUID{},
 	}
 }
 
@@ -295,6 +305,8 @@ func (r *users) DeleteAccount(_ context.Context, id uuid.UUID) error {
 	if _, ok := r.store.users[id]; !ok {
 		return storage.ErrNotFound
 	}
+
+	r.store.deleteTokensOf(id)
 
 	for connectionID, connection := range r.store.connections {
 		if connection.UserID == id {

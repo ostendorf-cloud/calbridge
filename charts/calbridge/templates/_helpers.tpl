@@ -136,3 +136,42 @@ calbridge.serviceAccountName for landing.serviceAccount.
 {{- default "default" .Values.landing.serviceAccount.name -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The MCP server's own fully qualified name: calbridge.fullname with an
+"-mcp" suffix, so it never collides with the application's or the landing
+server's Deployment, Service or ServiceAccount inside the same release.
+*/}}
+{{- define "calbridge.mcp.fullname" -}}
+{{- printf "%s-mcp" (include "calbridge.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/*
+MCP server labels, mirroring calbridge.landing.labels with their own
+component and selector labels.
+*/}}
+{{- define "calbridge.mcp.labels" -}}
+helm.sh/chart: {{ include "calbridge.chart" . }}
+{{ include "calbridge.mcp.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/component: mcp
+app.kubernetes.io/part-of: {{ include "calbridge.name" . }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{- define "calbridge.mcp.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "calbridge.mcp.fullname" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{/*
+Name of the MCP server's own ServiceAccount, mirroring
+calbridge.landing.serviceAccountName for mcp.serviceAccount.
+*/}}
+{{- define "calbridge.mcp.serviceAccountName" -}}
+{{- if .Values.mcp.serviceAccount.create -}}
+{{- default (include "calbridge.mcp.fullname" .) .Values.mcp.serviceAccount.name -}}
+{{- else -}}
+{{- default "default" .Values.mcp.serviceAccount.name -}}
+{{- end -}}
+{{- end -}}

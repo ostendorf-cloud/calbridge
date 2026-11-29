@@ -55,3 +55,16 @@ WHERE id = $1
     owner_user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
     OR grantee_user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
   );
+
+-- UpdateCalendarGrantMaxDetailLevel changes the one column a grant may
+-- change. Only the owner may, matching the WITH CHECK clause of the
+-- policy: a grantee's scope matches the policy's USING clause but not
+-- this WHERE, so the update finds no row and reports ErrNotFound instead
+-- of raising a policy violation.
+
+-- name: UpdateCalendarGrantMaxDetailLevel :one
+UPDATE calendar_grants
+SET max_detail_level = $2
+WHERE id = $1
+  AND owner_user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+RETURNING id, owner_user_id, grantee_user_id, calendar_id, max_detail_level, created_at;

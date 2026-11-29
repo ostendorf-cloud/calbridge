@@ -74,6 +74,28 @@ func (r *calendarGrantRepository) List(ctx context.Context) ([]storage.CalendarG
 	return grants, nil
 }
 
+// UpdateMaxDetailLevel implements storage.CalendarGrantRepository.
+func (r *calendarGrantRepository) UpdateMaxDetailLevel(
+	ctx context.Context,
+	id uuid.UUID,
+	level storage.DetailLevel,
+) (storage.CalendarGrant, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return storage.CalendarGrant{}, err
+	}
+
+	row, err := sqlcgen.New(tx).UpdateCalendarGrantMaxDetailLevel(ctx, sqlcgen.UpdateCalendarGrantMaxDetailLevelParams{
+		ID:             id,
+		MaxDetailLevel: string(level),
+	})
+	if err != nil {
+		return storage.CalendarGrant{}, mapWriteError(err)
+	}
+
+	return calendarGrantFromRow(row), nil
+}
+
 // Delete implements storage.CalendarGrantRepository.
 func (r *calendarGrantRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	tx, err := txFromContext(ctx)

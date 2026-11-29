@@ -35,6 +35,7 @@ const navItems = computed(() => [
   { href: '/', label: t('nav.home'), current: true },
   { href: '/canvas', label: t('nav.canvas') },
   { href: '/grants', label: t('nav.grants') },
+  { href: '/tokens', label: t('nav.tokens') },
 ])
 
 const profile = ref<MeResponse | undefined>(undefined)

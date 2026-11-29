@@ -175,6 +175,8 @@ func (r *userRepository) DeleteAccount(ctx context.Context, id uuid.UUID) error 
 		q := sqlcgen.New(tx)
 
 		for _, step := range []func(context.Context) (int64, error){
+			q.DeleteMCPAuditEntriesForUser,
+			q.DeleteAPITokensForUser,
 			q.DeleteEventMappingsForUser,
 			q.DeleteEdgesForUser,
 			q.DeleteCalendarGrantsForUser,

@@ -392,6 +392,27 @@ func (r *fakeGrants) List(ctx context.Context) ([]storage.CalendarGrant, error) 
 	return out, nil
 }
 
+// UpdateMaxDetailLevel changes a grant the caller owns, like the query does.
+func (r *fakeGrants) UpdateMaxDetailLevel(ctx context.Context, id uuid.UUID, level storage.DetailLevel) (storage.CalendarGrant, error) {
+	userID, err := scopeOf(ctx)
+	if err != nil {
+		return storage.CalendarGrant{}, err
+	}
+
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	grant, ok := r.store.grants[id]
+	if !ok || grant.OwnerUserID != userID {
+		return storage.CalendarGrant{}, storage.ErrNotFound
+	}
+
+	grant.MaxDetailLevel = level
+	r.store.grants[id] = grant
+
+	return grant, nil
+}
+
 func (r *fakeGrants) Delete(ctx context.Context, id uuid.UUID) error {
 	if _, err := r.FindByID(ctx, id); err != nil {
 		return err

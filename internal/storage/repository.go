@@ -5,6 +5,7 @@ package storage
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -179,13 +180,48 @@ type EdgeRepository interface {
 // database itself (see that migration's WITH CHECK clause) refuses an
 // Update from any scope other than the owner's.
 //
+// UpdateMaxDetailLevel is that Update. It changes the one column a grant
+// may change and reports ErrNotFound for a grant the scope does not own,
+// the grantee's scope included.
+//
 // A grant row names its two users by id and nothing more. Who those ids
 // are is SharingRepository's question, not this one's.
 type CalendarGrantRepository interface {
 	Create(ctx context.Context, grant CalendarGrant) (CalendarGrant, error)
 	FindByID(ctx context.Context, id uuid.UUID) (CalendarGrant, error)
 	List(ctx context.Context) ([]CalendarGrant, error)
+	UpdateMaxDetailLevel(ctx context.Context, id uuid.UUID, level DetailLevel) (CalendarGrant, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// APITokenRepository persists the bearer tokens a client uses to act as
+// one user. Create, List and Revoke must run inside a context
+// UserScope.WithUser produced; see ErrNoUserScope.
+//
+// Create takes the SHA-256 hash of the secret and stores it. No method
+// returns a hash, and the secret never reaches this layer. Revoke sets
+// the revocation time once: a token that is already revoked, and one
+// that is not this user's, both report ErrNotFound.
+//
+// FindByHash is the one method that is not user-scoped. A request
+// carries a token and no user, so the lookup has to run before any scope
+// exists. It returns the row whatever its state, and the caller decides
+// with APIToken.Usable. ErrNotFound means no token has that hash.
+type APITokenRepository interface {
+	Create(ctx context.Context, token APIToken, hash []byte) (APIToken, error)
+	List(ctx context.Context) ([]APIToken, error)
+	Revoke(ctx context.Context, id uuid.UUID, at time.Time) (APIToken, error)
+	FindByHash(ctx context.Context, hash []byte) (APIToken, error)
+}
+
+// MCPAuditRepository records what an API token changed. Both methods must
+// run inside a context UserScope.WithUser produced. Record is meant to be
+// called inside the transaction of the change it describes, so the two
+// commit or roll back together. There is no update: the table is
+// append-only.
+type MCPAuditRepository interface {
+	Record(ctx context.Context, entry MCPAuditEntry) (MCPAuditEntry, error)
+	List(ctx context.Context) ([]MCPAuditEntry, error)
 }
 
 // EventMappingRepository persists and queries the sync engine's mapping

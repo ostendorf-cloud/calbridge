@@ -332,6 +332,187 @@
         "resources": { "type": "object" }
       }
     },
+    "mcp": {
+      "type": "object",
+      "required": ["enabled", "image", "service", "config"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "image": {
+          "type": "object",
+          "required": ["repository"],
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string" },
+            "pullPolicy": {
+              "type": "string",
+              "enum": ["Always", "IfNotPresent", "Never"]
+            }
+          }
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "serviceAccount": {
+          "type": "object",
+          "properties": {
+            "create": { "type": "boolean" },
+            "annotations": { "type": "object" },
+            "name": { "type": "string" }
+          }
+        },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" },
+        "podSecurityContext": {
+          "type": "object",
+          "required": ["runAsNonRoot"],
+          "properties": {
+            "runAsNonRoot": { "const": true },
+            "runAsUser": { "type": "integer" },
+            "runAsGroup": { "type": "integer" },
+            "fsGroup": { "type": "integer" },
+            "seccompProfile": { "type": "object" }
+          }
+        },
+        "securityContext": {
+          "type": "object",
+          "required": ["readOnlyRootFilesystem", "allowPrivilegeEscalation", "capabilities"],
+          "properties": {
+            "readOnlyRootFilesystem": { "const": true },
+            "allowPrivilegeEscalation": { "const": false },
+            "capabilities": {
+              "type": "object",
+              "required": ["drop"],
+              "properties": {
+                "drop": { "type": "array", "contains": { "const": "ALL" } }
+              }
+            }
+          }
+        },
+        "service": {
+          "type": "object",
+          "required": ["type", "port", "adminPort"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["ClusterIP", "NodePort", "LoadBalancer"]
+            },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "adminPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+          }
+        },
+        "ingress": {
+          "type": "object",
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "className": { "type": "string" },
+            "annotations": { "type": "object" },
+            "hosts": { "type": "array" },
+            "tls": { "type": "array" }
+          }
+        },
+        "httproute": {
+          "type": "object",
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "annotations": { "type": "object" },
+            "parentRefs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "namespace": { "type": "string" },
+                  "sectionName": { "type": "string" }
+                }
+              }
+            },
+            "hostnames": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "resources": { "type": "object" },
+        "startupProbe": {
+          "type": "object",
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "initialDelaySeconds": { "type": "integer", "minimum": 0 },
+            "periodSeconds": { "type": "integer", "minimum": 1 },
+            "failureThreshold": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "livenessProbe": {
+          "type": "object",
+          "properties": {
+            "initialDelaySeconds": { "type": "integer", "minimum": 0 },
+            "periodSeconds": { "type": "integer", "minimum": 1 },
+            "failureThreshold": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "readinessProbe": {
+          "type": "object",
+          "properties": {
+            "initialDelaySeconds": { "type": "integer", "minimum": 0 },
+            "periodSeconds": { "type": "integer", "minimum": 1 },
+            "failureThreshold": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": "object" },
+        "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1 },
+        "config": {
+          "type": "object",
+          "required": ["listenAddr", "adminListenAddr", "drainDelay", "authFailRateLimitBurst", "authFailRateLimitPer", "grantRateLimitBurst", "grantRateLimitPer"],
+          "properties": {
+            "listenAddr": { "type": "string", "minLength": 1 },
+            "adminListenAddr": { "type": "string", "minLength": 1 },
+            "drainDelay": { "type": "string", "minLength": 1 },
+            "logLevel": {
+              "type": "string",
+              "enum": ["debug", "info", "warn", "error"]
+            },
+            "trustedProxyCIDRs": {
+              "type": "string",
+              "description": "TRUSTED_PROXY_CIDRS, as config.trustedProxyCIDRs. The failed token attempt limit keys on the resolved client address."
+            },
+            "authFailRateLimitBurst": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "description": "AUTH_FAIL_RATE_LIMIT_BURST, the failed bearer attempts one client address may make before a 429."
+            },
+            "authFailRateLimitPer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "AUTH_FAIL_RATE_LIMIT_PER, a Go duration from 1s to 1h that refills one failed attempt, for example \"1m\"."
+            },
+            "grantRateLimitBurst": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "GRANT_RATE_LIMIT_BURST, the grant changes one user may make through the tools. 0 refuses every grant change."
+            },
+            "grantRateLimitPer": {
+              "type": "string",
+              "minLength": 1,
+              "description": "GRANT_RATE_LIMIT_PER, a Go duration from 1s to 1h that refills one grant change, for example \"1m\"."
+            },
+            "allowedOrigins": {
+              "type": "string",
+              "description": "ALLOWED_ORIGINS, comma separated browser origins that may call the endpoint. A request with no Origin header is always allowed."
+            }
+          }
+        }
+      }
+    },
     "landing": {
       "type": "object",
       "required": ["image", "service", "config"],

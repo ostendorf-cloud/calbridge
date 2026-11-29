@@ -70,6 +70,12 @@ names=(
   "reconcile interval set"
   "google calendar connection"
   "google push webhook configured"
+  "mcp server enabled"
+  "mcp ingress enabled"
+  "mcp httproute enabled"
+  "mcp startup probe enabled"
+  "mcp service account disabled"
+  "mcp failed attempt limit changed"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -90,6 +96,12 @@ sets=(
   "${baseline},config.reconcileInterval=30m"
   "${baseline},config.authBaseUrl=https://calbridge.example.com,config.googleCalendar.clientId=calendar-client-id"
   "${baseline},config.webhook.baseUrl=https://calbridge.example.org,config.webhook.google.rateLimitBurst=5,config.webhook.google.rateLimitPer=30s,config.webhook.google.globalRateLimitBurst=50,config.webhook.google.globalRateLimitPer=10m"
+  "${baseline},mcp.enabled=true"
+  "${baseline},mcp.enabled=true,mcp.ingress.enabled=true,mcp.ingress.className=nginx,mcp.ingress.hosts[0].host=mcp.calbridge.example.org,mcp.ingress.hosts[0].paths[0].path=/,mcp.ingress.hosts[0].paths[0].pathType=Prefix"
+  "${baseline},mcp.enabled=true,mcp.httproute.enabled=true,mcp.httproute.parentRefs[0].name=eg,mcp.httproute.parentRefs[0].namespace=gateway-system,mcp.httproute.parentRefs[0].sectionName=https,mcp.httproute.hostnames[0]=mcp.calbridge.example.org"
+  "${baseline},mcp.enabled=true,mcp.startupProbe.enabled=true"
+  "${baseline},mcp.enabled=true,mcp.serviceAccount.create=false"
+  "${baseline},mcp.enabled=true,mcp.config.trustedProxyCIDRs=10.0.0.0/8,mcp.config.authFailRateLimitBurst=3,mcp.config.authFailRateLimitPer=30s,mcp.config.grantRateLimitBurst=4,mcp.config.grantRateLimitPer=5m,mcp.config.allowedOrigins=https://claude.ai"
 )
 
 for i in "${!names[@]}"; do
@@ -145,6 +157,14 @@ if [ "$mode" = "lint" ]; then
     "landing.config.operator.email whitespace only"
     "config.reconcileInterval below the service minimum of one minute"
     "config.reconcileInterval above the service maximum of 24 hours"
+    "both mcp.ingress.enabled and mcp.httproute.enabled true"
+    "mcp.httproute.enabled true with parentRefs naming no Gateway"
+    "mcp.config.listenAddr disagreeing with mcp.service.port"
+    "mcp.config.adminListenAddr disagreeing with mcp.service.adminPort"
+    "mcp.podLabels setting the reserved app.kubernetes.io/name selector key"
+    "mcp.podLabels setting the reserved app.kubernetes.io/instance selector key"
+    "mcp.config.authFailRateLimitBurst below one"
+    "mcp.config.grantRateLimitBurst below zero"
   )
 
   fail_sets=(
@@ -170,6 +190,14 @@ if [ "$mode" = "lint" ]; then
     "${baseline},landing.config.operator.email=   "
     "${baseline},config.reconcileInterval=30s"
     "${baseline},config.reconcileInterval=25h"
+    "${baseline},mcp.enabled=true,mcp.ingress.enabled=true,mcp.ingress.className=nginx,mcp.ingress.hosts[0].host=mcp.calbridge.example.org,mcp.ingress.hosts[0].paths[0].path=/,mcp.ingress.hosts[0].paths[0].pathType=Prefix,mcp.httproute.enabled=true,mcp.httproute.parentRefs[0].name=eg"
+    "${baseline},mcp.enabled=true,mcp.httproute.enabled=true"
+    "${baseline},mcp.config.listenAddr=:9000"
+    "${baseline},mcp.config.adminListenAddr=:9001"
+    "${baseline},mcp.podLabels.app\.kubernetes\.io/name=evil"
+    "${baseline},mcp.podLabels.app\.kubernetes\.io/instance=evil"
+    "${baseline},mcp.config.authFailRateLimitBurst=0"
+    "${baseline},mcp.config.grantRateLimitBurst=-1"
   )
 
   fail_messages=(
@@ -195,6 +223,14 @@ if [ "$mode" = "lint" ]; then
     "at '/landing/config/operator/email': '   ' does not match pattern"
     "at '/config/reconcileInterval': '30s' does not match pattern"
     "at '/config/reconcileInterval': '25h' does not match pattern"
+    "mcp.ingress.enabled and mcp.httproute.enabled cannot both be true: enable at most one route to the MCP Service."
+    "mcp.httproute.enabled is true but mcp.httproute.parentRefs names no Gateway: set at least one parentRefs entry's name."
+    "mcp.config.listenAddr (:9000) and mcp.service.port (8080) disagree on the port: both must name the same container port."
+    "mcp.config.adminListenAddr (:9001) and mcp.service.adminPort (8081) disagree on the port: both must name the same container port."
+    "mcp.podLabels must not set app.kubernetes.io/name: it collides with the MCP server's own immutable selector label."
+    "mcp.podLabels must not set app.kubernetes.io/instance: it collides with the MCP server's own immutable selector label."
+    "at '/mcp/config/authFailRateLimitBurst': minimum: got 0, want 1"
+    "at '/mcp/config/grantRateLimitBurst': minimum: got -1, want 0"
   )
 
   for i in "${!fail_names[@]}"; do

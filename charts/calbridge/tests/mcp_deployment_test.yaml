@@ -1,0 +1,298 @@
+suite: mcp enabled
+templates:
+  - templates/mcp-deployment.yaml
+  - templates/mcp-service.yaml
+  - templates/mcp-serviceaccount.yaml
+  - templates/mcp-ingress.yaml
+  - templates/mcp-httproute.yaml
+set:
+  mcp:
+    enabled: true
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders exactly one MCP Deployment
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+
+  - it: renders exactly one MCP Service and ServiceAccount
+    template: templates/mcp-service.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Service
+
+  - it: renders the ServiceAccount
+    template: templates/mcp-serviceaccount.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: renders no ServiceAccount when serviceAccount.create is false
+    template: templates/mcp-serviceaccount.yaml
+    set:
+      mcp:
+        serviceAccount:
+          create: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no route by default
+    template: templates/mcp-ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no HTTPRoute by default
+    template: templates/mcp-httproute.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: names the Deployment distinctly from the application and the landing server
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-mcp
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: RELEASE-NAME-calbridge-mcp
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: mcp
+
+  - it: uses the MCP image at the chart's app version
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: '^ghcr\.io/ostendorf-cloud/calbridge-mcp:.+$'
+
+  - it: sets the listen addresses, drain delay, log level and proxy list
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LISTEN_ADDR
+            value: ":8080"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_LISTEN_ADDR
+            value: ":8081"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DRAIN_DELAY
+            value: "5s"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: "info"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXY_CIDRS
+            value: ""
+
+  - it: sets the failed attempt limit
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_FAIL_RATE_LIMIT_BURST
+            value: "10"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_FAIL_RATE_LIMIT_PER
+            value: "1m"
+
+  - it: passes a changed failed attempt limit through
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        config:
+          authFailRateLimitBurst: 3
+          authFailRateLimitPer: "30s"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_FAIL_RATE_LIMIT_BURST
+            value: "3"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_FAIL_RATE_LIMIT_PER
+            value: "30s"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_FAIL_RATE_LIMIT_BURST
+            value: "10"
+
+  - it: sets the grant change limit and no allowed origin by default
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_BURST
+            value: "10"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_PER
+            value: "1m"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_ORIGINS
+            value: ""
+
+  - it: passes a changed grant change limit and allowed origins through
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        config:
+          grantRateLimitBurst: 4
+          grantRateLimitPer: "5m"
+          allowedOrigins: "https://claude.ai,http://localhost:6274"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_BURST
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GRANT_RATE_LIMIT_PER
+            value: "5m"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_ORIGINS
+            value: "https://claude.ai,http://localhost:6274"
+
+  - it: shares the application's database settings and reads both secrets from the existing Secret
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            value: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_USER
+            value: calbridge_app
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: DATABASE_PASSWORD
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENCRYPTION_KEY
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: ENCRYPTION_KEY
+
+  - it: carries no provider or webhook variable
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 14
+
+  - it: runs as non root with a read only root filesystem and no capabilities
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+
+  - it: mounts no service account token
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: has liveness and readiness probes on the admin port and no startup probe
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: admin
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: admin
+
+  - it: has both the public and the admin container port
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: admin
+            containerPort: 8081
+            protocol: TCP

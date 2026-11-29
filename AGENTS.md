@@ -17,7 +17,8 @@ record the agreed layout for issues still ahead. Every other path already exists
   shutdown. It also builds the provider registry, the sync engine and the mirror service.
 - `internal/mirror` runs the sync engine inside the service. See `internal/mirror/AGENTS.md`.
 - `cmd/calbridge-landing` is the public landing server. See `cmd/calbridge-landing/AGENTS.md`.
-- `cmd/calbridge-mcp` will be the MCP server. See `docs/calbridge-mcp.md`.
+- `cmd/calbridge-mcp` is the MCP server and `internal/mcp` its protocol and tools. See
+  `cmd/calbridge-mcp/AGENTS.md`, `internal/mcp/AGENTS.md` and `docs/calbridge-mcp.md`.
 - `internal/config` loads the configuration from the environment once, at startup, through
   govue's `envconf`. See `internal/config/AGENTS.md`.
 - `internal/httpapi` builds the HTTP handler. See `internal/httpapi/AGENTS.md`.
@@ -63,6 +64,8 @@ task check
 - `task landing:build` and `task landing:build:image` are their own targets, not folded into
   `build` and `build:image`. A correction to the landing server's own copy builds and verifies
   without touching the application's binary or image.
+- `task mcp:build` and `task mcp:build:image` build the MCP server. It embeds no frontend, so
+  they need no `dist/`. `Dockerfile.mcp` is its image.
 - `task test:builtfrontend` is the Go suite's other half, behind the `builtfrontend` build tag.
   See `internal/depsync/AGENTS.md`.
 - `task test:integration` is deliberately not part of `check`. It needs a reachable Postgres,

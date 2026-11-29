@@ -1,0 +1,64 @@
+suite: mcp disabled by default
+templates:
+  - templates/mcp-deployment.yaml
+  - templates/mcp-service.yaml
+  - templates/mcp-serviceaccount.yaml
+  - templates/mcp-ingress.yaml
+  - templates/mcp-httproute.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders no MCP Deployment by default
+    template: templates/mcp-deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no MCP Service by default
+    template: templates/mcp-service.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no MCP ServiceAccount by default
+    template: templates/mcp-serviceaccount.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no MCP Ingress by default
+    template: templates/mcp-ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no MCP HTTPRoute by default
+    template: templates/mcp-httproute.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no MCP route while the server is off, even with a route enabled
+    set:
+      mcp:
+        ingress:
+          enabled: true
+    template: templates/mcp-ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

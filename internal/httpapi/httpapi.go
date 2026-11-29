@@ -102,6 +102,9 @@
 //	DELETE /api/v1/edges/{id}                       removes one edge
 //	POST   /api/v1/grants                           shares one calendar with another account, up to a detail level
 //	DELETE /api/v1/grants/{id}                      revokes one grant, from either side
+//	GET    /api/v1/tokens                           the user's API tokens, never a secret
+//	POST   /api/v1/tokens                           mints an API token and answers its secret once
+//	DELETE /api/v1/tokens/{id}                      revokes one API token
 //	POST   /api/v1/connections/google/start         answers the consent address, when Deps.Connections is set
 //	GET    /api/v1/connections/google/callback      finishes the consent and redirects to the SPA
 //	DELETE /api/v1/connections/{id}                 removes a connection, 409 while edges or shares use it
@@ -266,6 +269,7 @@ type Store interface {
 	Edges() storage.EdgeRepository
 	CalendarGrants() storage.CalendarGrantRepository
 	Sharing() storage.SharingRepository
+	APITokens() storage.APITokenRepository
 }
 
 // Deps is everything NewHandler needs, constructed by cmd/calbridge's
@@ -533,6 +537,11 @@ func NewHandler(d Deps) (Handlers, error) {
 		local:              auth.NewLocal(d.Store, d.Now, authOptions...),
 		logger:             d.Logger,
 		registrationClosed: d.RegistrationClosed,
+		now:                d.Now,
+	}
+
+	if a.now == nil {
+		a.now = time.Now
 	}
 
 	providerHandlers := make(map[string]*auth.ProviderHandlers, len(d.AuthProviders))
@@ -642,6 +651,12 @@ func NewHandler(d Deps) (Handlers, error) {
 	mux.Handle("POST /api/v1/grants", limitedRoute(api.Handle(a.handleCreateGrant)))
 	mux.Handle("DELETE /api/v1/grants/{id}", route(api.Handle(a.handleDeleteGrant)))
 
+	// The API tokens cmd/calbridge-mcp authenticates with. They need a
+	// session like the graph routes, and no bearer token reaches them.
+	mux.Handle("GET /api/v1/tokens", route(api.Handle(a.handleListTokens)))
+	mux.Handle("POST /api/v1/tokens", route(api.Handle(a.handleMintToken)))
+	mux.Handle("DELETE /api/v1/tokens/{id}", route(api.Handle(a.handleRevokeToken)))
+
 	// One pair of routes per configured provider, mounted by name rather
 	// than behind a single {provider} wildcard: a path segment that
 	// reaches a handler before anything has checked it is one more thing
@@ -749,6 +764,10 @@ type app struct {
 	logins      *session.Codec
 
 	logger *slog.Logger
+
+	// now is the clock the token routes stamp an expiry and a revocation
+	// with. NewHandler sets it from Deps.Now.
+	now func() time.Time
 
 	// registrationClosed is what GET /api/v1/auth/providers reports as
 	// registration_open, inverted, for the SPA to hide its signup offer.

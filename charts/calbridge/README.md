@@ -83,13 +83,14 @@ is not drift and adding a privilege is:
 ```sql
 GRANT USAGE ON SCHEMA public TO <config.databaseUser>;
 GRANT SELECT, INSERT, UPDATE, DELETE ON users TO <config.databaseUser>;
-GRANT SELECT, INSERT, DELETE ON identities, calendars, calendar_grants TO <config.databaseUser>;
-GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping TO <config.databaseUser>;
+GRANT SELECT, INSERT, DELETE ON identities, calendars, mcp_audit_log TO <config.databaseUser>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON connections, edges, event_mapping, api_tokens, calendar_grants TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION users_find_by_email(text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION identities_find_by_provider_subject(text, text) TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION grant_counterparties() TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION edge_owners() TO <config.databaseUser>;
 GRANT EXECUTE ON FUNCTION edges_naming_calendar(uuid, uuid) TO <config.databaseUser>;
+GRANT EXECUTE ON FUNCTION api_tokens_find_by_hash(bytea) TO <config.databaseUser>;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO <config.databaseUser>;
 ```
@@ -98,15 +99,20 @@ Three things about that list are deliberate rather than incidental:
 
 - Each table gets exactly the privileges its own repository in `internal/storage/postgres`
   uses, and no more. `users` gets no `DELETE` because nothing deletes a user row other than
-  account deletion, which does hold it. `calendars`, `identities` and `calendar_grants` get no
-  `UPDATE` because none of them has an update query; for `calendars` that withheld privilege is
+  account deletion, which does hold it. `calendar_grants` gets `UPDATE` for the MCP tool that
+  changes a grant's level, the one column its update query sets. `calendars` and `identities`
+  get no `UPDATE` because neither has an update query; for `calendars` that withheld privilege is
   a guarantee an integration test asserts directly, so granting it here without revisiting that
-  test would weaken a check rather than widen a permission.
-- The five `EXECUTE` grants are the only way `config.databaseUser` reads a row it does not
+  test would weaken a check rather than widen a permission. `mcp_audit_log` gets no `UPDATE`
+  either, and a trigger refuses one from any role, so the log is append-only for a role that
+  holds the privilege by a default grant too.
+- The six `EXECUTE` grants are the only way `config.databaseUser` reads a row it does not
   own, or counts one: a local account by email (also what resolves the address a grant names), a
   sign-in identity by `(provider, subject)`, the addresses on the other side of a grant, the ids
-  of the users who own an edge, which the scheduled reconcile starts from, and the number of
-  edges that name one calendar, which a teardown asks before it removes a managed calendar.
+  of the users who own an edge, which the scheduled reconcile starts from, the number of
+  edges that name one calendar, which a teardown asks before it removes a managed calendar,
+  and the API token a request's hash names, which authenticates the MCP server before any user
+  is known.
   Each function is revoked from `PUBLIC` in `db/migrations`, so these grants are what actually decide
   who may call them.
 - `ALTER DEFAULT PRIVILEGES` covers a table a later migration adds, and only one added after it
@@ -459,6 +465,45 @@ page, or installs the application standalone (`landing.config.appUrl` and
 `config.publicSiteUrl` are two independent, unrelated settings: setting one
 does not imply or require the other).
 
+## The MCP server
+
+`mcp.enabled` adds a third workload, off by default: `cmd/calbridge-mcp`, the Model Context
+Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
+`templates/mcp-deployment.yaml`, `templates/mcp-service.yaml`,
+`templates/mcp-serviceaccount.yaml`, `templates/mcp-ingress.yaml` and
+`templates/mcp-httproute.yaml`, and nothing at all while `mcp.enabled` is false.
+
+- It signs a client in with an API token, minted on the application's token page.
+- It shares the application's database settings and Secret: `config.databaseUrl`,
+  `config.databaseUser` and `existingSecret` feed both. It connects as the same
+  `NOSUPERUSER` and `NOBYPASSRLS` role, so row level security protects it as it does the
+  application. It also holds `ENCRYPTION_KEY`, because the store decrypts a credential at its
+  boundary, even though no tool reads one.
+- `mcp.ingress.enabled` and `mcp.httproute.enabled` are mutually exclusive and off by default,
+  exactly like the application's own pair. The endpoint is `POST /mcp`.
+- `mcp.config.listenAddr` and `mcp.config.adminListenAddr` must encode the same ports as
+  `mcp.service.port` and `mcp.service.adminPort`. The render fails otherwise.
+- `mcp.config.trustedProxyCIDRs` works like `config.trustedProxyCIDRs`. The failed token attempt
+  limit keys on the resolved client address, so set it behind a route.
+- `mcp.config.authFailRateLimitBurst` and `mcp.config.authFailRateLimitPer` set that limit. A
+  valid token spends nothing.
+- `mcp.config.grantRateLimitBurst` and `mcp.config.grantRateLimitPer` limit the grant tools,
+  `create_grant` and `update_grant`, like the web route for a grant is limited. The budget is
+  per user. The defaults are the application's own, `10` per `1m`. A burst of `0` refuses every
+  grant change.
+- `mcp.config.allowedOrigins` lists browser origins that may call the endpoint. A request with
+  no `Origin` header is always allowed. A request with one is refused with a 403 unless it is
+  listed. The default lists none.
+
+```sh
+helm install calbridge charts/calbridge \
+  --set mcp.enabled=true \
+  --set mcp.httproute.enabled=true \
+  --set mcp.httproute.parentRefs[0].name=my-gateway \
+  --set mcp.httproute.parentRefs[0].namespace=gateway-system \
+  --set mcp.httproute.hostnames[0]=mcp.calbridge.example.com
+```
+
 ## Database
 
 This chart ships with no Postgres subchart: the database is a connection this chart takes as
@@ -510,6 +555,12 @@ for the full list `cmd/calbridge` reads today.
 | `landing.config.appUrl` | `APP_URL`, the application's own public base URL the landing server links every call to action at. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.name` / `.street` / `.postalCode` / `.city` / `.email` | `OPERATOR_NAME`, `OPERATOR_STREET`, `OPERATOR_POSTAL_CODE`, `OPERATOR_CITY` and `OPERATOR_EMAIL`, the operator the imprint, privacy statement and terms name. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.country` / `.phone` / `.representative` / `.register` / `.vatId` / `.contentResponsible` / `.dataProtection` | `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE` and `OPERATOR_DATA_PROTECTION`. Optional. Empty renders no variable and leaves the line out of the pages. | `""` |
+| `mcp.enabled` | Renders the MCP server's Deployment, Service and ServiceAccount. See "The MCP server" above. | `false` |
+| `mcp.ingress.enabled` / `mcp.httproute.enabled` | The MCP server's own route. Mutually exclusive. | `false` |
+| `mcp.config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS` of the MCP server. | `""` |
+| `mcp.config.authFailRateLimitBurst` / `mcp.config.authFailRateLimitPer` | `AUTH_FAIL_RATE_LIMIT_BURST` and `AUTH_FAIL_RATE_LIMIT_PER`, the failed bearer attempts one client address may make and the interval that refills one. | `10` / `"1m"` |
+| `mcp.config.grantRateLimitBurst` / `mcp.config.grantRateLimitPer` | `GRANT_RATE_LIMIT_BURST` and `GRANT_RATE_LIMIT_PER`, the grant changes one user may make through the tools and the interval that refills one. | `10` / `"1m"` |
+| `mcp.config.allowedOrigins` | `ALLOWED_ORIGINS`, comma separated browser origins allowed to call the endpoint. A request with no `Origin` header is always allowed. | `""` |
 | `config.auth.google.clientId` / `config.auth.microsoft.clientId` / `config.auth.apple.clientId` | `AUTH_GOOGLE_CLIENT_ID` / `AUTH_MICROSOFT_CLIENT_ID` / `AUTH_APPLE_CLIENT_ID`. Empty means that provider's sign-in is not offered. See "Provider sign-in" above. | `""` |
 | `config.auth.google.issuer` / `config.auth.microsoft.issuer` / `config.auth.apple.issuer` | `AUTH_GOOGLE_ISSUER` / `AUTH_MICROSOFT_ISSUER` / `AUTH_APPLE_ISSUER`. Empty falls back to `internal/auth`'s own documented default issuer. See "Provider sign-in" above. | `""` |
 | `existingSecret.googleClientSecretKey` / `existingSecret.microsoftClientSecretKey` / `existingSecret.appleClientSecretKey` | Keys for each provider's client secret in that Secret. See "Provider sign-in" above. | `AUTH_GOOGLE_CLIENT_SECRET` / `AUTH_MICROSOFT_CLIENT_SECRET` / `AUTH_APPLE_CLIENT_SECRET` |

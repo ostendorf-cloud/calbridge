@@ -59,7 +59,8 @@
     "ariaLabel": "Navigation",
     "home": "Overview",
     "canvas": "Calendar canvas",
-    "grants": "Grants"
+    "grants": "Grants",
+    "tokens": "API tokens"
   },
   "canvas": {
     "title": "Calendar canvas",
@@ -180,6 +181,53 @@
       "title": "Revoke this grant?",
       "message": "Revoking tears down every connection that uses this grant, and deletes the events those connections wrote into their target.",
       "confirm": "Revoke the grant",
+      "cancel": "Cancel"
+    }
+  },
+  "tokens": {
+    "title": "API tokens",
+    "lead": "Let an MCP client read your calendar graph and, with a write token, change edges and grants.",
+    "loading": "Loading tokens",
+    "loadError": "Could not load the tokens.",
+    "unexpectedError": "Something went wrong. Please try again.",
+    "revoke": "Revoke",
+    "lifetimeDays": "{days} days",
+    "scope": {
+      "read": "Read only",
+      "write": "Read and write"
+    },
+    "status": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "form": {
+      "title": "Create a token",
+      "name": "Name",
+      "scope": "Scope",
+      "days": "Valid for",
+      "submit": "Create token",
+      "validation": {
+        "name": "Please give the token a name.",
+        "scope": "Please choose a scope.",
+        "days": "Please choose a lifetime."
+      }
+    },
+    "secret": {
+      "title": "Your new token: {name}",
+      "once": "Copy this token now. It is shown once and cannot be shown again. If you lose it, revoke it and create a new one.",
+      "dismiss": "I have copied it"
+    },
+    "list": {
+      "title": "Your tokens",
+      "emptyTitle": "No tokens yet",
+      "emptyDescription": "Tokens you create appear here.",
+      "expires": "expires {date}"
+    },
+    "revokeDialog": {
+      "title": "Revoke this token?",
+      "message": "Every client that uses this token loses access at once. This cannot be undone.",
+      "confirm": "Revoke the token",
       "cancel": "Cancel"
     }
   }
