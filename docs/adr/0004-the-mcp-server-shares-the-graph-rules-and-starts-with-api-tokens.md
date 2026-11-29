@@ -51,8 +51,9 @@
   `internal/mcp/mirror.go` takes none. An edge created there can meet a teardown of the same
   managed calendar in the web service. The foreign keys still refuse a calendar delete while an
   edge names it.
-- A narrower grant takes effect at the web service's next scheduled pass, which checks every
-  grant. The MCP process makes no provider call, so it cannot enforce the change at once.
+- A narrower grant is enforced at the web service's next scheduled pass, which checks every
+  grant. That pass tears down an edge above the new level, it does not lower the edge. The MCP
+  process makes no provider call, so it cannot enforce the change at once.
 - The application role needs `UPDATE` on `calendar_grants` for the grant change tool. It held
   none before. A cluster that already runs the application adds the grant by hand.
 - The rules package grows an exported surface. A change to it is a change to two entry points.

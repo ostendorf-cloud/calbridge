@@ -40,8 +40,9 @@ is `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
   no browser origin is allowed.
 - The match is exact and case insensitive. An entry with a path or a wildcard is refused at
   startup, and so is the value `null`.
-- The rule is the conservative reading of the transport guidance. The MCP specification text was
-  not checked against it when this was written.
+- The rule follows the transport text of the MCP specification, version 2025-06-18. A request
+  with no Origin header passes, a request with an Origin that is not listed gets 403 before
+  authentication.
 
 ## Tools
 
@@ -53,8 +54,9 @@ is `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 - `create_grant` shares one calendar with another account.
 - `update_grant` changes the maximum detail level of a grant the caller owns. A grantee cannot
   change a grant.
-- A narrower grant takes effect when the web service's next scheduled pass checks its grants. The
-  MCP process makes no provider call.
+- A narrower grant is enforced when the web service's next scheduled pass checks its grants. That
+  pass tears down an edge above the new level. It does not lower the edge. The MCP process makes
+  no provider call.
 - `create_grant` and `update_grant` are rate limited like the web route for a grant. The budget
   is per user. `GRANT_RATE_LIMIT_BURST` (default 10) and
   `GRANT_RATE_LIMIT_PER` (default `1m`) set it. A call over it is a tool failure with the code
