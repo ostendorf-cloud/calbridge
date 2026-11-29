@@ -466,6 +466,32 @@ func (r *calendarGrants) List(_ context.Context) ([]storage.CalendarGrant, error
 	return found, nil
 }
 
+// UpdateMaxDetailLevel implements storage.CalendarGrantRepository. Only
+// the owner may change a grant, so the grantee's scope finds nothing.
+func (r *calendarGrants) UpdateMaxDetailLevel(
+	_ context.Context,
+	id uuid.UUID,
+	level storage.DetailLevel,
+) (storage.CalendarGrant, error) {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	scope, err := r.store.scoped()
+	if err != nil {
+		return storage.CalendarGrant{}, err
+	}
+
+	grant, ok := r.store.grants[id]
+	if !ok || grant.OwnerUserID != scope {
+		return storage.CalendarGrant{}, storage.ErrNotFound
+	}
+
+	grant.MaxDetailLevel = level
+	r.store.grants[id] = grant
+
+	return grant, nil
+}
+
 // Delete implements storage.CalendarGrantRepository. Either side may
 // remove a grant, matching the policy's USING clause.
 func (r *calendarGrants) Delete(_ context.Context, id uuid.UUID) error {

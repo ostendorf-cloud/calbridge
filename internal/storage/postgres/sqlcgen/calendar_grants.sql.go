@@ -173,3 +173,36 @@ func (q *Queries) ListGrantCounterparties(ctx context.Context) ([]ListGrantCount
 	}
 	return items, nil
 }
+
+const updateCalendarGrantMaxDetailLevel = `-- name: UpdateCalendarGrantMaxDetailLevel :one
+
+UPDATE calendar_grants
+SET max_detail_level = $2
+WHERE id = $1
+  AND owner_user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+RETURNING id, owner_user_id, grantee_user_id, calendar_id, max_detail_level, created_at
+`
+
+type UpdateCalendarGrantMaxDetailLevelParams struct {
+	ID             uuid.UUID
+	MaxDetailLevel string
+}
+
+// UpdateCalendarGrantMaxDetailLevel changes the one column a grant may
+// change. Only the owner may, matching the WITH CHECK clause of the
+// policy: a grantee's scope matches the policy's USING clause but not
+// this WHERE, so the update finds no row and reports ErrNotFound instead
+// of raising a policy violation.
+func (q *Queries) UpdateCalendarGrantMaxDetailLevel(ctx context.Context, arg UpdateCalendarGrantMaxDetailLevelParams) (CalendarGrant, error) {
+	row := q.db.QueryRow(ctx, updateCalendarGrantMaxDetailLevel, arg.ID, arg.MaxDetailLevel)
+	var i CalendarGrant
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerUserID,
+		&i.GranteeUserID,
+		&i.CalendarID,
+		&i.MaxDetailLevel,
+		&i.CreatedAt,
+	)
+	return i, err
+}

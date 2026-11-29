@@ -180,12 +180,17 @@ type EdgeRepository interface {
 // database itself (see that migration's WITH CHECK clause) refuses an
 // Update from any scope other than the owner's.
 //
+// UpdateMaxDetailLevel is that Update. It changes the one column a grant
+// may change and reports ErrNotFound for a grant the scope does not own,
+// the grantee's scope included.
+//
 // A grant row names its two users by id and nothing more. Who those ids
 // are is SharingRepository's question, not this one's.
 type CalendarGrantRepository interface {
 	Create(ctx context.Context, grant CalendarGrant) (CalendarGrant, error)
 	FindByID(ctx context.Context, id uuid.UUID) (CalendarGrant, error)
 	List(ctx context.Context) ([]CalendarGrant, error)
+	UpdateMaxDetailLevel(ctx context.Context, id uuid.UUID, level DetailLevel) (CalendarGrant, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 

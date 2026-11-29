@@ -68,7 +68,7 @@ CREATE TABLE mcp_audit_log (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES users (id),
     token_id uuid NOT NULL,
-    action text NOT NULL CHECK (action IN ('create_edge', 'update_edge', 'create_grant')),
+    action text NOT NULL CHECK (action IN ('create_edge', 'update_edge', 'create_grant', 'update_grant')),
     subject_id uuid NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     -- The token has to be one of this user's own.

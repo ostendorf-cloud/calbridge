@@ -275,6 +275,7 @@ const (
 	MCPAuditActionCreateEdge  MCPAuditAction = "create_edge"
 	MCPAuditActionUpdateEdge  MCPAuditAction = "update_edge"
 	MCPAuditActionCreateGrant MCPAuditAction = "create_grant"
+	MCPAuditActionUpdateGrant MCPAuditAction = "update_grant"
 )
 
 // MCPAuditEntry is one change an API token made. SubjectID is the edge
