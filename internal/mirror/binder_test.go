@@ -197,6 +197,31 @@ func TestBinder_Connect(t *testing.T) {
 	})
 }
 
+func TestBinder_OwnerOf(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	w := newWorld(t)
+	binder := newBinder(t, w)
+
+	if _, ok := binder.OwnerOf(w.granteeConnection.ID.String()); ok {
+		t.Fatal("OwnerOf() knows a connection no credential was resolved for")
+	}
+
+	if _, _, err := binder.Connect(ctx, w.grantee, w.granteeConnection.ID); err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
+
+	owner, ok := binder.OwnerOf(w.granteeConnection.ID.String())
+	if !ok || owner != w.grantee {
+		t.Errorf("OwnerOf() = %v, %v, want %v, true", owner, ok, w.grantee)
+	}
+
+	if _, ok := binder.OwnerOf("not-a-connection"); ok {
+		t.Error("OwnerOf() answered for an id nobody resolved")
+	}
+}
+
 // The binder satisfies the engine's own interface.
 var _ sync.Binder = (*mirror.Binder)(nil)
 

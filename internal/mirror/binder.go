@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	stdsync "sync"
 
 	"github.com/google/uuid"
 
@@ -36,6 +37,28 @@ type BinderStore interface {
 type Binder struct {
 	store    BinderStore
 	registry *provider.Registry
+
+	// owners maps the id of every connection the binder has decoded a
+	// credential for to the user who owns it. See OwnerOf.
+	owners stdsync.Map
+}
+
+// OwnerOf returns the user who owns a connection, for a connection the
+// binder has resolved a credential for. It is what lets a connector that
+// rotates its credential while a request runs write the new one back: the
+// row sits behind row level security and only its owner's scope reaches
+// it, and a connector knows the connection id and nothing else. A
+// credential is decoded before any request with it is made, so the entry
+// is there by the time the connector asks. An unknown id answers false.
+func (b *Binder) OwnerOf(connection string) (uuid.UUID, bool) {
+	owner, ok := b.owners.Load(connection)
+	if !ok {
+		return uuid.Nil, false
+	}
+
+	id, ok := owner.(uuid.UUID)
+
+	return id, ok
 }
 
 // NewBinder builds a binder over a store and a connector registry. A
@@ -252,6 +275,8 @@ func (b *Binder) credentialOf(connection storage.Connection) (provider.Connector
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode credential of connection %s: %w", connection.ID, err)
 	}
+
+	b.owners.Store(connection.ID.String(), connection.UserID)
 
 	return connector, credential, nil
 }

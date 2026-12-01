@@ -103,9 +103,11 @@ type Options struct {
 	// Pusher opens and closes the provider's change notification channels.
 	// Nil means no push: every edge then waits for the scheduled pass.
 	Pusher Pusher
-	// OAuth connects and removes accounts of the provider that signs in
-	// through a consent screen. Nil means no such connection is offered.
-	OAuth OAuth
+	// OAuth connects and removes accounts of the providers that sign in
+	// through a consent screen, one entry per provider. Empty means no
+	// such connection is offered. Two entries for one provider, or a nil
+	// entry, are refused.
+	OAuth []OAuth
 	// TriggerGap is the least time between the start of a pass and the
 	// start of one that Trigger asked for. Zero or less is ten seconds.
 	TriggerGap time.Duration
@@ -121,7 +123,7 @@ type Service struct {
 	binder   *Binder
 	interval time.Duration
 	pusher   Pusher
-	oauth    OAuth
+	oauth    map[provider.ID]OAuth
 	gap      time.Duration
 	log      *slog.Logger
 
@@ -175,13 +177,27 @@ func New(opts Options) (*Service, error) {
 		gap = defaultTriggerGap
 	}
 
+	oauth := make(map[provider.ID]OAuth, len(opts.OAuth))
+
+	for _, o := range opts.OAuth {
+		if o == nil {
+			return nil, fmt.Errorf("mirror got a nil oauth entry: %w", ErrIncomplete)
+		}
+
+		if _, dup := oauth[o.Provider()]; dup {
+			return nil, fmt.Errorf("mirror got two oauth entries for %q: %w", o.Provider(), ErrIncomplete)
+		}
+
+		oauth[o.Provider()] = o
+	}
+
 	return &Service{
 		store:    opts.Store,
 		engine:   opts.Engine,
 		binder:   opts.Binder,
 		interval: opts.Interval,
 		pusher:   opts.Pusher,
-		oauth:    opts.OAuth,
+		oauth:    oauth,
 		gap:      gap,
 		log:      logger,
 		trigger:  make(chan struct{}, 1),

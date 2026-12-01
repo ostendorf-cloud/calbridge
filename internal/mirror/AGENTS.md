@@ -59,10 +59,18 @@ copies. This package decides when that happens and what the engine reaches a pro
     channel it already holds, and `watchTimeout` caps each edge.
   - The cost is two short database scopes per edge per pass. After a restart, each edge may
     take up to 30 seconds under the user's lock while its channel opens.
-- `Connect` and `Disconnect` link and unlink an account through `Options.OAuth`.
+- `Connect` and `Disconnect` link and unlink an account through `Options.OAuth`, one entry per
+  provider. `NewVerifier`, `AuthURL` and `Connect` take the provider id and answer `ErrNoOAuth`
+  for one nobody serves. `Disconnect` picks the entry by the connection's own provider.
   - Connect revokes the grant again when a later step fails, so no grant lacks a row.
   - Disconnect refuses with `ErrConnectionInUse` while an edge or grant names a calendar. Then it
     stops the channels, revokes the token and deletes the rows, in that order. A failed revoke
     keeps the rows. A grant the provider already rejects counts as revoked.
+  - An `OAuth.Revoke` that wraps `ErrGrantRemains` has dropped what this side holds and cannot end
+    the grant at the provider. Disconnect counts it as done and logs that the grant stays. Connect
+    logs it at info level, not as a failed revocation.
+- `Binder.OwnerOf` maps a connection id to its owner for every connection the binder has decoded a
+  credential for. A connector that rotates its credential mid request writes the new one back
+  through it, because only the owner's scope reaches the row.
 - A log line never carries a provider error. It carries `reason(err)`, one fixed word picked with
   `errors.Is`, plus the edge, grant and user ids. A test fails if provider text reaches the log.
