@@ -29,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/provider"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/caldav"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/postgres"
 	"github.com/ostendorf-cloud/calbridge/internal/sync"
@@ -92,14 +93,33 @@ func run() error {
 	// is serving, long after the assignment below.
 	var mirrorService *mirror.Service
 
-	connector := newGoogleConnector(cfg)
+	trigger := func() { mirrorService.Trigger() }
 
-	push, err := wireGooglePush(cfg, connector, func() { mirrorService.Trigger() })
+	// The Microsoft connector hands every rotated refresh token to the
+	// rotator, which writes it back through the binder newMirror builds.
+	rotator := &credentialRotator{store: store}
+
+	conns := connectors{
+		google:    newGoogleConnector(cfg),
+		microsoft: newMicrosoftConnector(cfg, rotator.rotate),
+	}
+
+	push, err := wireGooglePush(cfg, conns.google, trigger)
 	if err != nil {
 		return err
 	}
 
-	mirrorService, err = newMirror(store, cfg, logger, connector, push.Pusher)
+	graphPush, err := wireMicrosoftPush(cfg, conns.microsoft, trigger)
+	if err != nil {
+		return err
+	}
+
+	pusher := newPusher(map[provider.ID]mirror.Pusher{
+		google.ID:    push.Pusher,
+		microsoft.ID: graphPush.Pusher,
+	})
+
+	mirrorService, err = newMirror(store, cfg, logger, conns, pusher, rotator)
 	if err != nil {
 		return err
 	}
@@ -111,25 +131,34 @@ func run() error {
 		GlobalPer:    cfg.GoogleWebhookGlobalRateLimitPer,
 	}
 
+	microsoftWebhookLimits := httpapi.WebhookLimits{
+		ChannelBurst: cfg.MicrosoftWebhookRateLimitBurst,
+		ChannelPer:   cfg.MicrosoftWebhookRateLimitPer,
+		GlobalBurst:  cfg.MicrosoftWebhookGlobalRateLimitBurst,
+		GlobalPer:    cfg.MicrosoftWebhookGlobalRateLimitPer,
+	}
+
 	handlers, err := httpapi.NewHandler(httpapi.Deps{
-		Logger:              logger,
-		HealthRegistry:      healthRegistry,
-		MetricsRegistry:     metricsRegistry,
-		DistFS:              distFS,
-		PublicSiteURL:       cfg.PublicSiteURL,
-		AllowPlainHTTP:      cfg.SessionAllowPlainHTTP,
-		RegistrationClosed:  cfg.RegistrationClosed,
-		RateLimitBurst:      cfg.RateLimitBurst,
-		RateLimitPer:        cfg.RateLimitPer,
-		GrantRateLimitBurst: cfg.GrantRateLimitBurst,
-		GrantRateLimitPer:   cfg.GrantRateLimitPer,
-		GooglePush:          push.Notifier,
-		GoogleWebhookLimits: webhookLimits,
-		TrustedProxyCIDRs:   cfg.TrustedProxyCIDRs,
-		Store:               store,
-		Mirror:              mirrorService,
-		Connections:         mirrorService,
-		AuthProviders:       providers,
+		Logger:                 logger,
+		HealthRegistry:         healthRegistry,
+		MetricsRegistry:        metricsRegistry,
+		DistFS:                 distFS,
+		PublicSiteURL:          cfg.PublicSiteURL,
+		AllowPlainHTTP:         cfg.SessionAllowPlainHTTP,
+		RegistrationClosed:     cfg.RegistrationClosed,
+		RateLimitBurst:         cfg.RateLimitBurst,
+		RateLimitPer:           cfg.RateLimitPer,
+		GrantRateLimitBurst:    cfg.GrantRateLimitBurst,
+		GrantRateLimitPer:      cfg.GrantRateLimitPer,
+		GooglePush:             push.Notifier,
+		GoogleWebhookLimits:    webhookLimits,
+		MicrosoftPush:          graphPush.Notifier,
+		MicrosoftWebhookLimits: microsoftWebhookLimits,
+		TrustedProxyCIDRs:      cfg.TrustedProxyCIDRs,
+		Store:                  store,
+		Mirror:                 mirrorService,
+		Connections:            mirrorService,
+		AuthProviders:          providers,
 	})
 	if err != nil {
 		return fmt.Errorf("calbridge: build http handler: %w", err)
@@ -159,10 +188,19 @@ func run() error {
 		push.renew(mirrorCtx, logger)
 	}()
 
+	renewMicrosoftDone := make(chan struct{})
+
+	go func() {
+		defer close(renewMicrosoftDone)
+
+		graphPush.renew(mirrorCtx, logger)
+	}()
+
 	defer func() {
 		stopMirror()
 		<-mirrorDone
 		<-renewDone
+		<-renewMicrosoftDone
 	}()
 
 	return httpserver.RunAdmin(ctx, httpserver.Config{
@@ -185,19 +223,28 @@ func run() error {
 	})
 }
 
+// connectors are the OAuth connectors of one deployment. A field is nil
+// when its client is not configured.
+type connectors struct {
+	google    *google.Connector
+	microsoft *microsoft.Connector
+}
+
 // newMirror builds the provider registry, the sync engine and the service
 // that runs it. A connector is one Register call, so a later provider is a
 // line here and a package, not an edit to the engine.
 //
-// connector is the one Google connector, nil without a client, and pusher
-// is the Watcher built from it, nil while push is off. main builds both
-// first because the route and the service must share one Watcher.
+// conns holds the OAuth connectors, each nil without a client. pusher
+// picks the watcher by provider, nil while no provider has push. main
+// builds both first because a route and the service must share one
+// Watcher. rotator learns the owners from the binder built here.
 func newMirror(
 	store *postgres.Store,
 	cfg config.Config,
 	logger *slog.Logger,
-	connector *google.Connector,
+	conns connectors,
 	pusher mirror.Pusher,
+	rotator *credentialRotator,
 ) (*mirror.Service, error) {
 	registry := provider.NewRegistry()
 
@@ -205,19 +252,31 @@ func newMirror(
 		return nil, fmt.Errorf("calbridge: register the caldav connector: %w", err)
 	}
 
-	var oauth mirror.OAuth
+	var oauth []mirror.OAuth
 
-	if connector != nil {
-		if err := registry.Register(connector); err != nil {
+	if conns.google != nil {
+		if err := registry.Register(conns.google); err != nil {
 			return nil, fmt.Errorf("calbridge: register the google connector: %w", err)
 		}
 
-		oauth = googleOAuth{connector: connector}
+		oauth = append(oauth, googleOAuth{connector: conns.google})
+	}
+
+	if conns.microsoft != nil {
+		if err := registry.Register(conns.microsoft); err != nil {
+			return nil, fmt.Errorf("calbridge: register the microsoft connector: %w", err)
+		}
+
+		oauth = append(oauth, microsoftOAuth{connector: conns.microsoft})
 	}
 
 	binder, err := mirror.NewBinder(store, registry)
 	if err != nil {
 		return nil, fmt.Errorf("calbridge: build the binder: %w", err)
+	}
+
+	if rotator != nil {
+		rotator.bind(binder)
 	}
 
 	engine, err := sync.New(sync.Options{
