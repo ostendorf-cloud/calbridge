@@ -7,7 +7,7 @@ decisions behind it. `docs/deliberate-gaps.md` lists what it does not do yet.
 ## Connector
 
 - It implements `provider.Connector`, `ContentNormaliser` and `CredentialDecoder`.
-- It is not wired into `cmd/calbridge` yet.
+- `cmd/calbridge` wires it when `MICROSOFT_CALENDAR_CLIENT_ID` is set. See "Wiring" below.
 - `Changes` reads `calendarView/delta` over a window of 30 days back and 365 days ahead.
 - A stored position whose window has half a year or less left is `ErrSyncTokenInvalid`.
 - The capabilities declare push notifications, calendar creation and content normalisation.
@@ -37,6 +37,29 @@ decisions behind it. `docs/deliberate-gaps.md` lists what it does not do yet.
   - An all-day event with an unknown zone and a time other than UTC midnight is refused.
   - An all-day event at UTC midnight is that date as it stands. Any other time moves into the zone
     the event was created in. Graph's own shape for an all-day event is not verified.
+
+## Wiring
+
+- `MICROSOFT_CALENDAR_CLIENT_ID`, `MICROSOFT_CALENDAR_CLIENT_SECRET` and the optional
+  `MICROSOFT_CALENDAR_TENANT` configure the app registration. Without a client id there is no
+  connector and no route.
+- The redirect URL is `AUTH_BASE_URL` plus `/api/v1/connections/microsoft/callback`. It has no
+  variable of its own, as for Google.
+- `POST /api/v1/connections/microsoft/start` and `GET /api/v1/connections/microsoft/callback` run
+  the code flow with PKCE. The flow cookie names the provider, and a callback for another provider
+  is refused before any code is exchanged.
+- The stored credential is the refresh token alone. The platform replaces it on every refresh.
+  `cmd/calbridge` hands each new one to the connector's rotation hook, which writes it through
+  `UpdateCredentials` in the owner's scope. That is the same path that encrypts the first one.
+- A failed write fails the refresh. The connector then keeps the old token, which the platform
+  honours for a while.
+- Disconnect deletes the rows and tears down the subscriptions. The grant stays at Microsoft, and
+  the mirror service logs that.
+- One pusher picks the watcher by the credential's provider. A provider without push is a no-op,
+  and the scheduled pass covers it.
+- Subscriptions open on each pass, renew 1 hour before expiry and stop with the edge.
+- `WEBHOOK_BASE_URL` is shared with Google. The Microsoft route needs it and the client id.
+- `MICROSOFT_WEBHOOK_RATE_LIMIT_BURST`, `_PER` and the `GLOBAL` pair set the route budgets.
 
 ## Subscriptions
 

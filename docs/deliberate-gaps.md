@@ -77,15 +77,17 @@ What the code does not do yet, on purpose.
 - No Google response was captured from a live account. The recorded bodies under
   `internal/provider/google/testdata` are written to the documented shapes.
 
-## The Microsoft connector is not wired
+## The Microsoft connector has not met a tenant
 
 - `internal/provider/microsoft` implements `provider.Connector`, with push notifications through
   `Watcher` and the route `POST /api/v1/hooks/microsoft`. See `docs/adr/0003-*.md`.
-- No `main.go` line registers it. The registry wiring, the configuration, the connection route,
-  the calendar discovery and the mounting of the webhook route are separate follow-up issues, as
-  for Google.
-- `mirror.Options` holds one `Pusher` and one OAuth client. Running Google and Microsoft together
-  needs a `Pusher` that picks by provider.
+- `cmd/calbridge` wires it, the connection routes and the pusher by provider. See
+  `docs/microsoft-connector.md`. Every test runs against fakes and recorded bodies.
+- The owner checks three things against a real tenant before relying on it:
+  - The event marker read. The `$expand` of the extended property on a single event.
+  - The all-day shape. How Graph returns the start and end of an all-day event.
+  - The subscription lifetime. Whether Graph accepts 48 hours for a calendar event resource.
+- Exchange on-premises and application permissions are out of scope.
 - The `Watcher` keeps its subscriptions in memory. After a restart it holds none, and each
   notification is refused as unknown until the mirror calls `Watch` for the calendar again.
 - The connector handles no recurring event. A read skips the occurrences, exceptions and series
@@ -100,10 +102,13 @@ What the code does not do yet, on purpose.
 - The identity platform answers a refresh with a new refresh token. The connector hands the new
   credential to the `WithRotation` hook before it uses the new access token, and fails the call
   where the hook fails.
-- Nothing supplies a hook yet, because no code stores a connection. The wiring issue must store
-  the new bytes through the same path that encrypts the first ones.
-- Until a hook exists, a rotated token lives in process memory only. After a restart the stored
-  token may be dead, and the connection asks for a new consent.
+- `cmd/calbridge` supplies the hook. It writes the new token through `UpdateCredentials` in the
+  owner's scope, the path that encrypts the first one. Encryption at rest is covered by the
+  integration tests of the store, which a local run skips.
+- The hook knows an owner only for a connection the binder has resolved in this process. A
+  rotation for any other connection fails the refresh, and the next pass binds it first.
+- The token returned by the code exchange is stored as it is. The first refresh runs under the
+  connection's real id and rotates through the hook.
 
 ## A Microsoft grant cannot be revoked by the connector
 
@@ -111,7 +116,10 @@ What the code does not do yet, on purpose.
 - `Revoke` drops the cached tokens and returns `ErrGrantRemains`. The grant stands at Microsoft
   until the user removes the application's access in their account, or an administrator withdraws
   the consent.
-- The disconnect route must treat `ErrGrantRemains` as done and say where the user finishes.
+- Disconnect treats `ErrGrantRemains` as done. It deletes the connection and logs that the grant
+  stays at the provider.
+- Nothing tells the user to remove the application's access in their Microsoft account. The web
+  has no connection screen yet. That text belongs there.
 
 ## Microsoft responses were not checked against a live tenant
 

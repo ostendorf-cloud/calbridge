@@ -98,4 +98,5 @@ The file's own doc comment writes them out.
     its subscription's bucket, and one over it is dropped.
   - An empty id or one above 128 bytes shares one bucket. That keeps the key set bounded.
   - Google reads `GOOGLE_WEBHOOK_RATE_LIMIT_*` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_*`, see
-    `internal/config/AGENTS.md`. Microsoft has no variables yet, the caller sets the `Deps` field.
+    `internal/config/AGENTS.md`. Microsoft reads `MICROSOFT_WEBHOOK_RATE_LIMIT_*` and
+    `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_*` the same way, and `cmd/calbridge` sets the `Deps` field.
