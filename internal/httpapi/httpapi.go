@@ -107,6 +107,8 @@
 //	DELETE /api/v1/tokens/{id}                      revokes one API token
 //	POST   /api/v1/connections/google/start         answers the consent address, when Deps.Connections is set
 //	GET    /api/v1/connections/google/callback      finishes the consent and redirects to the SPA
+//	POST   /api/v1/connections/microsoft/start      the same two routes for a Microsoft 365 account
+//	GET    /api/v1/connections/microsoft/callback   the same two routes for a Microsoft 365 account
 //	DELETE /api/v1/connections/{id}                 removes a connection, 409 while edges or shares use it
 //
 // A login starts a session cookie, /me answers with the session's own
@@ -182,6 +184,8 @@ import (
 	"github.com/ostendorf-cloud/govue/session"
 
 	"github.com/ostendorf-cloud/calbridge/internal/auth"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 )
 
@@ -672,8 +676,10 @@ func NewHandler(d Deps) (Handlers, error) {
 	// finds its user in the session cookie, which is SameSite Lax. Start
 	// and delete are ordinary routes behind the CSRF protector.
 	if d.Connections != nil {
-		mux.Handle("POST "+GoogleConnectionStartPath, route(api.Handle(a.handleStartConnection)))
-		mux.Handle("GET "+GoogleConnectionCallbackPath, openRoute(api.Handle(a.handleConnectionCallback)))
+		mux.Handle("POST "+GoogleConnectionStartPath, route(api.Handle(a.handleStartConnection(google.ID))))
+		mux.Handle("GET "+GoogleConnectionCallbackPath, openRoute(api.Handle(a.handleConnectionCallback(google.ID))))
+		mux.Handle("POST "+MicrosoftConnectionStartPath, route(api.Handle(a.handleStartConnection(microsoft.ID))))
+		mux.Handle("GET "+MicrosoftConnectionCallbackPath, openRoute(api.Handle(a.handleConnectionCallback(microsoft.ID))))
 		mux.Handle("DELETE /api/v1/connections/{id}", route(api.Handle(a.handleDeleteConnection)))
 	}
 
