@@ -101,6 +101,14 @@ spec:
               value: {{ .Values.config.webhook.google.globalRateLimitBurst | int | quote }}
             - name: GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER
               value: {{ .Values.config.webhook.google.globalRateLimitPer | quote }}
+            - name: MICROSOFT_WEBHOOK_RATE_LIMIT_BURST
+              value: {{ .Values.config.webhook.microsoft.rateLimitBurst | int | quote }}
+            - name: MICROSOFT_WEBHOOK_RATE_LIMIT_PER
+              value: {{ .Values.config.webhook.microsoft.rateLimitPer | quote }}
+            - name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+              value: {{ .Values.config.webhook.microsoft.globalRateLimitBurst | int | quote }}
+            - name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+              value: {{ .Values.config.webhook.microsoft.globalRateLimitPer | quote }}
             # A provider's CLIENT_ID, ISSUER and CLIENT_SECRET render together,
             # only once its clientId is set: an unset clientId already means
             # "not offered" (see values.yaml), and omitting the block then
@@ -151,6 +159,17 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.existingSecret.name }}
                   key: {{ .Values.existingSecret.googleCalendarClientSecretKey }}
+            {{- end }}
+            {{- if .Values.config.microsoftCalendar.clientId }}
+            - name: MICROSOFT_CALENDAR_CLIENT_ID
+              value: {{ .Values.config.microsoftCalendar.clientId | quote }}
+            - name: MICROSOFT_CALENDAR_TENANT
+              value: {{ .Values.config.microsoftCalendar.tenant | quote }}
+            - name: MICROSOFT_CALENDAR_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret.name }}
+                  key: {{ .Values.existingSecret.microsoftCalendarClientSecretKey }}
             {{- end }}
           {{- if .Values.startupProbe.enabled }}
           startupProbe:

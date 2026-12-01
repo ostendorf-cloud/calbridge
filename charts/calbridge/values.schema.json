@@ -233,6 +233,33 @@
                   "description": "GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER, a Go duration from one second to one hour. The time the route's bucket takes to refill."
                 }
               }
+            },
+            "microsoft": {
+              "type": "object",
+              "properties": {
+                "rateLimitBurst": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "MICROSOFT_WEBHOOK_RATE_LIMIT_BURST, the tokens in each subscription's bucket."
+                },
+                "rateLimitPer": {
+                  "type": "string",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "description": "MICROSOFT_WEBHOOK_RATE_LIMIT_PER, a Go duration from one second to one hour. The time a subscription's bucket takes to refill."
+                },
+                "globalRateLimitBurst": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST, the tokens in the bucket for the whole route."
+                },
+                "globalRateLimitPer": {
+                  "type": "string",
+                  "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+                  "description": "MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER, a Go duration from one second to one hour. The time the route's bucket takes to refill."
+                }
+              }
             }
           }
         },
@@ -288,6 +315,20 @@
               "description": "GOOGLE_CALENDAR_CLIENT_ID, the OAuth client of the Google Calendar connection, separate from the sign-in client. Empty by default, which leaves the connection unoffered. Setting it makes config.authBaseUrl and the client secret in existingSecret required."
             }
           }
+        },
+        "microsoftCalendar": {
+          "type": "object",
+          "properties": {
+            "clientId": {
+              "type": "string",
+              "description": "MICROSOFT_CALENDAR_CLIENT_ID, the OAuth client of the Microsoft 365 calendar connection, separate from the sign-in client. Empty by default, which leaves the connection unoffered. Setting it makes config.authBaseUrl and the client secret in existingSecret required."
+            },
+            "tenant": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9.-]*$",
+              "description": "MICROSOFT_CALENDAR_TENANT, a tenant id, a verified domain, or one of organizations, common and consumers. Empty by default, which uses the service's own default. Read only once clientId is set."
+            }
+          }
         }
       }
     },
@@ -302,7 +343,8 @@
         "googleClientSecretKey": { "type": "string", "minLength": 1 },
         "microsoftClientSecretKey": { "type": "string", "minLength": 1 },
         "appleClientSecretKey": { "type": "string", "minLength": 1 },
-        "googleCalendarClientSecretKey": { "type": "string", "minLength": 1 }
+        "googleCalendarClientSecretKey": { "type": "string", "minLength": 1 },
+        "microsoftCalendarClientSecretKey": { "type": "string", "minLength": 1 }
       }
     },
     "migrationJob": {

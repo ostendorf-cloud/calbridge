@@ -144,6 +144,83 @@ tests:
           content:
             name: AUTH_GOOGLE_CLIENT_ID
 
+  - it: renders no Microsoft calendar client env entries by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_CLIENT_ID
+            value: ""
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: MICROSOFT_CALENDAR_CLIENT_SECRET
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_TENANT
+            value: ""
+
+  - it: renders the Microsoft calendar client, tenant and secret key once it is configured
+    set:
+      config:
+        microsoftCalendar:
+          clientId: ms-calendar-client-id
+          tenant: organizations
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_CLIENT_ID
+            value: ms-calendar-client-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_TENANT
+            value: organizations
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: MICROSOFT_CALENDAR_CLIENT_SECRET
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTH_MICROSOFT_CLIENT_ID
+
+  - it: honours a custom secret key name for the Microsoft calendar client
+    set:
+      config:
+        microsoftCalendar:
+          clientId: ms-calendar-client-id
+      existingSecret:
+        microsoftCalendarClientSecretKey: CUSTOM_MS_CALENDAR_SECRET
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CALENDAR_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: CUSTOM_MS_CALENDAR_SECRET
+
+  - it: refuses a tenant with a path in it
+    set:
+      config:
+        microsoftCalendar:
+          clientId: ms-calendar-client-id
+          tenant: "contoso/evil"
+    asserts:
+      - failedTemplate: {}
+
   - it: honours a custom secret key name for a configured provider
     set:
       config:

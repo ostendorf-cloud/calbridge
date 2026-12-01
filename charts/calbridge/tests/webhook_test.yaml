@@ -143,3 +143,89 @@ tests:
             rateLimitPer: "often"
     asserts:
       - failedTemplate: {}
+
+  - it: carries the default Microsoft webhook budgets
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_RATE_LIMIT_BURST
+            value: "30"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_RATE_LIMIT_PER
+            value: 1m
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+            value: "300"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+            value: 1m
+
+  - it: passes a changed Microsoft budget through without touching Google's
+    set:
+      config:
+        webhook:
+          microsoft:
+            rateLimitBurst: 5
+            rateLimitPer: 30s
+            globalRateLimitBurst: 1000000
+            globalRateLimitPer: 10m
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_RATE_LIMIT_BURST
+            value: "5"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_RATE_LIMIT_PER
+            value: 30s
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST
+            value: "1000000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER
+            value: 10m
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_WEBHOOK_RATE_LIMIT_BURST
+            value: "30"
+
+  - it: refuses a zero Microsoft burst
+    set:
+      config:
+        webhook:
+          microsoft:
+            rateLimitBurst: 0
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a Microsoft global burst above the bound
+    set:
+      config:
+        webhook:
+          microsoft:
+            globalRateLimitBurst: 1000001
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a Microsoft period that is not a duration
+    set:
+      config:
+        webhook:
+          microsoft:
+            globalRateLimitPer: "often"
+    asserts:
+      - failedTemplate: {}

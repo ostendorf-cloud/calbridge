@@ -259,6 +259,22 @@ config:
       # route, between 1 and 1000000 tokens and the same duration range.
       globalRateLimitBurst: 300
       globalRateLimitPer: "1m"
+    # The same two budgets for Microsoft Graph's notifications on
+    # /api/v1/hooks/microsoft. Graph keeps one subscription per
+    # calendar and sends many notifications in a burst, so the per
+    # subscription bucket is the one a busy calendar spends.
+    microsoft:
+      # MICROSOFT_WEBHOOK_RATE_LIMIT_BURST and
+      # MICROSOFT_WEBHOOK_RATE_LIMIT_PER: the per subscription bucket,
+      # between 1 and 100000 tokens and a Go duration of one second to
+      # one hour.
+      rateLimitBurst: 30
+      rateLimitPer: "1m"
+      # MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST and
+      # MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER: the bucket for the whole
+      # route, between 1 and 1000000 tokens and the same duration range.
+      globalRateLimitBurst: 300
+      globalRateLimitPer: "1m"
 
   # Google, Microsoft and Apple sign-in, each independent and off by
   # default: a provider is offered only once its clientId below is set, at
@@ -307,6 +323,28 @@ config:
   googleCalendar:
     # GOOGLE_CALENDAR_CLIENT_ID.
     clientId: ""
+
+  # --------------------------------------------------------------------
+  # Microsoft 365 calendar connection
+  # --------------------------------------------------------------------
+  # The OAuth client calbridge connects a Microsoft 365 calendar with. It
+  # is a separate registration from config.auth.microsoft above: that one
+  # signs a person in, this one asks for calendar access. Empty by
+  # default, which leaves the connection unoffered. Once clientId is set,
+  # its client secret is read from
+  # existingSecret.microsoftCalendarClientSecretKey and config.authBaseUrl
+  # becomes required: Microsoft is sent
+  # "<AUTH_BASE_URL>/api/v1/connections/microsoft/callback" as the
+  # redirect URL, and the same address must be registered at Microsoft.
+  # See README.md's "Microsoft 365 calendar connection" section.
+  microsoftCalendar:
+    # MICROSOFT_CALENDAR_CLIENT_ID.
+    clientId: ""
+    # MICROSOFT_CALENDAR_TENANT: a tenant id, a verified domain, or one of
+    # organizations, common and consumers. Empty by default, which asks
+    # internal/config for its own default. Rendered only once clientId is
+    # set.
+    tenant: ""
 
   # --------------------------------------------------------------------
   # Database
@@ -390,6 +428,9 @@ existingSecret:
   # Client secret key for the Google Calendar connection, read only once
   # config.googleCalendar.clientId is set.
   googleCalendarClientSecretKey: "GOOGLE_CALENDAR_CLIENT_SECRET"
+  # Client secret key for the Microsoft 365 calendar connection, read only
+  # once config.microsoftCalendar.clientId is set.
+  microsoftCalendarClientSecretKey: "MICROSOFT_CALENDAR_CLIENT_SECRET"
 
 # A pre-install,pre-upgrade Helm hook Job that runs "dbmate up" against the
 # same connection config.databaseUrl/databaseUser/existingSecret.name above

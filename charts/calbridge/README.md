@@ -247,6 +247,50 @@ identity, the connection asks for calendar access, and the two have different co
   A mismatch is how Google rejects the connection, not a failure this chart catches at render
   time.
 
+## Microsoft 365 calendar connection
+
+A person connects a Microsoft 365 calendar through `POST /api/v1/connections/microsoft/start`.
+It uses its own app registration, separate from the Microsoft sign-in client above: sign-in asks
+for identity, the connection asks for calendar access.
+
+- `config.microsoftCalendar.clientId` sets `MICROSOFT_CALENDAR_CLIENT_ID`. Empty means no
+  Microsoft connection is offered.
+- The client secret is read from the existing `Secret` under
+  `existingSecret.microsoftCalendarClientSecretKey`, default `MICROSOFT_CALENDAR_CLIENT_SECRET`.
+- `config.microsoftCalendar.tenant` sets `MICROSOFT_CALENDAR_TENANT`. It is a tenant id, a
+  verified domain, or one of `organizations`, `common` and `consumers`. Empty uses the service's
+  own default. It is rendered only once the client id is set.
+- `config.authBaseUrl` is required once the client id is set. Register
+  `<AUTH_BASE_URL>/api/v1/connections/microsoft/callback` as a web redirect URI on the app
+  registration. A mismatch is how Microsoft rejects the connection, not a failure this chart
+  catches at render time.
+- The connection asks for the delegated permissions `Calendars.ReadWrite` and `offline_access`.
+  Application permissions are not used.
+- The refresh token is the stored credential. Microsoft replaces it on use, and the service
+  writes each new one back, encrypted, before it uses it.
+- Disconnecting deletes the stored credential. Microsoft has no call that ends a grant from the
+  service's side, so the person removes the app's access in their Microsoft account to end it.
+
+## Microsoft push notifications
+
+Graph can tell the service that a calendar changed. It sends a request to
+`POST /api/v1/hooks/microsoft`. A notification carries no change data. It only starts one more
+full pass, like Google's.
+
+- `config.webhook.baseUrl` turns the route on, together with `config.microsoftCalendar.clientId`.
+  It is the same setting the Google route uses.
+- Empty, the default, mounts no route and the scheduled reconcile alone keeps calendars current.
+  Without `config.microsoftCalendar.clientId` the route is not mounted either.
+- Graph validates the address when a subscription is created. The route answers that handshake.
+- Each subscription carries its own random `clientState`, which is its authentication. The route
+  sits outside the session and the CSRF check.
+- Notifications are rate limited apart from the sign-in routes, per subscription and for the
+  whole route. A request over either budget gets a `429` with `Retry-After`.
+- An unknown subscription gets the same answer an accepted notification does.
+- The `clientState` never appears in a response or a log line.
+- Subscriptions are held in memory. After a restart they are opened again on the next pass.
+  A notification lost in between is repaired by the scheduled reconcile.
+
 ## Closing registration
 
 Registration is open by default. Until `config.registrationClosed` is `true`, an instance
@@ -376,8 +420,9 @@ cluster; consult its own documentation for the pod network or source
 address its data plane uses to reach a Service, and verify the resolved
 address changes per client rather than staying fixed before relying on it.
 
-The Google push route has a third, separate budget, kept per notification channel and for
-the whole route rather than per client address. See "Google push notifications" above.
+The Google and Microsoft push routes have a third, separate budget each, kept per
+notification channel or subscription and for the whole route rather than per client address.
+See "Google push notifications" and "Microsoft push notifications" above.
 
 ## The public landing server
 
@@ -549,9 +594,14 @@ for the full list `cmd/calbridge` reads today.
 | `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |
-| `config.webhook.baseUrl` | `WEBHOOK_BASE_URL`, the public HTTPS base URL Google delivers push notifications to. No path, query or credentials. Empty mounts no webhook route. See "Google push notifications" above. | `""` |
+| `config.webhook.baseUrl` | `WEBHOOK_BASE_URL`, the public HTTPS base URL Google and Microsoft deliver push notifications to. No path, query or credentials. Empty mounts no webhook route. See "Google push notifications" and "Microsoft push notifications" above. | `""` |
 | `config.webhook.google.rateLimitBurst` / `config.webhook.google.rateLimitPer` | `GOOGLE_WEBHOOK_RATE_LIMIT_BURST` and `GOOGLE_WEBHOOK_RATE_LIMIT_PER`, the per channel bucket of the push route. A burst of 1 to 100000 and a Go duration of one second to one hour. | `30` / `1m` |
 | `config.webhook.google.globalRateLimitBurst` / `config.webhook.google.globalRateLimitPer` | `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER`, the bucket for the whole push route. A burst of 1 to 1000000 and the same duration range. | `300` / `1m` |
+| `config.webhook.microsoft.rateLimitBurst` / `config.webhook.microsoft.rateLimitPer` | `MICROSOFT_WEBHOOK_RATE_LIMIT_BURST` and `MICROSOFT_WEBHOOK_RATE_LIMIT_PER`, the per subscription bucket of the Microsoft push route. A burst of 1 to 100000 and a Go duration of one second to one hour. | `30` / `1m` |
+| `config.webhook.microsoft.globalRateLimitBurst` / `config.webhook.microsoft.globalRateLimitPer` | `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER`, the bucket for the whole Microsoft push route. A burst of 1 to 1000000 and the same duration range. | `300` / `1m` |
+| `config.googleCalendar.clientId` | `GOOGLE_CALENDAR_CLIENT_ID`, the Google Calendar connection's OAuth client. Empty means no Google connection. See "Google Calendar connection" above. | `""` |
+| `config.microsoftCalendar.clientId` / `config.microsoftCalendar.tenant` | `MICROSOFT_CALENDAR_CLIENT_ID` and `MICROSOFT_CALENDAR_TENANT`, the Microsoft 365 calendar connection's app registration and tenant. Empty client id means no Microsoft connection. See "Microsoft 365 calendar connection" above. | `""` / `""` |
+| `existingSecret.googleCalendarClientSecretKey` / `existingSecret.microsoftCalendarClientSecretKey` | Keys for the two calendar connections' client secrets in that Secret. | `GOOGLE_CALENDAR_CLIENT_SECRET` / `MICROSOFT_CALENDAR_CLIENT_SECRET` |
 | `landing.config.appUrl` | `APP_URL`, the application's own public base URL the landing server links every call to action at. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.name` / `.street` / `.postalCode` / `.city` / `.email` | `OPERATOR_NAME`, `OPERATOR_STREET`, `OPERATOR_POSTAL_CODE`, `OPERATOR_CITY` and `OPERATOR_EMAIL`, the operator the imprint, privacy statement and terms name. Required; no usable default. See "The public landing server" above. | `""` |
 | `landing.config.operator.country` / `.phone` / `.representative` / `.register` / `.vatId` / `.contentResponsible` / `.dataProtection` | `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE` and `OPERATOR_DATA_PROTECTION`. Optional. Empty renders no variable and leaves the line out of the pages. | `""` |
