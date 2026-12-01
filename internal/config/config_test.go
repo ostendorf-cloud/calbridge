@@ -379,6 +379,64 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
+	t.Run("the microsoft webhook budgets have their own defaults", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(nil))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.MicrosoftWebhookRateLimitBurst != 30 || cfg.MicrosoftWebhookRateLimitPer != time.Minute {
+			t.Errorf("per subscription budget = %d per %v, want 30 per 1m",
+				cfg.MicrosoftWebhookRateLimitBurst, cfg.MicrosoftWebhookRateLimitPer)
+		}
+		if cfg.MicrosoftWebhookGlobalRateLimitBurst != 300 || cfg.MicrosoftWebhookGlobalRateLimitPer != time.Minute {
+			t.Errorf("global budget = %d per %v, want 300 per 1m",
+				cfg.MicrosoftWebhookGlobalRateLimitBurst, cfg.MicrosoftWebhookGlobalRateLimitPer)
+		}
+	})
+
+	t.Run("the microsoft webhook budgets are configured apart from google's", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"MICROSOFT_WEBHOOK_RATE_LIMIT_BURST":        "7",
+			"MICROSOFT_WEBHOOK_RATE_LIMIT_PER":          "30s",
+			"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST": "70",
+			"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER":   "2m",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.MicrosoftWebhookRateLimitBurst != 7 || cfg.MicrosoftWebhookRateLimitPer != 30*time.Second {
+			t.Errorf("per subscription budget = %d per %v, want 7 per 30s",
+				cfg.MicrosoftWebhookRateLimitBurst, cfg.MicrosoftWebhookRateLimitPer)
+		}
+		if cfg.MicrosoftWebhookGlobalRateLimitBurst != 70 || cfg.MicrosoftWebhookGlobalRateLimitPer != 2*time.Minute {
+			t.Errorf("global budget = %d per %v, want 70 per 2m",
+				cfg.MicrosoftWebhookGlobalRateLimitBurst, cfg.MicrosoftWebhookGlobalRateLimitPer)
+		}
+		if cfg.GoogleWebhookRateLimitBurst != 30 {
+			t.Errorf("GoogleWebhookRateLimitBurst = %d, want the Google default left alone",
+				cfg.GoogleWebhookRateLimitBurst)
+		}
+	})
+
+	t.Run("a microsoft webhook budget outside its bounds is an error", func(t *testing.T) {
+		t.Parallel()
+
+		for name, env := range map[string]map[string]string{
+			"zero burst":        {"MICROSOFT_WEBHOOK_RATE_LIMIT_BURST": "0"},
+			"short period":      {"MICROSOFT_WEBHOOK_RATE_LIMIT_PER": "100ms"},
+			"zero global burst": {"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST": "0"},
+			"short global":      {"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER": "100ms"},
+		} {
+			if _, err := Load(validEnv(env)); err == nil {
+				t.Errorf("%s: Load() error = nil, want an error", name)
+			}
+		}
+	})
+
 	t.Run("the webhook base URL is https only", func(t *testing.T) {
 		t.Parallel()
 
@@ -579,6 +637,116 @@ func TestLoad(t *testing.T) {
 				}
 
 				if strings.Contains(err.Error(), "a-calendar-secret") {
+					t.Fatalf("Load() error = %v, want it never to carry a client secret's value", err)
+				}
+			})
+		}
+	})
+
+	t.Run("no Microsoft calendar client is configured by default", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(nil))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.MicrosoftCalendar.Configured() || cfg.MicrosoftCalendar != (MicrosoftCalendar{}) {
+			t.Errorf("MicrosoftCalendar = %+v, want the zero value", cfg.MicrosoftCalendar)
+		}
+	})
+
+	t.Run("a Microsoft calendar client takes its redirect URL from the base URL", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"AUTH_BASE_URL":                    "https://calbridge.example.com/",
+			"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
+			"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
+			"MICROSOFT_CALENDAR_TENANT":        "contoso.example.com",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+
+		want := MicrosoftCalendar{
+			ClientID:     "a-graph-client",
+			ClientSecret: "a-graph-secret",
+			Tenant:       "contoso.example.com",
+			RedirectURL:  "https://calbridge.example.com/api/v1/connections/microsoft/callback",
+		}
+		if cfg.MicrosoftCalendar != want {
+			t.Errorf("MicrosoftCalendar = %+v, want %+v", cfg.MicrosoftCalendar, want)
+		}
+		if len(cfg.AuthProviders) != 0 {
+			t.Errorf("AuthProviders = %v, want the calendar client kept apart from sign-in", cfg.AuthProviders)
+		}
+	})
+
+	t.Run("a Microsoft calendar client secret may come from a file", func(t *testing.T) {
+		t.Parallel()
+
+		secretFile := filepath.Join(t.TempDir(), "graph-client-secret")
+		if err := os.WriteFile(secretFile, []byte("a-graph-secret\n"), 0o600); err != nil {
+			t.Fatalf("write the secret file: %v", err)
+		}
+
+		cfg, err := Load(validEnv(map[string]string{
+			"AUTH_BASE_URL":                         "https://calbridge.example.com",
+			"MICROSOFT_CALENDAR_CLIENT_ID":          "a-graph-client",
+			"MICROSOFT_CALENDAR_CLIENT_SECRET_FILE": secretFile,
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+
+		if cfg.MicrosoftCalendar.ClientSecret != "a-graph-secret" || cfg.MicrosoftCalendar.Tenant != "" {
+			t.Fatalf("MicrosoftCalendar = %+v, want the secret from the file and no tenant", cfg.MicrosoftCalendar)
+		}
+	})
+
+	t.Run("Microsoft calendar configuration refusals", func(t *testing.T) {
+		t.Parallel()
+
+		tests := map[string]map[string]string{
+			"a client id with no secret": {
+				"AUTH_BASE_URL":                "https://calbridge.example.com",
+				"MICROSOFT_CALENDAR_CLIENT_ID": "a-graph-client",
+			},
+			"a secret with no client id": {
+				"AUTH_BASE_URL":                    "https://calbridge.example.com",
+				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
+			},
+			"a tenant with no client": {
+				"AUTH_BASE_URL":             "https://calbridge.example.com",
+				"MICROSOFT_CALENDAR_TENANT": "common",
+			},
+			"a client with no base url": {
+				"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
+				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
+			},
+			"a client with a base url carrying a path": {
+				"AUTH_BASE_URL":                    "https://calbridge.example.com/app",
+				"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
+				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
+			},
+			"a tenant that is not a path segment": {
+				"AUTH_BASE_URL":                    "https://calbridge.example.com",
+				"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
+				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
+				"MICROSOFT_CALENDAR_TENANT":        "../common",
+			},
+		}
+
+		for name, overrides := range tests {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				_, err := Load(validEnv(overrides))
+				if err == nil {
+					t.Fatal("Load() error = nil, want a refusal")
+				}
+
+				if strings.Contains(err.Error(), "a-graph-secret") {
 					t.Fatalf("Load() error = %v, want it never to carry a client secret's value", err)
 				}
 			})

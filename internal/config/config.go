@@ -23,6 +23,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -101,11 +102,20 @@ const (
 //
 // A refused notification costs a delay only: the scheduled reconcile reads
 // the calendar anyway.
+//
+// The Microsoft Graph webhook is the same kind of route and takes the same
+// defaults. It has budgets of its own, so a flood on one provider's route
+// never spends the other's.
 const (
 	defaultGoogleWebhookRateLimitBurst       = 30
 	defaultGoogleWebhookRateLimitPer         = time.Minute
 	defaultGoogleWebhookGlobalRateLimitBurst = 300
 	defaultGoogleWebhookGlobalRateLimitPer   = time.Minute
+
+	defaultMicrosoftWebhookRateLimitBurst       = 30
+	defaultMicrosoftWebhookRateLimitPer         = time.Minute
+	defaultMicrosoftWebhookGlobalRateLimitBurst = 300
+	defaultMicrosoftWebhookGlobalRateLimitPer   = time.Minute
 )
 
 // The reconcile interval bounds. A pass reads both calendars of every edge
@@ -202,6 +212,15 @@ type Config struct {
 	GoogleWebhookGlobalRateLimitBurst int
 	GoogleWebhookGlobalRateLimitPer   time.Duration
 
+	// MicrosoftWebhookRateLimitBurst and MicrosoftWebhookRateLimitPer
+	// configure the per subscription token bucket of the Microsoft Graph
+	// webhook. The Global pair is the bucket the whole route shares. They
+	// are separate from the Google pair on purpose.
+	MicrosoftWebhookRateLimitBurst       int
+	MicrosoftWebhookRateLimitPer         time.Duration
+	MicrosoftWebhookGlobalRateLimitBurst int
+	MicrosoftWebhookGlobalRateLimitPer   time.Duration
+
 	// ReconcileInterval is how often internal/mirror runs a full pass
 	// over every user's edges. It is the floor under every edge: a
 	// change reaches its target within this interval, whether or not
@@ -264,6 +283,12 @@ type Config struct {
 	// different consent screen. The zero value means no Google Calendar
 	// connection is offered.
 	GoogleCalendar GoogleCalendar
+
+	// MicrosoftCalendar is the OAuth client calbridge connects a
+	// Microsoft 365 calendar with. Like GoogleCalendar it is kept apart
+	// from the sign-in entry of AuthProviders. The zero value means no
+	// Microsoft connection is offered.
+	MicrosoftCalendar MicrosoftCalendar
 }
 
 // googleConnectionCallbackPath is the route Google sends the browser back
@@ -290,6 +315,37 @@ type GoogleCalendar struct {
 
 // Configured reports whether the Google Calendar connector is wired.
 func (g GoogleCalendar) Configured() bool { return g.ClientID != "" }
+
+// microsoftConnectionCallbackPath is the route Microsoft sends the browser
+// back to once a person has consented to calendar access. It is appended
+// to AuthBaseURL, and internal/httpapi mounts the same path.
+const microsoftConnectionCallbackPath = "/api/v1/connections/microsoft/callback"
+
+// MicrosoftCalendar is the client registration of the Microsoft Graph
+// calendar connector. ClientSecret follows the same _FILE convention as
+// every other secret here and must never be logged or put into an error.
+type MicrosoftCalendar struct {
+	// ClientID is this application's client at the Microsoft identity
+	// platform. Empty means the connector is not wired and no connection
+	// is offered.
+	ClientID string
+
+	// ClientSecret authenticates the code exchange and every refresh.
+	ClientSecret string
+
+	// Tenant is the authority: a tenant id, a verified domain, or one of
+	// organizations, common and consumers. Empty selects organizations,
+	// which admits work and school accounts only.
+	Tenant string
+
+	// RedirectURL is AuthBaseURL plus the connection callback path. It
+	// has to match what is registered for the app exactly. Empty whenever
+	// ClientID is empty.
+	RedirectURL string
+}
+
+// Configured reports whether the Microsoft calendar connector is wired.
+func (m MicrosoftCalendar) Configured() bool { return m.ClientID != "" }
 
 // AuthProvider is one sign-in provider's client registration.
 // ClientSecret follows the same _FILE convention every other secret
@@ -378,6 +434,15 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.GoogleWebhookGlobalRateLimitPer = l.Duration(
 		"GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_PER", defaultGoogleWebhookGlobalRateLimitPer, time.Second, time.Hour)
 
+	cfg.MicrosoftWebhookRateLimitBurst = l.Int(
+		"MICROSOFT_WEBHOOK_RATE_LIMIT_BURST", defaultMicrosoftWebhookRateLimitBurst, 1, 100_000)
+	cfg.MicrosoftWebhookRateLimitPer = l.Duration(
+		"MICROSOFT_WEBHOOK_RATE_LIMIT_PER", defaultMicrosoftWebhookRateLimitPer, time.Second, time.Hour)
+	cfg.MicrosoftWebhookGlobalRateLimitBurst = l.Int(
+		"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST", defaultMicrosoftWebhookGlobalRateLimitBurst, 1, 1_000_000)
+	cfg.MicrosoftWebhookGlobalRateLimitPer = l.Duration(
+		"MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER", defaultMicrosoftWebhookGlobalRateLimitPer, time.Second, time.Hour)
+
 	webhookBaseURL := strings.TrimSuffix(strings.TrimSpace(l.String("WEBHOOK_BASE_URL", "")), "/")
 	fail(checkWebhookBaseURL(webhookBaseURL))
 	cfg.WebhookBaseURL = webhookBaseURL
@@ -397,6 +462,10 @@ func Load(getenv func(string) string) (Config, error) {
 	googleCalendar, err := loadGoogleCalendar(l, cfg.AuthBaseURL)
 	fail(err)
 	cfg.GoogleCalendar = googleCalendar
+
+	microsoftCalendar, err := loadMicrosoftCalendar(l, cfg.AuthBaseURL)
+	fail(err)
+	cfg.MicrosoftCalendar = microsoftCalendar
 
 	publicSiteURL := strings.TrimSuffix(strings.TrimSpace(l.String("PUBLIC_SITE_URL", "")), "/")
 	fail(checkPublicSiteURL(publicSiteURL))
@@ -488,6 +557,53 @@ func loadGoogleCalendar(l *envconf.Loader, baseURL string) (GoogleCalendar, erro
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
 		RedirectURL:  baseURL + googleConnectionCallbackPath,
+	}, nil
+}
+
+// tenantPattern is what a tenant segment may be: one of the well known
+// names, a tenant id or a verified domain. The segment goes into the
+// authority URL's path, so nothing else is let through. The connector
+// applies the same rule, and checking it here turns a bad value into a
+// startup error instead of a connection that never works.
+var tenantPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
+
+// loadMicrosoftCalendar reads the Microsoft calendar client registration.
+// It is configured by its client id like the Google one: empty means no
+// connection is offered, and a half-set pair is reported. A configured
+// client needs AUTH_BASE_URL, because the redirect URL is compared
+// literally.
+//
+// No error here carries a secret's value.
+func loadMicrosoftCalendar(l *envconf.Loader, baseURL string) (MicrosoftCalendar, error) {
+	clientID := strings.TrimSpace(l.String("MICROSOFT_CALENDAR_CLIENT_ID", ""))
+	clientSecret := l.SecretOrFile("MICROSOFT_CALENDAR_CLIENT_SECRET")
+	tenant := strings.TrimSpace(l.String("MICROSOFT_CALENDAR_TENANT", ""))
+
+	switch {
+	case clientID == "" && clientSecret == "" && tenant == "":
+		return MicrosoftCalendar{}, nil
+	case clientID == "" && clientSecret == "":
+		return MicrosoftCalendar{}, errors.New("MICROSOFT_CALENDAR_TENANT is set without MICROSOFT_CALENDAR_CLIENT_ID")
+	case clientID == "":
+		return MicrosoftCalendar{}, errors.New("MICROSOFT_CALENDAR_CLIENT_SECRET is set without MICROSOFT_CALENDAR_CLIENT_ID")
+	case clientSecret == "":
+		return MicrosoftCalendar{}, errors.New("MICROSOFT_CALENDAR_CLIENT_SECRET is required once MICROSOFT_CALENDAR_CLIENT_ID is set")
+	}
+
+	if tenant != "" && !tenantPattern.MatchString(tenant) {
+		return MicrosoftCalendar{}, errors.New(
+			"MICROSOFT_CALENDAR_TENANT: must be a tenant id, a verified domain, or organizations, common or consumers")
+	}
+
+	if err := checkAuthBaseURL(baseURL); err != nil {
+		return MicrosoftCalendar{}, fmt.Errorf("the Microsoft calendar client needs it: %w", err)
+	}
+
+	return MicrosoftCalendar{
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		Tenant:       tenant,
+		RedirectURL:  baseURL + microsoftConnectionCallbackPath,
 	}, nil
 }
 

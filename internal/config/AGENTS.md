@@ -13,7 +13,16 @@ govue's `envconf`.
   connector's own OAuth client. They are separate from the `AUTH_GOOGLE_*` sign-in client. A
   half-set pair is an error. A configured client needs a valid `AUTH_BASE_URL`, and the redirect
   URL is derived from it.
-- `WEBHOOK_BASE_URL` is the public HTTPS base URL Google delivers push notifications to. It is
+- `MICROSOFT_CALENDAR_CLIENT_ID` and `MICROSOFT_CALENDAR_CLIENT_SECRET` (or `_FILE`) are the
+  Microsoft Graph connector's own OAuth client. They are separate from the `AUTH_MICROSOFT_*`
+  sign-in client.
+  - `MICROSOFT_CALENDAR_TENANT` is optional. Empty selects `organizations`. A value must be a
+    tenant id, a verified domain, or `organizations`, `common` or `consumers`.
+  - A half-set pair, or a tenant with no client, is an error.
+  - A configured client needs a valid `AUTH_BASE_URL`. The redirect URL is derived from it, so no
+    variable names it.
+- `WEBHOOK_BASE_URL` is the public HTTPS base URL Google and Microsoft Graph deliver push
+  notifications to. It is
   empty by default, which leaves push off.
   - It accepts `https://host` and nothing else: no other scheme, path, query or credentials. A
     trailing slash is trimmed.
@@ -22,5 +31,8 @@ govue's `envconf`.
 - `GOOGLE_WEBHOOK_RATE_LIMIT_BURST` and `_PER` size the push route's per channel bucket.
   `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and `_PER` size the bucket for the whole route.
   They are separate from `RATE_LIMIT_*`, so tuning a login budget never touches push.
+- `MICROSOFT_WEBHOOK_RATE_LIMIT_BURST`, `_PER`, `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and
+  `_PER` do the same for the Graph route, with the same defaults and bounds. They are separate
+  from the Google budgets.
 - `REGISTRATION_CLOSED` is a boolean and defaults to false, so registration is open. See
   `internal/auth/AGENTS.md`.
