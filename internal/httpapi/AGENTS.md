@@ -14,12 +14,13 @@
   the token routes under `/api/v1/tokens`. Their rules are in `internal/mcp/AGENTS.md`.
 - `webhook.go` carries the Google push endpoint, `POST /api/v1/hooks/google`. It is mounted only
   when `Deps.GooglePush` is set, and only with a rate limit budget in `Deps.GoogleWebhookLimits`.
-- `connections.go` carries the connection API: `POST /api/v1/connections/google/start`,
-  `GET .../google/callback` and `DELETE /api/v1/connections/{id}`. They are mounted only when
-  `Deps.Connections` is set.
-  - The flow state lives in the signed login cookie, next to the user id and the PKCE verifier.
-    The callback reads it once, compares the state in constant time, refuses a flow with no
-    verifier and refuses a session of another user.
+- `connections.go` carries the connection API: `POST /api/v1/connections/{google,microsoft}/start`,
+  `GET .../{google,microsoft}/callback` and `DELETE /api/v1/connections/{id}`. They are mounted
+  only when `Deps.Connections` is set. A provider with no connector answers 404 at its start route.
+  - The flow state lives in the signed login cookie, next to the user id, the provider and the
+    PKCE verifier. The callback reads it once, compares the state in constant time, refuses a
+    flow with no verifier, refuses a flow another provider started and refuses a session of
+    another user.
   - Every callback outcome is a 303 to `/?connection=<word>`. No provider text reaches the address.
   - A delete answers 409 while an edge or a share names a calendar of the connection.
 - `webhook_microsoft.go` carries `POST /api/v1/hooks/microsoft`, mounted only with
@@ -38,8 +39,6 @@
   takes the limiter as an argument, so no code path mounts the route without one.
 
 ## Rules in graph.go
-
-The file's own doc comment writes them out.
 
 - Every handler reaches the store only through `inUserScope`. Row level security, not a
   conditional, bounds a read.
@@ -97,4 +96,5 @@ The file's own doc comment writes them out.
     its subscription's bucket, and one over it is dropped.
   - An empty id or one above 128 bytes shares one bucket. That keeps the key set bounded.
   - Google reads `GOOGLE_WEBHOOK_RATE_LIMIT_*` and `GOOGLE_WEBHOOK_GLOBAL_RATE_LIMIT_*`, see
-    `internal/config/AGENTS.md`. Microsoft has no variables yet, the caller sets the `Deps` field.
+    `internal/config/AGENTS.md`. Microsoft reads `MICROSOFT_WEBHOOK_RATE_LIMIT_*` and
+    `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_*` the same way, and `cmd/calbridge` sets the `Deps` field.

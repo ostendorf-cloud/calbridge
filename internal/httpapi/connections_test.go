@@ -19,6 +19,8 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/httpapi"
 	"github.com/ostendorf-cloud/calbridge/internal/mirror"
 	"github.com/ostendorf-cloud/calbridge/internal/provider"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
+	"github.com/ostendorf-cloud/calbridge/internal/provider/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/storagetest"
 )
@@ -43,9 +45,14 @@ type fakeConnections struct {
 	connectCodes     []string
 	connectVerifiers []string
 	disconnected     []uuid.UUID
+
+	// authProviders and connectProviders record which provider each call
+	// named, so a test sees a route reach the right connector.
+	authProviders    []provider.ID
+	connectProviders []provider.ID
 }
 
-func (f *fakeConnections) NewVerifier() (string, error) {
+func (f *fakeConnections) NewVerifier(provider.ID) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -58,7 +65,7 @@ func (f *fakeConnections) NewVerifier() (string, error) {
 	return fmt.Sprintf("verifier-%d", f.issued), nil
 }
 
-func (f *fakeConnections) AuthURL(state, verifier string) (string, error) {
+func (f *fakeConnections) AuthURL(id provider.ID, state, verifier string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -66,16 +73,23 @@ func (f *fakeConnections) AuthURL(state, verifier string) (string, error) {
 		return "", f.authErr
 	}
 
+	f.authProviders = append(f.authProviders, id)
 	f.states = append(f.states, state)
 	f.authVerifiers = append(f.authVerifiers, verifier)
 
 	return "https://consent.example.com/auth?state=" + url.QueryEscape(state), nil
 }
 
-func (f *fakeConnections) Connect(_ context.Context, userID uuid.UUID, code, verifier string) (storage.Connection, error) {
+func (f *fakeConnections) Connect(
+	_ context.Context,
+	id provider.ID,
+	userID uuid.UUID,
+	code, verifier string,
+) (storage.Connection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	f.connectProviders = append(f.connectProviders, id)
 	f.connectUsers = append(f.connectUsers, userID)
 	f.connectCodes = append(f.connectCodes, code)
 	f.connectVerifiers = append(f.connectVerifiers, verifier)
@@ -160,6 +174,73 @@ func (h *connectionHarness) callback(t *testing.T, client *http.Client, query ur
 	t.Helper()
 
 	return do(t, client, http.MethodGet, h.baseURL+httpapi.GoogleConnectionCallbackPath+"?"+query.Encode(), "", "")
+}
+
+// startMicrosoft is start for the Microsoft route.
+func (h *connectionHarness) startMicrosoft(t *testing.T) string {
+	t.Helper()
+
+	resp := do(t, h.owner.client, http.MethodPost, h.baseURL+httpapi.MicrosoftConnectionStartPath, "", h.owner.csrf)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("start status = %d, want %d", resp.StatusCode, http.StatusOK)
+	}
+
+	return h.fake.lastState(t)
+}
+
+// callbackMicrosoft is callback for the Microsoft route.
+func (h *connectionHarness) callbackMicrosoft(t *testing.T, query url.Values) *http.Response {
+	t.Helper()
+
+	return do(t, h.owner.client, http.MethodGet, h.baseURL+httpapi.MicrosoftConnectionCallbackPath+"?"+query.Encode(), "", "")
+}
+
+func TestMicrosoftConnection(t *testing.T) {
+	serial(t)
+
+	t.Run("each route reaches the connector of its own provider", func(t *testing.T) {
+		h := newConnectionHarness(t)
+
+		state := h.startMicrosoft(t)
+		wantRedirect(t, h.callbackMicrosoft(t, url.Values{"state": {state}, "code": {"the-code"}}), "connected")
+
+		if len(h.fake.authProviders) != 1 || h.fake.authProviders[0] != microsoft.ID ||
+			len(h.fake.connectProviders) != 1 || h.fake.connectProviders[0] != microsoft.ID {
+			t.Errorf("consent saw %v and the exchange %v, want the Microsoft connector at both",
+				h.fake.authProviders, h.fake.connectProviders)
+		}
+
+		state = h.start(t)
+		wantRedirect(t, h.callback(t, h.owner.client, url.Values{"state": {state}, "code": {"the-code"}}), "connected")
+
+		if last := h.fake.connectProviders[len(h.fake.connectProviders)-1]; last != google.ID {
+			t.Errorf("the Google route reached the %q connector", last)
+		}
+	})
+
+	t.Run("a flow one provider started is refused at the other's callback", func(t *testing.T) {
+		h := newConnectionHarness(t)
+
+		state := h.start(t)
+		wantRedirect(t, h.callbackMicrosoft(t, url.Values{"state": {state}, "code": {"c"}}), "failed")
+
+		state = h.startMicrosoft(t)
+		wantRedirect(t, h.callback(t, h.owner.client, url.Values{"state": {state}, "code": {"c"}}), "failed")
+
+		if got := h.fake.connects(); got != 0 {
+			t.Errorf("Connect ran %d times, want none", got)
+		}
+	})
+
+	t.Run("a provider with no connector answers not found at its start route", func(t *testing.T) {
+		h := newConnectionHarness(t)
+		h.fake.authErr = mirror.ErrNoOAuth
+
+		resp := do(t, h.owner.client, http.MethodPost, h.baseURL+httpapi.MicrosoftConnectionStartPath, "", h.owner.csrf)
+		if got := readRefusal(t, resp).status; got != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", got, http.StatusNotFound)
+		}
+	})
 }
 
 func wantRedirect(t *testing.T, resp *http.Response, outcome string) {

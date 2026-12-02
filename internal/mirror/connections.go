@@ -19,7 +19,14 @@ import (
 var (
 	// ErrNoOAuth is returned when the service has no connector that signs
 	// in through a consent screen, so there is nothing to connect.
-	ErrNoOAuth = errors.New("no oauth connector is configured")
+	ErrNoOAuth = errors.New("no oauth connector is configured for the provider")
+
+	// ErrGrantRemains is what an OAuth implementation wraps when ending the
+	// grant is not something the provider's API offers. The credential is
+	// dropped on this side and the grant ends when the person removes the
+	// application's access in their account. A disconnect treats it as
+	// done.
+	ErrGrantRemains = errors.New("the provider keeps the grant until the account owner removes it")
 
 	// ErrConsentIncomplete is what an OAuth implementation wraps when the
 	// person finished the consent screen without granting what calbridge
@@ -38,8 +45,11 @@ const (
 )
 
 // OAuth is the connector side of a connection made through a consent
-// screen. cmd/calbridge adapts the Google connector to it, so this package
-// holds no provider's types.
+// screen. cmd/calbridge adapts the Google and Microsoft connectors to it,
+// so this package holds no provider's types.
+//
+// Revoke may return an error wrapping ErrGrantRemains once it has dropped
+// everything this side holds.
 type OAuth interface {
 	// Provider is the id the connector is registered under, which is also
 	// the provider of the connections it makes.
@@ -66,14 +76,16 @@ type OAuth interface {
 	Revoke(ctx context.Context, cred provider.Credential) error
 }
 
-// NewVerifier returns the PKCE code verifier of a new consent flow. The
-// caller signs it into the cookie beside the state.
-func (s *Service) NewVerifier() (string, error) {
-	if s.oauth == nil {
+// NewVerifier returns the PKCE code verifier of a new consent flow with
+// the given provider. The caller signs it into the cookie beside the
+// state. A provider with no OAuth connector returns ErrNoOAuth.
+func (s *Service) NewVerifier(id provider.ID) (string, error) {
+	oauth, ok := s.oauth[id]
+	if !ok {
 		return "", ErrNoOAuth
 	}
 
-	verifier, err := s.oauth.NewVerifier()
+	verifier, err := oauth.NewVerifier()
 	if err != nil {
 		return "", fmt.Errorf("create a code verifier: %w", err)
 	}
@@ -83,12 +95,13 @@ func (s *Service) NewVerifier() (string, error) {
 
 // AuthURL returns the consent address for a flow the caller has signed
 // state and verifier into a cookie for.
-func (s *Service) AuthURL(state, verifier string) (string, error) {
-	if s.oauth == nil {
+func (s *Service) AuthURL(id provider.ID, state, verifier string) (string, error) {
+	oauth, ok := s.oauth[id]
+	if !ok {
 		return "", ErrNoOAuth
 	}
 
-	url, err := s.oauth.AuthURL(state, verifier)
+	url, err := oauth.AuthURL(state, verifier)
 	if err != nil {
 		return "", fmt.Errorf("build the consent address: %w", err)
 	}
@@ -107,31 +120,37 @@ func (s *Service) AuthURL(state, verifier string) (string, error) {
 //
 // A connection that could not be stored is revoked again, so a failed
 // callback leaves no grant at the provider that nothing here knows about.
-func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code, verifier string) (storage.Connection, error) {
-	if s.oauth == nil {
+func (s *Service) Connect(
+	ctx context.Context,
+	id provider.ID,
+	userID uuid.UUID,
+	code, verifier string,
+) (storage.Connection, error) {
+	oauth, ok := s.oauth[id]
+	if !ok {
 		return storage.Connection{}, ErrNoOAuth
 	}
 
-	credential, err := s.oauth.Exchange(ctx, code, verifier)
+	credential, err := oauth.Exchange(ctx, code, verifier)
 	if err != nil {
 		return storage.Connection{}, fmt.Errorf("exchange the authorisation code: %w", err)
 	}
 
-	found, err := s.oauth.Calendars(ctx, credential)
+	found, err := oauth.Calendars(ctx, credential)
 	if err != nil {
-		s.revokeQuietly(ctx, credential)
+		s.revokeQuietly(ctx, oauth, credential)
 
 		return storage.Connection{}, fmt.Errorf("discover the calendars: %w", err)
 	}
 
-	stored, err := s.oauth.Encode(credential)
+	stored, err := oauth.Encode(credential)
 	if err != nil {
-		s.revokeQuietly(ctx, credential)
+		s.revokeQuietly(ctx, oauth, credential)
 
 		return storage.Connection{}, fmt.Errorf("encode the credential: %w", err)
 	}
 
-	name := s.oauth.Label()
+	name := oauth.Label()
 
 	for _, calendar := range found {
 		if calendar.Primary && calendar.Name != "" {
@@ -144,7 +163,7 @@ func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code, verifier 
 	if err := s.store.WithUser(ctx, userID, func(ctx context.Context) error {
 		connection, err := s.store.Connections().Create(ctx, storage.Connection{
 			UserID:      userID,
-			Provider:    storage.ConnectionProvider(s.oauth.Provider()),
+			Provider:    storage.ConnectionProvider(oauth.Provider()),
 			DisplayName: name,
 			Credentials: stored,
 		})
@@ -176,7 +195,7 @@ func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code, verifier 
 
 		return nil
 	}); err != nil {
-		s.revokeQuietly(ctx, credential)
+		s.revokeQuietly(ctx, oauth, credential)
 
 		return storage.Connection{}, err
 	}
@@ -187,11 +206,21 @@ func (s *Service) Connect(ctx context.Context, userID uuid.UUID, code, verifier 
 // revokeQuietly ends a grant nothing stored. It runs on a context the
 // request cannot cancel, since the request may be what failed, and it only
 // logs: the caller already has an error to report.
-func (s *Service) revokeQuietly(ctx context.Context, credential provider.Credential) {
+//
+// A provider that cannot end a grant from here answers ErrGrantRemains.
+// That is logged at info level: the grant stays at the provider until the
+// person removes it there, and no retry changes that.
+func (s *Service) revokeQuietly(ctx context.Context, oauth OAuth, credential provider.Credential) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
 	defer cancel()
 
-	if err := s.oauth.Revoke(ctx, credential); err != nil {
+	err := oauth.Revoke(ctx, credential)
+
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrGrantRemains):
+		s.log.Info("a grant that could not be stored stays at the provider", "provider", oauth.Provider())
+	default:
 		s.log.Warn("revoke a grant that could not be stored", "reason", reason(err))
 	}
 }
@@ -236,16 +265,25 @@ func (s *Service) Disconnect(ctx context.Context, userID, connectionID uuid.UUID
 		}
 	}
 
-	if s.oauth != nil && connector.ID() == s.oauth.Provider() {
+	if oauth, ok := s.oauth[connector.ID()]; ok {
 		// A provider that no longer accepts the credential has nothing
 		// left to revoke: the grant is gone already, and holding the row
 		// back would leave the person unable to remove the account.
-		if err := s.oauth.Revoke(ctx, credential); err != nil {
-			if !errors.Is(err, provider.ErrCredentialRejected) {
-				return fmt.Errorf("revoke the connection %s: %w", connectionID, err)
-			}
+		//
+		// A provider with no revocation call has dropped what this side
+		// held and keeps the grant. That is as done as this side can make
+		// it, so the rows go and the grant is noted.
+		err := oauth.Revoke(ctx, credential)
 
+		switch {
+		case err == nil:
+		case errors.Is(err, provider.ErrCredentialRejected):
 			s.log.Info("the grant of a connection was already gone", "connection", connectionID)
+		case errors.Is(err, ErrGrantRemains):
+			s.log.Info("the grant of a removed connection stays at the provider until its owner ends it",
+				"connection", connectionID, "provider", connector.ID())
+		default:
+			return fmt.Errorf("revoke the connection %s: %w", connectionID, err)
 		}
 	}
 

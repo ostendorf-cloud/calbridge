@@ -30,6 +30,10 @@ type fakeOAuth struct {
 	encodeErr   error
 	revokeErr   error
 
+	// id is the provider the fake answers for. Empty is the provider of
+	// providertest.
+	id provider.ID
+
 	authState        string
 	authVerifier     string
 	exchangeCode     string
@@ -40,7 +44,13 @@ type fakeOAuth struct {
 // fakeVerifier is the code verifier the fake connector hands out.
 const fakeVerifier = "fake-verifier"
 
-func (*fakeOAuth) Provider() provider.ID { return providertest.ProviderID }
+func (f *fakeOAuth) Provider() provider.ID {
+	if f.id != "" {
+		return f.id
+	}
+
+	return providertest.ProviderID
+}
 
 func (*fakeOAuth) Label() string { return "Fake Calendar" }
 
@@ -92,6 +102,19 @@ func newOAuthService(
 	oauth mirror.OAuth,
 	pusher mirror.Pusher,
 	logs *logBuffer,
+) *mirror.Service {
+	t.Helper()
+
+	return newOAuthServiceFor(t, w, pusher, logs, oauth)
+}
+
+// newOAuthServiceFor builds a service that offers every given connector.
+func newOAuthServiceFor(
+	t *testing.T,
+	w *world,
+	pusher mirror.Pusher,
+	logs *logBuffer,
+	oauth ...mirror.OAuth,
 ) *mirror.Service {
 	t.Helper()
 
@@ -152,7 +175,7 @@ func TestService_AuthURL(t *testing.T) {
 		oauth := &fakeOAuth{}
 		service := newOAuthService(t, newWorld(t), oauth, nil, nil)
 
-		got, err := service.AuthURL("abc", "the-verifier")
+		got, err := service.AuthURL(providertest.ProviderID, "abc", "the-verifier")
 		if err != nil {
 			t.Fatalf("AuthURL() error = %v", err)
 		}
@@ -171,7 +194,7 @@ func TestService_AuthURL(t *testing.T) {
 
 		service := newOAuthService(t, newWorld(t), &fakeOAuth{}, nil, nil)
 
-		got, err := service.NewVerifier()
+		got, err := service.NewVerifier(providertest.ProviderID)
 		if err != nil {
 			t.Fatalf("NewVerifier() error = %v", err)
 		}
@@ -196,15 +219,17 @@ func TestService_AuthURL(t *testing.T) {
 			t.Fatalf("mirror.New() error = %v", err)
 		}
 
-		if _, err := plain.NewVerifier(); !errors.Is(err, mirror.ErrNoOAuth) {
+		if _, err := plain.NewVerifier(providertest.ProviderID); !errors.Is(err, mirror.ErrNoOAuth) {
 			t.Errorf("NewVerifier() error = %v, want ErrNoOAuth", err)
 		}
 
-		if _, err := plain.AuthURL("abc", "verifier"); !errors.Is(err, mirror.ErrNoOAuth) {
+		if _, err := plain.AuthURL(providertest.ProviderID, "abc", "verifier"); !errors.Is(err, mirror.ErrNoOAuth) {
 			t.Errorf("AuthURL() error = %v, want ErrNoOAuth", err)
 		}
 
-		if _, err := plain.Connect(context.Background(), w.grantee, "code", "verifier"); !errors.Is(err, mirror.ErrNoOAuth) {
+		if _, err := plain.Connect(
+			context.Background(), providertest.ProviderID, w.grantee, "code", "verifier",
+		); !errors.Is(err, mirror.ErrNoOAuth) {
 			t.Errorf("Connect() error = %v, want ErrNoOAuth", err)
 		}
 	})
@@ -226,7 +251,8 @@ func TestService_Connect(t *testing.T) {
 
 		user := uuid.New()
 
-		connection, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "the-verifier")
+		connection, err := newOAuthService(t, w, oauth, nil, nil).Connect(
+			ctx, providertest.ProviderID, user, "code", "the-verifier")
 		if err != nil {
 			t.Fatalf("Connect() error = %v", err)
 		}
@@ -270,7 +296,7 @@ func TestService_Connect(t *testing.T) {
 		oauth := &fakeOAuth{exchangeErr: fmt.Errorf("scope: %w", mirror.ErrConsentIncomplete)}
 		user := uuid.New()
 
-		_, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "verifier")
+		_, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, providertest.ProviderID, user, "code", "verifier")
 		if !errors.Is(err, mirror.ErrConsentIncomplete) {
 			t.Fatalf("Connect() error = %v, want ErrConsentIncomplete", err)
 		}
@@ -287,7 +313,9 @@ func TestService_Connect(t *testing.T) {
 		oauth := &fakeOAuth{listErr: errors.New("list refused")}
 		user := uuid.New()
 
-		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, user, "code", "verifier"); err == nil {
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(
+			ctx, providertest.ProviderID, user, "code", "verifier",
+		); err == nil {
 			t.Fatal("Connect() error = nil, want the listing failure")
 		}
 
@@ -300,13 +328,102 @@ func TestService_Connect(t *testing.T) {
 		}
 	})
 
+	t.Run("a grant the provider keeps is logged as such, not as a failed revocation", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		oauth := &fakeOAuth{
+			listErr:   errors.New("list refused"),
+			revokeErr: fmt.Errorf("no revocation call: %w", mirror.ErrGrantRemains),
+		}
+
+		var logs logBuffer
+
+		_, err := newOAuthService(t, w, oauth, nil, &logs).Connect(
+			ctx, providertest.ProviderID, uuid.New(), "code", "verifier")
+		if err == nil {
+			t.Fatal("Connect() error = nil, want the listing failure")
+		}
+
+		if errors.Is(err, mirror.ErrGrantRemains) {
+			t.Errorf("Connect() error = %v, want the listing failure and not the revocation outcome", err)
+		}
+
+		got := logs.String()
+		if !strings.Contains(got, "stays at the provider") || strings.Contains(got, "level=WARN") {
+			t.Errorf("the log must note the kept grant and carry no warning:\n%s", got)
+		}
+	})
+
+	t.Run("routes to the connector of the named provider", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		mine := &fakeOAuth{calendars: []provider.Calendar{{ID: "mine", Name: "Mine"}}}
+		other := &fakeOAuth{id: "other", calendars: []provider.Calendar{{ID: "theirs", Name: "Theirs"}}}
+		user := uuid.New()
+
+		service := newOAuthServiceFor(t, w, nil, nil, mine, other)
+
+		url, err := service.AuthURL("other", "abc", "the-verifier")
+		if err != nil {
+			t.Fatalf("AuthURL() error = %v", err)
+		}
+
+		if other.authState != "abc" || mine.authState != "" || !strings.Contains(url, "state=abc") {
+			t.Errorf("AuthURL reached the wrong connector: other saw %q, mine saw %q", other.authState, mine.authState)
+		}
+
+		connection, err := service.Connect(ctx, "other", user, "code", "the-verifier")
+		if err != nil {
+			t.Fatalf("Connect() error = %v", err)
+		}
+
+		if connection.Provider != "other" {
+			t.Errorf("Provider = %q, want the connector's own id", connection.Provider)
+		}
+
+		if other.exchangeCode != "code" || mine.exchangeCode != "" {
+			t.Errorf("Exchange reached the wrong connector: other saw %q, mine saw %q",
+				other.exchangeCode, mine.exchangeCode)
+		}
+
+		if _, err := service.NewVerifier("unknown"); !errors.Is(err, mirror.ErrNoOAuth) {
+			t.Errorf("NewVerifier() error = %v, want ErrNoOAuth for a provider nobody serves", err)
+		}
+	})
+
+	t.Run("two connectors for one provider and a nil connector are refused", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+
+		for name, oauth := range map[string][]mirror.OAuth{
+			"twice": {&fakeOAuth{}, &fakeOAuth{}},
+			"nil":   {nil},
+		} {
+			_, err := mirror.New(mirror.Options{
+				Store:    w.store,
+				Engine:   newFakeEngine(w.store),
+				Binder:   newBinder(t, w),
+				Interval: time.Hour,
+				OAuth:    oauth,
+			})
+			if !errors.Is(err, mirror.ErrIncomplete) {
+				t.Errorf("%s: mirror.New() error = %v, want ErrIncomplete", name, err)
+			}
+		}
+	})
+
 	t.Run("revokes the grant when the credential cannot be encoded", func(t *testing.T) {
 		t.Parallel()
 
 		w := newWorld(t)
 		oauth := &fakeOAuth{encodeErr: errors.New("encode refused")}
 
-		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(ctx, uuid.New(), "code", "verifier"); err == nil {
+		if _, err := newOAuthService(t, w, oauth, nil, nil).Connect(
+			ctx, providertest.ProviderID, uuid.New(), "code", "verifier",
+		); err == nil {
 			t.Fatal("Connect() error = nil, want the encoding failure")
 		}
 
@@ -434,6 +551,56 @@ func TestService_Disconnect(t *testing.T) {
 			if remaining.ID == connection.ID {
 				t.Error("the connection row is still stored")
 			}
+		}
+	})
+
+	t.Run("a provider that keeps the grant does not hold the row back", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		connection, _ := freeConnection(t, w)
+		oauth := &fakeOAuth{revokeErr: fmt.Errorf("no revocation call: %w", mirror.ErrGrantRemains)}
+
+		var logs logBuffer
+
+		if err := newOAuthService(t, w, oauth, nil, &logs).Disconnect(ctx, w.grantee, connection.ID); err != nil {
+			t.Fatalf("Disconnect() error = %v, want the kept grant to count as done", err)
+		}
+
+		connections, calendars := connectionsOf(t, w, w.grantee)
+		for _, remaining := range connections {
+			if remaining.ID == connection.ID {
+				t.Error("the connection row is still stored")
+			}
+		}
+
+		for _, remaining := range calendars {
+			if remaining.ConnectionID == connection.ID {
+				t.Errorf("calendar %s of the connection is still stored", remaining.ID)
+			}
+		}
+
+		if !strings.Contains(logs.String(), "stays at the provider") {
+			t.Errorf("the log must say the grant stays at the provider:\n%s", logs.String())
+		}
+	})
+
+	t.Run("revokes through the connector of the connection's provider", func(t *testing.T) {
+		t.Parallel()
+
+		w := newWorld(t)
+		connection, _ := freeConnection(t, w)
+		mine := &fakeOAuth{}
+		other := &fakeOAuth{id: "other"}
+
+		service := newOAuthServiceFor(t, w, nil, nil, mine, other)
+		if err := service.Disconnect(ctx, w.grantee, connection.ID); err != nil {
+			t.Fatalf("Disconnect() error = %v", err)
+		}
+
+		if mine.revoked != 1 || other.revoked != 0 {
+			t.Errorf("revoked %d and %d times, want the connection's own connector once and the other never",
+				mine.revoked, other.revoked)
 		}
 	})
 
