@@ -40,8 +40,6 @@
 
 ## Rules in graph.go
 
-The file's own doc comment writes them out.
-
 - Every handler reaches the store only through `inUserScope`. Row level security, not a
   conditional, bounds a read.
 - A refusal for a row that does not exist and one for a row the caller may not see are the
