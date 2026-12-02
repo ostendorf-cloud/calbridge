@@ -325,7 +325,7 @@
             },
             "tenant": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9.-]*$",
+              "pattern": "^([A-Za-z0-9][A-Za-z0-9.-]*)?$",
               "description": "MICROSOFT_CALENDAR_TENANT, a tenant id, a verified domain, or one of organizations, common and consumers. Empty by default, which uses the service's own default. Read only once clientId is set."
             }
           }

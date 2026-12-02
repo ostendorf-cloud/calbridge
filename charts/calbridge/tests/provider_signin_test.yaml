@@ -221,6 +221,15 @@ tests:
     asserts:
       - failedTemplate: {}
 
+  - it: refuses a tenant that starts with a dot or a hyphen
+    set:
+      config:
+        microsoftCalendar:
+          clientId: ms-calendar-client-id
+          tenant: ".contoso"
+    asserts:
+      - failedTemplate: {}
+
   - it: honours a custom secret key name for a configured provider
     set:
       config:
