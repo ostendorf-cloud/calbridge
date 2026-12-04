@@ -143,8 +143,11 @@ networkPolicy:
     to: []
 
   # HTTPS egress to the internet, port 443 only. The default lists every
-  # address except the private ranges: RFC 1918, link local (which holds the
-  # cloud metadata endpoint), loopback and the IPv6 equivalents. A calendar
+  # address except the private ranges: RFC 1918, shared address space
+  # (100.64.0.0/10, which some clusters use for pods or services), link local
+  # (which holds the cloud metadata endpoint), loopback and the IPv6
+  # equivalents. The NAT64 prefix 64:ff9b::/96 stays open, so a cluster that
+  # reaches IPv4 hosts through NAT64 keeps working. A calendar
   # server inside the cluster or on a private network is therefore not
   # reachable by default: add it under extraEgress. A list here replaces the
   # default, so an override that keeps the exclusions must repeat them. An
@@ -161,6 +164,7 @@ networkPolicy:
             - 192.168.0.0/16
             - 169.254.0.0/16
             - 127.0.0.0/8
+            - 100.64.0.0/10
       - ipBlock:
           cidr: ::/0
           except:

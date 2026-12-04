@@ -479,14 +479,17 @@ cluster. The defaults are:
 - The application reaches HTTPS, port 443, anywhere on the internet except the private ranges.
   Google, Microsoft, the OIDC providers and the CalDAV hosts users add all sit there.
   `networkPolicy.internet.to` lists the allowed destinations and excludes `10.0.0.0/8`,
-  `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16` and `127.0.0.0/8`, and for IPv6 `fc00::/7`,
-  `fe80::/10` and `::1/128`. The shared address space `100.64.0.0/10` is not excluded. Set
-  `networkPolicy.internet.enabled` to `false` to drop the rule.
+  `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `127.0.0.0/8` and the shared address
+  space `100.64.0.0/10`, and for IPv6 `fc00::/7`, `fe80::/10` and `::1/128`. The NAT64 prefix
+  `64:ff9b::/96` is not excluded, so a cluster that reaches IPv4 hosts through NAT64 keeps
+  working. Set `networkPolicy.internet.enabled` to `false` to drop the rule.
 - The landing server needs DNS only.
 
 Anything else goes in `extraEgress` and `extraIngress` of that workload. The migration Job
 carries the application's name and instance labels, so the application's policy covers it. It
-reaches Postgres and DNS through the same rules.
+reaches Postgres and DNS through the same rules. It runs as a pre-install and pre-upgrade hook:
+on the first install no policy exists yet, and on an upgrade the policy of the previous release
+still applies.
 
 The Google and Microsoft push routes have a third, separate budget each, kept per
 notification channel or subscription and for the whole route rather than per client address.
