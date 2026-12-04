@@ -25,7 +25,10 @@ Installs [calbridge](https://github.com/ostendorf-cloud/calbridge) on a Kubernet
 
 ## Installing
 
+From a checkout, fetch the `ostendorf-netpol` dependency first. See "NetworkPolicy" below.
+
 ```sh
+helm dependency build charts/calbridge
 helm install calbridge charts/calbridge \
   --set existingSecret.name=calbridge-secrets \
   --set config.databaseUrl=postgres://postgres.example.svc:5432/calbridge?sslmode=require \
@@ -399,9 +402,9 @@ reaches with no session (`POST /api/v1/auth/signup`,
 `POST /api/v1/auth/login` and the two provider sign-in routes) and
 `POST /api/v1/grants`, which answers whether an account exists for an
 address. The two have separate budgets, so sharing calendars cannot use
-up what a login needs. `config.trustedProxyCIDRs` is empty by default,
-which is the secure choice: with nothing configured, the resolver trusts
-no proxy and keys every request on its TCP peer.
+up what a login needs. `config.trustedProxyCIDRs` is empty by default.
+With nothing configured, the resolver trusts no proxy and keys every
+request on its TCP peer.
 
 `templates/ingress.yaml` and `templates/httproute.yaml` both route every
 request through the chosen `Ingress` controller or Gateway data plane
@@ -411,14 +414,82 @@ every request alike, not the client. Each budget then ends up shared by
 every client instead of kept one per client, and one client exhausting
 one trips that limit for everyone else too.
 
+Three rules keep the setting safe:
+
+- The render fails when `config.trustedProxyCIDRs` is empty while `ingress.enabled` or
+  `httproute.enabled` is true. The same holds for `mcp.config.trustedProxyCIDRs` and the MCP
+  server's own route. Without a route an empty value stays valid.
+- `values.schema.json` refuses a range with the prefix length 0, `0.0.0.0/0` and `::/0`. A
+  trusted range of every address lets any sender name the client address it likes through
+  `X-Forwarded-For`, which defeats the limiter. The schema does so for both values.
+- The value lists the ingress controller's or Gateway data plane's pods. It does not list the
+  whole pod range. Any pod inside a listed range can send an `X-Forwarded-For` header that the
+  resolver trusts, so a range as wide as the pod network trusts every workload in the cluster.
+
 Set `config.trustedProxyCIDRs` to the address or CIDR range the ingress
 controller's or Gateway data plane's pods send traffic from, as a comma
 separated list, so the resolver trusts the `X-Forwarded-For` entry that
-component appends and recovers the real client address instead. The right
-value depends on the ingress controller or Gateway implementation in the
-cluster; consult its own documentation for the pod network or source
-address its data plane uses to reach a Service, and verify the resolved
-address changes per client rather than staying fixed before relying on it.
+component appends and recovers the real client address instead. A single
+pod address is a valid entry, written as `10.42.1.10/32`, and so is a
+range such as `10.0.0.0/8`. Prefer the narrowest range the controller's
+pods are guaranteed to stay inside. The right value depends on the ingress
+controller or Gateway implementation in the cluster; consult its own
+documentation for the pod network or source address its data plane uses to
+reach a Service, and verify the resolved address changes per client rather
+than staying fixed before relying on it.
+
+The NetworkPolicy below makes the same claim from the network side: only the
+controller's pods may reach the public port at all.
+
+## NetworkPolicy
+
+Each workload renders one `NetworkPolicy`, on by default, from the `ostendorf-netpol` library
+chart. The chart lists it under `dependencies` in `Chart.yaml`, so run `helm dependency build
+charts/calbridge` before a render or an install from a checkout. The policy needs a CNI that
+enforces `NetworkPolicy`. Without one the objects render and do nothing.
+
+| Policy | Selects | Egress by default |
+| --- | --- | --- |
+| `templates/networkpolicy.yaml` | The application's pods and the migration Job's pods | DNS, Postgres, HTTPS to the internet |
+| `templates/landing-networkpolicy.yaml` | The landing server's pods | DNS |
+| `templates/mcp-networkpolicy.yaml` | The MCP server's pods, only while `mcp.enabled` | DNS, Postgres |
+
+Ingress:
+
+- Each policy admits the workload's public port, `service.port`, `landing.service.port` or
+  `mcp.service.port`, from the pods named in that workload's `networkPolicy.ingressController.from`
+  and from nobody else.
+- The render fails when a workload's policy and its route are both on and `from` is empty,
+  since the default deny would drop every request the controller sends. Set `from` to the
+  controller's pods or turn that workload's `networkPolicy.enabled` off.
+- `from` takes the peers Kubernetes defines: `namespaceSelector`, `podSelector` or `ipBlock`.
+  Put the namespace and the pod selector in one peer to require both.
+- No rule admits the admin port. The kubelet's liveness and readiness probes are not subject to a
+  `NetworkPolicy` on the node that runs the pod. A Prometheus scrape of the admin port needs an
+  entry in `networkPolicy.extraIngress`.
+
+Egress is a decision for the cluster owner, because it is where a default cannot know the
+cluster. The defaults are:
+
+- DNS first, to `networkPolicy.dns.to`, the cluster DNS pods in `kube-system`.
+- The application and the MCP server reach Postgres on the port `config.databaseUrl` names, 5432
+  when it names none. The MCP server shares the application's database settings, so it needs the
+  same rule. `networkPolicy.database.to` is empty by default, which opens that port to every
+  destination. Narrow it to the database pods or the database address.
+- The application reaches HTTPS, port 443, anywhere on the internet except the private ranges.
+  Google, Microsoft, the OIDC providers and the CalDAV hosts users add all sit there.
+  `networkPolicy.internet.to` lists the allowed destinations and excludes `10.0.0.0/8`,
+  `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `127.0.0.0/8` and the shared address
+  space `100.64.0.0/10`, and for IPv6 `fc00::/7`, `fe80::/10` and `::1/128`. The NAT64 prefix
+  `64:ff9b::/96` is not excluded, so a cluster that reaches IPv4 hosts through NAT64 keeps
+  working. Set `networkPolicy.internet.enabled` to `false` to drop the rule.
+- The landing server needs DNS only.
+
+Anything else goes in `extraEgress` and `extraIngress` of that workload. The migration Job
+carries the application's name and instance labels, so the application's policy covers it. It
+reaches Postgres and DNS through the same rules. It runs as a pre-install and pre-upgrade hook:
+on the first install no policy exists yet, and on an upgrade the policy of the previous release
+still applies.
 
 The Google and Microsoft push routes have a third, separate budget each, kept per
 notification channel or subscription and for the whole route rather than per client address.
@@ -529,7 +600,12 @@ Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
 - `mcp.config.listenAddr` and `mcp.config.adminListenAddr` must encode the same ports as
   `mcp.service.port` and `mcp.service.adminPort`. The render fails otherwise.
 - `mcp.config.trustedProxyCIDRs` works like `config.trustedProxyCIDRs`. The failed token attempt
-  limit keys on the resolved client address, so set it behind a route.
+  limit keys on the resolved client address. The render fails when it is empty while
+  `mcp.ingress.enabled` or `mcp.httproute.enabled` is true, and the schema refuses a prefix
+  length 0.
+- `mcp.networkPolicy` works like the application's, with DNS and Postgres egress. The render
+  fails when a route is on and `mcp.networkPolicy.ingressController.from` is empty. See
+  "NetworkPolicy" above.
 - `mcp.config.authFailRateLimitBurst` and `mcp.config.authFailRateLimitPer` set that limit. A
   valid token spends nothing.
 - `mcp.config.grantRateLimitBurst` and `mcp.config.grantRateLimitPer` limit the grant tools,
@@ -590,7 +666,13 @@ for the full list `cmd/calbridge` reads today.
 | `migrationJob.enabled` | Run `db/migrations` as a pre-install,pre-upgrade hook Job. See "Migrations" above. | `true` |
 | `migrationJob.databaseUser` | A separate role that applies `db/migrations`, distinct from `config.databaseUser`. Required; no usable default. See "Migrations run as a separate role" above. | `""` |
 | `migrationJob.image.repository` / `migrationJob.image.tag` / `migrationJob.image.digest` | The dbmate image the migration Job runs. | `ghcr.io/amacneil/dbmate` / `2.38.1` / pinned, see `values.yaml` |
-| `config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS`, a comma separated list of CIDRs (or bare addresses). Empty keeps the rate limiters keyed on the TCP peer; see "The rate limits are per client only with trusted proxies configured" above. | `""` |
+| `config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS`, a comma separated list of CIDRs (or bare addresses) naming the ingress controller's or Gateway's pods, not the whole pod range. Required while `ingress.enabled` or `httproute.enabled` is true. The schema refuses a prefix length 0. See "The rate limits are per client only with trusted proxies configured" above. | `""` |
+| `networkPolicy.enabled` | Render the application's `NetworkPolicy`. See "NetworkPolicy" above. | `true` |
+| `networkPolicy.ingressController.from` | Peers allowed to reach `service.port`. Required while the policy and a route are on. | `[]` |
+| `networkPolicy.dns.to` | Destinations of the DNS rule. | cluster DNS pods in `kube-system` |
+| `networkPolicy.database.to` | Destinations of the Postgres rule. Empty opens the port to every destination. | `[]` |
+| `networkPolicy.internet.enabled` / `networkPolicy.internet.to` | The HTTPS 443 rule and its destinations. The defaults exclude the private ranges. | `true` / every address except the private ranges |
+| `networkPolicy.extraIngress` / `networkPolicy.extraEgress` | Rules appended after the chart's own. | `[]` / `[]` |
 | `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |
@@ -607,7 +689,9 @@ for the full list `cmd/calbridge` reads today.
 | `landing.config.operator.country` / `.phone` / `.representative` / `.register` / `.vatId` / `.contentResponsible` / `.dataProtection` | `OPERATOR_COUNTRY`, `OPERATOR_PHONE`, `OPERATOR_REPRESENTATIVE`, `OPERATOR_REGISTER`, `OPERATOR_VAT_ID`, `OPERATOR_CONTENT_RESPONSIBLE` and `OPERATOR_DATA_PROTECTION`. Optional. Empty renders no variable and leaves the line out of the pages. | `""` |
 | `mcp.enabled` | Renders the MCP server's Deployment, Service and ServiceAccount. See "The MCP server" above. | `false` |
 | `mcp.ingress.enabled` / `mcp.httproute.enabled` | The MCP server's own route. Mutually exclusive. | `false` |
-| `mcp.config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS` of the MCP server. | `""` |
+| `mcp.config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS` of the MCP server. Required while `mcp.ingress.enabled` or `mcp.httproute.enabled` is true. The schema refuses a prefix length 0. | `""` |
+| `mcp.networkPolicy.enabled` / `.ingressController.from` / `.dns.to` / `.database.to` / `.extraIngress` / `.extraEgress` | The MCP server's policy, with the same meaning as the application's keys. | `true` / `[]` / cluster DNS pods / `[]` / `[]` / `[]` |
+| `landing.networkPolicy.enabled` / `.ingressController.from` / `.dns.to` / `.extraIngress` / `.extraEgress` | The landing server's policy. Egress is DNS only. | `true` / `[]` / cluster DNS pods / `[]` / `[]` |
 | `mcp.config.authFailRateLimitBurst` / `mcp.config.authFailRateLimitPer` | `AUTH_FAIL_RATE_LIMIT_BURST` and `AUTH_FAIL_RATE_LIMIT_PER`, the failed bearer attempts one client address may make and the interval that refills one. | `10` / `"1m"` |
 | `mcp.config.grantRateLimitBurst` / `mcp.config.grantRateLimitPer` | `GRANT_RATE_LIMIT_BURST` and `GRANT_RATE_LIMIT_PER`, the grant changes one user may make through the tools and the interval that refills one. | `10` / `"1m"` |
 | `mcp.config.allowedOrigins` | `ALLOWED_ORIGINS`, comma separated browser origins allowed to call the endpoint. A request with no `Origin` header is always allowed. | `""` |

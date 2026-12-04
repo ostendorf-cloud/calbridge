@@ -72,8 +72,9 @@ task check
   and `check` binds no port. The `integration` CI job runs it against a real `postgres`
   service container.
 - `check` needs the network beyond a warm cache: the shared `lint:agents-md` include loads from
-  github.com, `validate:kubeconform` fetches schemas from raw.githubusercontent.com, and a
-  cold cache also downloads pnpm packages, Go modules and base images.
+  github.com, `validate:kubeconform` fetches schemas from raw.githubusercontent.com, `helm:deps`
+  pulls the `ostendorf-netpol` chart from ghcr.io, and a cold cache also downloads pnpm
+  packages, Go modules and base images.
 - Two build tags exist: `builtfrontend` and `integration`. `.golangci.yaml` lists both under
   `run.build-tags`, so `task lint:golangci` lints every tagged file. Without the tag a linter
   never loads the file and reports `0 issues`.
@@ -124,7 +125,8 @@ report them as not run locally, never as passed, and never report a full `task c
   - `check` runs `build:image` before the targets that follow it in `Taskfile.yaml`. A local
     `check` therefore stops there. That is read from the target order, not run.
   - Run these on their own: `landing:build`, `test:go`, `test:builtfrontend`,
-    `check:govue-version`, `lint:helm` and `test:helm`.
+    `check:govue-version`, `lint:helm` and `test:helm`. The last two depend on `helm:deps`,
+    which pulls from ghcr.io and fails behind the sandbox proxy with an x509 error.
 - `task validate:kubeconform` fails where a filtering proxy sits in the way. kubeconform cannot
   download the Kubernetes schemas and reports
   `tls: failed to verify certificate: x509: OSStatus -26276` for every resource. CI passes it.

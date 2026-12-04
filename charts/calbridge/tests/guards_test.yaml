@@ -1,0 +1,291 @@
+suite: trusted proxy and NetworkPolicy source guards
+# Both guards live in templates/validations.yaml. helm lint cannot see a fail, so each one has a
+# case here that asserts its message. The cases that must render list templates/deployment.yaml,
+# because a template that fails the render fails the whole suite run for it.
+templates:
+  - templates/validations.yaml
+  - templates/deployment.yaml
+  - templates/landing-deployment.yaml
+  - templates/mcp-deployment.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  # config.trustedProxyCIDRs, the application.
+  - it: fails the render when the Ingress is enabled and config.trustedProxyCIDRs is empty
+    template: templates/validations.yaml
+    set:
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: config.trustedProxyCIDRs must be set when ingress.enabled or httproute.enabled is true
+
+  - it: fails the render when the HTTPRoute is enabled and config.trustedProxyCIDRs is empty
+    template: templates/validations.yaml
+    set:
+      httproute:
+        enabled: true
+        parentRefs:
+          - name: eg
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: config.trustedProxyCIDRs must be set when ingress.enabled or httproute.enabled is true
+
+  - it: fails the render when config.trustedProxyCIDRs holds only whitespace behind a route
+    template: templates/validations.yaml
+    set:
+      ingress:
+        enabled: true
+      config:
+        trustedProxyCIDRs: "   "
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: config.trustedProxyCIDRs must be set when ingress.enabled or httproute.enabled is true
+
+  - it: renders with an empty config.trustedProxyCIDRs while no route is enabled
+    template: templates/deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders behind an Ingress once config.trustedProxyCIDRs and the controller peer are set
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      config:
+        trustedProxyCIDRs: 10.0.0.0/8
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  # mcp.config.trustedProxyCIDRs, the MCP server.
+  - it: fails the render when the MCP Ingress is enabled and mcp.config.trustedProxyCIDRs is empty
+    template: templates/validations.yaml
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: mcp.config.trustedProxyCIDRs must be set when mcp.ingress.enabled or mcp.httproute.enabled is true
+
+  - it: fails the render when the MCP HTTPRoute is enabled and mcp.config.trustedProxyCIDRs is empty
+    template: templates/validations.yaml
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: mcp.config.trustedProxyCIDRs must be set when mcp.ingress.enabled or mcp.httproute.enabled is true
+
+  - it: does not ask for mcp.config.trustedProxyCIDRs while the MCP server is off
+    template: templates/deployment.yaml
+    set:
+      mcp:
+        ingress:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders the MCP server behind an Ingress once its trusted proxy and controller peer are set
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+        config:
+          trustedProxyCIDRs: 10.0.0.0/8
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  # networkPolicy.ingressController.from, one guard per workload.
+  - it: fails the render when the Ingress is enabled and networkPolicy.ingressController.from is empty
+    template: templates/validations.yaml
+    set:
+      ingress:
+        enabled: true
+      config:
+        trustedProxyCIDRs: 10.0.0.0/8
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when networkPolicy.enabled and ingress.enabled or httproute.enabled
+
+  - it: fails the render when the HTTPRoute is enabled and networkPolicy.ingressController.from is empty
+    template: templates/validations.yaml
+    set:
+      httproute:
+        enabled: true
+        parentRefs:
+          - name: eg
+      config:
+        trustedProxyCIDRs: 10.0.0.0/8
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when networkPolicy.enabled and ingress.enabled or httproute.enabled
+
+  - it: renders behind an Ingress with the policy off and no controller peer
+    template: templates/deployment.yaml
+    set:
+      ingress:
+        enabled: true
+      config:
+        trustedProxyCIDRs: 10.0.0.0/8
+      networkPolicy:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: fails the render when the landing Ingress is enabled and its controller peer is empty
+    template: templates/validations.yaml
+    set:
+      landing:
+        ingress:
+          enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when landing.networkPolicy.enabled and landing.ingress.enabled
+
+  - it: fails the render when the landing HTTPRoute is enabled and its controller peer is empty
+    template: templates/validations.yaml
+    set:
+      landing:
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when landing.networkPolicy.enabled and landing.ingress.enabled
+
+  - it: renders the landing server behind an Ingress without a trusted proxy range, as it has none
+    template: templates/landing-deployment.yaml
+    set:
+      landing:
+        ingress:
+          enabled: true
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders the landing server behind an Ingress with its policy off and no controller peer
+    template: templates/landing-deployment.yaml
+    set:
+      landing:
+        ingress:
+          enabled: true
+        networkPolicy:
+          enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: fails the render when the MCP Ingress is enabled and its controller peer is empty
+    template: templates/validations.yaml
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+        config:
+          trustedProxyCIDRs: 10.0.0.0/8
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when mcp.networkPolicy.enabled and mcp.ingress.enabled
+
+  - it: fails the render when the MCP HTTPRoute is enabled and its controller peer is empty
+    template: templates/validations.yaml
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+        config:
+          trustedProxyCIDRs: 10.0.0.0/8
+    asserts:
+      - failedTemplate:
+          errorPattern: from needs at least one peer when mcp.networkPolicy.enabled and mcp.ingress.enabled
+
+  - it: does not ask for the MCP controller peer while the MCP server is off
+    template: templates/deployment.yaml
+    set:
+      mcp:
+        httproute:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1

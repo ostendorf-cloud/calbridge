@@ -34,5 +34,9 @@ coverage/
 # builds for helm-unittest.
 .task/
 
+# Built by helm dependency build from the OCI reference in Chart.yaml. No lock file is tracked.
+charts/*/charts/
+charts/*/Chart.lock
+
 # Local secrets. .env.example stays tracked; nothing else named *.env does.
 *.env
