@@ -2,8 +2,8 @@ apiVersion: v2
 name: calbridge
 description: Selective calendar mirroring across providers.
 type: application
-# No dependencies: Postgres already runs in the cluster this chart installs into, so this
-# chart never bundles a Postgres subchart, the shape charts/solobill already uses.
+# No Postgres subchart: Postgres already runs in the cluster this chart installs into, so this
+# chart never bundles one, the shape charts/solobill already uses.
 #
 # version and appVersion are stamped by release-me on every release; see release-me.yaml.
 version: 0.1.0
@@ -17,3 +17,9 @@ maintainers:
 keywords:
   - calendar
   - calbridge
+dependencies:
+  # The NetworkPolicy helpers, see templates/networkpolicy.yaml. Pinned to an exact version: below
+  # 1.0.0 a breaking change of a helper bumps the minor version.
+  - name: ostendorf-netpol
+    version: 0.1.0
+    repository: oci://ghcr.io/ostendorf-cloud/charts

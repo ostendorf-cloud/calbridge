@@ -1,0 +1,40 @@
+{{- /*
+The application's NetworkPolicy, built from the ostendorf-netpol library chart: the policy helper
+renders the DNS rule, then the rules below, then networkPolicy.extraEgress. This file keeps the
+target list and the port derivation.
+
+Egress, after DNS:
+- Postgres, on the port config.databaseUrl names, to networkPolicy.database.to. The migration Job's
+  pod carries the same selector labels, so this policy covers it too.
+- HTTPS (443) to networkPolicy.internet.to, for Google, Microsoft, the OIDC providers and the
+  CalDAV hosts people connect. The default list excludes the private ranges.
+
+Ingress is always a policy type, because the chart passes an ingress list, empty or not. An empty
+list denies all ingress. networkPolicy.ingressController.from lists the peers that may reach the
+public port, and an empty list renders no rule for it, unlike a target's "to", which opens its
+port to every destination. templates/validations.yaml requires it while a route is enabled. The
+admin port gets no rule: kubelet probes are never blocked, per the Kubernetes documentation
+(https://kubernetes.io/docs/concepts/services-networking/network-policies/), and nothing else
+should reach it. Further sources go in networkPolicy.extraIngress.
+*/ -}}
+{{- $np := .Values.networkPolicy -}}
+{{- if include "calbridge.networkPolicyEnabled" $np -}}
+{{- $ic := $np.ingressController | default dict -}}
+{{- $db := $np.database | default dict -}}
+{{- $internet := $np.internet | default dict -}}
+{{- $ingress := list -}}
+{{- if $ic.from -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml) -}}
+{{- end -}}
+{{- $egress := list (include "ostendorf-netpol.egressRule" (dict "to" $db.to "port" (include "calbridge.databasePort" .)) | fromYaml) -}}
+{{- if or (not (hasKey $internet "enabled")) $internet.enabled -}}
+{{- $egress = append $egress (include "ostendorf-netpol.egressRule" (dict "to" $internet.to "port" 443) | fromYaml) -}}
+{{- end -}}
+{{- include "ostendorf-netpol.policy" (dict
+  "context" .
+  "name" (include "calbridge.fullname" .)
+  "labels" (include "calbridge.labels" . | fromYaml)
+  "selectorLabels" (include "calbridge.selectorLabels" . | fromYaml)
+  "egress" $egress
+  "ingress" $ingress) }}
+{{- end -}}

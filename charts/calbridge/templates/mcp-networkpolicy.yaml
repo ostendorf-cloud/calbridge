@@ -1,0 +1,30 @@
+{{- /*
+The MCP server's NetworkPolicy, built from the ostendorf-netpol library chart, rendered while
+mcp.enabled. The server reads and writes the application's database directly and makes no other
+outbound request, so its egress is DNS and Postgres, on the port config.databaseUrl names, to
+mcp.networkPolicy.database.to.
+
+The library's policy helper reads networkPolicy from the context it gets, so this file passes a
+context whose networkPolicy is mcp.networkPolicy. Ingress works as in templates/networkpolicy.yaml:
+mcp.networkPolicy.ingressController.from lists the peers that may reach the public port, and
+templates/validations.yaml requires it while a route is enabled.
+*/ -}}
+{{- if .Values.mcp.enabled -}}
+{{- $np := .Values.mcp.networkPolicy -}}
+{{- if include "calbridge.networkPolicyEnabled" $np -}}
+{{- $ic := $np.ingressController | default dict -}}
+{{- $db := $np.database | default dict -}}
+{{- $ingress := list -}}
+{{- if $ic.from -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.mcp.service.port) | fromYaml) -}}
+{{- end -}}
+{{- $egress := list (include "ostendorf-netpol.egressRule" (dict "to" $db.to "port" (include "calbridge.databasePort" .)) | fromYaml) -}}
+{{- include "ostendorf-netpol.policy" (dict
+  "context" (dict "Values" (dict "networkPolicy" $np))
+  "name" (include "calbridge.mcp.fullname" .)
+  "labels" (include "calbridge.mcp.labels" . | fromYaml)
+  "selectorLabels" (include "calbridge.mcp.selectorLabels" . | fromYaml)
+  "egress" $egress
+  "ingress" $ingress) }}
+{{- end -}}
+{{- end -}}

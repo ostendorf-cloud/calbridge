@@ -1,0 +1,159 @@
+suite: trusted proxy ranges refuse the prefix length 0
+# The refusal comes from values.schema.json, not from a template guard, so every case renders a
+# workload template and asserts the schema path in the error. config.trustedProxyCIDRs belongs to
+# the application, mcp.config.trustedProxyCIDRs to the MCP server.
+templates:
+  - templates/deployment.yaml
+  - templates/mcp-deployment.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: fails schema validation for an IPv4 range with the prefix length 0
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "0.0.0.0/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation for an IPv6 range with the prefix length 0
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "::/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation for a prefix length written with leading zeros
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "::/00"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation when one entry of a list has the prefix length 0
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "10.42.1.10/32, 0.0.0.0/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation when the entry with the prefix length 0 comes first
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "0.0.0.0/0,10.42.1.10/32"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation for a range with the prefix length 0 followed by a space
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "0.0.0.0/0 "
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation behind an enabled route as well
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "0.0.0.0/0"
+      ingress:
+        enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/trustedProxyCIDRs'"
+
+  - it: accepts ranges with a longer prefix, such as /8, /10, /80 and /128
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXY_CIDRS
+            value: "10.0.0.0/8, 100.64.0.0/10, fd00::/80, ::1/128"
+
+  - it: accepts the address of a single controller pod
+    template: templates/deployment.yaml
+    set:
+      config:
+        trustedProxyCIDRs: "10.42.1.10/32"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXY_CIDRS
+            value: "10.42.1.10/32"
+
+  - it: fails schema validation of mcp.config.trustedProxyCIDRs for an IPv4 range with the prefix length 0
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        enabled: true
+        config:
+          trustedProxyCIDRs: "0.0.0.0/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/mcp/config/trustedProxyCIDRs'"
+
+  - it: fails schema validation of mcp.config.trustedProxyCIDRs for an IPv6 range with the prefix length 0
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        enabled: true
+        config:
+          trustedProxyCIDRs: "fd00::/8, ::/0"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/mcp/config/trustedProxyCIDRs'"
+
+  - it: accepts a /8 range and a single /32 address in mcp.config.trustedProxyCIDRs
+    template: templates/mcp-deployment.yaml
+    set:
+      mcp:
+        enabled: true
+        config:
+          trustedProxyCIDRs: "10.0.0.0/8,10.42.1.10/32"
+    asserts:
+      - hasDocuments:
+          count: 1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUSTED_PROXY_CIDRS
+            value: "10.0.0.0/8,10.42.1.10/32"

@@ -6,6 +6,8 @@ templates:
 set:
   existingSecret:
     name: calbridge-secrets
+  # An enabled route needs the trusted proxy range and the ingress controller peer of its
+  # NetworkPolicy, see guards_test.yaml. Every case here sets them, so only the route choice varies.
   landing:
     config:
       appUrl: "https://app.calbridge.example.org"
@@ -15,9 +17,22 @@ set:
         postalCode: "12345"
         city: "Example City"
         email: "legal@calbridge.example.org"
+    networkPolicy:
+      ingressController:
+        from:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ingress-nginx
   config:
     databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
     databaseUser: calbridge_app
+    trustedProxyCIDRs: 10.0.0.0/8
+  networkPolicy:
+    ingressController:
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
   migrationJob:
     databaseUser: calbridge_migrator
 tests:

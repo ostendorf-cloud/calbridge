@@ -1,0 +1,87 @@
+suite: NetworkPolicy selectors match the pods they protect
+# Each policy selects by the name and instance labels of its workload's Deployment. The
+# application's policy also covers the migration Job, whose pod carries the same two labels, so
+# the Job reaches Postgres and DNS on an upgrade without a policy of its own.
+templates:
+  - templates/networkpolicy.yaml
+  - templates/deployment.yaml
+  - templates/migration-job.yaml
+  - templates/landing-networkpolicy.yaml
+  - templates/landing-deployment.yaml
+  - templates/mcp-networkpolicy.yaml
+  - templates/mcp-deployment.yaml
+set:
+  mcp:
+    enabled: true
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: selects the application's pods by the labels of its Deployment
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: calbridge
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: calbridge
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/networkpolicy.yaml
+
+  - it: selects the migration Job's pods by the same two labels
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: calbridge
+        template: templates/migration-job.yaml
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+        template: templates/migration-job.yaml
+
+  - it: selects the landing server's pods by the labels of its Deployment
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/landing-deployment.yaml
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/landing-networkpolicy.yaml
+
+  - it: selects the MCP server's pods by the labels of its Deployment
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/mcp-deployment.yaml
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
+            app.kubernetes.io/instance: RELEASE-NAME
+        template: templates/mcp-networkpolicy.yaml

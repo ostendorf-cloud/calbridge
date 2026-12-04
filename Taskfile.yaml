@@ -285,13 +285,30 @@ tasks:
     cmds:
       - pnpm run format
 
+  # The chart depends on the ostendorf-netpol library chart from ghcr, and every Helm target below
+  # needs it unpacked into charts/calbridge/charts/. The timestamp method skips the pull while the
+  # packaged dependency is newer than Chart.yaml. It reads ghcr.io, so this needs a network.
+  helm:deps:
+    desc: Pull the chart dependencies into charts/calbridge/charts
+    internal: true
+    run: once
+    method: timestamp
+    sources:
+      - charts/calbridge/Chart.yaml
+    generates:
+      - charts/calbridge/charts/*.tgz
+    cmds:
+      - helm dependency build charts/calbridge
+
   lint:helm:
     desc: Helm chart lint and schema validation
+    deps: [helm:deps]
     cmds:
       - scripts/validate-chart.sh lint
 
   validate:kubeconform:
     desc: Schema validation of the rendered Helm chart against the Kubernetes API
+    deps: [helm:deps]
     cmds:
       - scripts/validate-chart.sh kubeconform
 
@@ -313,7 +330,7 @@ tasks:
 
   test:helm:
     desc: Helm chart unit tests
-    deps: [helm:plugins]
+    deps: [helm:plugins, helm:deps]
     env:
       HELM_PLUGINS: .task/helm-plugins
     cmds:

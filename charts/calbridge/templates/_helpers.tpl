@@ -96,6 +96,27 @@ misconfigured deployment crash-loop on its own probes.
 {{- end -}}
 
 {{/*
+The Postgres port config.databaseUrl names, for the NetworkPolicy's database rule. It reads
+the authority of the URL (everything between "scheme://" and the first "/", "?" or "#") and
+takes a trailing ":<digits>" off it, so a URL with a user, an IPv6 host or a second host never
+fails the render. A URL with no port gives Postgres' default, 5432.
+*/}}
+{{- define "calbridge.databasePort" -}}
+{{- $authority := regexFind "^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*" (.Values.config.databaseUrl | default "") -}}
+{{- $port := regexFind ":[0-9]+$" $authority | trimPrefix ":" -}}
+{{- default "5432" $port -}}
+{{- end -}}
+
+{{/*
+Whether a networkPolicy block is on. A missing "enabled" key counts as on, like the
+ostendorf-netpol library's own policy helper, and so does a null one, which Helm drops from
+the merged values. Renders "true" or nothing, so "if include" reads it.
+*/}}
+{{- define "calbridge.networkPolicyEnabled" -}}
+{{- if or (not (hasKey . "enabled")) .enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 The landing server's own fully qualified name: calbridge.fullname with a
 "-landing" suffix, so it never collides with the application's own
 Deployment, Service or ServiceAccount inside the same release while both

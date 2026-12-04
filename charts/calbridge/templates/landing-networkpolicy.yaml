@@ -1,0 +1,25 @@
+{{- /*
+The landing server's NetworkPolicy, built from the ostendorf-netpol library chart. The server is
+static and calls nothing: it has no database and no outbound request of its own. Egress is DNS
+and whatever landing.networkPolicy.extraEgress adds.
+
+The library's policy helper reads networkPolicy from the context it gets, so this file passes a
+context whose networkPolicy is landing.networkPolicy. Ingress works as in templates/networkpolicy.yaml:
+landing.networkPolicy.ingressController.from lists the peers that may reach the public port, and
+templates/validations.yaml requires it while a route is enabled.
+*/ -}}
+{{- $np := .Values.landing.networkPolicy -}}
+{{- if include "calbridge.networkPolicyEnabled" $np -}}
+{{- $ic := $np.ingressController | default dict -}}
+{{- $ingress := list -}}
+{{- if $ic.from -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.landing.service.port) | fromYaml) -}}
+{{- end -}}
+{{- include "ostendorf-netpol.policy" (dict
+  "context" (dict "Values" (dict "networkPolicy" $np))
+  "name" (include "calbridge.landing.fullname" .)
+  "labels" (include "calbridge.landing.labels" . | fromYaml)
+  "selectorLabels" (include "calbridge.landing.selectorLabels" . | fromYaml)
+  "egress" (list)
+  "ingress" $ingress) }}
+{{- end -}}

@@ -14,6 +14,19 @@ shape `charts/solobill` uses.
 - Neither is enabled by default on any workload.
 - Each pair is independent of the other's.
 
+## NetworkPolicy and the dependency
+
+- Each workload has its own policy: `templates/networkpolicy.yaml`,
+  `templates/landing-networkpolicy.yaml` and `templates/mcp-networkpolicy.yaml`. They call the
+  `ostendorf-netpol` library chart, which `Chart.yaml` lists under `dependencies`.
+- The application's policy also covers the migration Job, which carries the same selector labels.
+- `charts/calbridge/charts/` and `Chart.lock` are gitignored. Nothing is vendored.
+- `task helm:deps` runs `helm dependency build`. `lint:helm`, `validate:kubeconform` and
+  `test:helm` depend on it, so each needs the network to reach ghcr.io.
+- `templates/validations.yaml` fails the render for an empty trusted proxy or an empty
+  `networkPolicy.ingressController.from` behind a route. A route test suite that lists
+  `validations.yaml` under `templates:` needs both set, or the guards fail it.
+
 ## Validation
 
 - `scripts/validate-chart.sh` renders the chart for its default values and every documented

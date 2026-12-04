@@ -121,6 +121,42 @@ moment someone turns the server on.
 {{- end -}}
 
 {{/*
+The trusted proxy setting, for the application and for the MCP server. Both rate limit on the
+client address, and behind a route the TCP peer is the ingress controller or the Gateway data
+plane for every request. With no trusted proxy every client then shares one budget, so an
+enabled route needs the setting. values.schema.json refuses a range with the prefix length 0,
+which would trust every sender to name any client address it likes. The MCP server's guard
+follows its own route, which renders only while mcp.enabled. The landing server has no such
+setting: it keys nothing on the client address.
+*/}}
+{{- if and (or .Values.ingress.enabled .Values.httproute.enabled) (not (trim (.Values.config.trustedProxyCIDRs | default ""))) -}}
+{{ fail "config.trustedProxyCIDRs must be set when ingress.enabled or httproute.enabled is true: with no trusted proxy every request is attributed to its TCP peer, which behind the route is the ingress controller or Gateway itself, so every client shares one rate limit budget. Set it to the address range of the ingress controller or Gateway pods, comma separated, not the whole pod range. See README.md." }}
+{{- end -}}
+
+{{- if and .Values.mcp.enabled (or .Values.mcp.ingress.enabled .Values.mcp.httproute.enabled) (not (trim (.Values.mcp.config.trustedProxyCIDRs | default ""))) -}}
+{{ fail "mcp.config.trustedProxyCIDRs must be set when mcp.ingress.enabled or mcp.httproute.enabled is true: with no trusted proxy every request is attributed to its TCP peer, which behind the route is the ingress controller or Gateway itself, so every client shares one failed attempt budget. Set it to the address range of the ingress controller or Gateway pods, comma separated, not the whole pod range. See README.md." }}
+{{- end -}}
+
+{{/*
+The NetworkPolicy of each workload admits the public port from the ingress controller only, and
+an empty source would drop every request the controller sends. A workload whose policy is on
+and whose route is on needs its ingressController.from. A missing "enabled" key counts as on,
+like the ostendorf-netpol library's own policy helper. The MCP server's route renders only
+while mcp.enabled.
+*/}}
+{{- if and (include "calbridge.networkPolicyEnabled" .Values.networkPolicy) (or .Values.ingress.enabled .Values.httproute.enabled) (not (.Values.networkPolicy.ingressController | default dict).from) -}}
+{{ fail "networkPolicy.ingressController.from needs at least one peer when networkPolicy.enabled and ingress.enabled or httproute.enabled are set: the default deny policy would drop every request the ingress controller or Gateway sends. Name the controller's pods, or turn networkPolicy.enabled off." }}
+{{- end -}}
+
+{{- if and (include "calbridge.networkPolicyEnabled" .Values.landing.networkPolicy) (or .Values.landing.ingress.enabled .Values.landing.httproute.enabled) (not (.Values.landing.networkPolicy.ingressController | default dict).from) -}}
+{{ fail "landing.networkPolicy.ingressController.from needs at least one peer when landing.networkPolicy.enabled and landing.ingress.enabled or landing.httproute.enabled are set: the default deny policy would drop every request the ingress controller or Gateway sends. Name the controller's pods, or turn landing.networkPolicy.enabled off." }}
+{{- end -}}
+
+{{- if and .Values.mcp.enabled (include "calbridge.networkPolicyEnabled" .Values.mcp.networkPolicy) (or .Values.mcp.ingress.enabled .Values.mcp.httproute.enabled) (not (.Values.mcp.networkPolicy.ingressController | default dict).from) -}}
+{{ fail "mcp.networkPolicy.ingressController.from needs at least one peer when mcp.networkPolicy.enabled and mcp.ingress.enabled or mcp.httproute.enabled are set: the default deny policy would drop every request the ingress controller or Gateway sends. Name the controller's pods, or turn mcp.networkPolicy.enabled off." }}
+{{- end -}}
+
+{{/*
 A provider's client secret, like DATABASE_PASSWORD and ENCRYPTION_KEY, is
 only ever read from the Secret existingSecret.name points at, never from a
 default value. There is deliberately no guard here for a clientId set

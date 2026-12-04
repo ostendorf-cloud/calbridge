@@ -1,0 +1,131 @@
+suite: landing server NetworkPolicy
+# The landing server has no database and calls nothing, so its egress is DNS and extraEgress.
+templates:
+  - templates/landing-networkpolicy.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders by default, selecting the landing server's pods only
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-landing
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: is a default deny with DNS the only egress rule and no ingress rule
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - lengthEqual:
+          path: spec.egress
+          count: 1
+      - equal:
+          path: spec.egress[0].ports
+          value:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+      - notExists:
+          path: spec.ingress
+
+  - it: admits the public port from the named ingress controller only
+    set:
+      landing:
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
+
+  - it: follows landing.networkPolicy.dns.to
+    set:
+      landing:
+        networkPolicy:
+          dns:
+            to:
+              - ipBlock:
+                  cidr: 10.96.0.10/32
+    asserts:
+      - equal:
+          path: spec.egress[0].to
+          value:
+            - ipBlock:
+                cidr: 10.96.0.10/32
+
+  - it: appends landing.networkPolicy.extraEgress after DNS
+    set:
+      landing:
+        networkPolicy:
+          extraEgress:
+            - to:
+                - ipBlock:
+                    cidr: 10.9.0.0/24
+              ports:
+                - protocol: TCP
+                  port: 443
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[1].to[0].ipBlock.cidr
+          value: 10.9.0.0/24
+
+  - it: ignores the application's networkPolicy values
+    set:
+      networkPolicy:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders nothing once landing.networkPolicy.enabled is false
+    set:
+      landing:
+        networkPolicy:
+          enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

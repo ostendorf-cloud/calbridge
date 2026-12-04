@@ -1,0 +1,150 @@
+suite: MCP server NetworkPolicy
+# The MCP server reads and writes the application's database directly and calls nothing else, so
+# its egress is DNS and Postgres.
+templates:
+  - templates/mcp-networkpolicy.yaml
+set:
+  mcp:
+    enabled: true
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders nothing while mcp.enabled is false
+    set:
+      mcp:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders by default, selecting the MCP server's pods only
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-mcp
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: is a default deny with DNS and Postgres as the only egress rules and no ingress rule
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+            - Ingress
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - equal:
+          path: spec.egress[0].ports
+          value:
+            - protocol: UDP
+              port: 53
+            - protocol: TCP
+              port: 53
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - protocol: TCP
+              port: 5432
+      - notExists:
+          path: spec.ingress
+
+  - it: names the Postgres destination when mcp.networkPolicy.database.to is set
+    set:
+      mcp:
+        networkPolicy:
+          database:
+            to:
+              - podSelector:
+                  matchLabels:
+                    cnpg.io/cluster: calbridge
+    asserts:
+      - equal:
+          path: spec.egress[1].to
+          value:
+            - podSelector:
+                matchLabels:
+                  cnpg.io/cluster: calbridge
+
+  - it: takes the Postgres port from config.databaseUrl
+    set:
+      config:
+        databaseUrl: "postgres://app:secret@postgres.example.svc:6432/calbridge?sslmode=require"
+    asserts:
+      - equal:
+          path: spec.egress[1].ports[0].port
+          value: 6432
+
+  - it: admits the public port from the named ingress controller only
+    set:
+      mcp:
+        networkPolicy:
+          ingressController:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ingress-nginx
+            ports:
+              - protocol: TCP
+                port: 8080
+
+  - it: appends mcp.networkPolicy.extraEgress after the chart's own rules
+    set:
+      mcp:
+        networkPolicy:
+          extraEgress:
+            - to:
+                - ipBlock:
+                    cidr: 10.9.0.0/24
+              ports:
+                - protocol: TCP
+                  port: 443
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.cidr
+          value: 10.9.0.0/24
+
+  - it: renders nothing once mcp.networkPolicy.enabled is false
+    set:
+      mcp:
+        networkPolicy:
+          enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

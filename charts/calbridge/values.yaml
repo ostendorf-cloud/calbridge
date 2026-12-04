@@ -62,7 +62,9 @@ service:
   # probes that way. Leaving this off the Service entirely would not
   # narrow that further: a pod IP is routable from anywhere in the cluster
   # regardless of whether the Service also exposes the port. Restricting
-  # that for real is a NetworkPolicy, which this chart does not ship.
+  # that for real is the NetworkPolicy below: it admits the public port from
+  # the ingress controller only and gives the admin port no rule, so only
+  # the node's own kubelet probes reach it.
   adminPort: 8081
 
 # Disabled by default. Enable at most one of ingress and httproute: the
@@ -93,6 +95,96 @@ httproute:
       namespace: ""
       sectionName: ""
   hostnames: []
+
+# The application's NetworkPolicy, rendered with the ostendorf-netpol library
+# chart; see templates/networkpolicy.yaml. On by default. It denies all egress
+# except the rules below and all ingress except the ingress sources below:
+#
+# - DNS, to networkPolicy.dns.to.
+# - Postgres, to networkPolicy.database.to, on the port config.databaseUrl
+#   names (5432 without one). The migration Job's pod carries the
+#   application's selector labels, so this policy covers it too.
+# - HTTPS, port 443, to networkPolicy.internet.to: Google, Microsoft, the OIDC
+#   providers and the CalDAV hosts people connect.
+# - The public port, from networkPolicy.ingressController.from only. Enabling
+#   ingress or httproute needs it, or the render fails.
+#
+# This object does nothing at all on a cluster whose CNI does not enforce
+# NetworkPolicy, with no error or warning either way.
+#
+# Each "to" and "from" is a raw NetworkPolicy peer list: a podSelector, a
+# namespaceSelector, both, or an ipBlock. An empty "to" opens its port to any
+# destination. An empty "from" renders no rule for its port. A list in a
+# values override replaces the default list, it does not merge into it.
+networkPolicy:
+  enabled: true
+
+  # Where DNS lookups go, port 53 over UDP and TCP. The default is CoreDNS as
+  # most distributions label it. Override it when the cluster resolves
+  # differently, for example a node local DNS cache. Must not be empty.
+  dns:
+    to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+
+  # Where Postgres runs. Empty opens the Postgres port to any destination,
+  # which is the default because the chart cannot know where the cluster's
+  # database runs. Name it to narrow the rule, for example the pods of a
+  # CloudNativePG cluster:
+  #   to:
+  #     - podSelector:
+  #         matchLabels:
+  #           cnpg.io/cluster: calbridge
+  database:
+    to: []
+
+  # HTTPS egress to the internet, port 443 only. The default lists every
+  # address except the private ranges: RFC 1918, link local (which holds the
+  # cloud metadata endpoint), loopback and the IPv6 equivalents. A calendar
+  # server inside the cluster or on a private network is therefore not
+  # reachable by default: add it under extraEgress. A list here replaces the
+  # default, so an override that keeps the exclusions must repeat them. An
+  # empty "to" with enabled true opens 443 to every destination, private
+  # ranges included. Set enabled to false to render no HTTPS rule at all.
+  internet:
+    enabled: true
+    to:
+      - ipBlock:
+          cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 169.254.0.0/16
+            - 127.0.0.0/8
+      - ipBlock:
+          cidr: ::/0
+          except:
+            - fc00::/7
+            - fe80::/10
+            - ::1/128
+
+  # Who may reach the public port: a peer list, and an empty list renders no
+  # rule. Required while ingress.enabled or httproute.enabled, and it names
+  # the controller's pods, for example:
+  #   from:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: ingress-nginx
+  #       podSelector:
+  #         matchLabels:
+  #           app.kubernetes.io/name: ingress-nginx
+  ingressController:
+    from: []
+
+  # Further rules in NetworkPolicy rule syntax, appended as they are. Any
+  # extraIngress makes Ingress a policy type, which this chart already does.
+  extraIngress: []
+  extraEgress: []
 
 resources:
   requests:
@@ -188,9 +280,12 @@ config:
   # X-Forwarded-For. Empty by default, which keys them on the TCP peer:
   # behind ingress.enabled or httproute.enabled that peer is the ingress
   # controller or Gateway data plane for every request, so each budget
-  # ends up shared by every client instead of kept one per client. See
-  # the chart's README for what to set this to when exposing the service
-  # through either.
+  # ends up shared by every client instead of kept one per client. The
+  # render therefore fails while a route is enabled and this is empty.
+  # Name the range of the controller or Gateway pods, never the whole pod
+  # range: every pod in a trusted range may forge the client address.
+  # values.schema.json refuses a range with prefix length 0. See the
+  # chart's README for what to set this to.
   trustedProxyCIDRs: ""
 
   # --------------------------------------------------------------------
@@ -527,6 +622,26 @@ landing:
         sectionName: ""
     hostnames: []
 
+  # The landing server's NetworkPolicy, as the application's above: on by
+  # default, the same "to" and "from" peer lists and the same extra rules.
+  # The landing server has no database and calls nothing, so its egress is
+  # DNS and extraEgress. ingressController.from is required while
+  # landing.ingress.enabled or landing.httproute.enabled.
+  networkPolicy:
+    enabled: true
+    dns:
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+    ingressController:
+      from: []
+    extraIngress: []
+    extraEgress: []
+
   resources:
     requests:
       # Lighter than the application's own: this build serves static
@@ -682,6 +797,29 @@ mcp:
         sectionName: ""
     hostnames: []
 
+  # The MCP server's NetworkPolicy, as the application's above, rendered
+  # while mcp.enabled. The server reads and writes the application's
+  # database directly and calls nothing else, so its egress is DNS and
+  # Postgres, on the port config.databaseUrl names. ingressController.from
+  # is required while mcp.ingress.enabled or mcp.httproute.enabled.
+  networkPolicy:
+    enabled: true
+    dns:
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+    # Where Postgres runs. Empty opens the Postgres port to any destination.
+    database:
+      to: []
+    ingressController:
+      from: []
+    extraIngress: []
+    extraEgress: []
+
   resources:
     requests:
       cpu: 50m
@@ -724,6 +862,9 @@ mcp:
     # TRUSTED_PROXY_CIDRS: as config.trustedProxyCIDRs. The failed
     # token attempt limit keys on the resolved client address, so behind
     # a route set this, or one address budget is shared by every client.
+    # The render fails while mcp.enabled and a route are on and this is
+    # empty, and the schema refuses a prefix length of 0, as for
+    # config.trustedProxyCIDRs.
     trustedProxyCIDRs: ""
     # AUTH_FAIL_RATE_LIMIT_BURST and AUTH_FAIL_RATE_LIMIT_PER: the failed
     # bearer attempts one client address may make, and the interval that

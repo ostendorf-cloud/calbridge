@@ -3,6 +3,53 @@
   "title": "calbridge",
   "type": "object",
   "required": ["image", "service", "config", "existingSecret", "migrationJob", "landing"],
+  "definitions": {
+    "target": {
+      "type": "object",
+      "description": "One target the chart opens a port to. An empty to opens the port to any destination.",
+      "properties": { "to": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "description": "One ingress source of the chart. An empty from renders no rule for its port, and a workload with a route needs one; enforced by a template fail guard.",
+      "properties": { "from": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
+    "peers": {
+      "type": "array",
+      "description": "NetworkPolicy peers. An empty peer would match every pod, so each needs a selector or an ipBlock.",
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "podSelector": { "type": "object" },
+          "namespaceSelector": { "type": "object" },
+          "ipBlock": {
+            "type": "object",
+            "required": ["cidr"],
+            "properties": {
+              "cidr": { "type": "string", "minLength": 1 },
+              "except": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "dns": {
+      "type": "object",
+      "description": "Where DNS runs, port 53 over UDP and TCP. An empty list fails the render.",
+      "properties": { "to": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "array",
+      "description": "Further rules in NetworkPolicy rule syntax, appended as they are.",
+      "items": { "type": "object" }
+    }
+  },
   "properties": {
     "replicaCount": {
       "type": "integer",
@@ -118,6 +165,28 @@
         }
       }
     },
+    "networkPolicy": {
+      "type": "object",
+      "description": "The application's NetworkPolicy, which also covers the migration Job's pod. On by default.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dns": { "$ref": "#/definitions/dns" },
+        "database": { "$ref": "#/definitions/target" },
+        "internet": {
+          "type": "object",
+          "description": "HTTPS egress, port 443, for the providers and the CalDAV hosts. The default excludes the private ranges.",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "to": { "$ref": "#/definitions/peers" }
+          },
+          "additionalProperties": false
+        },
+        "ingressController": { "$ref": "#/definitions/source" },
+        "extraIngress": { "$ref": "#/definitions/rules" },
+        "extraEgress": { "$ref": "#/definitions/rules" }
+      },
+      "additionalProperties": false
+    },
     "resources": { "type": "object" },
     "startupProbe": {
       "type": "object",
@@ -185,7 +254,8 @@
         },
         "trustedProxyCIDRs": {
           "type": "string",
-          "description": "TRUSTED_PROXY_CIDRS, a comma separated list of CIDRs (or bare addresses) the rate limiters trust to have appended the real client address to X-Forwarded-For. Empty keeps them keyed on the TCP peer, which behind ingress.enabled or httproute.enabled is the ingress controller or Gateway data plane for every request, not the client."
+          "description": "TRUSTED_PROXY_CIDRS, a comma separated list of CIDRs (or bare addresses) the rate limiters trust to have appended the real client address to X-Forwarded-For. Empty keeps them keyed on the TCP peer, which behind ingress.enabled or httproute.enabled is the ingress controller or Gateway data plane for every request, not the client, so the render fails while a route is enabled and this is empty; enforced by a template fail guard. List the controller or Gateway pods, not the whole pod range. A range with the prefix length 0 (0.0.0.0/0 or ::/0) is refused.",
+          "not": { "pattern": "/0+([^0-9]|$)" }
         },
         "authBaseUrl": {
           "type": "string",
@@ -379,6 +449,19 @@
       "required": ["enabled", "image", "service", "config"],
       "properties": {
         "enabled": { "type": "boolean" },
+        "networkPolicy": {
+          "type": "object",
+          "description": "The MCP server's NetworkPolicy, rendered while mcp.enabled. On by default.",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "dns": { "$ref": "#/definitions/dns" },
+            "database": { "$ref": "#/definitions/target" },
+            "ingressController": { "$ref": "#/definitions/source" },
+            "extraIngress": { "$ref": "#/definitions/rules" },
+            "extraEgress": { "$ref": "#/definitions/rules" }
+          },
+          "additionalProperties": false
+        },
         "replicaCount": { "type": "integer", "minimum": 1 },
         "image": {
           "type": "object",
@@ -523,7 +606,8 @@
             },
             "trustedProxyCIDRs": {
               "type": "string",
-              "description": "TRUSTED_PROXY_CIDRS, as config.trustedProxyCIDRs. The failed token attempt limit keys on the resolved client address."
+              "description": "TRUSTED_PROXY_CIDRS, as config.trustedProxyCIDRs. The failed token attempt limit keys on the resolved client address. Required while mcp.enabled and a route is enabled, enforced by a template fail guard. A range with the prefix length 0 (0.0.0.0/0 or ::/0) is refused.",
+              "not": { "pattern": "/0+([^0-9]|$)" }
             },
             "authFailRateLimitBurst": {
               "type": "integer",
@@ -559,6 +643,18 @@
       "type": "object",
       "required": ["image", "service", "config"],
       "properties": {
+        "networkPolicy": {
+          "type": "object",
+          "description": "The landing server's NetworkPolicy. On by default. It has no database and calls nothing, so its egress is DNS and extraEgress.",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "dns": { "$ref": "#/definitions/dns" },
+            "ingressController": { "$ref": "#/definitions/source" },
+            "extraIngress": { "$ref": "#/definitions/rules" },
+            "extraEgress": { "$ref": "#/definitions/rules" }
+          },
+          "additionalProperties": false
+        },
         "replicaCount": { "type": "integer", "minimum": 1 },
         "image": {
           "type": "object",
