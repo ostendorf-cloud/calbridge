@@ -196,7 +196,7 @@ func TestMintingStopsAtTheLiveTokenCap(t *testing.T) {
 
 	var first mintedBody
 
-	for i := range 25 {
+	for i := range 10 {
 		resp, minted := mint(t, owner, baseURL, mintBody(fmt.Sprintf("agent %d", i), "read", 30))
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("token %d: status = %d, want %d", i, resp.StatusCode, http.StatusCreated)
@@ -208,7 +208,7 @@ func TestMintingStopsAtTheLiveTokenCap(t *testing.T) {
 	}
 
 	if resp, _ := mint(t, owner, baseURL, mintBody("one too many", "read", 30)); resp.StatusCode != http.StatusConflict {
-		t.Fatalf("token 26: status = %d, want %d", resp.StatusCode, http.StatusConflict)
+		t.Fatalf("token 11: status = %d, want %d", resp.StatusCode, http.StatusConflict)
 	}
 
 	revoked := do(t, owner.client, http.MethodDelete, baseURL+"/api/v1/tokens/"+first.ID, "", owner.csrf)

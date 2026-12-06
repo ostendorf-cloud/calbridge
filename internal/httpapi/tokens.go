@@ -44,8 +44,9 @@ const maxTokenNameRunes = 100
 const maxTokenDays = 365
 
 // maxLiveTokens bounds the tokens one user holds at a time, so a script
-// cannot fill the table.
-const maxLiveTokens = 25
+// cannot fill the table. 10 is the cap govue's MCP access concept sets for
+// every app, and the token page shows the same number.
+const maxLiveTokens = 10
 
 var errTokenNotFound = func() error { return api.NotFound("no such token") }
 
