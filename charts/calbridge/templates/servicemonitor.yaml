@@ -10,7 +10,7 @@ do the same for the other two workloads, because each workload has its own selec
 chart needs the ServiceMonitor CRD of the Prometheus Operator only while the switch is on.
 
 The scraper must also pass the NetworkPolicy of the workload. While this switch is on, the policy
-admits the admin port from networkPolicy.scraper.from, see "Metrics" in the chart README.
+admits the admin port from networkPolicy.scraper.from, see "ServiceMonitor" in the chart README.
 */ -}}
 {{- if .Values.metrics.serviceMonitor.enabled }}
 {{- $sm := .Values.metrics.serviceMonitor }}
