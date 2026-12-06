@@ -78,12 +78,39 @@ type apiTokens struct{ store *Store }
 
 // Create implements storage.APITokenRepository.
 func (r *apiTokens) Create(_ context.Context, token storage.APIToken, hash []byte) (storage.APIToken, error) {
+	return r.create(token, hash, 0, time.Time{})
+}
+
+// CreateWithinLimit implements storage.APITokenRepository. The count and
+// the insert happen under one hold of the store's lock.
+func (r *apiTokens) CreateWithinLimit(
+	_ context.Context, token storage.APIToken, hash []byte, limit int, at time.Time,
+) (storage.APIToken, error) {
+	return r.create(token, hash, limit, at)
+}
+
+// create stores the token. A limit of zero or less skips the count.
+func (r *apiTokens) create(token storage.APIToken, hash []byte, limit int, at time.Time) (storage.APIToken, error) {
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
 
 	scope, err := r.store.scoped()
 	if err != nil {
 		return storage.APIToken{}, err
+	}
+
+	if limit > 0 {
+		live := 0
+
+		for _, existing := range r.store.tokens {
+			if existing.UserID == scope && existing.Usable(at) {
+				live++
+			}
+		}
+
+		if live >= limit {
+			return storage.APIToken{}, storage.ErrLimitReached
+		}
 	}
 
 	if token.UserID != scope {

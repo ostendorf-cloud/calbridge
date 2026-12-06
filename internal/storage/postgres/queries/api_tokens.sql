@@ -28,6 +28,24 @@ WHERE id = $1
   AND revoked_at IS NULL
 RETURNING id, user_id, name, scope, expires_at, revoked_at, created_at;
 
+-- LockUserForTokens takes a row lock on the scoped user, so two
+-- transactions of one user count and insert their tokens one after the
+-- other. The lock is held until the transaction ends.
+-- name: LockUserForTokens :one
+SELECT id
+FROM users
+WHERE id = NULLIF(current_setting('app.user_id', true), '')::uuid
+FOR UPDATE;
+
+-- CountLiveAPITokens counts the tokens APIToken.Usable accepts at $1:
+-- not revoked and expiring after that time.
+-- name: CountLiveAPITokens :one
+SELECT count(*)
+FROM api_tokens
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+  AND revoked_at IS NULL
+  AND expires_at > $1;
+
 -- GetAPITokenByHash is the one query that runs against the pool with no
 -- scope. A request carries a token and no user, so the lookup goes
 -- through api_tokens_find_by_hash, a SECURITY DEFINER function that

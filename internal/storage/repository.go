@@ -203,12 +203,18 @@ type CalendarGrantRepository interface {
 // the revocation time once: a token that is already revoked, and one
 // that is not this user's, both report ErrNotFound.
 //
+// CreateWithinLimit counts the user's tokens that are usable at `at` and
+// stores the new one in the same transaction. Calls for one user run one
+// after the other. It reports ErrLimitReached and stores nothing when the
+// count is already limit or more.
+//
 // FindByHash is the one method that is not user-scoped. A request
 // carries a token and no user, so the lookup has to run before any scope
 // exists. It returns the row whatever its state, and the caller decides
 // with APIToken.Usable. ErrNotFound means no token has that hash.
 type APITokenRepository interface {
 	Create(ctx context.Context, token APIToken, hash []byte) (APIToken, error)
+	CreateWithinLimit(ctx context.Context, token APIToken, hash []byte, limit int, at time.Time) (APIToken, error)
 	List(ctx context.Context) ([]APIToken, error)
 	Revoke(ctx context.Context, id uuid.UUID, at time.Time) (APIToken, error)
 	FindByHash(ctx context.Context, hash []byte) (APIToken, error)

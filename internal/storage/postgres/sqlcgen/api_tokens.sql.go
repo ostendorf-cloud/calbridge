@@ -12,6 +12,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countLiveAPITokens = `-- name: CountLiveAPITokens :one
+SELECT count(*)
+FROM api_tokens
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+  AND revoked_at IS NULL
+  AND expires_at > $1
+`
+
+// CountLiveAPITokens counts the tokens APIToken.Usable accepts at $1:
+// not revoked and expiring after that time.
+func (q *Queries) CountLiveAPITokens(ctx context.Context, expiresAt pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countLiveAPITokens, expiresAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAPIToken = `-- name: CreateAPIToken :one
 
 INSERT INTO api_tokens (user_id, name, scope, token_hash, expires_at)
@@ -142,6 +159,23 @@ func (q *Queries) ListAPITokens(ctx context.Context) ([]ListAPITokensRow, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUserForTokens = `-- name: LockUserForTokens :one
+SELECT id
+FROM users
+WHERE id = NULLIF(current_setting('app.user_id', true), '')::uuid
+FOR UPDATE
+`
+
+// LockUserForTokens takes a row lock on the scoped user, so two
+// transactions of one user count and insert their tokens one after the
+// other. The lock is held until the transaction ends.
+func (q *Queries) LockUserForTokens(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUserForTokens)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const revokeAPIToken = `-- name: RevokeAPIToken :one
