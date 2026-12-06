@@ -1028,16 +1028,16 @@ func TestAPublicSiteURLWithMarkupInItIsEscaped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := testDeps(t)
-			deps.DistFS = fstest.MapFS{
+			handler, err := httpapi.NewSPAHandler(fstest.MapFS{
 				"index.html": {Data: []byte(indexHTMLWithPublicSiteURLPlaceholder)},
+			}, tc.publicSiteURL)
+			if err != nil {
+				t.Fatalf("NewSPAHandler() error = %v", err)
 			}
-			deps.PublicSiteURL = tc.publicSiteURL
-			handlers := build(t, deps)
 
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 			rec := httptest.NewRecorder()
-			handlers.Public.ServeHTTP(rec, req)
+			handler.ServeHTTP(rec, req)
 
 			if rec.Body.String() != tc.want {
 				t.Errorf("body = %q, want %q", rec.Body.String(), tc.want)
@@ -1075,16 +1075,16 @@ func TestPublicSiteURLIsRenderedIntoTheSPAShell(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, err := httpapi.NewSPAHandler(fstest.MapFS{
+			deps := testDeps(t)
+			deps.DistFS = fstest.MapFS{
 				"index.html": {Data: []byte(indexHTMLWithPublicSiteURLPlaceholder)},
-			}, tc.publicSiteURL)
-			if err != nil {
-				t.Fatalf("NewSPAHandler() error = %v", err)
 			}
+			deps.PublicSiteURL = tc.publicSiteURL
+			handlers := build(t, deps)
 
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, req)
+			handlers.Public.ServeHTTP(rec, req)
 
 			if rec.Body.String() != tc.want {
 				t.Errorf("body = %q, want %q", rec.Body.String(), tc.want)
