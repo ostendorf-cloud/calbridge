@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package auth is the business logic behind calbridge's two login paths:
-// a local account with a password and TOTP, and sign in with Google,
-// Microsoft or Apple through govue's oidc package. calbridge owns
-// identity and depends on no external identity provider, which is what
-// lets a stranger sign up rather than be invited into one cluster, per
+// a local account with a password and TOTP, and sign in with any OpenID
+// Connect provider the deployment configures, Google, Microsoft and
+// Apple included, through govue's oidc package. calbridge owns identity
+// and depends on no external identity provider, which is what lets a
+// stranger sign up rather than be invited into one cluster, per
 // docs/concepts/calbridge.md.
 //
 // Nothing here is an HTTP handler, except the two govue already hands
-// back as http.Handler values (oidc.Handlers.Login and
-// oidc.Handlers.Callback, wired by NewProviderHandlers): routing,
+// back as http.Handler values (oidc.SetHandlers.Login and
+// oidc.SetHandlers.Callback, wired by NewProviderHandlers): routing,
 // middleware and the local signup and login endpoints are
 // internal/httpapi's job. That package calls this one; this one does not
 // call out to it.
@@ -51,9 +52,10 @@
 //
 // # Identity scopes only
 //
-// A provider sign-in asks for identity scopes and nothing else, and the
-// scope list is fixed by this package rather than configured: see
-// [ProviderConfig]. No calendar scope is ever requested here. Connecting
+// A provider sign-in asks for identity scopes and nothing else.
+// internal/config sets the scope list, and [NewProviders] refuses any
+// list beyond openid, profile and email, and anything but openid alone
+// for Apple. No calendar scope is ever requested here. Connecting
 // a provider's calendar is a separate consent step belonging to the
 // connector issues, which is also what keeps Google's sensitive calendar
 // scopes out of the sign-up screen.
@@ -65,17 +67,18 @@
 //
 // # Addresses from a provider, and what they cost
 //
-// An account created by provider sign-in is known by the provider's
-// email claim only when the ID token marks that claim verified.
-// Otherwise it gets a placeholder under PlaceholderEmailDomain, derived
-// from the provider's subject.
+// Microsoft and Apple accounts always get a placeholder under
+// PlaceholderEmailDomain, derived from the provider's subject. Microsoft
+// Entra ID emits no email_verified claim at all and tells applications
+// not to rely on its email claim; Apple is never asked for the email
+// scope, because asking for it would move the callback to a POST that
+// govue's oidc handler refuses.
 //
-// For two of the three configured providers that is every account, not
-// an edge case. Microsoft Entra ID emits no email_verified claim at all
-// and tells applications not to rely on its email claim; Apple is never
-// asked for the email scope, because asking for it would move the
-// callback to a POST that govue's oidc handler refuses. Only Google
-// sends a verified address.
+// Every other provider goes through govue's page.OIDCRegistrar, which
+// creates an account only for an email claim the ID token marks
+// verified. A sign-in without one gets no account. A claim inside the
+// placeholder domain is refused too, so it cannot take the address a
+// Microsoft or Apple account is going to land on.
 //
 // The consequence is worth being plain about: a Microsoft or Apple
 // account's address is a string nothing can deliver to, it is what
@@ -84,7 +87,7 @@
 // tenant administrator name somebody else's address, which is the worse
 // of the two, so this is the trade taken knowingly rather than a gap
 // nobody noticed. Letting a person confirm and correct their own address
-// is the fix, and it is its own issue. See signInEmail.
+// is the fix, and it is its own issue. See placeholderEmail.
 //
 // # The second factor
 //

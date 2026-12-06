@@ -24,7 +24,7 @@ func TestDeleteAccountRemovesTheAccountAndWhatItOwns(t *testing.T) {
 	ctx := context.Background()
 	store := storagetest.NewStore()
 
-	leaving, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
+	leaving, err := signIn(t, store, storage.IdentityProviderGoogle,
 		signedInAs(t, "leaving-subject", "leaving@example.com", true))
 	if err != nil {
 		t.Fatalf("SignIn() error = %v", err)
@@ -78,7 +78,7 @@ func TestDeleteAccountFreesTheAddressAndTheIdentity(t *testing.T) {
 
 	verified := signedInAs(t, "returning-subject", "returning@example.com", true)
 
-	first, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle, verified)
+	first, err := signIn(t, store, storage.IdentityProviderGoogle, verified)
 	if err != nil {
 		t.Fatalf("first SignIn() error = %v", err)
 	}
@@ -87,7 +87,7 @@ func TestDeleteAccountFreesTheAddressAndTheIdentity(t *testing.T) {
 		t.Fatalf("DeleteAccount() error = %v", err)
 	}
 
-	second, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle, verified)
+	second, err := signIn(t, store, storage.IdentityProviderGoogle, verified)
 	if err != nil {
 		t.Fatalf("second SignIn() error = %v", err)
 	}

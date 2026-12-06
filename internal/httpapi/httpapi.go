@@ -350,11 +350,11 @@ type Deps struct {
 	Mirror Mirror
 
 	// AuthProviders are the sign-in providers this deployment
-	// configured, already built by main from config.Config.AuthProviders.
-	// Empty is a deployment offering local accounts only, which is a
-	// supported shape, not a misconfiguration. Each one is mounted at
-	// ProviderLoginPath and ProviderCallbackPath for its own id.
-	AuthProviders []*auth.Provider
+	// configured, already built by main from config.Config.OIDCProviders.
+	// Nil or empty is a deployment offering local accounts only, which
+	// is a supported shape, not a misconfiguration. Each one is mounted
+	// at ProviderLoginPath and ProviderCallbackPath for its own name.
+	AuthProviders *auth.Providers
 
 	// RegistrationClosed mirrors config.Config.RegistrationClosed. False,
 	// the default, leaves signup and first-time provider sign-in open. True
@@ -554,12 +554,10 @@ func NewHandler(d Deps) (Handlers, error) {
 		a.now = time.Now
 	}
 
-	providerHandlers := make(map[string]*auth.ProviderHandlers, len(d.AuthProviders))
+	var providerHandlers *auth.ProviderHandlers
 
-	for _, provider := range d.AuthProviders {
-		id := string(provider.ID())
-
-		handlers, err := auth.NewProviderHandlers(provider, auth.ProviderHandlerConfig{
+	if d.AuthProviders.Len() > 0 {
+		handlers, err := auth.NewProviderHandlers(d.AuthProviders, auth.ProviderHandlerConfig{
 			Logins:   logins,
 			Sessions: sessions,
 			Store:    d.Store,
@@ -576,12 +574,10 @@ func NewHandler(d Deps) (Handlers, error) {
 			return Handlers{}, fmt.Errorf("httpapi: build handler: %w", err)
 		}
 
-		providerHandlers[id] = handlers
-
-		a.providers = append(a.providers, provider.Info())
+		providerHandlers = handlers
 	}
 
-	a.providerHandlers = providerHandlers
+	a.providers = d.AuthProviders.Info()
 
 	security := middleware.DefaultSecurity()
 	if d.AllowPlainHTTP {
@@ -672,9 +668,9 @@ func NewHandler(d Deps) (Handlers, error) {
 	// reaches a handler before anything has checked it is one more thing
 	// to validate, and an unconfigured provider answers with the SPA's
 	// own JSON 404 for free this way.
-	for id, handlers := range providerHandlers {
-		mux.Handle("GET "+ProviderLoginPath(id), openRoute(handlers.Login()))
-		mux.Handle("GET "+ProviderCallbackPath(id), openRoute(handlers.Callback()))
+	for _, name := range d.AuthProviders.Names() {
+		mux.Handle("GET "+ProviderLoginPath(name), openRoute(providerHandlers.Login(name)))
+		mux.Handle("GET "+ProviderCallbackPath(name), openRoute(providerHandlers.Callback(name)))
 	}
 
 	// The connection routes. The callback is a top level navigation back
@@ -801,8 +797,6 @@ type app struct {
 	registrationClosed bool
 
 	// providers is what GET /api/v1/auth/providers answers with, built
-	// once at startup; providerHandlers is the pair of handlers each of
-	// them is mounted as, keyed by provider id.
-	providers        []auth.ProviderInfo
-	providerHandlers map[string]*auth.ProviderHandlers
+	// once at startup.
+	providers []auth.ProviderInfo
 }

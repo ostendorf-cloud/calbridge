@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ostendorf-cloud/govue/api"
+	"github.com/ostendorf-cloud/govue/oidc"
 
 	"github.com/ostendorf-cloud/calbridge/internal/auth"
 	"github.com/ostendorf-cloud/calbridge/internal/httpapi"
@@ -49,21 +50,39 @@ func fakeIssuer(t *testing.T) string {
 	return server.URL
 }
 
-// testProvider builds one sign-in provider against the fake issuer.
-func testProvider(t *testing.T, id storage.IdentityProvider, issuer string) *auth.Provider {
+// testProviders builds the named sign-in providers, each against a fake
+// issuer of its own: a verified identity names its provider by issuer,
+// so two providers never share one. Apple asks for openid alone, the
+// scopes internal/config gives it.
+func testProviders(t *testing.T, ids ...storage.IdentityProvider) *auth.Providers {
 	t.Helper()
 
-	provider, err := auth.NewProvider(id, auth.ProviderConfig{
-		Issuer:       issuer,
-		ClientID:     "a-client-id",
-		ClientSecret: "a-client-secret",
-		RedirectURL:  "https://calbridge.example.com" + httpapi.ProviderCallbackPath(string(id)),
-	})
-	if err != nil {
-		t.Fatalf("auth.NewProvider(%s) error = %v", id, err)
+	configs := make([]oidc.ProviderConfig, 0, len(ids))
+
+	for _, id := range ids {
+		cfg := oidc.ProviderConfig{
+			Name: string(id),
+			Config: oidc.Config{
+				Issuer:       fakeIssuer(t),
+				ClientID:     "a-client-id",
+				ClientSecret: "a-client-secret",
+				RedirectURL:  "https://calbridge.example.com" + httpapi.ProviderCallbackPath(string(id)),
+			},
+		}
+
+		if id == storage.IdentityProviderApple {
+			cfg.Config.Scopes = []string{"openid"}
+		}
+
+		configs = append(configs, cfg)
 	}
 
-	return provider
+	providers, err := auth.NewProviders(configs)
+	if err != nil {
+		t.Fatalf("auth.NewProviders() error = %v", err)
+	}
+
+	return providers
 }
 
 // TestProvidersListsOnlyWhatIsConfigured: a deployment that configured
@@ -85,13 +104,8 @@ func TestProvidersListsOnlyWhatIsConfigured(t *testing.T) {
 	t.Run("google and apple configured", func(t *testing.T) {
 		t.Parallel()
 
-		issuer := fakeIssuer(t)
-
 		deps := testDeps(t)
-		deps.AuthProviders = []*auth.Provider{
-			testProvider(t, storage.IdentityProviderGoogle, issuer),
-			testProvider(t, storage.IdentityProviderApple, issuer),
-		}
+		deps.AuthProviders = testProviders(t, storage.IdentityProviderGoogle, storage.IdentityProviderApple)
 
 		client, baseURL := testClient(t, build(t, deps))
 
@@ -144,13 +158,8 @@ func TestProvidersListsOnlyWhatIsConfigured(t *testing.T) {
 func TestProviderLoginRedirectsAskingForIdentityScopesOnly(t *testing.T) {
 	t.Parallel()
 
-	issuer := fakeIssuer(t)
-
 	deps := testDeps(t)
-	deps.AuthProviders = []*auth.Provider{
-		testProvider(t, storage.IdentityProviderGoogle, issuer),
-		testProvider(t, storage.IdentityProviderApple, issuer),
-	}
+	deps.AuthProviders = testProviders(t, storage.IdentityProviderGoogle, storage.IdentityProviderApple)
 
 	server := httptest.NewServer(build(t, deps).Public)
 	t.Cleanup(server.Close)

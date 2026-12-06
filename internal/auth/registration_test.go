@@ -86,7 +86,8 @@ func TestAnExistingAccountStillLogsInOnAClosedInstance(t *testing.T) {
 
 // TestProviderSignInOnAClosedInstanceCreatesNoAccount covers the second
 // registration path: a provider sign-in creates the account on first use,
-// so it needs the same refusal as the signup route.
+// so it needs the same refusal as the signup route, on the verified email
+// path and on the placeholder path alike.
 func TestProviderSignInOnAClosedInstanceCreatesNoAccount(t *testing.T) {
 	t.Parallel()
 
@@ -97,7 +98,9 @@ func TestProviderSignInOnAClosedInstanceCreatesNoAccount(t *testing.T) {
 		verified bool
 	}{
 		"a verified address":    {storage.IdentityProviderGoogle, "google-subject-1", "person@example.com", true},
-		"an unverified address": {storage.IdentityProviderMicrosoft, "microsoft-subject-1", "person@example.com", false},
+		"an unverified address": {storage.IdentityProviderGoogle, "google-subject-2", "person@example.com", false},
+		"a placeholder address": {storage.IdentityProviderMicrosoft, "microsoft-subject-1", "person@example.com", true},
+		"no address":            {storage.IdentityProviderApple, "apple-subject-1", "", false},
 	}
 
 	for name, test := range tests {
@@ -107,7 +110,7 @@ func TestProviderSignInOnAClosedInstanceCreatesNoAccount(t *testing.T) {
 			store := storagetest.NewStore()
 			identity := signedInAs(t, test.subject, test.email, test.verified)
 
-			_, err := auth.SignIn(context.Background(), store, test.provider, identity, auth.WithRegistrationClosed())
+			_, err := signIn(t, store, test.provider, identity, auth.WithRegistrationClosed())
 			if !errors.Is(err, auth.ErrRegistrationClosed) {
 				t.Fatalf("SignIn() error = %v, want ErrRegistrationClosed", err)
 			}
@@ -128,16 +131,15 @@ func TestProviderSignInOnAClosedInstanceCreatesNoAccount(t *testing.T) {
 func TestAProviderAccountStillSignsInOnAClosedInstance(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	store := storagetest.NewStore()
 	identity := signedInAs(t, "google-subject-1", "person@example.com", true)
 
-	first, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle, identity)
+	first, err := signIn(t, store, storage.IdentityProviderGoogle, identity)
 	if err != nil {
 		t.Fatalf("SignIn() on the open instance error = %v", err)
 	}
 
-	again, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle, identity, auth.WithRegistrationClosed())
+	again, err := signIn(t, store, storage.IdentityProviderGoogle, identity, auth.WithRegistrationClosed())
 	if err != nil {
 		t.Fatalf("SignIn() on the closed instance error = %v", err)
 	}

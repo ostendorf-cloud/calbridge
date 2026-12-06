@@ -152,7 +152,7 @@ func (l *Local) SignUp(ctx context.Context, email, password string) (Identity, E
 	// otherwise. A local signup allowed to pick one could claim the slot
 	// a particular provider account will land in before that person ever
 	// signs in, which would lock them out of the provider they are
-	// entitled to use; see signInEmail.
+	// entitled to use; see placeholderEmail.
 	if isPlaceholderEmail(email) {
 		return Identity{}, Enrolment{}, ErrEmailInvalid
 	}
@@ -306,7 +306,7 @@ func (l *Local) consumeTOTPCode(ctx context.Context, userID uuid.UUID, counter i
 }
 
 // isPlaceholderEmail reports whether email sits in the namespace
-// signInEmail hands out. The comparison is on the domain alone and is
+// placeholderEmail hands out. The comparison is on the domain alone and is
 // case insensitive, matching how users.email is made unique (see
 // db/migrations), so neither a different local part nor a different case
 // gets around it.

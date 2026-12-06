@@ -5,12 +5,12 @@ package auth_test
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ostendorf-cloud/govue/account/page"
 	"github.com/ostendorf-cloud/govue/oidc"
 
 	"github.com/ostendorf-cloud/calbridge/internal/auth"
@@ -36,10 +36,7 @@ const calendarSubject = "google-account-108423"
 // The second assertion is what keeps the first from passing by accident.
 // The fake store counts every read of its connection repository, and the
 // count has to still be zero afterwards: the sign-in path must not have
-// consulted the connection at all, not even to decide against it. A
-// check that looked and then declined would pass the first assertion and
-// fail this one, and so would a lookup added later for some unrelated
-// reason.
+// consulted the connection at all, not even to decide against it.
 //
 // Without this rule, controlling a mailbox whose calendar somebody
 // connected would be a way into that person's calbridge account.
@@ -68,7 +65,7 @@ func TestASignInIsNeverMatchedAgainstAnotherUsersCalendarConnection(t *testing.T
 
 	before := store.ConnectionReads
 
-	identity, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
+	identity, err := signIn(t, store, storage.IdentityProviderGoogle,
 		signedInAs(t, calendarSubject, "stranger@example.com", true))
 	if err != nil {
 		t.Fatalf("SignIn() error = %v, want the sign-in to succeed as its own account", err)
@@ -90,44 +87,52 @@ func TestASignInIsNeverMatchedAgainstAnotherUsersCalendarConnection(t *testing.T
 }
 
 // TestSignInCreatesTheAccountOnFirstUseAndReusesItAfterwards covers the
-// ordinary path: a subject nobody has seen gets an account, and the same
-// subject coming back gets that same account rather than a second one.
+// ordinary path of both ways an account is created: a subject nobody has
+// seen gets an account, and the same subject coming back gets that same
+// account rather than a second one.
 func TestSignInCreatesTheAccountOnFirstUseAndReusesItAfterwards(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	store := storagetest.NewStore()
+	for _, provider := range []storage.IdentityProvider{
+		storage.IdentityProviderGoogle,
+		storage.IdentityProviderMicrosoft,
+	} {
+		t.Run(string(provider), func(t *testing.T) {
+			t.Parallel()
 
-	verified := signedInAs(t, "microsoft-subject-1", "person@example.com", true)
+			store := storagetest.NewStore()
+			verified := signedInAs(t, "subject-1", "person@example.com", true)
 
-	first, err := auth.SignIn(ctx, store, storage.IdentityProviderMicrosoft, verified)
-	if err != nil {
-		t.Fatalf("first SignIn() error = %v", err)
-	}
+			first, err := signIn(t, store, provider, verified)
+			if err != nil {
+				t.Fatalf("first SignIn() error = %v", err)
+			}
 
-	second, err := auth.SignIn(ctx, store, storage.IdentityProviderMicrosoft, verified)
-	if err != nil {
-		t.Fatalf("second SignIn() error = %v", err)
-	}
+			second, err := signIn(t, store, provider, verified)
+			if err != nil {
+				t.Fatalf("second SignIn() error = %v", err)
+			}
 
-	if first.UserID != second.UserID {
-		t.Fatalf("second sign-in resolved to %s, want the first sign-in's own account %s",
-			second.UserID, first.UserID)
-	}
+			if first.UserID != second.UserID {
+				t.Fatalf("second sign-in resolved to %s, want the first sign-in's own account %s",
+					second.UserID, first.UserID)
+			}
 
-	if got := store.CountUsers(); got != 1 {
-		t.Fatalf("users = %d, want 1: the same subject must not create a second account", got)
-	}
+			if got := store.CountUsers(); got != 1 {
+				t.Fatalf("users = %d, want 1: the same subject must not create a second account", got)
+			}
 
-	// The account carries no password and no TOTP secret: a provider
-	// sign-in sets neither, so nothing can log into it by password.
-	user, ok := store.User(first.UserID)
-	if !ok {
-		t.Fatalf("no account %s in the store", first.UserID)
-	}
+			// The account carries no password and no TOTP secret: a provider
+			// sign-in sets neither, so nothing can log into it by password.
+			user, ok := store.User(first.UserID)
+			if !ok {
+				t.Fatalf("no account %s in the store", first.UserID)
+			}
 
-	if user.PasswordHash != nil || user.TOTPSecret != nil {
-		t.Fatal("an account created by provider sign-in carries a password hash or a totp secret, want neither")
+			if user.PasswordHash != nil || user.TOTPSecret != nil {
+				t.Fatal("an account created by provider sign-in carries a password hash or a totp secret, want neither")
+			}
+		})
 	}
 }
 
@@ -138,16 +143,15 @@ func TestSignInCreatesTheAccountOnFirstUseAndReusesItAfterwards(t *testing.T) {
 func TestSignInWithTheSameSubjectAtTwoProvidersCreatesTwoAccounts(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	store := storagetest.NewStore()
 
-	google, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
+	google, err := signIn(t, store, storage.IdentityProviderGoogle,
 		signedInAs(t, "shared-subject", "one@example.com", true))
 	if err != nil {
 		t.Fatalf("google SignIn() error = %v", err)
 	}
 
-	microsoft, err := auth.SignIn(ctx, store, storage.IdentityProviderMicrosoft,
+	microsoft, err := signIn(t, store, storage.IdentityProviderMicrosoft,
 		signedInAs(t, "shared-subject", "two@example.com", true))
 	if err != nil {
 		t.Fatalf("microsoft SignIn() error = %v", err)
@@ -155,6 +159,54 @@ func TestSignInWithTheSameSubjectAtTwoProvidersCreatesTwoAccounts(t *testing.T) 
 
 	if google.UserID == microsoft.UserID {
 		t.Fatal("the same subject at two providers resolved to one account, want two")
+	}
+}
+
+// TestSignInAcceptsAProviderTheDeploymentNamedItself: the provider name
+// is the deployment's choice, and a provider without a constant here
+// takes the verified email path like Google.
+func TestSignInAcceptsAProviderTheDeploymentNamedItself(t *testing.T) {
+	t.Parallel()
+
+	store := storagetest.NewStore()
+
+	identity, err := signIn(t, store, identityProviderKeycloak,
+		signedInAs(t, "keycloak-subject", "person@example.com", true))
+	if err != nil {
+		t.Fatalf("SignIn() error = %v", err)
+	}
+
+	if identity.Email != "person@example.com" {
+		t.Fatalf("Email = %q, want the verified claim", identity.Email)
+	}
+
+	found, err := store.Identities().FindByProviderSubject(context.Background(), identityProviderKeycloak, "keycloak-subject")
+	if err != nil {
+		t.Fatalf("the identity is not stored under the provider's name: %v", err)
+	}
+
+	if found.UserID != identity.UserID {
+		t.Fatal("the identity points at another account")
+	}
+}
+
+// TestSignInRefusesAnIssuerNoProviderCarries: a verified identity names
+// its provider by issuer, and one this deployment did not configure has
+// no provider to be stored under.
+func TestSignInRefusesAnIssuerNoProviderCarries(t *testing.T) {
+	t.Parallel()
+
+	store := storagetest.NewStore()
+	verified := signedInAs(t, "subject", "person@example.com", true)
+	verified.Issuer = "https://unknown.example.test"
+
+	_, err := auth.SignIn(callbackRequest(t), store, testProviders(t), verified)
+	if !errors.Is(err, auth.ErrUnknownProvider) {
+		t.Fatalf("SignIn() error = %v, want ErrUnknownProvider", err)
+	}
+
+	if got := store.CountUsers(); got != 0 {
+		t.Fatalf("users = %d, want 0", got)
 	}
 }
 
@@ -169,8 +221,8 @@ func TestSignInRefusesAnEmailThatBelongsToAnotherAccount(t *testing.T) {
 
 	existing := createUser(ctx, t, store, "taken@example.com")
 
-	_, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
-		signedInAs(t, "a-subject-nobody-has-seen", "taken@example.com", true))
+	_, err := signIn(t, store, storage.IdentityProviderGoogle,
+		signedInAs(t, "a-subject-nobody-has-seen", "Taken@example.com", true))
 
 	if !errors.Is(err, auth.ErrEmailBelongsToAnotherAccount) {
 		t.Fatalf("SignIn() error = %v, want ErrEmailBelongsToAnotherAccount", err)
@@ -185,45 +237,91 @@ func TestSignInRefusesAnEmailThatBelongsToAnotherAccount(t *testing.T) {
 	}
 }
 
+// TestSignInRefusesAnEmailThePlaceholderPathDoesNotVouchFor: govue's
+// registrar creates an account only for a verified address, so a
+// provider outside the placeholder list that sends none gets no account.
+// A claim in calbridge's own placeholder namespace is refused even when
+// marked verified, so it cannot take the slot a Microsoft or Apple
+// account is going to land in.
+func TestSignInRefusesAnEmailThePlaceholderPathDoesNotVouchFor(t *testing.T) {
+	t.Parallel()
+
+	squatted := "microsoft-0011223344556677@" + strings.ToUpper(auth.PlaceholderEmailDomain)
+
+	tests := map[string]struct {
+		verified oidc.Identity
+		want     error
+	}{
+		"an unverified address": {signedInAs(t, "subject", "person@example.com", false), page.ErrEmailUnverified},
+		"no address":            {signedInWithoutAnEmailClaim(t, "subject"), page.ErrEmailMissing},
+		"a placeholder address": {signedInAs(t, "subject", squatted, true), nil},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			store := storagetest.NewStore()
+
+			_, err := signIn(t, store, storage.IdentityProviderGoogle, test.verified)
+			if err == nil {
+				t.Fatal("SignIn() error = nil, want a refusal")
+			}
+
+			if test.want != nil && !errors.Is(err, test.want) {
+				t.Fatalf("SignIn() error = %v, want %v", err, test.want)
+			}
+
+			if got := store.CountUsers(); got != 0 {
+				t.Fatalf("users = %d, want 0 after a refused sign-in", got)
+			}
+		})
+	}
+}
+
 // TestSignInRefusesADisabledAccount: the account behind a known identity
 // still has to be active, so disabling one actually stops its provider
-// sign-in too.
+// sign-in too, on both ways an account is created.
 func TestSignInRefusesADisabledAccount(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
-	store := storagetest.NewStore()
+	for _, provider := range []storage.IdentityProvider{
+		storage.IdentityProviderGoogle,
+		storage.IdentityProviderApple,
+	} {
+		t.Run(string(provider), func(t *testing.T) {
+			t.Parallel()
 
-	verified := signedInAs(t, "subject-to-disable", "disabled@example.com", true)
+			store := storagetest.NewStore()
+			verified := signedInAs(t, "subject-to-disable", "disabled@example.com", true)
 
-	identity, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle, verified)
-	if err != nil {
-		t.Fatalf("SignIn() error = %v", err)
-	}
+			identity, err := signIn(t, store, provider, verified)
+			if err != nil {
+				t.Fatalf("SignIn() error = %v", err)
+			}
 
-	disableAccount(t, store, identity.UserID)
+			disableAccount(t, store, identity.UserID)
 
-	_, err = auth.SignIn(ctx, store, storage.IdentityProviderGoogle, verified)
-
-	if !errors.Is(err, auth.ErrAccountDisabled) {
-		t.Fatalf("SignIn() error = %v, want ErrAccountDisabled", err)
+			_, err = signIn(t, store, provider, verified)
+			if !errors.Is(err, auth.ErrAccountDisabled) {
+				t.Fatalf("SignIn() error = %v, want ErrAccountDisabled", err)
+			}
+		})
 	}
 }
 
 // TestAppleSignInGetsAReservedPlaceholderAddress: Apple is asked for the
-// openid scope alone (see the package's identityScopes), so its ID token
-// carries no email claim and the account needs an address users.email's
-// own constraint accepts. It has to be under RFC 2606's reserved
-// .invalid top level domain, so nothing can ever be delivered to it, and
-// it has to be stable, so the same Apple account does not get a second
-// address on its next sign-in.
+// openid scope alone, so its ID token carries no email claim and the
+// account needs an address users.email's own constraint accepts. It has
+// to be under RFC 2606's reserved .invalid top level domain, so nothing
+// can ever be delivered to it, and it has to be stable, so the same
+// Apple account does not get a second address on its next sign-in.
 func TestAppleSignInGetsAReservedPlaceholderAddress(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
 	store := storagetest.NewStore()
 
-	identity, err := auth.SignIn(ctx, store, storage.IdentityProviderApple,
+	identity, err := signIn(t, store, storage.IdentityProviderApple,
 		signedInWithoutAnEmailClaim(t, "apple-subject-000123"))
 	if err != nil {
 		t.Fatalf("SignIn() error = %v", err)
@@ -237,7 +335,7 @@ func TestAppleSignInGetsAReservedPlaceholderAddress(t *testing.T) {
 		t.Fatalf("Email = %q, want the provider's subject not to appear in it", identity.Email)
 	}
 
-	again, err := auth.SignIn(ctx, store, storage.IdentityProviderApple,
+	again, err := signIn(t, store, storage.IdentityProviderApple,
 		signedInWithoutAnEmailClaim(t, "apple-subject-000123"))
 	if err != nil {
 		t.Fatalf("second SignIn() error = %v", err)
@@ -248,128 +346,80 @@ func TestAppleSignInGetsAReservedPlaceholderAddress(t *testing.T) {
 	}
 }
 
-// TestSignInBelievesAnEmailClaimOnlyWhenTheProviderMarksItVerified.
-// Microsoft is configured against the multi-tenant "common" issuer,
-// where the administrator of any tenant decides what their users' email
-// claim says, so an address the provider has not vouched for must not
-// become the address this account is known by. The sign-in still
-// succeeds; it just lands on a placeholder.
-func TestSignInBelievesAnEmailClaimOnlyWhenTheProviderMarksItVerified(t *testing.T) {
+// TestAMicrosoftSignInAlwaysLandsOnAPlaceholderAddress: a tenant
+// administrator controls what Entra ID's email claim says, so the claim
+// is never the account's address, not even when a token marks it
+// verified.
+func TestAMicrosoftSignInAlwaysLandsOnAPlaceholderAddress(t *testing.T) {
 	t.Parallel()
 
-	tests := map[string]struct {
-		verified  bool
-		wantEmail string
+	for name, verified := range map[string]bool{"verified": true, "unverified": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			identity, err := signIn(t, storagetest.NewStore(), storage.IdentityProviderMicrosoft,
+				signedInAs(t, "entra-subject", "person@contoso.com", verified))
+			if err != nil {
+				t.Fatalf("SignIn() error = %v", err)
+			}
+
+			if !strings.HasSuffix(identity.Email, "@"+auth.PlaceholderEmailDomain) {
+				t.Fatalf("Email = %q, want a placeholder: a tenant administrator controls what the email "+
+					"claim says", identity.Email)
+			}
+		})
+	}
+}
+
+// TestASignInThatLosesTheRaceSignsInAsTheWinner: two first sign-ins of
+// one subject both find nothing, and only one write can win. The loser
+// signs in to the winner's account rather than failing or creating a
+// second one, on both ways an account is created.
+func TestASignInThatLosesTheRaceSignsInAsTheWinner(t *testing.T) {
+	t.Parallel()
+
+	tests := map[storage.IdentityProvider]struct {
+		// hidden is how many lookups the losing sign-in makes before its
+		// write: SignIn's own, plus the registrar's on the verified path.
+		hidden int
 	}{
-		"verified":   {true, "person@example.com"},
-		"unverified": {false, ""},
+		storage.IdentityProviderGoogle: {hidden: 2},
+		storage.IdentityProviderApple:  {hidden: 1},
 	}
 
-	for name, test := range tests {
-		t.Run(name, func(t *testing.T) {
+	for provider, test := range tests {
+		t.Run(string(provider), func(t *testing.T) {
 			t.Parallel()
 
-			store := storagetest.NewStore()
+			inner := storagetest.NewStore()
 
-			identity, err := auth.SignIn(context.Background(), store, storage.IdentityProviderMicrosoft,
-				signedInAs(t, "microsoft-"+name, "person@example.com", test.verified))
+			winner, err := signIn(t, inner, provider, signedInAs(t, "contested", "winner@example.com", true))
 			if err != nil {
-				t.Fatalf("SignIn() error = %v", err)
+				t.Fatalf("winning SignIn() error = %v", err)
 			}
 
-			if test.wantEmail != "" {
-				if identity.Email != test.wantEmail {
-					t.Fatalf("Email = %q, want the verified claim %q", identity.Email, test.wantEmail)
-				}
+			store := &racingStore{Store: inner, hidden: test.hidden}
 
-				return
+			loser, err := signIn(t, store, provider, signedInAs(t, "contested", "loser@example.com", true))
+			if err != nil {
+				t.Fatalf("losing SignIn() error = %v, want the winner's account", err)
 			}
 
-			if identity.Email == "person@example.com" {
-				t.Fatal("an unverified email claim became the account's address; a tenant administrator " +
-					"must not be able to name somebody else's address here")
+			if loser.UserID != winner.UserID {
+				t.Fatal("the losing sign-in resolved to another account, want the winner's")
 			}
 
-			if !strings.HasSuffix(identity.Email, "@"+auth.PlaceholderEmailDomain) {
-				t.Fatalf("Email = %q, want a placeholder under %s", identity.Email, auth.PlaceholderEmailDomain)
+			if got := inner.CountUsers(); got != 1 {
+				t.Fatalf("users = %d, want 1", got)
 			}
 		})
 	}
 }
 
-// TestSignInTreatsAnUnreadableIDTokenAsUnverified: every way of failing
-// to read the claim answers the same, because none of them is evidence
-// that the address belongs to whoever is signing in.
-func TestSignInTreatsAnUnreadableIDTokenAsUnverified(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]string{
-		"no token at all":       "",
-		"not three segments":    "header.payload",
-		"payload is not base64": "header.not base64!.signature",
-		"payload is not json":   "header." + base64.RawURLEncoding.EncodeToString([]byte("not json")) + ".signature",
-		"claim is another type": "header." + base64.RawURLEncoding.EncodeToString([]byte(`{"email_verified":42}`)) + ".signature",
-		"claim says the string": "header." + base64.RawURLEncoding.EncodeToString([]byte(`{"email_verified":"false"}`)) + ".signature",
-		"claim is absent":       "header." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"x"}`)) + ".signature",
-	}
-
-	for name, idToken := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			store := storagetest.NewStore()
-
-			identity, err := auth.SignIn(context.Background(), store, storage.IdentityProviderGoogle,
-				oidc.Identity{Subject: "subject-" + name, Email: "person@example.com", IDToken: idToken})
-			if err != nil {
-				t.Fatalf("SignIn() error = %v", err)
-			}
-
-			if !strings.HasSuffix(identity.Email, "@"+auth.PlaceholderEmailDomain) {
-				t.Fatalf("Email = %q, want a placeholder: an unreadable claim is not a verified address",
-					identity.Email)
-			}
-		})
-	}
-}
-
-// TestSignInAcceptsTheStringSpellingOfEmailVerified: the OpenID Connect
-// core specification allows the claim to arrive as a string carrying a
-// boolean, and some providers send it that way.
-func TestSignInAcceptsTheStringSpellingOfEmailVerified(t *testing.T) {
-	t.Parallel()
-
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"email_verified":"true"}`))
-
-	identity, err := auth.SignIn(context.Background(), storagetest.NewStore(), storage.IdentityProviderGoogle,
-		oidc.Identity{Subject: "string-claim", Email: "person@example.com", IDToken: "header." + payload + ".signature"})
-	if err != nil {
-		t.Fatalf("SignIn() error = %v", err)
-	}
-
-	if identity.Email != "person@example.com" {
-		t.Fatalf("Email = %q, want the claim this provider marked verified as a string", identity.Email)
-	}
-}
-
-// TestAFailedIdentityWriteLeavesNoAccountBehind: the two writes a
-// first-time sign-in makes cannot share a transaction, so the second
-// failing has to undo the first. Without that, an account exists that
-// nobody can sign in to and that holds an address nobody can reuse,
-// which for an Apple account, whose address is derived from its subject,
-// means its rightful owner is refused on every later attempt.
-//
-// The failure is produced the way it happens in production, by two
-// sign-ins racing for one subject: both look and find nothing, both
-// create an account, and the second loses the identity's own uniqueness
-// check. HideIdentities makes that order deterministic.
-//
-// Google rather than Apple, because the two sign-ins need different
-// email claims to both get as far as the identity write: with Apple the
-// address is the subject's own hash, so the second would collide one
-// step earlier, on the address, and never create the account this is
-// about.
-func TestAFailedIdentityWriteLeavesNoAccountBehind(t *testing.T) {
+// TestAFailedSignUpLeavesNoAccountBehind: the account and its identity
+// are written together or not at all, so a sign-up that collides on the
+// identity leaves no account holding an address nobody can reuse.
+func TestAFailedSignUpLeavesNoAccountBehind(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -377,45 +427,29 @@ func TestAFailedIdentityWriteLeavesNoAccountBehind(t *testing.T) {
 
 	const subject = "google-contested-subject"
 
-	// The winner, which keeps its account.
-	winner, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
-		signedInAs(t, subject, "owner@example.com", true))
-	if err != nil {
+	if _, err := signIn(t, store, storage.IdentityProviderGoogle,
+		signedInAs(t, subject, "owner@example.com", true)); err != nil {
 		t.Fatalf("first SignIn() error = %v", err)
 	}
 
-	// The loser: its lookup finds nothing, so it creates an account
-	// under its own address and then collides on the identity.
+	// Every lookup misses, so the write is the only thing that sees the
+	// identity is taken.
 	store.HideIdentities(true)
 
-	_, err = auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
-		signedInAs(t, subject, "loser@example.com", true))
-	if !errors.Is(err, auth.ErrEmailBelongsToAnotherAccount) {
-		t.Fatalf("second SignIn() error = %v, want ErrEmailBelongsToAnotherAccount", err)
+	_, err := signIn(t, store, storage.IdentityProviderGoogle, signedInAs(t, subject, "loser@example.com", true))
+	if err == nil {
+		t.Fatal("second SignIn() error = nil, want a refusal")
 	}
 
 	store.HideIdentities(false)
 
 	if got := store.CountUsers(); got != 1 {
-		t.Fatalf("users = %d, want 1: the account the refused sign-in created must have been removed, "+
-			"or it holds an address nobody can sign in with and nobody can reuse", got)
+		t.Fatalf("users = %d, want 1: the refused sign-up must have written nothing", got)
 	}
 
-	// The address the refused sign-in took is free again.
 	local := auth.NewLocal(store, nil)
 	if _, _, err := local.SignUp(ctx, "loser@example.com", "a-long-enough-test-passphrase"); err != nil {
 		t.Fatalf("SignUp() with the refused sign-in's address error = %v, want it to be free", err)
-	}
-
-	// The owner still signs in, to the account they already had.
-	again, err := auth.SignIn(ctx, store, storage.IdentityProviderGoogle,
-		signedInAs(t, subject, "owner@example.com", true))
-	if err != nil {
-		t.Fatalf("SignIn() after the refused one error = %v", err)
-	}
-
-	if again.UserID != winner.UserID {
-		t.Fatal("the owner's sign-in resolved to a different account")
 	}
 }
 
@@ -426,8 +460,7 @@ func TestSignInRefusesAVerifiedIdentityWithNoSubject(t *testing.T) {
 
 	store := storagetest.NewStore()
 
-	_, err := auth.SignIn(context.Background(), store, storage.IdentityProviderGoogle,
-		signedInAs(t, "", "no-subject@example.com", true))
+	_, err := signIn(t, store, storage.IdentityProviderGoogle, signedInAs(t, " ", "no-subject@example.com", true))
 	if err == nil {
 		t.Fatal("SignIn() error = nil, want a refusal for an identity carrying no subject")
 	}
@@ -437,154 +470,136 @@ func TestSignInRefusesAVerifiedIdentityWithNoSubject(t *testing.T) {
 	}
 }
 
-// TestNewProviderAsksForIdentityScopesOnly is the scope half of the
+// TestSignInHidesTheCauseOfAStoreFailure: a failed lookup reaches the
+// caller as an error that names neither the subject nor the address.
+func TestSignInHidesTheCauseOfAStoreFailure(t *testing.T) {
+	t.Parallel()
+
+	store := storagetest.NewStore()
+	store.FailUserCreate = errStoreUnavailable
+
+	_, err := signIn(t, store, storage.IdentityProviderApple, signedInWithoutAnEmailClaim(t, "secret-subject"))
+	if !errors.Is(err, errStoreUnavailable) {
+		t.Fatalf("SignIn() error = %v, want the store's own failure", err)
+	}
+
+	if strings.Contains(err.Error(), "secret-subject") {
+		t.Fatalf("SignIn() error = %q, want no subject in it", err)
+	}
+}
+
+// TestNewProvidersAsksForIdentityScopesOnly is the scope half of the
 // consent split: sign-in asks for identity and never for a calendar.
-// Scopes are not configurable, so this asserts what NewProvider builds
-// rather than what a caller passed, by reading the authorization URL the
-// provider produces.
-func TestNewProviderAsksForIdentityScopesOnly(t *testing.T) {
+func TestNewProvidersAsksForIdentityScopesOnly(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []storage.IdentityProvider{
-		storage.IdentityProviderGoogle,
-		storage.IdentityProviderMicrosoft,
-		storage.IdentityProviderApple,
-	} {
-		t.Run(string(id), func(t *testing.T) {
+	providers := testProviders(t)
+
+	for _, name := range providers.Names() {
+		id := storage.IdentityProvider(name)
+
+		scopes := auth.ScopesFor(providers, id)
+
+		if !slices.Contains(scopes, "openid") {
+			t.Fatalf("%s scopes = %v, want openid among them", id, scopes)
+		}
+
+		for _, scope := range scopes {
+			if strings.Contains(strings.ToLower(scope), "calendar") {
+				t.Fatalf("%s scopes = %v, want no calendar scope", id, scopes)
+			}
+		}
+
+		if id == storage.IdentityProviderApple && !slices.Equal(scopes, []string{"openid"}) {
+			t.Fatalf("apple scopes = %v, want openid alone: anything more makes Apple answer the "+
+				"callback with a POST, which govue's oidc callback refuses", scopes)
+		}
+	}
+}
+
+// TestNewProvidersRefusesAConfigurationBeyondIdentity: the scopes come
+// from internal/config, and this package checks them rather than trusts
+// them. Two providers on one issuer are refused too, because a verified
+// identity names its provider by issuer alone.
+func TestNewProvidersRefusesAConfigurationBeyondIdentity(t *testing.T) {
+	t.Parallel()
+
+	withScopes := func(name storage.IdentityProvider, scopes ...string) oidc.ProviderConfig {
+		cfg := providerConfig(name)
+		cfg.Config.Scopes = scopes
+
+		return cfg
+	}
+
+	sameIssuer := providerConfig(identityProviderKeycloak)
+	sameIssuer.Config.Issuer = testIssuer(storage.IdentityProviderGoogle) + "/"
+
+	tests := map[string][]oidc.ProviderConfig{
+		"a calendar scope":         {withScopes(storage.IdentityProviderGoogle, "openid", "https://www.googleapis.com/auth/calendar")},
+		"no openid":                {withScopes(storage.IdentityProviderGoogle, "profile", "email")},
+		"apple asking for email":   {withScopes(storage.IdentityProviderApple, "openid", "email")},
+		"apple with the defaults":  {withScopes(storage.IdentityProviderApple)},
+		"two providers one issuer": {providerConfig(storage.IdentityProviderGoogle), sameIssuer},
+		"an invalid name":          {providerConfig("Not A Name")},
+	}
+
+	for name, configs := range tests {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			provider, err := auth.NewProvider(id, auth.ProviderConfig{
-				ClientID:     "a-client-id",
-				ClientSecret: "a-client-secret",
-				RedirectURL:  "https://calbridge.example.com/api/v1/auth/providers/" + string(id) + "/callback",
-			})
-			if err != nil {
-				t.Fatalf("NewProvider() error = %v", err)
-			}
-
-			scopes := auth.ScopesFor(provider)
-
-			if !slices.Contains(scopes, "openid") {
-				t.Fatalf("scopes = %v, want openid among them", scopes)
-			}
-
-			for _, scope := range scopes {
-				if strings.Contains(strings.ToLower(scope), "calendar") {
-					t.Fatalf("scopes = %v, want no calendar scope: signing in and connecting a calendar "+
-						"are two separate consent steps", scopes)
-				}
-			}
-
-			if id == storage.IdentityProviderApple && !slices.Equal(scopes, []string{"openid"}) {
-				t.Fatalf("apple scopes = %v, want openid alone: anything more makes Apple answer the "+
-					"callback with a POST, which govue's oidc callback refuses", scopes)
+			if _, err := auth.NewProviders(configs); err == nil {
+				t.Fatal("NewProviders() error = nil, want a refusal")
+			} else if strings.Contains(err.Error(), "a-client-secret") {
+				t.Fatalf("NewProviders() error = %q, want no client secret in it", err)
 			}
 		})
 	}
 }
 
-// TestAppleIsTheProviderDocumentedAsIdentityOnly: the login screen
-// renders its note from this flag, and the issue requires that note.
-func TestAppleIsTheProviderDocumentedAsIdentityOnly(t *testing.T) {
+// TestNewProvidersWithNoConfigurationOffersNothing: a deployment with
+// local accounts only is the ordinary case, not an error.
+func TestNewProvidersWithNoConfigurationOffersNothing(t *testing.T) {
 	t.Parallel()
 
-	tests := map[storage.IdentityProvider]bool{
-		storage.IdentityProviderGoogle:    false,
-		storage.IdentityProviderMicrosoft: false,
-		storage.IdentityProviderApple:     true,
-	}
-
-	for id, wantIdentityOnly := range tests {
-		t.Run(string(id), func(t *testing.T) {
-			t.Parallel()
-
-			provider, err := auth.NewProvider(id, auth.ProviderConfig{
-				ClientID:     "a-client-id",
-				ClientSecret: "a-client-secret",
-				RedirectURL:  "https://calbridge.example.com/callback",
-			})
-			if err != nil {
-				t.Fatalf("NewProvider() error = %v", err)
-			}
-
-			if got := provider.Info().IdentityOnly; got != wantIdentityOnly {
-				t.Fatalf("IdentityOnly = %t, want %t", got, wantIdentityOnly)
-			}
-		})
-	}
-}
-
-// TestTheProvidersThatNeverGiveAnAddressSaySo: Microsoft emits no
-// email_verified claim and Apple is never asked for the email scope, so
-// an account created through either is known by a placeholder address
-// that nothing in this release can change. The login screen says so
-// before somebody picks one, and it renders that from this flag.
-func TestTheProvidersThatNeverGiveAnAddressSaySo(t *testing.T) {
-	t.Parallel()
-
-	tests := map[storage.IdentityProvider]bool{
-		storage.IdentityProviderGoogle:    false,
-		storage.IdentityProviderMicrosoft: true,
-		storage.IdentityProviderApple:     true,
-	}
-
-	for id, wantPlaceholder := range tests {
-		t.Run(string(id), func(t *testing.T) {
-			t.Parallel()
-
-			provider, err := auth.NewProvider(id, auth.ProviderConfig{
-				ClientID:     "a-client-id",
-				ClientSecret: "a-client-secret",
-				RedirectURL:  "https://calbridge.example.com/callback",
-			})
-			if err != nil {
-				t.Fatalf("NewProvider() error = %v", err)
-			}
-
-			if got := provider.Info().PlaceholderEmail; got != wantPlaceholder {
-				t.Fatalf("PlaceholderEmail = %t, want %t", got, wantPlaceholder)
-			}
-		})
-	}
-}
-
-// TestAMicrosoftSignInAlwaysLandsOnAPlaceholderAddress holds the claim
-// the flag above makes: Entra ID sends no email_verified, so there is no
-// Microsoft token that gets past signInEmail with its own address.
-func TestAMicrosoftSignInAlwaysLandsOnAPlaceholderAddress(t *testing.T) {
-	t.Parallel()
-
-	payload := base64.RawURLEncoding.EncodeToString(
-		[]byte(`{"sub":"entra-subject","email":"person@contoso.com","tid":"a-tenant"}`))
-
-	identity, err := auth.SignIn(context.Background(), storagetest.NewStore(), storage.IdentityProviderMicrosoft,
-		oidc.Identity{
-			Subject: "entra-subject",
-			Email:   "person@contoso.com",
-			IDToken: "header." + payload + ".signature",
-		})
+	providers, err := auth.NewProviders(nil)
 	if err != nil {
-		t.Fatalf("SignIn() error = %v", err)
+		t.Fatalf("NewProviders(nil) error = %v", err)
 	}
 
-	if !strings.HasSuffix(identity.Email, "@"+auth.PlaceholderEmailDomain) {
-		t.Fatalf("Email = %q, want a placeholder: a tenant administrator controls what the email "+
-			"claim says and Entra ID never marks it verified", identity.Email)
+	if providers.Len() != 0 || len(providers.Info()) != 0 || providers.Set() != nil {
+		t.Fatal("NewProviders(nil) offers a provider, want none")
 	}
 }
 
-// TestNewProviderRefusesAnUnknownProvider keeps a typo in configuration
-// from becoming a half-built sign-in button.
-func TestNewProviderRefusesAnUnknownProvider(t *testing.T) {
+// TestProviderInfoDescribesEachButton: the login screen renders its
+// notes from these flags, and the label from the configuration or the
+// well known name.
+func TestProviderInfoDescribesEachButton(t *testing.T) {
 	t.Parallel()
 
-	_, err := auth.NewProvider("dropbox", auth.ProviderConfig{
-		ClientID:     "a-client-id",
-		ClientSecret: "a-client-secret",
-		RedirectURL:  "https://calbridge.example.com/callback",
-	})
+	labelled := providerConfig(identityProviderKeycloak)
+	labelled.Label = "Company login"
 
-	if !errors.Is(err, auth.ErrUnknownProvider) {
-		t.Fatalf("NewProvider() error = %v, want ErrUnknownProvider", err)
+	providers, err := auth.NewProviders([]oidc.ProviderConfig{
+		providerConfig(storage.IdentityProviderGoogle),
+		providerConfig(storage.IdentityProviderMicrosoft),
+		providerConfig(storage.IdentityProviderApple),
+		labelled,
+		providerConfig("gitlab"),
+	})
+	if err != nil {
+		t.Fatalf("NewProviders() error = %v", err)
+	}
+
+	want := []auth.ProviderInfo{
+		{ID: storage.IdentityProviderGoogle, Name: "Google"},
+		{ID: storage.IdentityProviderMicrosoft, Name: "Microsoft", PlaceholderEmail: true},
+		{ID: storage.IdentityProviderApple, Name: "Apple", IdentityOnly: true, PlaceholderEmail: true},
+		{ID: identityProviderKeycloak, Name: "Company login"},
+		{ID: "gitlab", Name: "gitlab"},
+	}
+
+	if got := providers.Info(); !slices.Equal(got, want) {
+		t.Fatalf("Info() = %+v, want %+v", got, want)
 	}
 }

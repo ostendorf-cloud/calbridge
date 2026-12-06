@@ -3,10 +3,27 @@
 `internal/auth` holds login.
 
 - Local accounts: a password hashed with Argon2id and a TOTP second factor.
-- Sign in with Google, Microsoft and Apple through govue's `oidc` package, asking for identity
-  scopes only.
+- Sign in with any provider `internal/config` loads from `OIDC_*`, through govue's `oidc.Set`.
 - calbridge owns identity and depends on no external identity provider.
 - Both paths produce one `Identity`, so nothing above branches on login method.
+
+## Sign-in providers
+
+- `NewProviders` wraps `oidc.NewSet`. No configuration is an empty set, not an error.
+- A verified identity names its provider by issuer. `Providers` maps the canonical issuer back to
+  the provider name, so two providers on one issuer are refused.
+- `NewProviders` checks the scopes it is handed. Apple asks for `openid` alone. Every other
+  provider asks for `openid` and nothing beyond `profile` and `email`.
+- `SignIn` looks the identity up first. A known identity signs in, a disabled account refused.
+- A new identity on a closed instance is refused before any write.
+- microsoft and apple then get a placeholder address through `RegisterWithIdentity`. A
+  placeholder never counts as verified.
+- Every other provider goes through govue's `page.OIDCRegistrar`. It creates an account only for
+  a verified email. A claim inside `PlaceholderEmailDomain` is refused.
+- `oidcAccounts` is the registrar's adapter. `OIDCLinks` is `page.OIDCLinks` and
+  `page.OIDCIdentities` for the account page.
+  - A disabled account cannot link and answers `page.ErrNotFound` to the registrar.
+  - `Unlink` uses `UnlinkUnlessLast`. An account without a password keeps its last identity.
 
 ## Provider identity versus calendar account
 
