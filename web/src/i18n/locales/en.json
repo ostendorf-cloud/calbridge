@@ -4,6 +4,9 @@
     "skipToContent": "Skip to content",
     "backToSite": "Back to the calbridge homepage"
   },
+  "footer": {
+    "termsLink": "Terms of use"
+  },
   "login": {
     "title": "Log in",
     "lead": "Sign in with your calbridge account, create a new one, or continue with a connected provider.",

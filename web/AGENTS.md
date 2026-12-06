@@ -17,6 +17,15 @@
 - It reads `config.publicSiteUrl` and renders no link where that is empty. See
   `internal/httpapi/AGENTS.md`.
 
+## Footer
+
+- `App.vue` renders govue's `GovueFooter` under every route. It links imprint, privacy and terms
+  on the public site, with `legalOrigin` from `publicSiteUrl()`. It lists no agreement page.
+- Without `config.publicSiteUrl` no footer renders, since there is nothing to link to.
+- `main.ts` installs govue's language layer on the app's own `vue-i18n` instance with
+  `detect: false`, so the footer reads in the language the app resolved. It relabels the terms
+  link, which govue calls "AGB", with `footer.termsLink`.
+
 ## Canvas
 
 - The Vue Flow canvas draws calendars as nodes grouped by account.

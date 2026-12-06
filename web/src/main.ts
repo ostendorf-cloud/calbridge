@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { createApp } from 'vue'
-import { useTheme } from '@ostendorf-cloud/govue'
+import { createGovueI18n, useTheme } from '@ostendorf-cloud/govue'
 
 import App from './App.vue'
 import { createAppI18n, detectPreferredLocale, readStoredLocale } from './i18n'
+import de from './i18n/locales/de.json'
+import en from './i18n/locales/en.json'
 import { createAppRouter } from './router'
 import './styles.css'
 
@@ -26,7 +28,22 @@ document.documentElement.lang = initialLocale
 const i18n = createAppI18n(initialLocale)
 const router = createAppRouter()
 
+// govue's language layer shares the app's own instance and keeps its
+// locale (detect is off), so the footer's legal links read in the language
+// the app already resolved. govue labels the terms link "AGB", the German
+// word for the general terms of a seller. calbridge sells nothing, so the
+// footer says what the page is called on the landing site.
+const govue = createGovueI18n({
+  i18n,
+  detect: false,
+  messages: {
+    de: { govue: { legal: { link: { terms: de.footer.termsLink } } } },
+    en: { govue: { legal: { link: { terms: en.footer.termsLink } } } },
+  },
+})
+
 const app = createApp(App)
 app.use(router)
 app.use(i18n)
+app.use(govue)
 app.mount('#app')
