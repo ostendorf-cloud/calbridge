@@ -21,6 +21,7 @@ import (
 
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/health"
+	"github.com/ostendorf-cloud/govue/language"
 	"github.com/ostendorf-cloud/govue/logging"
 	"github.com/ostendorf-cloud/govue/metrics"
 
@@ -991,11 +992,16 @@ func TestTheCommittedIndexIsSubstitutedAsMarkup(t *testing.T) {
 // TestAPublicSiteURLWithMarkupInItIsEscaped is about the substitution
 // being an escape and not a paste. net/url accepts a double quote, an
 // angle bracket and an ampersand inside a host and url.URL.String
-// re-emits each of them verbatim, so internal/config's own
-// checkPublicSiteURL lets every value below through. Unescaped, the
-// first of them ends the content attribute early and the rest of the tag
-// is reparsed as attribute names; the served document has to stay
-// well-formed for whatever a deployment configures.
+// re-emits each of them verbatim. Unescaped, the first of them ends the
+// content attribute early and the rest of the tag is reparsed as
+// attribute names; the served document has to stay well-formed for
+// whatever a deployment configures.
+//
+// It calls the SPA handler directly, not NewHandler. NewHandler also
+// registers the legal redirects, whose origin rules are stricter than
+// internal/config's and refuse the angle bracket case, which carries a
+// path. internal/config refuses that value as well, so NewHandler never
+// sees it in a real deployment, but the escaping must not depend on that.
 func TestAPublicSiteURLWithMarkupInItIsEscaped(t *testing.T) {
 	t.Parallel()
 
@@ -1069,16 +1075,16 @@ func TestPublicSiteURLIsRenderedIntoTheSPAShell(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := testDeps(t)
-			deps.DistFS = fstest.MapFS{
+			handler, err := httpapi.NewSPAHandler(fstest.MapFS{
 				"index.html": {Data: []byte(indexHTMLWithPublicSiteURLPlaceholder)},
+			}, tc.publicSiteURL)
+			if err != nil {
+				t.Fatalf("NewSPAHandler() error = %v", err)
 			}
-			deps.PublicSiteURL = tc.publicSiteURL
-			handlers := build(t, deps)
 
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 			rec := httptest.NewRecorder()
-			handlers.Public.ServeHTTP(rec, req)
+			handler.ServeHTTP(rec, req)
 
 			if rec.Body.String() != tc.want {
 				t.Errorf("body = %q, want %q", rec.Body.String(), tc.want)
@@ -1156,6 +1162,20 @@ func TestLegalPathsAreNotRegisteredWithoutAPublicSite(t *testing.T) {
 				t.Errorf("Location = %q, want none", loc)
 			}
 		})
+	}
+}
+
+// TestNewHandlerRefusesAPublicSiteURLThatIsNotAnOrigin proves the legal
+// redirects fail construction loudly, not at the first request.
+func TestNewHandlerRefusesAPublicSiteURLThatIsNotAnOrigin(t *testing.T) {
+	t.Parallel()
+
+	deps := testDeps(t)
+	deps.PublicSiteURL = "https://calbridge.example.org/landing"
+
+	_, err := httpapi.NewHandler(deps)
+	if !errors.Is(err, language.ErrConfig) {
+		t.Errorf("NewHandler() error = %v, want one wrapping language.ErrConfig", err)
 	}
 }
 
