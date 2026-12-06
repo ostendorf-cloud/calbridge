@@ -126,17 +126,6 @@ tests:
             name: OIDC_MICROSOFT_REDIRECT_URL
             value: "https://login.calbridge.example.com/login/microsoft/callback"
 
-  - it: refuses a provider with no redirect base and no redirect URL
-    set:
-      config:
-        auth:
-          providers:
-            - name: google
-              issuer: "https://accounts.google.com"
-              clientId: google-client-id
-    asserts:
-      - failedTemplate: {}
-
   - it: refuses a provider name that is not a valid name
     set:
       config:

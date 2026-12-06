@@ -90,12 +90,27 @@ tests:
   - it: renders nothing of its own when a provider is configured
     set:
       config:
+        appUrl: "https://calbridge.example.com"
         auth:
-          google:
-            clientId: google-client-id
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: fails the render for a provider with no redirect base and no redirect URL
+    set:
+      config:
+        auth:
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "has no redirectUrl"
 
   - it: fails the render when landing.config.listenAddr and landing.service.port disagree
     set:
