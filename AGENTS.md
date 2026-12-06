@@ -25,6 +25,8 @@ record the agreed layout for issues still ahead. Every other path already exists
 - `internal/provider`, `internal/provider/caldav`, `internal/provider/google`,
   `internal/provider/microsoft` and `internal/providertest` hold the connectors. See `internal/provider/AGENTS.md`.
 - `internal/sync` turns a source change into target operations. See `internal/sync/AGENTS.md`.
+- `internal/syncmetrics` exports the sync engine's metrics as Prometheus. It is the only package
+  that wires `internal/sync`'s `Recorder` to a registry.
 - `internal/storage` and `internal/storage/postgres` hold the repositories. See
   `internal/storage/AGENTS.md`.
 - `internal/auth` holds login. See `internal/auth/AGENTS.md`.
