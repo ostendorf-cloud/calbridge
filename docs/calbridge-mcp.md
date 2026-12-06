@@ -21,9 +21,12 @@ is `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-toke
 
 - A client sends `Authorization: Bearer cbt_...`.
 - A user mints a token on the tokens page of the web UI, or with `POST /api/v1/tokens`.
+- The tokens page shows the endpoint from `MCP_PUBLIC_URL`, whose path must be `/mcp`. Without
+  it the page shows no MCP section. The chart derives it from the MCP route host.
 - The secret is shown once. The database holds its SHA-256 hash.
 - A token has a name, a scope, an expiry and a revocation time. An expiry is required and at most
-  one year away.
+  one year away. The page offers 7, 30, 90 or 365 days.
+- A user holds at most 10 live tokens. The next mint gets 409.
 - An unknown, expired, revoked or malformed token gets the identical 401.
 - The scope `read` allows the read tools. The scope `write` allows all tools.
 - A request without a token never reaches a tool. Each failed attempt is rate limited per client

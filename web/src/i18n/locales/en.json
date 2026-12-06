@@ -192,46 +192,27 @@
     "lead": "Let an MCP client read your calendar graph and, with a write token, change edges and grants.",
     "loading": "Loading tokens",
     "loadError": "Could not load the tokens.",
-    "unexpectedError": "Something went wrong. Please try again.",
-    "revoke": "Revoke",
-    "lifetimeDays": "{days} days",
-    "scope": {
-      "read": "Read only",
-      "write": "Read and write"
-    },
-    "status": {
-      "active": "Active",
-      "expired": "Expired",
-      "revoked": "Revoked"
-    },
-    "form": {
-      "title": "Create a token",
-      "name": "Name",
-      "scope": "Scope",
-      "days": "Valid for",
-      "submit": "Create token",
-      "validation": {
-        "name": "Please give the token a name.",
-        "scope": "Please choose a scope.",
-        "days": "Please choose a lifetime."
+    "noEndpoint": "This instance offers no MCP server, so there is nothing to connect a client to.",
+    "scopes": {
+      "read": {
+        "label": "Read only",
+        "description": "Reads accounts, calendars, edges and grants. Changes nothing."
+      },
+      "write": {
+        "label": "Read and write",
+        "description": "Everything read only allows, plus creating and changing edges and grants."
       }
     },
-    "secret": {
-      "title": "Your new token: {name}",
-      "once": "Copy this token now. It is shown once and cannot be shown again. If you lose it, revoke it and create a new one.",
-      "dismiss": "I have copied it"
-    },
-    "list": {
-      "title": "Your tokens",
-      "emptyTitle": "No tokens yet",
-      "emptyDescription": "Tokens you create appear here.",
-      "expires": "expires {date}"
-    },
-    "revokeDialog": {
-      "title": "Revoke this token?",
-      "message": "Every client that uses this token loses access at once. This cannot be undone.",
-      "confirm": "Revoke the token",
-      "cancel": "Cancel"
+    "tools": {
+      "list_topology": "Everything in one answer: accounts, calendars, edges, grants and the detail levels.",
+      "list_connections": "The connected accounts, with provider and display name. Never a credential.",
+      "list_calendars": "The calendars of your accounts and the calendars others shared with you.",
+      "list_edges": "The edges: one-way copies from a source calendar to a target calendar.",
+      "list_grants": "The grants you gave and received. A grant caps the detail level of an edge.",
+      "create_edge": "Creates an edge between two existing calendars, up to what a grant allows.",
+      "update_edge": "Changes the detail level of an edge, up to what a grant allows.",
+      "create_grant": "Shares one of your calendars with another account at a maximum detail level.",
+      "update_grant": "Changes the maximum detail level of a grant you gave."
     }
   }
 }

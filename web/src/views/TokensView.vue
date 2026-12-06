@@ -5,31 +5,20 @@ SPDX-License-Identifier: Elastic-2.0
 
 <script setup lang="ts">
 // TokensView is where a person mints and revokes the API tokens an MCP client
-// signs in with. See docs/calbridge-mcp.md.
+// signs in with. govue's GovueMcpAccess draws the section. This view owns
+// every request and every error. See docs/calbridge-mcp.md.
 //
 // A token's secret exists in exactly one answer, the one that creates it.
-// The view keeps it in memory, shows it next to a sentence that says so, and
-// drops it when the person dismisses it or leaves the page. It is never
-// written to storage and never rendered from the list.
-import { computed, onMounted, ref, watch } from 'vue'
+// The view keeps it in one ref, hands it to the component and drops it on
+// secret-hidden. It is never written to storage and never put on a row.
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import {
-  isApiError,
-  GovueButton,
-  GovueCard,
-  GovueConfirmDialog,
-  GovueEmptyState,
-  GovueField,
-  GovueInput,
-  GovueNav,
-  GovuePage,
-  GovueSelect,
-  useForm,
-} from '@ostendorf-cloud/govue'
-import type { FieldErrors } from '@ostendorf-cloud/govue'
+import { isApiError, GovueMcpAccess, GovueNav, GovuePage } from '@ostendorf-cloud/govue'
+import type { McpBusy, McpMint, McpProblem, McpToken } from '@ostendorf-cloud/govue'
 
 import { apiClient, csrfToken } from '../api'
+import { mcpEndpoint } from '../mcpEndpoint'
 
 interface MeResponse {
   csrf_token: string
@@ -52,8 +41,30 @@ interface TokensResponse {
   tokens: TokenDto[]
 }
 
-const i18n = useI18n()
-const { t } = i18n
+/** maxTokens is the server's live token cap, maxLiveTokens in
+ *  internal/httpapi/tokens.go. */
+const maxTokens = 10
+
+/** lifetimes are the days a token may live. The server allows 1 to 365.
+ *  The component starts on the middle one of the even list, 30. */
+const lifetimes = [7, 30, 90, 365] as const
+
+/** toolNames are the tools of internal/mcp/tools.go, in its order. */
+const toolNames = [
+  'list_topology',
+  'list_connections',
+  'list_calendars',
+  'list_edges',
+  'list_grants',
+  'create_edge',
+  'update_edge',
+  'create_grant',
+  'update_grant',
+] as const
+
+const scopeNames = ['read', 'write'] as const
+
+const { t } = useI18n()
 const router = useRouter()
 
 const navItems = computed(() => [
@@ -63,13 +74,40 @@ const navItems = computed(() => [
   { href: '/tokens', label: t('nav.tokens'), current: true },
 ])
 
+const endpoint = mcpEndpoint()
+
+const tools = computed(() =>
+  toolNames.map((name) => ({ name, description: t(`tokens.tools.${name}`) })),
+)
+
+const scopes = computed(() =>
+  scopeNames.map((name) => ({
+    name,
+    label: t(`tokens.scopes.${name}.label`),
+    description: t(`tokens.scopes.${name}.description`),
+  })),
+)
+
 const loading = ref(true)
 const loadError = ref('')
-const tokens = ref<TokenDto[]>([])
+const tokens = ref<McpToken[]>([])
+const busy = ref<McpBusy>()
+const problem = ref<McpProblem>()
 
 /** secret is the one copy of a freshly minted token. It lives here only. */
 const secret = ref('')
-const secretName = ref('')
+
+/** toToken maps the API's row onto the shape GovueMcpAccess takes. */
+function toToken(dto: TokenDto): McpToken {
+  return {
+    id: dto.id,
+    name: dto.name,
+    scope: dto.scope,
+    created: dto.created_at,
+    expires: dto.expires_at,
+    revoked: dto.revoked_at,
+  }
+}
 
 onMounted(load)
 
@@ -82,10 +120,9 @@ async function load(): Promise<void> {
     const me = await apiClient.get<MeResponse>('/me')
     csrfToken.value = me.csrf_token
     const answer = await apiClient.get<TokensResponse>('/tokens')
-    tokens.value = answer.tokens
+    tokens.value = answer.tokens.map(toToken)
   } catch (error) {
-    if (isApiError(error) && error.isUnauthenticated) {
-      await router.push({ name: 'login' })
+    if (await leftForLogin(error)) {
       return
     }
     loadError.value = t('tokens.loadError')
@@ -94,116 +131,60 @@ async function load(): Promise<void> {
   }
 }
 
-function isRevoked(token: TokenDto): boolean {
-  return token.revoked_at !== null
-}
-
-function isExpired(token: TokenDto): boolean {
-  return new Date(token.expires_at).getTime() <= Date.now()
-}
-
-function statusLabel(token: TokenDto): string {
-  if (isRevoked(token)) {
-    return t('tokens.status.revoked')
+/** leftForLogin sends an expired session to the login page. */
+async function leftForLogin(error: unknown): Promise<boolean> {
+  if (isApiError(error) && error.isUnauthenticated) {
+    await router.push({ name: 'login' })
+    return true
   }
-  if (isExpired(token)) {
-    return t('tokens.status.expired')
-  }
-  return t('tokens.status.active')
+  return false
 }
 
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(i18n.locale.value, { dateStyle: 'medium' }).format(new Date(value))
+/** problemOf maps an error to the two the component knows. A 409 at the
+ *  token cap is `failed` too: the component already shows the limit. */
+function problemOf(error: unknown): McpProblem {
+  return isApiError(error) && error.status === 429 ? 'rateLimited' : 'failed'
 }
 
-const scopeOptions = computed(() => [
-  { value: 'read', label: t('tokens.scope.read') },
-  { value: 'write', label: t('tokens.scope.write') },
-])
-
-const lifetimeOptions = computed(() =>
-  [7, 30, 90, 365].map((days) => ({
-    value: String(days),
-    label: t('tokens.lifetimeDays', { days }),
-  })),
-)
-
-interface MintFormFields {
-  name: string
-  scope: string
-  days: string
-}
-
-const mintForm = useForm<MintFormFields>({
-  initial: { name: '', scope: 'read', days: '30' },
-  validate: (values) => {
-    const errors: FieldErrors<MintFormFields> = {}
-    if (values.name.trim() === '') {
-      errors.name = t('tokens.form.validation.name')
-    }
-    if (!values.scope) {
-      errors.scope = t('tokens.form.validation.scope')
-    }
-    if (!values.days) {
-      errors.days = t('tokens.form.validation.days')
-    }
-    return errors
-  },
-  submit: async (values) => {
+async function mint(request: McpMint): Promise<void> {
+  busy.value = 'mint'
+  problem.value = undefined
+  try {
     const minted = await apiClient.post<MintedTokenDto>('/tokens', {
-      name: values.name.trim(),
-      scope: values.scope,
-      expires_in_days: Number(values.days),
+      name: request.name,
+      scope: request.scope,
+      expires_in_days: request.lifetime,
     })
     const { secret: value, ...row } = minted
+    tokens.value = [toToken(row), ...tokens.value]
     secret.value = value
-    secretName.value = row.name
-    tokens.value = [row, ...tokens.value]
-    mintForm.reset()
-  },
-})
-
-function dismissSecret(): void {
-  secret.value = ''
-  secretName.value = ''
-}
-
-/* ---- revocation ---- */
-const revokeDialogOpen = ref(false)
-const revokeError = ref('')
-const revokeLoading = ref(false)
-const revokeTarget = ref<TokenDto | undefined>(undefined)
-
-watch(revokeDialogOpen, (open) => {
-  if (!open) {
-    revokeTarget.value = undefined
-  }
-})
-
-function askRevoke(token: TokenDto): void {
-  revokeError.value = ''
-  revokeTarget.value = token
-  revokeDialogOpen.value = true
-}
-
-async function confirmRevoke(): Promise<void> {
-  const target = revokeTarget.value
-  if (!target) {
-    return
-  }
-  revokeLoading.value = true
-  revokeError.value = ''
-  try {
-    await apiClient.del(`/tokens/${target.id}`)
-    tokens.value = tokens.value.map((token) =>
-      token.id === target.id ? { ...token, revoked_at: new Date().toISOString() } : token,
-    )
-    revokeDialogOpen.value = false
   } catch (error) {
-    revokeError.value = isApiError(error) ? error.message : t('tokens.unexpectedError')
+    if (!(await leftForLogin(error))) {
+      problem.value = problemOf(error)
+    }
   } finally {
-    revokeLoading.value = false
+    busy.value = undefined
   }
+}
+
+async function revoke(id: string): Promise<void> {
+  busy.value = 'revoke'
+  problem.value = undefined
+  try {
+    await apiClient.del(`/tokens/${id}`)
+    const revoked = new Date().toISOString()
+    tokens.value = tokens.value.map((token) => (token.id === id ? { ...token, revoked } : token))
+  } catch (error) {
+    if (!(await leftForLogin(error))) {
+      problem.value = problemOf(error)
+    }
+  } finally {
+    busy.value = undefined
+  }
+}
+
+function dropSecret(): void {
+  secret.value = ''
 }
 </script>
 
@@ -215,97 +196,22 @@ async function confirmRevoke(): Promise<void> {
 
     <p v-else-if="loadError" role="alert" class="text-danger-text">{{ loadError }}</p>
 
-    <template v-else>
-      <GovueCard v-if="secret" :title="t('tokens.secret.title', { name: secretName })">
-        <div role="status" class="flex flex-col gap-3">
-          <p class="text-sm text-text">{{ t('tokens.secret.once') }}</p>
-          <code
-            data-testid="token-secret"
-            class="block break-all rounded-md border border-border bg-surface p-3 text-sm"
-            >{{ secret }}</code
-          >
-          <GovueButton type="button" variant="secondary" @click="dismissSecret">
-            {{ t('tokens.secret.dismiss') }}
-          </GovueButton>
-        </div>
-      </GovueCard>
+    <p v-else-if="!endpoint" class="text-base text-text">{{ t('tokens.noEndpoint') }}</p>
 
-      <GovueCard :title="t('tokens.form.title')">
-        <form class="grid gap-4 sm:grid-cols-2" novalidate @submit.prevent="mintForm.handleSubmit">
-          <GovueField :label="t('tokens.form.name')" :error="mintForm.errorOf('name')" required>
-            <GovueInput v-model="mintForm.values.name" @blur="mintForm.blur('name')" />
-          </GovueField>
-
-          <GovueField :label="t('tokens.form.scope')" :error="mintForm.errorOf('scope')" required>
-            <GovueSelect v-model="mintForm.values.scope" :options="scopeOptions" />
-          </GovueField>
-
-          <GovueField :label="t('tokens.form.days')" :error="mintForm.errorOf('days')" required>
-            <GovueSelect v-model="mintForm.values.days" :options="lifetimeOptions" />
-          </GovueField>
-
-          <p
-            v-if="mintForm.problem.value"
-            role="alert"
-            class="text-sm text-danger-text sm:col-span-2"
-          >
-            {{ mintForm.problem.value }}
-          </p>
-
-          <GovueButton
-            type="submit"
-            variant="primary"
-            :loading="mintForm.submitting.value"
-            class="sm:col-span-2"
-          >
-            {{ t('tokens.form.submit') }}
-          </GovueButton>
-        </form>
-      </GovueCard>
-
-      <GovueCard :title="t('tokens.list.title')">
-        <GovueEmptyState
-          v-if="tokens.length === 0"
-          :title="t('tokens.list.emptyTitle')"
-          :description="t('tokens.list.emptyDescription')"
-        />
-        <ul v-else class="flex flex-col gap-2">
-          <li
-            v-for="token in tokens"
-            :key="token.id"
-            class="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div>
-              <p class="text-sm font-medium text-text">{{ token.name }}</p>
-              <p class="text-sm text-text-muted">
-                {{ t(`tokens.scope.${token.scope}`) }} · {{ statusLabel(token) }} ·
-                {{ t('tokens.list.expires', { date: formatDate(token.expires_at) }) }}
-              </p>
-            </div>
-            <GovueButton
-              v-if="!isRevoked(token)"
-              type="button"
-              variant="danger"
-              @click="askRevoke(token)"
-            >
-              {{ t('tokens.revoke') }}
-            </GovueButton>
-          </li>
-        </ul>
-      </GovueCard>
-
-      <p v-if="revokeError" role="alert" class="text-sm text-danger-text">{{ revokeError }}</p>
-    </template>
-
-    <GovueConfirmDialog
-      v-model:open="revokeDialogOpen"
-      :title="t('tokens.revokeDialog.title')"
-      :message="t('tokens.revokeDialog.message')"
-      :subject="revokeTarget?.name ?? ''"
-      :confirm-label="t('tokens.revokeDialog.confirm')"
-      :cancel-label="t('tokens.revokeDialog.cancel')"
-      :loading="revokeLoading"
-      @confirm="confirmRevoke"
+    <GovueMcpAccess
+      v-else
+      :endpoint="endpoint"
+      :tools="tools"
+      :scopes="scopes"
+      :tokens="tokens"
+      :max-tokens="maxTokens"
+      :lifetimes="lifetimes"
+      :secret="secret"
+      :busy="busy"
+      :problem="problem"
+      @mint="mint"
+      @revoke="revoke"
+      @secret-hidden="dropSecret"
     />
   </GovuePage>
 </template>
