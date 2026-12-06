@@ -1,10 +1,12 @@
 -- Account deletion, per docs/concepts/calbridge.md and issue #5: the
 -- account, its connections and everything its edges wrote. The queries
 -- live together in one file rather than one per table because the order
--- they run in is the point: no table in this schema carries ON DELETE
--- CASCADE, deliberately, so a row is only ever removed by a statement
--- that says so, and the statements below have to run leaf first or a
--- foreign key refuses the one above it.
+-- they run in is the point: apart from identities.user_id no foreign key
+-- in this schema carries ON DELETE CASCADE, deliberately, so a row is
+-- only ever removed by a statement that says so, and the statements
+-- below have to run leaf first or a foreign key refuses the one above it.
+-- The identities are deleted explicitly too, so this file stays the one
+-- complete list.
 --
 -- Every statement runs inside a WithUser transaction, so row level
 -- security bounds each of them to the user being deleted even though

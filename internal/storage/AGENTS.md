@@ -14,6 +14,13 @@ Nothing here imports a provider SDK or generated sqlc code directly.
 - `crypto.go` encrypts and decrypts `connections.credentials` and `event_mapping.encrypted_details`
   at the database boundary. A caller above this package never holds or passes ciphertext.
 
+## Sign-in identities
+
+- `UserRepository.RegisterWithIdentity` writes the users row and its first identity in one
+  transaction. A sign-up never leaves an account without a way to sign in.
+- `IdentityRepository.UnlinkUnlessLast` locks the users row first, then counts. Two unlinks
+  of one account queue on that lock, so the last sign-in method is never removed.
+
 ## SECURITY DEFINER lookups
 
 - Lookups that cannot be reached under the asking user's own scope go through a

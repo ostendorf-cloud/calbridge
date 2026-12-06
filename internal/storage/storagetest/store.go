@@ -210,6 +210,51 @@ func (r *users) Create(_ context.Context, user storage.User) (storage.User, erro
 	return user, nil
 }
 
+// RegisterWithIdentity implements storage.UserRepository. Both checks run
+// before either row is written, under the store's lock, which is the
+// all or nothing the real repository gets from one transaction.
+func (r *users) RegisterWithIdentity(
+	_ context.Context,
+	user storage.User,
+	provider storage.IdentityProvider,
+	subject string,
+) (storage.User, storage.Identity, error) {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	if r.store.FailUserCreate != nil {
+		return storage.User{}, storage.Identity{}, r.store.FailUserCreate
+	}
+
+	for _, existing := range r.store.users {
+		if strings.EqualFold(existing.Email, user.Email) {
+			return storage.User{}, storage.Identity{}, storage.ErrConflict
+		}
+	}
+
+	for _, existing := range r.store.identities {
+		if existing.Provider == provider && existing.Subject == subject {
+			return storage.User{}, storage.Identity{}, storage.ErrIdentityLinked
+		}
+	}
+
+	user.ID = uuid.New()
+	user.CreatedAt = fixedTime
+	user.UpdatedAt = fixedTime
+	r.store.users[user.ID] = user
+
+	identity := storage.Identity{
+		ID:        uuid.New(),
+		UserID:    user.ID,
+		Provider:  provider,
+		Subject:   subject,
+		CreatedAt: fixedTime,
+	}
+	r.store.identities[identity.ID] = identity
+
+	return user, identity, nil
+}
+
 // FindByID implements storage.UserRepository.
 func (r *users) FindByID(_ context.Context, id uuid.UUID) (storage.User, error) {
 	r.store.mu.Lock()
@@ -450,6 +495,40 @@ func (r *identities) Delete(_ context.Context, id uuid.UUID) error {
 	identity, ok := r.store.identities[id]
 	if !ok || identity.UserID != scope {
 		return storage.ErrNotFound
+	}
+
+	delete(r.store.identities, id)
+
+	return nil
+}
+
+// UnlinkUnlessLast implements storage.IdentityRepository. The check and
+// the delete run under the store's lock, the counterpart of the row lock
+// the real repository takes.
+func (r *identities) UnlinkUnlessLast(_ context.Context, id uuid.UUID) error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+
+	scope, err := r.store.scoped()
+	if err != nil {
+		return err
+	}
+
+	identity, ok := r.store.identities[id]
+	if !ok || identity.UserID != scope {
+		return storage.ErrNotFound
+	}
+
+	count := 0
+
+	for _, existing := range r.store.identities {
+		if existing.UserID == scope {
+			count++
+		}
+	}
+
+	if r.store.users[scope].PasswordHash == nil && count <= 1 {
+		return storage.ErrLastSignInMethod
 	}
 
 	delete(r.store.identities, id)

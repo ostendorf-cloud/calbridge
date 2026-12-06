@@ -27,6 +27,22 @@ ORDER BY created_at;
 DELETE FROM identities
 WHERE id = $1 AND user_id = NULLIF(current_setting('app.user_id', true), '')::uuid;
 
+-- LockUserForIdentityUnlink takes the row lock of the scoped user and
+-- reports whether it has a password. Every unlink of the same account
+-- queues on this lock, so the count CountIdentities reads after it is
+-- the count the delete acts on: two unlinks racing for the last two
+-- identities of an account without a password cannot both pass.
+-- name: LockUserForIdentityUnlink :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM users
+WHERE id = NULLIF(current_setting('app.user_id', true), '')::uuid
+FOR UPDATE;
+
+-- name: CountIdentities :one
+SELECT count(*)::bigint AS identity_count
+FROM identities
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid;
+
 -- GetIdentityByProviderSubject is the one query here that runs against
 -- the pool directly rather than inside a WithUser transaction, the same
 -- exception and the same mechanism GetUserByEmail already is: resolving

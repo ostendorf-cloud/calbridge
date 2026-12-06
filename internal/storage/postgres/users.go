@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -68,6 +69,71 @@ func (r *userRepository) Create(ctx context.Context, user storage.User) (storage
 	}
 
 	return created, nil
+}
+
+// RegisterWithIdentity implements storage.UserRepository. It is Create
+// and the identity insert on one transaction, scoped to the generated id
+// like Create, so a failure of either write rolls back both. The only
+// unique index the identity insert can hit is (provider, subject): the
+// user is new, so a conflict there is always another account holding
+// the identity, reported as storage.ErrIdentityLinked.
+func (r *userRepository) RegisterWithIdentity(
+	ctx context.Context,
+	user storage.User,
+	provider storage.IdentityProvider,
+	subject string,
+) (storage.User, storage.Identity, error) {
+	id := uuid.New()
+
+	var (
+		created  storage.User
+		identity storage.Identity
+	)
+
+	err := r.scope.WithUser(ctx, id, func(ctx context.Context) error {
+		tx, err := txFromContext(ctx)
+		if err != nil {
+			return err
+		}
+
+		q := sqlcgen.New(tx)
+
+		row, err := q.CreateUser(ctx, sqlcgen.CreateUserParams{
+			ID:              id,
+			Email:           user.Email,
+			PasswordHash:    ptrToText(user.PasswordHash),
+			TotpSecret:      ptrToText(user.TOTPSecret),
+			TotpLastCounter: ptrToInt8(user.TOTPLastCounter),
+			Status:          string(user.Status),
+		})
+		if err != nil {
+			return mapWriteError(err)
+		}
+
+		identityRow, err := q.CreateIdentity(ctx, sqlcgen.CreateIdentityParams{
+			UserID:   id,
+			Provider: string(provider),
+			Subject:  subject,
+		})
+		if err != nil {
+			mapped := mapWriteError(err)
+			if errors.Is(mapped, storage.ErrConflict) {
+				return storage.ErrIdentityLinked
+			}
+
+			return mapped
+		}
+
+		created = userFromRow(row)
+		identity = identityFromRow(identityRow)
+
+		return nil
+	})
+	if err != nil {
+		return storage.User{}, storage.Identity{}, err
+	}
+
+	return created, identity, nil
 }
 
 // FindByID implements storage.UserRepository. It requires a context
@@ -153,8 +219,9 @@ func (r *userRepository) AdvanceTOTPCounter(ctx context.Context, id uuid.UUID, c
 // level security, so none of them can reach a row belonging to anybody
 // else even though none of them names a user id of its own.
 //
-// The order is the contract: no table in this schema carries ON DELETE
-// CASCADE, so a row only ever goes when a statement says so, leaf first.
+// The order is the contract: apart from identities.user_id no foreign key
+// in this schema carries ON DELETE CASCADE, so a row only ever goes when
+// a statement says so, leaf first. The identities go explicitly anyway.
 // queries/account_deletion.sql holds the statements in exactly this
 // order and records why.
 //

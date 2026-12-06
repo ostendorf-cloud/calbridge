@@ -44,13 +44,17 @@ type User struct {
 	UpdatedAt       time.Time
 }
 
-// IdentityProvider is a provider a user can sign in with. It is
-// deliberately smaller than ConnectionProvider: Apple is offered as a
-// sign-in, which grants identity and nothing else, while an iCloud
-// calendar is connected separately over CalDAV and so never appears here.
+// IdentityProvider is the name of a configured sign-in provider, as
+// OIDC_PROVIDERS lists it. It is an open set: any name govue's
+// oidc.ValidName accepts, which is also what db/migrations's CHECK on
+// identities.provider enforces. It is unrelated to ConnectionProvider:
+// Apple can be offered as a sign-in, which grants identity and nothing
+// else, while an iCloud calendar is connected separately over CalDAV.
 type IdentityProvider string
 
-// The identity providers a user can sign in with.
+// The names of the well known sign-in providers. A deployment may name a
+// provider anything else; these are the names internal/auth gives a
+// meaning beyond the name, such as a placeholder address.
 const (
 	IdentityProviderGoogle    IdentityProvider = "google"
 	IdentityProviderMicrosoft IdentityProvider = "microsoft"

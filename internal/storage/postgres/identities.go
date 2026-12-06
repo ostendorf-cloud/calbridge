@@ -115,6 +115,50 @@ func (r *identityRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+// UnlinkUnlessLast implements storage.IdentityRepository. It runs on the
+// transaction storage.UserScope.WithUser opened, so the row lock taken
+// first is held until that transaction ends. The lock comes before the
+// lookup and the count, which is what makes the count current: a second
+// unlink of the same account waits here until the first one committed,
+// and then counts what is left.
+func (r *identityRepository) UnlinkUnlessLast(ctx context.Context, id uuid.UUID) error {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return err
+	}
+
+	q := sqlcgen.New(tx)
+
+	hasPassword, err := q.LockUserForIdentityUnlink(ctx)
+	if err != nil {
+		return mapReadError(err)
+	}
+
+	if _, err := q.GetIdentityByID(ctx, id); err != nil {
+		return mapReadError(err)
+	}
+
+	count, err := q.CountIdentities(ctx)
+	if err != nil {
+		return mapReadError(err)
+	}
+
+	if !hasPassword && count <= 1 {
+		return storage.ErrLastSignInMethod
+	}
+
+	rowsAffected, err := q.DeleteIdentity(ctx, id)
+	if err != nil {
+		return mapWriteError(err)
+	}
+
+	if rowsAffected == 0 {
+		return storage.ErrNotFound
+	}
+
+	return nil
+}
+
 func identityFromRow(row sqlcgen.Identity) storage.Identity {
 	return storage.Identity{
 		ID:        row.ID,

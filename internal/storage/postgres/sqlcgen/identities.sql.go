@@ -11,6 +11,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const countIdentities = `-- name: CountIdentities :one
+SELECT count(*)::bigint AS identity_count
+FROM identities
+WHERE user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+`
+
+func (q *Queries) CountIdentities(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countIdentities)
+	var identity_count int64
+	err := row.Scan(&identity_count)
+	return identity_count, err
+}
+
 const createIdentity = `-- name: CreateIdentity :one
 
 INSERT INTO identities (user_id, provider, subject)
@@ -138,4 +151,23 @@ func (q *Queries) ListIdentities(ctx context.Context) ([]Identity, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUserForIdentityUnlink = `-- name: LockUserForIdentityUnlink :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password
+FROM users
+WHERE id = NULLIF(current_setting('app.user_id', true), '')::uuid
+FOR UPDATE
+`
+
+// LockUserForIdentityUnlink takes the row lock of the scoped user and
+// reports whether it has a password. Every unlink of the same account
+// queues on this lock, so the count CountIdentities reads after it is
+// the count the delete acts on: two unlinks racing for the last two
+// identities of an account without a password cannot both pass.
+func (q *Queries) LockUserForIdentityUnlink(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, lockUserForIdentityUnlink)
+	var has_password bool
+	err := row.Scan(&has_password)
+	return has_password, err
 }
