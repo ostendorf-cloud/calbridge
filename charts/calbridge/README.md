@@ -441,6 +441,36 @@ than staying fixed before relying on it.
 The NetworkPolicy below makes the same claim from the network side: only the
 controller's pods may reach the public port at all.
 
+## ServiceMonitor
+
+The chart can render one `ServiceMonitor` per workload for the Prometheus Operator. It is off by
+default, because the `ServiceMonitor` CRD must exist in the cluster. The shape is the metrics
+contract of the `ostendorf-netpol` library chart.
+
+| ServiceMonitor | Selects | Renders |
+| --- | --- | --- |
+| `templates/servicemonitor.yaml` | The application's Service | While `metrics.serviceMonitor.enabled` |
+| `templates/landing-servicemonitor.yaml` | The landing server's Service | While `metrics.serviceMonitor.enabled` |
+| `templates/mcp-servicemonitor.yaml` | The MCP server's Service | While `metrics.serviceMonitor.enabled` and `mcp.enabled` |
+
+- Each monitor selects its Service by the workload's selector labels and has one endpoint: the
+  Service port named `admin`, the path `/metrics`.
+- All three workloads serve `/metrics` on their admin port. The monitors carry no namespace, so
+  Helm installs them into the release namespace.
+- `metrics.serviceMonitor.interval` is a Prometheus duration such as `30s`. Empty leaves the
+  field out, so the scrape interval of the Prometheus applies.
+- `metrics.serviceMonitor.labels` come on top of the chart's labels on every monitor. A key that
+  matches a chart label replaces it. Set the label your Prometheus selects monitors by, for
+  example `release: prometheus`.
+
+The scraper must also pass the `NetworkPolicy`. No policy admits the admin port yet, so with the
+policies on, a scrape from another pod is dropped. Until that is fixed, add a rule to
+`networkPolicy.extraIngress`, `landing.networkPolicy.extraIngress` and
+`mcp.networkPolicy.extraIngress`. A policy that admits the scraper must build its rule with
+`ostendorf-netpol.scraperRule`, which reads `networkPolicy.scraper.from` and fails on an empty
+peer list. The library default peer, the namespace `monitoring`, is not verified against a running
+collector.
+
 ## NetworkPolicy
 
 Each workload renders one `NetworkPolicy`, on by default, from the `ostendorf-netpol` library
@@ -466,7 +496,7 @@ Ingress:
   Put the namespace and the pod selector in one peer to require both.
 - No rule admits the admin port. The kubelet's liveness and readiness probes are not subject to a
   `NetworkPolicy` on the node that runs the pod. A Prometheus scrape of the admin port needs an
-  entry in `networkPolicy.extraIngress`.
+  entry in `networkPolicy.extraIngress`. See "ServiceMonitor" above.
 
 Egress is a decision for the cluster owner, because it is where a default cannot know the
 cluster. The defaults are:
@@ -673,6 +703,9 @@ for the full list `cmd/calbridge` reads today.
 | `networkPolicy.database.to` | Destinations of the Postgres rule. Empty opens the port to every destination. | `[]` |
 | `networkPolicy.internet.enabled` / `networkPolicy.internet.to` | The HTTPS 443 rule and its destinations. The defaults exclude the private ranges. | `true` / every address except the private ranges |
 | `networkPolicy.extraIngress` / `networkPolicy.extraEgress` | Rules appended after the chart's own. | `[]` / `[]` |
+| `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the application, the landing server and, while `mcp.enabled`, the MCP server. Needs the Prometheus Operator CRD. See "ServiceMonitor" above. | `false` |
+| `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out. | `""` |
+| `metrics.serviceMonitor.labels` | Extra labels on every `ServiceMonitor`, for example the label a Prometheus selects monitors by. | `{}` |
 | `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |

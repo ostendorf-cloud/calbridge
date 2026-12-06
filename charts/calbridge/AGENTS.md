@@ -27,6 +27,13 @@ shape `charts/solobill` uses.
   `networkPolicy.ingressController.from` behind a route. A route test suite that lists
   `validations.yaml` under `templates:` needs both set, or the guards fail it.
 
+## ServiceMonitor
+
+- Each workload has its own `ServiceMonitor` template, copied from the `ostendorf-netpol` metrics
+  contract: `servicemonitor.yaml`, `landing-servicemonitor.yaml` and `mcp-servicemonitor.yaml`.
+- One switch, `metrics.serviceMonitor.enabled`, covers all three. The MCP one also needs `mcp.enabled`.
+- No policy admits the admin port yet. A policy that does must call `ostendorf-netpol.scraperRule`.
+
 ## Validation
 
 - `scripts/validate-chart.sh` renders the chart for its default values and every documented
