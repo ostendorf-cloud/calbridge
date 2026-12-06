@@ -463,13 +463,14 @@ contract of the `ostendorf-netpol` library chart.
   matches a chart label replaces it. Set the label your Prometheus selects monitors by, for
   example `release: prometheus`.
 
-The scraper must also pass the `NetworkPolicy`. No policy admits the admin port yet, so with the
-policies on, a scrape from another pod is dropped. Until that is fixed, add a rule to
-`networkPolicy.extraIngress`, `landing.networkPolicy.extraIngress` and
-`mcp.networkPolicy.extraIngress`. A policy that admits the scraper must build its rule with
-`ostendorf-netpol.scraperRule`, which reads `networkPolicy.scraper.from` and fails on an empty
-peer list. The library default peer, the namespace `monitoring`, is not verified against a running
-collector.
+The scraper must also pass the `NetworkPolicy`. While `metrics.serviceMonitor.enabled` is `true`,
+each workload's policy gets one more ingress rule: its admin port (`service.adminPort`,
+`landing.service.adminPort`, `mcp.service.adminPort`) from the peers in `networkPolicy.scraper.from`,
+`landing.networkPolicy.scraper.from` or `mcp.networkPolicy.scraper.from`. The rule comes from
+`ostendorf-netpol.scraperRule`, which fails the render on an empty peer list. With the switch off,
+no rule renders, so a default install is unchanged. The default peer, every pod of the namespace
+`monitoring`, is not verified against a running collector: name your Prometheus there. A list in
+an override replaces the default.
 
 ## NetworkPolicy
 
@@ -494,9 +495,9 @@ Ingress:
   controller's pods or turn that workload's `networkPolicy.enabled` off.
 - `from` takes the peers Kubernetes defines: `namespaceSelector`, `podSelector` or `ipBlock`.
   Put the namespace and the pod selector in one peer to require both.
-- No rule admits the admin port. The kubelet's liveness and readiness probes are not subject to a
-  `NetworkPolicy` on the node that runs the pod. A Prometheus scrape of the admin port needs an
-  entry in `networkPolicy.extraIngress`. See "ServiceMonitor" above.
+- The admin port gets a rule only while `metrics.serviceMonitor.enabled` is `true`: it admits the
+  peers in `networkPolicy.scraper.from`. See "ServiceMonitor" above. The kubelet's liveness and
+  readiness probes are not subject to a `NetworkPolicy` on the node that runs the pod.
 
 Egress is a decision for the cluster owner, because it is where a default cannot know the
 cluster. The defaults are:
@@ -699,6 +700,7 @@ for the full list `cmd/calbridge` reads today.
 | `config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS`, a comma separated list of CIDRs (or bare addresses) naming the ingress controller's or Gateway's pods, not the whole pod range. Required while `ingress.enabled` or `httproute.enabled` is true. The schema refuses a prefix length 0. See "The rate limits are per client only with trusted proxies configured" above. | `""` |
 | `networkPolicy.enabled` | Render the application's `NetworkPolicy`. See "NetworkPolicy" above. | `true` |
 | `networkPolicy.ingressController.from` | Peers allowed to reach `service.port`. Required while the policy and a route are on. | `[]` |
+| `networkPolicy.scraper.from` | Peers allowed to reach the admin port while `metrics.serviceMonitor.enabled`. Must not be empty then. The `landing.` and `mcp.` policies have the same key. | every pod of the namespace `monitoring` |
 | `networkPolicy.dns.to` | Destinations of the DNS rule. | cluster DNS pods in `kube-system` |
 | `networkPolicy.database.to` | Destinations of the Postgres rule. Empty opens the port to every destination. | `[]` |
 | `networkPolicy.internet.enabled` / `networkPolicy.internet.to` | The HTTPS 443 rule and its destinations. The defaults exclude the private ranges. | `true` / every address except the private ranges |

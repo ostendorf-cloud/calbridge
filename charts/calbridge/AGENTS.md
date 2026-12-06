@@ -32,7 +32,9 @@ shape `charts/solobill` uses.
 - Each workload has its own `ServiceMonitor` template, copied from the `ostendorf-netpol` metrics
   contract: `servicemonitor.yaml`, `landing-servicemonitor.yaml` and `mcp-servicemonitor.yaml`.
 - One switch, `metrics.serviceMonitor.enabled`, covers all three. The MCP one also needs `mcp.enabled`.
-- No policy admits the admin port yet. A policy that does must call `ostendorf-netpol.scraperRule`.
+- While the switch is on, each workload's policy admits the admin port from its
+  `networkPolicy.scraper.from`, through `ostendorf-netpol.scraperRule`. The rule renders only
+  then, so a default install admits nothing. An empty `from` fails the render.
 
 ## Validation
 
