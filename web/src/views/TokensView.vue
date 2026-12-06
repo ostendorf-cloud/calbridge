@@ -72,6 +72,7 @@ const navItems = computed(() => [
   { href: '/canvas', label: t('nav.canvas') },
   { href: '/grants', label: t('nav.grants') },
   { href: '/tokens', label: t('nav.tokens'), current: true },
+  { href: '/account', label: t('nav.account') },
 ])
 
 const endpoint = mcpEndpoint()
