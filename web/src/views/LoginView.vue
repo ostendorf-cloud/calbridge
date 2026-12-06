@@ -64,6 +64,8 @@ interface SignupResult {
 interface ProviderResponse {
   id: string
   name: string
+  // The button text when the backend sends one. The name is the fallback.
+  label?: string
   identity_only: boolean
   placeholder_email: boolean
 }
@@ -77,6 +79,7 @@ interface ProvidersResponse {
 
 interface Provider {
   id: string
+  // The text shown for the provider: the API's label, else its name.
   name: string
   identityOnly: boolean
   // True for a provider that hands over no address this application
@@ -101,7 +104,7 @@ onMounted(async () => {
     registrationOpen.value = response.registration_open !== false
     providers.value = response.providers.map((provider) => ({
       id: provider.id,
-      name: provider.name,
+      name: provider.label || provider.name || provider.id,
       identityOnly: provider.identity_only,
       placeholderEmail: provider.placeholder_email,
     }))
