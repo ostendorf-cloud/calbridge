@@ -16,8 +16,9 @@ spec:
   selector:
     matchLabels:
       {{- include "calbridge.mcp.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: metrics
   endpoints:
-    - port: admin
+    - port: metrics
       path: /metrics
       {{- with $sm.interval }}
       interval: {{ . | quote }}

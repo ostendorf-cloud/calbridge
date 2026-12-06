@@ -42,14 +42,14 @@ spec:
             - name: http
               containerPort: {{ .Values.mcp.service.port }}
               protocol: TCP
-            - name: admin
-              containerPort: {{ .Values.mcp.service.adminPort }}
+            - name: metrics
+              containerPort: {{ .Values.mcp.service.metricsPort }}
               protocol: TCP
           env:
             - name: LISTEN_ADDR
               value: {{ .Values.mcp.config.listenAddr | quote }}
-            - name: ADMIN_LISTEN_ADDR
-              value: {{ .Values.mcp.config.adminListenAddr | quote }}
+            - name: METRICS_LISTEN_ADDR
+              value: {{ .Values.mcp.config.metricsListenAddr | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.mcp.config.logLevel | quote }}
             - name: DRAIN_DELAY
@@ -89,7 +89,7 @@ spec:
           startupProbe:
             httpGet:
               path: /healthz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.mcp.startupProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.mcp.startupProbe.periodSeconds }}
             failureThreshold: {{ .Values.mcp.startupProbe.failureThreshold }}
@@ -97,14 +97,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /healthz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.mcp.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.mcp.livenessProbe.periodSeconds }}
             failureThreshold: {{ .Values.mcp.livenessProbe.failureThreshold }}
           readinessProbe:
             httpGet:
               path: /readyz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.mcp.readinessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.mcp.readinessProbe.periodSeconds }}
             failureThreshold: {{ .Values.mcp.readinessProbe.failureThreshold }}

@@ -48,24 +48,25 @@ service:
   type: ClusterIP
   # Also used as the public container port: must match the port encoded in
   # config.listenAddr (default ":8080" for both). No probe targets this
-  # port; see adminPort below.
+  # port; see metricsPort below.
   port: 8080
-  # The second, administrative container port cmd/calbridge listens on
-  # through govue's httpserver.RunMetrics: liveness, readiness and metrics
-  # live here, nowhere on port above. Must match the port encoded in
-  # config.adminListenAddr (default ":8081" for both).
+  # The second, metrics container port cmd/calbridge listens on through
+  # govue's httpserver.RunMetrics: liveness, readiness and metrics live
+  # here, nowhere on port above. Must match the port encoded in
+  # config.metricsListenAddr (default ":8081" for both).
   #
-  # Exposed on the Service as its own named port (see templates/service.yaml);
-  # templates/ingress.yaml and templates/httproute.yaml both still only ever
-  # route to port above, never to this one, so a caller reaching this
-  # application through either still cannot scrape its metrics or poll its
-  # probes that way. Leaving this off the Service entirely would not
-  # narrow that further: a pod IP is routable from anywhere in the cluster
-  # regardless of whether the Service also exposes the port. Restricting
-  # that for real is the NetworkPolicy below: it admits the public port from
-  # the ingress controller only and gives the admin port no rule, so only
-  # the node's own kubelet probes reach it.
-  adminPort: 8081
+  # Exposed on its own Service, <fullname>-metrics (see
+  # templates/metrics-service.yaml), which carries only this port and is
+  # always ClusterIP. Its type is not configurable. The main Service carries
+  # the http port only. templates/ingress.yaml and templates/httproute.yaml
+  # only ever route to port above, never to this one, so a caller reaching
+  # this application through either cannot scrape its metrics or poll its
+  # probes that way. A pod IP is routable from anywhere in the cluster
+  # regardless of any Service. Restricting that for real is the
+  # NetworkPolicy below: it admits the public port from the ingress
+  # controller only and admits the metrics port from the scraper only, so
+  # otherwise only the node's own kubelet probes reach it.
+  metricsPort: 8081
 
 # Disabled by default. Enable at most one of ingress and httproute: the
 # render fails with a readable message when both are enabled, rather than
@@ -108,7 +109,7 @@ httproute:
 #   providers and the CalDAV hosts people connect.
 # - The public port, from networkPolicy.ingressController.from only. Enabling
 #   ingress or httproute needs it, or the render fails.
-# - The admin port, from networkPolicy.scraper.from, only while
+# - The metrics port, from networkPolicy.scraper.from, only while
 #   metrics.serviceMonitor.enabled.
 #
 # This object does nothing at all on a cluster whose CNI does not enforce
@@ -187,7 +188,7 @@ networkPolicy:
   ingressController:
     from: []
 
-  # Who may scrape the admin port. The rule renders only while
+  # Who may scrape the metrics port. The rule renders only while
   # metrics.serviceMonitor.enabled, so a default install opens nothing. The
   # default is every pod of the namespace monitoring: that namespace is an
   # unverified default, so check it against the cluster's collector and
@@ -204,7 +205,8 @@ networkPolicy:
   extraIngress: []
   extraEgress: []
 
-# Prometheus scraping of the admin port, the Service port named admin, path /metrics. Every
+# Prometheus scraping of the metrics port, the port named metrics on each workload's own
+# <fullname>-metrics Service, path /metrics. Every
 # workload serves it: the application, the landing server and the MCP server. The values follow
 # the metrics contract of the ostendorf-netpol library chart.
 metrics:
@@ -212,7 +214,7 @@ metrics:
   # templates/servicemonitor.yaml, templates/landing-servicemonitor.yaml and
   # templates/mcp-servicemonitor.yaml. The MCP server's monitor renders only while mcp.enabled.
   # Off by default, because the ServiceMonitor CRD must exist. While on, each workload's
-  # NetworkPolicy also admits the scraper to the admin port, from its networkPolicy.scraper.from.
+  # NetworkPolicy also admits the scraper to the metrics port, from its networkPolicy.scraper.from.
   serviceMonitor:
     enabled: false
 
@@ -294,10 +296,10 @@ terminationGracePeriodSeconds: 30
 # (see that package's own doc comment for the authoritative list).
 config:
   listenAddr: ":8080"
-  # ADMIN_LISTEN_ADDR: the second listener liveness, readiness and metrics
-  # move to; see service.adminPort above for why it is not exposed through
-  # the Ingress or the HTTPRoute. Must match service.adminPort.
-  adminListenAddr: ":8081"
+  # METRICS_LISTEN_ADDR: the second listener liveness, readiness and metrics
+  # move to; see service.metricsPort above for why it is not exposed through
+  # the Ingress or the HTTPRoute. Must match service.metricsPort.
+  metricsListenAddr: ":8081"
   # DRAIN_DELAY: must stay above readinessProbe.periodSeconds times
   # readinessProbe.failureThreshold; see readinessProbe's own comment
   # above for why.
@@ -646,13 +648,14 @@ landing:
     # Also the public container port: must match the port encoded in
     # landing.config.listenAddr (default ":8080" for both).
     port: 8080
-    # The administrative container port, matching landing.config.adminListenAddr
+    # The metrics container port, matching landing.config.metricsListenAddr
     # (default ":8081" for both). Liveness, readiness and metrics live
     # here; templates/landing-ingress.yaml and templates/landing-httproute.yaml
-    # only ever route to port above. See values.yaml's own service.adminPort
-    # comment on the application above for the full reasoning, reproduced
-    # here unchanged.
-    adminPort: 8081
+    # only ever route to port above. It is exposed on its own ClusterIP
+    # Service, templates/landing-metrics-service.yaml. See values.yaml's own
+    # service.metricsPort comment on the application above for the full
+    # reasoning, reproduced here unchanged.
+    metricsPort: 8081
 
   # Disabled by default, mutually exclusive, exactly like the
   # application's own ingress/httproute pair above: the render fails
@@ -695,7 +698,7 @@ landing:
               k8s-app: kube-dns
     ingressController:
       from: []
-    # Who may scrape the admin port, as the application's scraper above.
+    # Who may scrape the metrics port, as the application's scraper above.
     scraper:
       from:
         - namespaceSelector:
@@ -739,7 +742,7 @@ landing:
   # internal/landingconfig.Config.
   config:
     listenAddr: ":8080"
-    adminListenAddr: ":8081"
+    metricsListenAddr: ":8081"
     drainDelay: "5s"
     logLevel: "info"
     # APP_URL: the application's own public base URL, for example
@@ -829,10 +832,11 @@ mcp:
     # Also the public container port: must match the port encoded in
     # mcp.config.listenAddr (default ":8080" for both).
     port: 8080
-    # The administrative container port, matching mcp.config.adminListenAddr
+    # The metrics container port, matching mcp.config.metricsListenAddr
     # (default ":8081" for both). Liveness, readiness and metrics live
-    # here, and the route below never points at it.
-    adminPort: 8081
+    # here, and the route below never points at it. It is exposed on its
+    # own ClusterIP Service, templates/mcp-metrics-service.yaml.
+    metricsPort: 8081
 
   # Disabled by default and mutually exclusive, like the application's
   # own pair: the render fails with a readable message when both are
@@ -879,7 +883,7 @@ mcp:
       to: []
     ingressController:
       from: []
-    # Who may scrape the admin port, as the application's scraper above.
+    # Who may scrape the metrics port, as the application's scraper above.
     scraper:
       from:
         - namespaceSelector:
@@ -922,7 +926,7 @@ mcp:
   # config and existingSecret above.
   config:
     listenAddr: ":8080"
-    adminListenAddr: ":8081"
+    metricsListenAddr: ":8081"
     # Must stay above readinessProbe.periodSeconds times
     # readinessProbe.failureThreshold, like config.drainDelay.
     drainDelay: "5s"

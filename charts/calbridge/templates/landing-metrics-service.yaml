@@ -1,0 +1,20 @@
+{{- /*
+The landing server's metrics Service, the same shape as templates/metrics-service.yaml with the
+landing server's own names and selector labels.
+*/ -}}
+{{- $labels := mergeOverwrite (include "calbridge.landing.labels" . | fromYaml) (dict "app.kubernetes.io/component" "metrics") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "calbridge.landing.metrics.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.landing.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "calbridge.landing.selectorLabels" . | nindent 4 }}

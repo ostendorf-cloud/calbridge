@@ -64,6 +64,24 @@ Create the name of the service account to use.
 {{- end -}}
 
 {{/*
+Names of the metrics Services, one per workload: the workload's fullname with
+the suffix -metrics. Each Service carries only the metrics port, always as
+ClusterIP, and the label app.kubernetes.io/component: metrics, which the
+ServiceMonitors select on so they never match the main Service.
+*/}}
+{{- define "calbridge.metrics.fullname" -}}
+{{- printf "%s-metrics" (include "calbridge.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "calbridge.landing.metrics.fullname" -}}
+{{- printf "%s-metrics" (include "calbridge.landing.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "calbridge.mcp.metrics.fullname" -}}
+{{- printf "%s-metrics" (include "calbridge.mcp.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/*
 Fully qualified name of the migration Job and its ConfigMap.
 */}}
 {{- define "calbridge.migration.fullname" -}}

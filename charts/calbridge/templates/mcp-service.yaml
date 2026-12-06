@@ -12,13 +12,6 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
-    # The admin listener (liveness, readiness, metrics), as on the
-    # application's own Service. The Ingress and the HTTPRoute only ever
-    # reference .Values.mcp.service.port, never this one.
-    - port: {{ .Values.mcp.service.adminPort }}
-      targetPort: admin
-      protocol: TCP
-      name: admin
   selector:
     {{- include "calbridge.mcp.selectorLabels" . | nindent 4 }}
 {{- end -}}

@@ -13,11 +13,11 @@ Ingress is always a policy type, because the chart passes an ingress list, empty
 list denies all ingress. networkPolicy.ingressController.from lists the peers that may reach the
 public port, and an empty list renders no rule for it, unlike a target's "to", which opens its
 port to every destination. templates/validations.yaml requires it while a route is enabled. The
-admin port gets a rule only while metrics.serviceMonitor.enabled: it admits the scraper, from
+metrics port gets a rule only while metrics.serviceMonitor.enabled: it admits the scraper, from
 networkPolicy.scraper.from, through the library's scraperRule, which fails on an empty list.
 Kubelet probes are never blocked, per the Kubernetes documentation
 (https://kubernetes.io/docs/concepts/services-networking/network-policies/), and nothing else
-should reach the admin port. Further sources go in networkPolicy.extraIngress.
+should reach the metrics port. Further sources go in networkPolicy.extraIngress.
 */ -}}
 {{- $np := .Values.networkPolicy -}}
 {{- if include "calbridge.networkPolicyEnabled" $np -}}
@@ -29,7 +29,7 @@ should reach the admin port. Further sources go in networkPolicy.extraIngress.
 {{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.service.port) | fromYaml) -}}
 {{- end -}}
 {{- if .Values.metrics.serviceMonitor.enabled -}}
-{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" ($np.scraper | default dict).from "port" .Values.service.adminPort) | fromYaml) -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" ($np.scraper | default dict).from "port" .Values.service.metricsPort) | fromYaml) -}}
 {{- end -}}
 {{- $egress := list (include "ostendorf-netpol.egressRule" (dict "to" $db.to "port" (include "calbridge.databasePort" .)) | fromYaml) -}}
 {{- if or (not (hasKey $internet "enabled")) $internet.enabled -}}
