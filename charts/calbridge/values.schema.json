@@ -16,6 +16,12 @@
       "properties": { "from": { "$ref": "#/definitions/peers" } },
       "additionalProperties": false
     },
+    "scraper": {
+      "type": "object",
+      "description": "Who may scrape the admin port while metrics.serviceMonitor.enabled. An empty from fails the render.",
+      "properties": { "from": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
     "peers": {
       "type": "array",
       "description": "NetworkPolicy peers. An empty peer would match every pod, so each needs a selector or an ipBlock.",
@@ -182,6 +188,7 @@
           "additionalProperties": false
         },
         "ingressController": { "$ref": "#/definitions/source" },
+        "scraper": { "$ref": "#/definitions/scraper" },
         "extraIngress": { "$ref": "#/definitions/rules" },
         "extraEgress": { "$ref": "#/definitions/rules" }
       },
@@ -482,6 +489,7 @@
             "dns": { "$ref": "#/definitions/dns" },
             "database": { "$ref": "#/definitions/target" },
             "ingressController": { "$ref": "#/definitions/source" },
+            "scraper": { "$ref": "#/definitions/scraper" },
             "extraIngress": { "$ref": "#/definitions/rules" },
             "extraEgress": { "$ref": "#/definitions/rules" }
           },
@@ -675,6 +683,7 @@
             "enabled": { "type": "boolean" },
             "dns": { "$ref": "#/definitions/dns" },
             "ingressController": { "$ref": "#/definitions/source" },
+            "scraper": { "$ref": "#/definitions/scraper" },
             "extraIngress": { "$ref": "#/definitions/rules" },
             "extraEgress": { "$ref": "#/definitions/rules" }
           },

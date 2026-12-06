@@ -6,7 +6,8 @@ and whatever landing.networkPolicy.extraEgress adds.
 The library's policy helper reads networkPolicy from the context it gets, so this file passes a
 context whose networkPolicy is landing.networkPolicy. Ingress works as in templates/networkpolicy.yaml:
 landing.networkPolicy.ingressController.from lists the peers that may reach the public port, and
-templates/validations.yaml requires it while a route is enabled.
+templates/validations.yaml requires it while a route is enabled. While metrics.serviceMonitor.enabled,
+a second rule admits the scraper to the admin port, from landing.networkPolicy.scraper.from.
 */ -}}
 {{- $np := .Values.landing.networkPolicy -}}
 {{- if include "calbridge.networkPolicyEnabled" $np -}}
@@ -14,6 +15,9 @@ templates/validations.yaml requires it while a route is enabled.
 {{- $ingress := list -}}
 {{- if $ic.from -}}
 {{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.landing.service.port) | fromYaml) -}}
+{{- end -}}
+{{- if .Values.metrics.serviceMonitor.enabled -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" ($np.scraper | default dict).from "port" .Values.landing.service.adminPort) | fromYaml) -}}
 {{- end -}}
 {{- include "ostendorf-netpol.policy" (dict
   "context" (dict "Values" (dict "networkPolicy" $np))

@@ -1,0 +1,262 @@
+suite: NetworkPolicy scraper rule
+# While metrics.serviceMonitor.enabled, each workload's NetworkPolicy gets one more ingress rule: the
+# admin port, from that workload's networkPolicy.scraper.from, built by the library's scraperRule
+# helper. The helper fails on an empty list. By default no rule renders, so a default install does
+# not change.
+templates:
+  - templates/networkpolicy.yaml
+  - templates/landing-networkpolicy.yaml
+  - templates/mcp-networkpolicy.yaml
+set:
+  mcp:
+    enabled: true
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders no ingress rule by default, for every workload
+    asserts:
+      - notExists:
+          path: spec.ingress
+
+  - it: renders no ingress rule while the ServiceMonitor is off, whatever the scraper peers say
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: false
+      networkPolicy:
+        scraper:
+          from:
+            - podSelector:
+                matchLabels:
+                  app: prometheus
+    asserts:
+      - notExists:
+          path: spec.ingress
+
+  - it: admits the admin port of the application from the default scraper namespace
+    template: templates/networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
+
+  - it: admits the admin port of the landing server from the default scraper namespace
+    template: templates/landing-networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
+
+  - it: admits the admin port of the MCP server from the default scraper namespace
+    template: templates/mcp-networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: monitoring
+            ports:
+              - protocol: TCP
+                port: 8081
+
+  - it: follows the admin port of each Service
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      service:
+        adminPort: 9001
+      config:
+        adminListenAddr: ":9001"
+      landing:
+        service:
+          adminPort: 9002
+        config:
+          adminListenAddr: ":9002"
+      mcp:
+        service:
+          adminPort: 9003
+        config:
+          adminListenAddr: ":9003"
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9001
+        template: templates/networkpolicy.yaml
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9002
+        template: templates/landing-networkpolicy.yaml
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9003
+        template: templates/mcp-networkpolicy.yaml
+
+  - it: replaces the default scraper peers with the override, in the application's policy
+    template: templates/networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      networkPolicy:
+        scraper:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+
+  - it: keeps the public port rule first and adds the scraper rule after it
+    template: templates/networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      networkPolicy:
+        ingressController:
+          from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: ingress-nginx
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+      - equal:
+          path: spec.ingress[0].ports[0].port
+          value: 8080
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: 8081
+
+  - it: renders no ingress rule while the policy itself is off
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      networkPolicy:
+        enabled: false
+      landing:
+        networkPolicy:
+          enabled: false
+      mcp:
+        networkPolicy:
+          enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails the application's render on an empty scraper peer list
+    template: templates/networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      networkPolicy:
+        scraper:
+          from: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "networkPolicy.scraper.from must name the scraper"
+
+  - it: fails the landing server's render on an empty scraper peer list
+    template: templates/landing-networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      landing:
+        networkPolicy:
+          scraper:
+            from: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "networkPolicy.scraper.from must name the scraper"
+
+  - it: fails the MCP server's render on an empty scraper peer list
+    template: templates/mcp-networkpolicy.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+      mcp:
+        networkPolicy:
+          scraper:
+            from: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "networkPolicy.scraper.from must name the scraper"
+
+  - it: ignores an empty scraper peer list while the ServiceMonitor is off
+    set:
+      networkPolicy:
+        scraper:
+          from: []
+      landing:
+        networkPolicy:
+          scraper:
+            from: []
+      mcp:
+        networkPolicy:
+          scraper:
+            from: []
+    asserts:
+      - notExists:
+          path: spec.ingress
