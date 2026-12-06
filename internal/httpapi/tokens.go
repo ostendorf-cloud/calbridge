@@ -134,34 +134,23 @@ func (a *app) handleMintToken(w http.ResponseWriter, r *http.Request) error {
 
 		now := a.now()
 
-		existing, err := a.store.APITokens().List(ctx)
-		if err != nil {
-			return fmt.Errorf("httpapi: list tokens: %w", err)
-		}
-
-		live := 0
-
-		for _, token := range existing {
-			if token.Usable(now) {
-				live++
-			}
-		}
-
-		if live >= maxLiveTokens {
-			return api.Conflict("revoke a token before creating another")
-		}
-
 		secret, hash, err := apitoken.Generate()
 		if err != nil {
 			return fmt.Errorf("httpapi: mint token: %w", err)
 		}
 
-		stored, err := a.store.APITokens().Create(ctx, storage.APIToken{
+		// The store counts the live tokens and inserts the new one in
+		// one transaction.
+		stored, err := a.store.APITokens().CreateWithinLimit(ctx, storage.APIToken{
 			UserID:    userID,
 			Name:      name,
 			Scope:     scope,
 			ExpiresAt: now.Add(time.Duration(req.ExpiresInDays) * 24 * time.Hour).UTC(),
-		}, hash)
+		}, hash, maxLiveTokens, now)
+		if errors.Is(err, storage.ErrLimitReached) {
+			return api.Conflict("revoke a token before creating another")
+		}
+
 		if err != nil {
 			return fmt.Errorf("httpapi: store token: %w", err)
 		}

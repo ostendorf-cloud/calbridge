@@ -15,6 +15,11 @@ var (
 	// recorded for the same owner, grantee and calendar.
 	ErrConflict = errors.New("conflict")
 
+	// ErrLimitReached is returned by APITokenRepository.CreateWithinLimit
+	// when the user already holds as many usable tokens as the limit
+	// allows.
+	ErrLimitReached = errors.New("limit reached")
+
 	// ErrNoUserScope is returned by a user-scoped repository method
 	// called on a context that UserScope.WithUser did not produce. There
 	// is deliberately no fallback to an unscoped query; see UserScope.

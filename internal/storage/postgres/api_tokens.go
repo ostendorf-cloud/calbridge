@@ -47,6 +47,36 @@ func (r *apiTokenRepository) Create(
 	return apiTokenFromRow(row), nil
 }
 
+// CreateWithinLimit implements storage.APITokenRepository. A row lock on
+// the user makes the count and the insert one unit per user: a second
+// call of the same user waits for the first to commit and then counts
+// its token.
+func (r *apiTokenRepository) CreateWithinLimit(
+	ctx context.Context, token storage.APIToken, hash []byte, limit int, at time.Time,
+) (storage.APIToken, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return storage.APIToken{}, err
+	}
+
+	queries := sqlcgen.New(tx)
+
+	if _, err := queries.LockUserForTokens(ctx); err != nil {
+		return storage.APIToken{}, mapReadError(err)
+	}
+
+	live, err := queries.CountLiveAPITokens(ctx, toTimestamptz(at))
+	if err != nil {
+		return storage.APIToken{}, mapReadError(err)
+	}
+
+	if live >= int64(limit) {
+		return storage.APIToken{}, storage.ErrLimitReached
+	}
+
+	return r.Create(ctx, token, hash)
+}
+
 // List implements storage.APITokenRepository.
 func (r *apiTokenRepository) List(ctx context.Context) ([]storage.APIToken, error) {
 	tx, err := txFromContext(ctx)
