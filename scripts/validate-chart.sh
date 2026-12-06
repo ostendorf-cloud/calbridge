@@ -93,6 +93,7 @@ names=(
   "trusted proxy with a single address and an IPv6 range"
   "network policies disabled"
   "network policy with a named database, no internet egress and extra rules"
+  "service monitors enabled with an interval and extra labels"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -124,6 +125,7 @@ sets=(
   "${baseline},${app_route},ingress.enabled=true,config.trustedProxyCIDRs=10.1.2.3/32\,fd00::/8"
   "${baseline},networkPolicy.enabled=false,landing.networkPolicy.enabled=false,mcp.enabled=true,mcp.networkPolicy.enabled=false"
   "${baseline},mcp.enabled=true,networkPolicy.internet.enabled=false,networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,mcp.networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,networkPolicy.extraEgress[0].ports[0].port=9443,landing.networkPolicy.extraEgress[0].ports[0].port=9443,networkPolicy.extraIngress[0].ports[0].port=8081"
+  "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,metrics.serviceMonitor.interval=30s,metrics.serviceMonitor.labels.release=prometheus"
 )
 
 for i in "${!names[@]}"; do
