@@ -80,6 +80,8 @@ names=(
   "application ingress and landing httproute together"
   "registration closed"
   "reconcile interval set"
+  "two sign-in providers with a label"
+  "sign-in provider with its own redirect URL and secret key"
   "google calendar connection"
   "google push webhook configured"
   "microsoft calendar connection"
@@ -113,9 +115,11 @@ sets=(
   "${baseline},${app_route},${landing_route},ingress.enabled=true,ingress.className=nginx,ingress.hosts[0].host=app.calbridge.example.org,ingress.hosts[0].paths[0].path=/,ingress.hosts[0].paths[0].pathType=Prefix,landing.httproute.enabled=true,landing.httproute.parentRefs[0].name=eg"
   "${baseline},config.registrationClosed=true"
   "${baseline},config.reconcileInterval=30m"
-  "${baseline},config.authBaseUrl=https://calbridge.example.com,config.googleCalendar.clientId=calendar-client-id"
+  "${baseline},config.appUrl=https://calbridge.example.com,config.auth.providers[0].name=google,config.auth.providers[0].issuer=https://accounts.google.com,config.auth.providers[0].clientId=google-client-id,config.auth.providers[1].name=example-cloud,config.auth.providers[1].issuer=https://idp.example.com,config.auth.providers[1].clientId=cloud-client-id,config.auth.providers[1].label=Example Cloud"
+  "${baseline},config.auth.redirectBaseUrl=https://login.calbridge.example.com,config.auth.providers[0].name=apple,config.auth.providers[0].issuer=https://appleid.apple.com,config.auth.providers[0].clientId=apple-client-id,config.auth.providers[0].redirectUrl=https://login.calbridge.example.com/login/apple/callback,config.auth.providers[0].clientSecretKey=APPLE_SECRET"
+  "${baseline},config.appUrl=https://calbridge.example.com,config.googleCalendar.clientId=calendar-client-id"
   "${baseline},config.webhook.baseUrl=https://calbridge.example.org,config.webhook.google.rateLimitBurst=5,config.webhook.google.rateLimitPer=30s,config.webhook.google.globalRateLimitBurst=50,config.webhook.google.globalRateLimitPer=10m"
-  "${baseline},config.authBaseUrl=https://calbridge.example.com,config.microsoftCalendar.clientId=ms-calendar-client-id,config.microsoftCalendar.tenant=organizations"
+  "${baseline},config.appUrl=https://calbridge.example.com,config.microsoftCalendar.clientId=ms-calendar-client-id,config.microsoftCalendar.tenant=organizations"
   "${baseline},config.webhook.baseUrl=https://calbridge.example.org,config.webhook.microsoft.rateLimitBurst=5,config.webhook.microsoft.rateLimitPer=30s,config.webhook.microsoft.globalRateLimitBurst=50,config.webhook.microsoft.globalRateLimitPer=10m"
   "${baseline},mcp.enabled=true"
   "${baseline},${mcp_route},mcp.enabled=true,mcp.ingress.enabled=true,mcp.ingress.className=nginx,mcp.ingress.hosts[0].host=mcp.calbridge.example.org,mcp.ingress.hosts[0].paths[0].path=/,mcp.ingress.hosts[0].paths[0].pathType=Prefix"
@@ -214,6 +218,8 @@ if [ "$mode" = "lint" ]; then
     "metrics.serviceMonitor.enabled true with mcp.networkPolicy.scraper.from empty"
     "config.mcpPublicUrl with a path other than /mcp"
     "config.mcpPublicUrl with a wildcard host"
+    "a sign-in provider with no redirect base and no redirect URL"
+    "a sign-in provider name that is not a valid name"
   )
 
   fail_sets=(
@@ -270,6 +276,8 @@ if [ "$mode" = "lint" ]; then
     "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,mcp.networkPolicy.scraper.from=null"
     "${baseline},config.mcpPublicUrl=https://mcp.calbridge.example.org/api"
     "${baseline},config.mcpPublicUrl=https://*.calbridge.example.org/mcp"
+    "${baseline},config.auth.providers[0].name=google,config.auth.providers[0].issuer=https://accounts.google.com,config.auth.providers[0].clientId=google-client-id"
+    "${baseline},config.appUrl=https://calbridge.example.com,config.auth.providers[0].name=Bad_Name,config.auth.providers[0].issuer=https://accounts.google.com,config.auth.providers[0].clientId=google-client-id"
   )
 
   fail_messages=(
@@ -326,6 +334,8 @@ if [ "$mode" = "lint" ]; then
     "networkPolicy.scraper.from must name the scraper"
     "at '/config/mcpPublicUrl': 'https://mcp.calbridge.example.org/api' does not match pattern"
     "at '/config/mcpPublicUrl': 'https://*.calbridge.example.org/mcp' does not match pattern"
+    "config.auth.providers: \"google\" has no redirectUrl, and neither config.auth.redirectBaseUrl nor config.appUrl is set"
+    "at '/config/auth/providers/0/name': 'Bad_Name' does not match pattern"
   )
 
   for i in "${!fail_names[@]}"; do

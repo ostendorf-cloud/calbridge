@@ -85,8 +85,8 @@ spec:
                   key: {{ .Values.existingSecret.encryptionKeyKey }}
             - name: TRUSTED_PROXY_CIDRS
               value: {{ .Values.config.trustedProxyCIDRs | default "" | quote }}
-            - name: AUTH_BASE_URL
-              value: {{ .Values.config.authBaseUrl | quote }}
+            - name: APP_URL
+              value: {{ .Values.config.appUrl | quote }}
             - name: PUBLIC_SITE_URL
               value: {{ .Values.config.publicSiteUrl | quote }}
             # config.mcpPublicUrl wins. Empty derives the endpoint from
@@ -138,47 +138,47 @@ spec:
               value: {{ .Values.config.webhook.microsoft.globalRateLimitBurst | int | quote }}
             - name: MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_PER
               value: {{ .Values.config.webhook.microsoft.globalRateLimitPer | quote }}
-            # A provider's CLIENT_ID, ISSUER and CLIENT_SECRET render together,
-            # only once its clientId is set: an unset clientId already means
-            # "not offered" (see values.yaml), and omitting the block then
-            # also keeps this chart from ever referencing a Secret key that an
-            # install configuring no provider never carries.
-            # existingSecret.name itself is required on every install
-            # regardless (values.schema.json), since DATABASE_PASSWORD and
-            # ENCRYPTION_KEY above come from it too, so a configured provider
-            # always has a Secret to name here.
-            {{- if .Values.config.auth.google.clientId }}
-            - name: AUTH_GOOGLE_CLIENT_ID
-              value: {{ .Values.config.auth.google.clientId | quote }}
-            - name: AUTH_GOOGLE_ISSUER
-              value: {{ .Values.config.auth.google.issuer | quote }}
-            - name: AUTH_GOOGLE_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.existingSecret.name }}
-                  key: {{ .Values.existingSecret.googleClientSecretKey }}
+            # Sign-in providers: OIDC_PROVIDERS lists the names in button
+            # order, and each name renders OIDC_<NAME>_* with the name in
+            # upper case and dashes written as underscores, the same mapping
+            # govue's oidc.EnvPrefix applies. Nothing renders while the list
+            # is empty, which also keeps this chart from referencing a
+            # Secret key an install without providers never carries. The
+            # client secret only ever comes from existingSecret.name, which
+            # is required on every install (values.schema.json).
+            {{- $providers := .Values.config.auth.providers | default list }}
+            {{- if $providers }}
+            {{- $names := list }}
+            {{- range $providers }}
+            {{- $names = append $names .name }}
             {{- end }}
-            {{- if .Values.config.auth.microsoft.clientId }}
-            - name: AUTH_MICROSOFT_CLIENT_ID
-              value: {{ .Values.config.auth.microsoft.clientId | quote }}
-            - name: AUTH_MICROSOFT_ISSUER
-              value: {{ .Values.config.auth.microsoft.issuer | quote }}
-            - name: AUTH_MICROSOFT_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.existingSecret.name }}
-                  key: {{ .Values.existingSecret.microsoftClientSecretKey }}
+            - name: OIDC_PROVIDERS
+              value: {{ join "," $names | quote }}
+            {{- $redirectBase := .Values.config.auth.redirectBaseUrl | default .Values.config.appUrl }}
+            {{- if $redirectBase }}
+            - name: OIDC_REDIRECT_BASE_URL
+              value: {{ $redirectBase | quote }}
             {{- end }}
-            {{- if .Values.config.auth.apple.clientId }}
-            - name: AUTH_APPLE_CLIENT_ID
-              value: {{ .Values.config.auth.apple.clientId | quote }}
-            - name: AUTH_APPLE_ISSUER
-              value: {{ .Values.config.auth.apple.issuer | quote }}
-            - name: AUTH_APPLE_CLIENT_SECRET
+            {{- range $providers }}
+            {{- $prefix := printf "OIDC_%s" (upper (replace "-" "_" .name)) }}
+            - name: {{ $prefix }}_ISSUER
+              value: {{ .issuer | quote }}
+            - name: {{ $prefix }}_CLIENT_ID
+              value: {{ .clientId | quote }}
+            - name: {{ $prefix }}_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.existingSecret.name }}
-                  key: {{ .Values.existingSecret.appleClientSecretKey }}
+                  name: {{ $.Values.existingSecret.name }}
+                  key: {{ .clientSecretKey | default (printf "%s_CLIENT_SECRET" $prefix) | quote }}
+            {{- if .label }}
+            - name: {{ $prefix }}_NAME
+              value: {{ .label | quote }}
+            {{- end }}
+            {{- if .redirectUrl }}
+            - name: {{ $prefix }}_REDIRECT_URL
+              value: {{ .redirectUrl | quote }}
+            {{- end }}
+            {{- end }}
             {{- end }}
             {{- if .Values.config.googleCalendar.clientId }}
             - name: GOOGLE_CALENDAR_CLIENT_ID

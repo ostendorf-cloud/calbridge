@@ -87,8 +87,8 @@ func Load(getenv func(string) string) (Config, error) {
 	// l.URL already requires an absolute http or https URL with a host,
 	// no credentials, no query and no fragment, and trims a trailing
 	// slash; the empty fallback is what makes it required here, the
-	// same shape internal/config.checkAuthBaseURL enforces by hand for
-	// AUTH_BASE_URL. The one check it leaves to this package is the
+	// same shape internal/config.checkAppURL enforces by hand for
+	// APP_URL. The one check it leaves to this package is the
 	// path: a landing link must carry scheme and host only, since
 	// nothing in this build knows a sub-path to append one to.
 	//

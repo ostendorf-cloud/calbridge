@@ -19,95 +19,146 @@ set:
   migrationJob:
     databaseUser: calbridge_migrator
 tests:
-  - it: renders AUTH_BASE_URL even with no provider configured
+  - it: renders APP_URL even with no provider configured
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_BASE_URL
+            name: APP_URL
             value: ""
 
-  - it: renders no provider client id, issuer or client secret env entries by default
+  - it: renders no OIDC env entries by default
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_GOOGLE_CLIENT_ID
+            name: OIDC_PROVIDERS
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_GOOGLE_ISSUER
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_GOOGLE_CLIENT_SECRET
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_MICROSOFT_CLIENT_ID
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_MICROSOFT_ISSUER
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_MICROSOFT_CLIENT_SECRET
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_APPLE_CLIENT_ID
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_APPLE_ISSUER
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_APPLE_CLIENT_SECRET
+            name: OIDC_REDIRECT_BASE_URL
 
-  - it: renders the plain client id and the default secret key once Google is configured
+  - it: renders the provider list, the redirect base and the per provider variables
     set:
       config:
+        appUrl: "https://calbridge.example.com"
         auth:
-          google:
-            clientId: google-client-id
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
+              label: Google
+            - name: example-cloud
+              issuer: "https://idp.example.com"
+              clientId: cloud-client-id
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_GOOGLE_CLIENT_ID
+            name: OIDC_PROVIDERS
+            value: "google,example-cloud"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_REDIRECT_BASE_URL
+            value: "https://calbridge.example.com"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_GOOGLE_ISSUER
+            value: "https://accounts.google.com"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_GOOGLE_CLIENT_ID
             value: google-client-id
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_GOOGLE_CLIENT_SECRET
+            name: OIDC_GOOGLE_NAME
+            value: Google
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_GOOGLE_CLIENT_SECRET
             valueFrom:
               secretKeyRef:
                 name: calbridge-secrets
-                key: AUTH_GOOGLE_CLIENT_SECRET
+                key: OIDC_GOOGLE_CLIENT_SECRET
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_EXAMPLE_CLOUD_ISSUER
+            value: "https://idp.example.com"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_EXAMPLE_CLOUD_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: calbridge-secrets
+                key: OIDC_EXAMPLE_CLOUD_CLIENT_SECRET
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_MICROSOFT_CLIENT_ID
-      - notContains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: AUTH_APPLE_CLIENT_ID
+            name: OIDC_EXAMPLE_CLOUD_NAME
 
-  - it: passes a configured issuer through for the configured provider
+  - it: prefers the redirect base over APP_URL and renders a per provider redirect URL
     set:
       config:
+        appUrl: "https://calbridge.example.com"
         auth:
-          microsoft:
-            clientId: microsoft-client-id
-            issuer: "https://login.microsoftonline.com/tenant-id/v2.0"
+          redirectBaseUrl: "https://login.calbridge.example.com"
+          providers:
+            - name: microsoft
+              issuer: "https://login.microsoftonline.com/tenant-id/v2.0"
+              clientId: microsoft-client-id
+              redirectUrl: "https://login.calbridge.example.com/login/microsoft/callback"
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_MICROSOFT_ISSUER
-            value: "https://login.microsoftonline.com/tenant-id/v2.0"
+            name: OIDC_REDIRECT_BASE_URL
+            value: "https://login.calbridge.example.com"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_MICROSOFT_REDIRECT_URL
+            value: "https://login.calbridge.example.com/login/microsoft/callback"
+
+  - it: refuses a provider with no redirect base and no redirect URL
+    set:
+      config:
+        auth:
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a provider name that is not a valid name
+    set:
+      config:
+        appUrl: "https://calbridge.example.com"
+        auth:
+          providers:
+            - name: Google_Sign_In
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a provider with no issuer
+    set:
+      config:
+        appUrl: "https://calbridge.example.com"
+        auth:
+          providers:
+            - name: google
+              clientId: google-client-id
+    asserts:
+      - failedTemplate: {}
 
   - it: renders no Google Calendar client env entries by default
     asserts:
@@ -142,7 +193,7 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_GOOGLE_CLIENT_ID
+            name: OIDC_PROVIDERS
 
   - it: renders no Microsoft calendar client env entries by default
     asserts:
@@ -193,7 +244,7 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_MICROSOFT_CLIENT_ID
+            name: OIDC_PROVIDERS
 
   - it: honours a custom secret key name for the Microsoft calendar client
     set:
@@ -233,16 +284,18 @@ tests:
   - it: honours a custom secret key name for a configured provider
     set:
       config:
+        appUrl: "https://calbridge.example.com"
         auth:
-          apple:
-            clientId: apple-client-id
-      existingSecret:
-        appleClientSecretKey: CUSTOM_APPLE_SECRET
+          providers:
+            - name: apple
+              issuer: "https://appleid.apple.com"
+              clientId: apple-client-id
+              clientSecretKey: CUSTOM_APPLE_SECRET
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: AUTH_APPLE_CLIENT_SECRET
+            name: OIDC_APPLE_CLIENT_SECRET
             valueFrom:
               secretKeyRef:
                 name: calbridge-secrets

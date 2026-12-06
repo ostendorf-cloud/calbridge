@@ -43,7 +43,7 @@ decisions behind it. `docs/deliberate-gaps.md` lists what it does not do yet.
 - `MICROSOFT_CALENDAR_CLIENT_ID`, `MICROSOFT_CALENDAR_CLIENT_SECRET` and the optional
   `MICROSOFT_CALENDAR_TENANT` configure the app registration. Without a client id there is no
   connector and no route.
-- The redirect URL is `AUTH_BASE_URL` plus `/api/v1/connections/microsoft/callback`. It has no
+- The redirect URL is `APP_URL` plus `/api/v1/connections/microsoft/callback`. It has no
   variable of its own, as for Google.
 - `POST /api/v1/connections/microsoft/start` and `GET /api/v1/connections/microsoft/callback` run
   the code flow with PKCE. The flow cookie names the provider, and a callback for another provider

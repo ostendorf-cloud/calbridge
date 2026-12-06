@@ -36,6 +36,18 @@ shape `charts/solobill` uses.
   `networkPolicy.scraper.from`, through `ostendorf-netpol.scraperRule`. The rule renders only
   then, so a default install admits nothing. An empty `from` fails the render.
 
+## Sign-in providers
+
+- `config.auth.providers` is a list. Each entry renders `OIDC_PROVIDERS` and the
+  `OIDC_<NAME>_*` variables, with the name in upper case and dashes as underscores, as govue's
+  `oidc.EnvPrefix` does. `internal/config/AGENTS.md` describes what the service reads.
+- A client secret only comes from `existingSecret.name`, key `OIDC_<NAME>_CLIENT_SECRET` or the
+  entry's `clientSecretKey`. It never sits in values or a `ConfigMap`.
+- The issuer has no default. The well known ones live in the `values.yaml` comment and the README.
+- `config.appUrl` renders `APP_URL`. `config.auth.redirectBaseUrl` renders `OIDC_REDIRECT_BASE_URL`
+  and falls back to it. `templates/validations.yaml` fails an entry that has neither it nor a
+  `redirectUrl`.
+
 ## Validation
 
 - `scripts/validate-chart.sh` renders the chart for its default values and every documented

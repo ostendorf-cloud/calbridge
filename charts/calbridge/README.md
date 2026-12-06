@@ -173,34 +173,60 @@ key length), for example generated with `openssl rand -hex 32`: it encrypts
 
 ## Provider sign-in
 
-`internal/auth` adds sign in with Google, Microsoft and Apple, each independent and off by
-default: a provider is offered only once its `config.auth.<provider>.clientId` is set.
+`internal/auth` adds sign in through any OpenID Connect issuer. `config.auth.providers` is a list,
+empty by default, which offers no provider sign-in. Each entry renders `OIDC_PROVIDERS` and the
+`OIDC_<NAME>_*` variables, where `<NAME>` is the entry's `name` in upper case with dashes written
+as underscores. The list order is the order of the sign-in buttons.
 
-`config.authBaseUrl` is the public base URL of this deployment, for example
-`https://calbridge.example.com`. `internal/auth` builds every provider's redirect URL from it as
-`<AUTH_BASE_URL>/api/v1/auth/providers/<provider>/callback`, and this must match the redirect URL
-registered for the application at that provider's own console; a mismatch there is how the
-provider rejects the sign-in attempt, not a failure this chart can catch at render time.
+| Entry key | Env var | Notes |
+| --- | --- | --- |
+| `name` | in `OIDC_PROVIDERS` | Required. Lower case letters and digits with single dashes, at most 32 characters. |
+| `issuer` | `OIDC_<NAME>_ISSUER` | Required. It has no default. |
+| `clientId` | `OIDC_<NAME>_CLIENT_ID` | Required. |
+| `label` | `OIDC_<NAME>_NAME` | Optional text of the sign-in button. |
+| `redirectUrl` | `OIDC_<NAME>_REDIRECT_URL` | Optional. Empty builds it from the redirect base. |
+| `clientSecretKey` | none | Optional key of the client secret in `existingSecret.name`. |
+
+The well known issuers, for a first entry:
+
+| Name | Issuer |
+| --- | --- |
+| `google` | `https://accounts.google.com` |
+| `microsoft` | `https://login.microsoftonline.com/common/v2.0`, or a tenant specific issuer |
+| `apple` | `https://appleid.apple.com` |
+
+```yaml
+config:
+  appUrl: https://calbridge.example.com
+  auth:
+    providers:
+      - name: google
+        issuer: https://accounts.google.com
+        clientId: 1234.apps.googleusercontent.com
+        label: Google
+```
+
+The redirect URL of every entry without a `redirectUrl` is
+`<redirect base>/login/<name>/callback`. The redirect base is `config.auth.redirectBaseUrl`
+(`OIDC_REDIRECT_BASE_URL`), and `config.appUrl` when that is empty. The render fails for an entry
+with neither. The URL must match the redirect URL registered for the application at that
+provider's own console. A mismatch there is how the provider rejects the sign-in attempt, not a
+failure this chart can catch at render time.
 
 Each configured provider's client secret is read from the same existing `Secret` as
-`DATABASE_PASSWORD` and `ENCRYPTION_KEY` above, key by key, exactly like those two: this chart
-never offers a values-driven way to set a client secret, so none ever appears in `values.yaml`
-or in `helm template`/`helm install --set` output.
-
-| Env var | `values.yaml` key | Default key in the Secret |
-| --- | --- | --- |
-| `AUTH_GOOGLE_CLIENT_SECRET` | `existingSecret.googleClientSecretKey` | `AUTH_GOOGLE_CLIENT_SECRET` |
-| `AUTH_MICROSOFT_CLIENT_SECRET` | `existingSecret.microsoftClientSecretKey` | `AUTH_MICROSOFT_CLIENT_SECRET` |
-| `AUTH_APPLE_CLIENT_SECRET` | `existingSecret.appleClientSecretKey` | `AUTH_APPLE_CLIENT_SECRET` |
+`DATABASE_PASSWORD` and `ENCRYPTION_KEY` above, key by key, exactly like those two. This chart
+never offers a values-driven way to set a client secret, so none ever appears in `values.yaml`,
+a `ConfigMap` or in `helm template` and `helm install --set` output. The default key is
+`OIDC_<NAME>_CLIENT_SECRET`, for example `OIDC_GOOGLE_CLIENT_SECRET`. `clientSecretKey` names
+another key.
 
 `existingSecret.name` is required on every install regardless, since `DATABASE_PASSWORD` and
 `ENCRYPTION_KEY` are read from it too, so a configured provider always has a Secret to read its
 client secret from.
 
-`config.auth.<provider>.issuer` stays empty unless a deployment needs a non-default issuer:
-`internal/auth` falls back to its own documented default issuer for each provider when this is
-left unset. A deployment restricted to one Microsoft Entra ID tenant is the case this is meant
-for; the default is Microsoft's multi-tenant `common` authority.
+Two entries may not name one issuer. A stored identity is keyed by the provider name, so one
+issuer under two names would split a person into two accounts. An entry named `apple` asks for
+the `openid` scope only. Every other name asks for `openid`, `profile` and `email`.
 
 ### What address a provider account gets
 
@@ -208,7 +234,8 @@ calbridge uses a provider's email claim as the account's address only when the I
 that claim verified. Otherwise the account gets a placeholder under `sign-in.calbridge.invalid`,
 derived from the provider's subject, which is a name that can never resolve (RFC 2606).
 
-For two of the three providers that is every account, not an exception:
+For the providers named `microsoft` and `apple` that is every account, not an exception. Any
+other name needs a verified email claim, or the sign-in gets no account:
 
 | Provider | Address the account gets |
 | --- | --- |
@@ -245,8 +272,8 @@ identity, the connection asks for calendar access, and the two have different co
   connection is offered.
 - The client secret is read from the existing `Secret` under
   `existingSecret.googleCalendarClientSecretKey`, default `GOOGLE_CALENDAR_CLIENT_SECRET`.
-- `config.authBaseUrl` is required once the client id is set. Register
-  `<AUTH_BASE_URL>/api/v1/connections/google/callback` as an authorised redirect URI at Google.
+- `config.appUrl` is required once the client id is set. Register
+  `<APP_URL>/api/v1/connections/google/callback` as an authorised redirect URI at Google.
   A mismatch is how Google rejects the connection, not a failure this chart catches at render
   time.
 
@@ -263,8 +290,8 @@ for identity, the connection asks for calendar access.
 - `config.microsoftCalendar.tenant` sets `MICROSOFT_CALENDAR_TENANT`. It is a tenant id, a
   verified domain, or one of `organizations`, `common` and `consumers`. Empty uses the service's
   own default. It is rendered only once the client id is set.
-- `config.authBaseUrl` is required once the client id is set. Register
-  `<AUTH_BASE_URL>/api/v1/connections/microsoft/callback` as a web redirect URI on the app
+- `config.appUrl` is required once the client id is set. Register
+  `<APP_URL>/api/v1/connections/microsoft/callback` as a web redirect URI on the app
   registration. A mismatch is how Microsoft rejects the connection, not a failure this chart
   catches at render time.
 - The connection asks for the delegated permissions `Calendars.ReadWrite` and `offline_access`.
@@ -326,7 +353,7 @@ It only starts one more full pass, which reads every calendar the way the schedu
   Without `config.googleCalendar.clientId` the route is not mounted either, whatever the base URL.
 - Google delivers over HTTPS only. The service refuses another scheme, a path, a query and
   credentials at start.
-- It is not `config.authBaseUrl`. A sign-in setup may run over plain HTTP, where push cannot.
+- It is not `config.appUrl`. A sign-in setup may run over plain HTTP, where push cannot.
 - The ingress or route must reach the service from the internet. The route sits outside the
   session and the CSRF check, because Google sends neither. The channel's own random token is its
   authentication.
@@ -714,7 +741,7 @@ for the full list `cmd/calbridge` reads today.
 | `metrics.serviceMonitor.enabled` | Render a `ServiceMonitor` for the application, the landing server and, while `mcp.enabled`, the MCP server. Needs the Prometheus Operator CRD. See "ServiceMonitor" above. | `false` |
 | `metrics.serviceMonitor.interval` | Scrape interval as a Prometheus duration, for example `30s`. Empty leaves the field out. | `""` |
 | `metrics.serviceMonitor.labels` | Extra labels on every `ServiceMonitor`, for example the label a Prometheus selects monitors by. | `{}` |
-| `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
+| `config.appUrl` | `APP_URL`, the public base URL the calendar connectors' redirect URLs are built from, and the fallback redirect base for sign-in. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
 | `config.mcpPublicUrl` | `MCP_PUBLIC_URL`, the MCP endpoint the token page shows a client. Its path must be `/mcp`. Empty derives `https://<host>/mcp` from the first MCP route host while `mcp.enabled`. See "The MCP server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |
@@ -737,9 +764,8 @@ for the full list `cmd/calbridge` reads today.
 | `mcp.config.authFailRateLimitBurst` / `mcp.config.authFailRateLimitPer` | `AUTH_FAIL_RATE_LIMIT_BURST` and `AUTH_FAIL_RATE_LIMIT_PER`, the failed bearer attempts one client address may make and the interval that refills one. | `10` / `"1m"` |
 | `mcp.config.grantRateLimitBurst` / `mcp.config.grantRateLimitPer` | `GRANT_RATE_LIMIT_BURST` and `GRANT_RATE_LIMIT_PER`, the grant changes one user may make through the tools and the interval that refills one. | `10` / `"1m"` |
 | `mcp.config.allowedOrigins` | `ALLOWED_ORIGINS`, comma separated browser origins allowed to call the endpoint. A request with no `Origin` header is always allowed. | `""` |
-| `config.auth.google.clientId` / `config.auth.microsoft.clientId` / `config.auth.apple.clientId` | `AUTH_GOOGLE_CLIENT_ID` / `AUTH_MICROSOFT_CLIENT_ID` / `AUTH_APPLE_CLIENT_ID`. Empty means that provider's sign-in is not offered. See "Provider sign-in" above. | `""` |
-| `config.auth.google.issuer` / `config.auth.microsoft.issuer` / `config.auth.apple.issuer` | `AUTH_GOOGLE_ISSUER` / `AUTH_MICROSOFT_ISSUER` / `AUTH_APPLE_ISSUER`. Empty falls back to `internal/auth`'s own documented default issuer. See "Provider sign-in" above. | `""` |
-| `existingSecret.googleClientSecretKey` / `existingSecret.microsoftClientSecretKey` / `existingSecret.appleClientSecretKey` | Keys for each provider's client secret in that Secret. See "Provider sign-in" above. | `AUTH_GOOGLE_CLIENT_SECRET` / `AUTH_MICROSOFT_CLIENT_SECRET` / `AUTH_APPLE_CLIENT_SECRET` |
+| `config.auth.providers` | The sign-in providers, rendered as `OIDC_PROVIDERS` and the `OIDC_<NAME>_*` variables. Each client secret key defaults to `OIDC_<NAME>_CLIENT_SECRET` in the existing Secret. See "Provider sign-in" above. | `[]` |
+| `config.auth.redirectBaseUrl` | `OIDC_REDIRECT_BASE_URL`. Empty falls back to `config.appUrl`. | `""` |
 
 See `values.yaml` for the full list, including resources, startup and liveness probes, and pod
 security settings.
