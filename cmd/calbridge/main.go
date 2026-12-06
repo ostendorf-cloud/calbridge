@@ -313,22 +313,20 @@ func newMirror(
 }
 
 // signInProviders builds one auth.Provider per configured sign-in
-// provider. Each redirect URL is assembled here, from the public base
-// URL and the route internal/httpapi actually mounts the callback at, so
-// the URL registered at the provider and the route that answers it
-// cannot drift apart; see httpapi.ProviderCallbackPath.
+// provider. Each redirect URL is the one internal/config resolved through
+// govue's oidc.LoadConfigs.
 //
 // A deployment that configured none gets none, which is the ordinary
 // shape of a deployment offering local accounts only.
 func signInProviders(cfg config.Config) ([]*auth.Provider, error) {
-	providers := make([]*auth.Provider, 0, len(cfg.AuthProviders))
+	providers := make([]*auth.Provider, 0, len(cfg.OIDCProviders))
 
-	for _, configured := range cfg.AuthProviders {
-		built, err := auth.NewProvider(storage.IdentityProvider(configured.ID), auth.ProviderConfig{
-			Issuer:       configured.Issuer,
-			ClientID:     configured.ClientID,
-			ClientSecret: configured.ClientSecret,
-			RedirectURL:  cfg.AuthBaseURL + httpapi.ProviderCallbackPath(configured.ID),
+	for _, configured := range cfg.OIDCProviders {
+		built, err := auth.NewProvider(storage.IdentityProvider(configured.Name), auth.ProviderConfig{
+			Issuer:       configured.Config.Issuer,
+			ClientID:     configured.Config.ClientID,
+			ClientSecret: configured.Config.ClientSecret,
+			RedirectURL:  configured.Config.RedirectURL,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("calbridge: %w", err)

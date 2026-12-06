@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/ostendorf-cloud/govue/envconf"
 	"github.com/ostendorf-cloud/govue/httpserver"
 	"github.com/ostendorf-cloud/govue/logging"
+	"github.com/ostendorf-cloud/govue/oidc"
 )
 
 // encryptionKeyBytes is the exact decoded length Load requires for
@@ -197,7 +199,7 @@ type Config struct {
 	// Google channel is opened with is this value plus
 	// httpapi.GoogleWebhookPath. Empty by default, which means no push
 	// channel is opened and the scheduled reconcile alone reads changes. It
-	// is its own setting and not AuthBaseURL, because Google refuses a
+	// is its own setting and not AppURL, because Google refuses a
 	// notification address that is not HTTPS and a local sign-in setup may
 	// run over plain HTTP.
 	WebhookBaseURL string
@@ -243,13 +245,14 @@ type Config struct {
 	// real client address; see the chart's README for how to set it.
 	TrustedProxyCIDRs []netip.Prefix
 
-	// AuthBaseURL is this deployment's own public base URL, scheme and
-	// host, with no path. Provider sign-in redirect URLs are built from
-	// it (see AuthProvider.RedirectURL), and it has to match what is
-	// registered at the provider exactly, because the provider compares
-	// them literally. It is required only when at least one provider is
-	// configured, and empty otherwise.
-	AuthBaseURL string
+	// AppURL is this deployment's own public base URL, scheme and host,
+	// with no path, read from APP_URL. The calendar connectors' redirect
+	// URLs are built from it, and each has to match what is registered at
+	// the provider exactly, because the provider compares them literally.
+	// It is required only when a calendar client is configured, and empty
+	// otherwise. Sign-in redirect URLs do not use it: they come from
+	// OIDC_REDIRECT_BASE_URL or each provider's own OIDC_<NAME>_REDIRECT_URL.
+	AppURL string
 
 	// PublicSiteURL is calbridge.de's own public base URL, scheme and
 	// host, with no path, for example "https://calbridge.example.com".
@@ -278,16 +281,17 @@ type Config struct {
 	// lets the first stranger who finds it create an account on it.
 	RegistrationClosed bool
 
-	// AuthProviders carries the sign-in providers this deployment
-	// configured, in the fixed order of authProviderIDs. A provider with
-	// no client id is simply not offered; internal/auth and
-	// internal/httpapi read this slice and nothing else to decide which
-	// buttons exist.
-	AuthProviders []AuthProvider
+	// OIDCProviders carries the sign-in providers this deployment
+	// configured, in the order OIDC_PROVIDERS lists them, read by govue's
+	// oidc.LoadConfigs. Empty means no provider sign-in is offered.
+	// internal/auth and internal/httpapi read this slice and nothing else
+	// to decide which buttons exist. Load sets each entry's scopes, so a
+	// deployment cannot widen what a sign-in asks for; see signInScopes.
+	OIDCProviders []oidc.ProviderConfig
 
 	// GoogleCalendar is the OAuth client calbridge connects a Google
-	// Calendar account with. It is a separate registration from the
-	// google entry of AuthProviders: that one signs a person in and asks
+	// Calendar account with. It is a separate registration from a google
+	// entry of OIDCProviders: that one signs a person in and asks
 	// for identity only, this one asks for calendar access and carries a
 	// different consent screen. The zero value means no Google Calendar
 	// connection is offered.
@@ -295,14 +299,14 @@ type Config struct {
 
 	// MicrosoftCalendar is the OAuth client calbridge connects a
 	// Microsoft 365 calendar with. Like GoogleCalendar it is kept apart
-	// from the sign-in entry of AuthProviders. The zero value means no
+	// from the sign-in entries of OIDCProviders. The zero value means no
 	// Microsoft connection is offered.
 	MicrosoftCalendar MicrosoftCalendar
 }
 
 // googleConnectionCallbackPath is the route Google sends the browser back
 // to once a person has consented to calendar access. It is appended to
-// AuthBaseURL, and internal/httpapi mounts the same path.
+// AppURL, and internal/httpapi mounts the same path.
 const googleConnectionCallbackPath = "/api/v1/connections/google/callback"
 
 // GoogleCalendar is the client registration of the Google Calendar
@@ -316,7 +320,7 @@ type GoogleCalendar struct {
 	// ClientSecret authenticates the code exchange and the revocation.
 	ClientSecret string
 
-	// RedirectURL is AuthBaseURL plus the connection callback path. It
+	// RedirectURL is AppURL plus the connection callback path. It
 	// has to match what is registered at Google exactly. Empty whenever
 	// ClientID is empty.
 	RedirectURL string
@@ -327,7 +331,7 @@ func (g GoogleCalendar) Configured() bool { return g.ClientID != "" }
 
 // microsoftConnectionCallbackPath is the route Microsoft sends the browser
 // back to once a person has consented to calendar access. It is appended
-// to AuthBaseURL, and internal/httpapi mounts the same path.
+// to AppURL, and internal/httpapi mounts the same path.
 const microsoftConnectionCallbackPath = "/api/v1/connections/microsoft/callback"
 
 // MicrosoftCalendar is the client registration of the Microsoft Graph
@@ -347,7 +351,7 @@ type MicrosoftCalendar struct {
 	// which admits work and school accounts only.
 	Tenant string
 
-	// RedirectURL is AuthBaseURL plus the connection callback path. It
+	// RedirectURL is AppURL plus the connection callback path. It
 	// has to match what is registered for the app exactly. Empty whenever
 	// ClientID is empty.
 	RedirectURL string
@@ -356,33 +360,26 @@ type MicrosoftCalendar struct {
 // Configured reports whether the Microsoft calendar connector is wired.
 func (m MicrosoftCalendar) Configured() bool { return m.ClientID != "" }
 
-// AuthProvider is one sign-in provider's client registration.
-// ClientSecret follows the same _FILE convention every other secret
-// here does, has no default, and must never be logged or put into an
-// error; see this package's own doc comment and internal/auth's
-// ProviderConfig.
-type AuthProvider struct {
-	// ID is "google", "microsoft" or "apple", matching
-	// storage.IdentityProvider's own values.
-	ID string
+// appleProviderName is the provider name whose sign-in asks for "openid"
+// alone. Apple requires response_mode=form_post whenever the name or email
+// scope is asked for, which answers the callback with a POST, and govue's
+// oidc callback answers anything but GET and HEAD with 405. internal/auth
+// covers the missing email claim with a placeholder address.
+const appleProviderName = "apple"
 
-	// ClientID is this application's client at the provider. A provider
-	// whose client id is empty is left out of AuthProviders entirely.
-	ClientID string
+// signInScopes is what a sign-in at the provider called name asks for, and
+// the only thing it asks for. No variable widens it: a deployment that
+// could would be able to ask a person for their calendar at the sign-in
+// screen, which is the consent the calendar connectors ask for on their
+// own. Every provider but apple gets oidc.DefaultScopes, OpenID Connect's
+// three standard identity scopes.
+func signInScopes(name string) []string {
+	if name == appleProviderName {
+		return []string{"openid"}
+	}
 
-	// ClientSecret authenticates the token request.
-	ClientSecret string
-
-	// Issuer overrides internal/auth's own default issuer for this
-	// provider, which is what a deployment restricted to one Microsoft
-	// Entra ID tenant needs. Empty keeps that default.
-	Issuer string
+	return slices.Clone(oidc.DefaultScopes)
 }
-
-// authProviderIDs is every provider a sign-in can be configured for, and
-// the order AuthProviders keeps them in, so a sign-in screen's buttons do
-// not reorder themselves between restarts.
-var authProviderIDs = [...]string{"google", "microsoft", "apple"}
 
 // Load reads every setting through getenv, collecting every problem into
 // one error so a misconfigured deployment reports all of its mistakes on
@@ -462,17 +459,17 @@ func Load(getenv func(string) string) (Config, error) {
 
 	cfg.RegistrationClosed = l.Bool("REGISTRATION_CLOSED", false)
 
-	cfg.AuthBaseURL = strings.TrimSuffix(strings.TrimSpace(l.String("AUTH_BASE_URL", "")), "/")
+	cfg.AppURL = strings.TrimSuffix(strings.TrimSpace(l.String("APP_URL", "")), "/")
 
-	providers, err := loadAuthProviders(l, cfg.AuthBaseURL)
+	providers, err := loadOIDCProviders(getenv)
 	fail(err)
-	cfg.AuthProviders = providers
+	cfg.OIDCProviders = providers
 
-	googleCalendar, err := loadGoogleCalendar(l, cfg.AuthBaseURL)
+	googleCalendar, err := loadGoogleCalendar(l, cfg.AppURL)
 	fail(err)
 	cfg.GoogleCalendar = googleCalendar
 
-	microsoftCalendar, err := loadMicrosoftCalendar(l, cfg.AuthBaseURL)
+	microsoftCalendar, err := loadMicrosoftCalendar(l, cfg.AppURL)
 	fail(err)
 	cfg.MicrosoftCalendar = microsoftCalendar
 
@@ -491,62 +488,54 @@ func Load(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// loadAuthProviders reads each provider's client registration and keeps
-// the ones a deployment actually configured, in authProviderIDs' order.
+// loadOIDCProviders reads the sign-in providers through govue's
+// oidc.LoadConfigs, which owns OIDC_PROVIDERS and the OIDC_<NAME>_
+// variables and reports every problem without a value in it. No provider
+// at all is the ordinary case for a deployment with local accounts only,
+// and returns nil.
 //
-// A provider is configured by its client id: empty means the provider is
-// not offered, which is the ordinary case for a deployment that only
-// wants local accounts. A client secret without a client id, and a
-// client id without a client secret, are both deployment mistakes rather
-// than a half-configured provider to silently skip, so each is reported.
-//
-// No error here ever carries a secret's value: a message names the
-// variable, never what was in it.
-func loadAuthProviders(l *envconf.Loader, baseURL string) ([]AuthProvider, error) {
-	var (
-		providers []AuthProvider
-		problems  []error
-	)
+// Two providers with the same issuer are refused. An identity is stored
+// under its provider name, and govue's oidc.Identity carries the issuer, so
+// two names for one issuer would make one person two accounts, depending on
+// the button they pressed. The error names both variables and never the
+// issuer.
+func loadOIDCProviders(getenv func(string) string) ([]oidc.ProviderConfig, error) {
+	providers, err := oidc.LoadConfigs(getenv)
+	if err != nil {
+		return nil, err
+	}
 
-	for _, id := range authProviderIDs {
-		prefix := "AUTH_" + strings.ToUpper(id) + "_"
+	byIssuer := make(map[string]string, len(providers))
 
-		clientID := strings.TrimSpace(l.String(prefix+"CLIENT_ID", ""))
-		clientSecret := l.SecretOrFile(prefix + "CLIENT_SECRET")
+	var problems []error
 
-		switch {
-		case clientID == "" && clientSecret == "":
-			continue
-		case clientID == "":
-			problems = append(problems, fmt.Errorf("%sCLIENT_SECRET is set without %sCLIENT_ID", prefix, prefix))
+	for i := range providers {
+		name := providers[i].Name
+		issuer := strings.TrimRight(providers[i].Config.Issuer, "/")
 
-			continue
-		case clientSecret == "":
-			problems = append(problems, fmt.Errorf("%sCLIENT_SECRET is required once %sCLIENT_ID is set", prefix, prefix))
+		if first, ok := byIssuer[issuer]; ok {
+			problems = append(problems, fmt.Errorf("%s_ISSUER names the same issuer as %s_ISSUER",
+				oidc.EnvPrefix(name), oidc.EnvPrefix(first)))
 
 			continue
 		}
 
-		providers = append(providers, AuthProvider{
-			ID:           id,
-			ClientID:     clientID,
-			ClientSecret: clientSecret,
-			Issuer:       strings.TrimSpace(l.String(prefix+"ISSUER", "")),
-		})
+		byIssuer[issuer] = name
+		providers[i].Config.Scopes = signInScopes(name)
 	}
 
-	if len(providers) > 0 {
-		problems = append(problems, checkAuthBaseURL(baseURL))
+	if err := errors.Join(problems...); err != nil {
+		return nil, err
 	}
 
-	return providers, errors.Join(problems...)
+	return providers, nil
 }
 
-// loadGoogleCalendar reads the Google Calendar client registration. Like a
-// sign-in provider, it is configured by its client id: empty means no
-// connection is offered, and a half-set pair is reported rather than
-// silently skipped. A configured client needs AUTH_BASE_URL, because
-// Google compares the redirect URL literally.
+// loadGoogleCalendar reads the Google Calendar client registration. It is
+// configured by its client id: empty means no connection is offered, and
+// a half-set pair is reported rather than silently skipped. A configured
+// client needs APP_URL, because Google compares the redirect URL
+// literally.
 //
 // No error here carries a secret's value.
 func loadGoogleCalendar(l *envconf.Loader, baseURL string) (GoogleCalendar, error) {
@@ -562,7 +551,7 @@ func loadGoogleCalendar(l *envconf.Loader, baseURL string) (GoogleCalendar, erro
 		return GoogleCalendar{}, errors.New("GOOGLE_CALENDAR_CLIENT_SECRET is required once GOOGLE_CALENDAR_CLIENT_ID is set")
 	}
 
-	if err := checkAuthBaseURL(baseURL); err != nil {
+	if err := checkAppURL(baseURL); err != nil {
 		return GoogleCalendar{}, fmt.Errorf("the Google Calendar client needs it: %w", err)
 	}
 
@@ -583,8 +572,7 @@ var tenantPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 // loadMicrosoftCalendar reads the Microsoft calendar client registration.
 // It is configured by its client id like the Google one: empty means no
 // connection is offered, and a half-set pair is reported. A configured
-// client needs AUTH_BASE_URL, because the redirect URL is compared
-// literally.
+// client needs APP_URL, because the redirect URL is compared literally.
 //
 // No error here carries a secret's value.
 func loadMicrosoftCalendar(l *envconf.Loader, baseURL string) (MicrosoftCalendar, error) {
@@ -608,7 +596,7 @@ func loadMicrosoftCalendar(l *envconf.Loader, baseURL string) (MicrosoftCalendar
 			"MICROSOFT_CALENDAR_TENANT: must be a tenant id, a verified domain, or organizations, common or consumers")
 	}
 
-	if err := checkAuthBaseURL(baseURL); err != nil {
+	if err := checkAppURL(baseURL); err != nil {
 		return MicrosoftCalendar{}, fmt.Errorf("the Microsoft calendar client needs it: %w", err)
 	}
 
@@ -620,26 +608,35 @@ func loadMicrosoftCalendar(l *envconf.Loader, baseURL string) (MicrosoftCalendar
 	}, nil
 }
 
-// checkAuthBaseURL requires an absolute http or https URL with a host and
-// no path once any provider is configured. A redirect URL built from
-// anything else is one the provider will refuse at the callback, which is
-// a failure far from its cause.
-func checkAuthBaseURL(baseURL string) error {
-	if baseURL == "" {
-		return errors.New("AUTH_BASE_URL is required once a sign-in provider is configured")
+// checkAppURL requires an absolute http or https URL with a host, no
+// credentials and no path once a calendar client is configured. A
+// redirect URL built from anything else is one the provider will refuse
+// at the callback, which is a failure far from its cause. A message names
+// the variable and never the value.
+func checkAppURL(appURL string) error {
+	if appURL == "" {
+		return errors.New("APP_URL is required once a calendar client is configured")
 	}
 
-	parsed, err := url.Parse(baseURL)
+	if namesCredentialsBeforeHost(appURL) {
+		return errors.New("APP_URL: must not contain credentials")
+	}
+
+	parsed, err := url.Parse(appURL)
 	if err != nil {
-		return fmt.Errorf("AUTH_BASE_URL: %w", err)
+		return errors.New("APP_URL: is not a valid URL")
 	}
 
 	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return fmt.Errorf("AUTH_BASE_URL: %q is not an absolute http or https URL", baseURL)
+		return errors.New("APP_URL: must be an absolute http or https URL")
+	}
+
+	if parsed.User != nil {
+		return errors.New("APP_URL: must not contain credentials")
 	}
 
 	if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return fmt.Errorf("AUTH_BASE_URL: %q must carry scheme and host only, no path", baseURL)
+		return errors.New("APP_URL: must carry scheme and host only, no path")
 	}
 
 	return nil
@@ -647,14 +644,14 @@ func checkAuthBaseURL(baseURL string) error {
 
 // checkPublicSiteURL requires an absolute http or https URL with a host,
 // no credentials and no path, but only once PublicSiteURL is actually
-// set: unlike AUTH_BASE_URL, nothing else configured by this deployment
-// makes PUBLIC_SITE_URL required.
+// set: unlike APP_URL, nothing else configured by this deployment makes
+// PUBLIC_SITE_URL required.
 //
 // PUBLIC_SITE_URL and the landing server's own APP_URL are the two ends
 // of one link between the two hosts, so the two deployments have to
 // agree on what a usable value for it is. The landing side reads APP_URL
 // through envconf's Loader.URL, which refuses a URL carrying user
-// information on top of the shape checkAuthBaseURL enforces here by
+// information on top of the shape checkAppURL enforces here by
 // hand; the credentials check below is that refusal, so a value one side
 // accepts is not one the other rejects. The stricter of the two is the
 // side taken on purpose: a base URL is pasted into a document and

@@ -25,7 +25,7 @@ import (
 // microsoftEnv is the smallest environment that configures the client.
 func microsoftEnv() map[string]string {
 	return map[string]string{
-		"AUTH_BASE_URL":                    "https://calbridge.example.com",
+		"APP_URL":                          "https://calbridge.example.com",
 		"MICROSOFT_CALENDAR_CLIENT_ID":     "a-calendar-client",
 		"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 	}
