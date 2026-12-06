@@ -24,6 +24,11 @@
   `page.OIDCIdentities` for the account page.
   - A disabled account cannot link and answers `page.ErrNotFound` to the registrar.
   - `Unlink` uses `UnlinkUnlessLast`. An account without a password keeps its last identity.
+- `NewAccountStore` is the read side of govue's `account.Store` for the account page. It finds
+  an active account by address and hands over its hash. Every write refuses.
+- One callback serves sign-in and link. The sign-in side refuses a login with `oidc.Login.Link`
+  set, and the refusal reaches `OnError` like `ErrRegistrationClosed`. govue's link side refuses
+  the other kind.
 
 ## Provider identity versus calendar account
 
@@ -46,3 +51,5 @@
 - How many Argon2id derivations may run at once is capped here, against the chart's own memory
   limit.
 - `internal/depsync` fails if the two stop agreeing.
+- `HoldHashSlot` holds one slot for a whole request whose derivation runs in govue's hasher. The
+  cap then stays process-wide. Nothing under the hold may call `derive`, or it deadlocks.

@@ -437,6 +437,10 @@ func signUpWithVerifiedEmail(
 	return Identity{UserID: userID, Email: resolved.Login}, nil
 }
 
+// errLinkAtSignIn refuses a login started to link an identity, or one
+// whose login cookie no longer reads, at the sign-in callback.
+var errLinkAtSignIn = errors.New("auth: the login was started to link an identity, not to sign in")
+
 // errPlaceholderClaim refuses an email claim in calbridge's own
 // placeholder namespace.
 var errPlaceholderClaim = errors.New("auth: the email claim is in the placeholder domain")
@@ -556,13 +560,18 @@ func (p *ProviderHandlers) Callback(name string) http.Handler {
 // The one exception is ErrRegistrationClosed. It is a refusal of policy
 // the person can read and act on, not a failure to retry, so it is
 // recorded on the request and handed to OnError as itself.
+//
+// A login the account page started to link an identity is refused before
+// SignIn runs. OnError gets an error that matches neither ErrProvider nor
+// ErrRegistrationClosed, so it answers the generic failed sign-in.
 func NewProviderHandlers(providers *Providers, cfg ProviderHandlerConfig) (*ProviderHandlers, error) {
 	onError := cfg.OnError
 
 	if onError != nil {
 		inner := onError
 		onError = func(w http.ResponseWriter, r *http.Request, err error) {
-			if refusal := recordedRefusal(r.Context()); errors.Is(refusal, ErrRegistrationClosed) {
+			refusal := recordedRefusal(r.Context())
+			if errors.Is(refusal, ErrRegistrationClosed) || errors.Is(refusal, errLinkAtSignIn) {
 				err = refusal
 			}
 
@@ -573,6 +582,16 @@ func NewProviderHandlers(providers *Providers, cfg ProviderHandlerConfig) (*Prov
 	handlers, err := oidc.NewSetHandlers(providers.Set(), oidc.SetHandlerConfig{
 		Logins: cfg.Logins,
 		StartSession: func(ctx context.Context, w http.ResponseWriter, r *http.Request, verified oidc.Identity) error {
+			// govue's callback read this login already and checked its
+			// provider, not its purpose. A login the account page started
+			// to link an identity never signs anybody in.
+			var login oidc.Login
+			if err := cfg.Logins.ReadLoginCookie(w, r, &login); err != nil || login.Link {
+				recordRefusal(ctx, errLinkAtSignIn)
+
+				return errLinkAtSignIn
+			}
+
 			identity, err := SignIn(r, cfg.Store, providers, verified, cfg.Options...)
 			if err != nil {
 				recordRefusal(ctx, err)
