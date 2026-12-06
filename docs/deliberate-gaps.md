@@ -138,3 +138,20 @@ What the code does not do yet, on purpose.
 - A grantee's last edge over an owner's managed calendar can remove it at the provider. The row
   and the grant stay until the grant goes.
 - A source whose grant was revoked binds to the zero endpoint, so its teardown never removes it.
+
+## An account without a password cannot unlink an identity
+
+- govue's account page asks for the current password on every unlink. An account that has none
+  cannot unlink any identity, even when it holds two.
+- That covers every Microsoft and Apple account, which sign up with a placeholder address and no
+  password.
+- Removing the last identity is refused for such an account in any case, so the gap only
+  blocks the removal of a spare one.
+- No second proof route exists yet, for example signing in again at the provider.
+
+## govue's account page contract suite does not run yet
+
+- `account/page/pagetest.Run` always runs the deletion store checks, which calbridge cannot
+  satisfy because it has no account deletion queue. The page is tested through
+  `internal/httpapi`'s own tests meanwhile.
+- The call follows once govue releases an entry point that runs the identity checks alone.
