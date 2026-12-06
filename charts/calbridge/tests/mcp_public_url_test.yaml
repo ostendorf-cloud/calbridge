@@ -1,0 +1,206 @@
+suite: mcp public url
+templates:
+  - templates/deployment.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: hands the application no MCP endpoint by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
+  - it: hands the application no MCP endpoint while the MCP server has no route
+    set:
+      mcp:
+        enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
+  - it: hands the application no MCP endpoint while the MCP server is off, route or not
+    set:
+      mcp:
+        enabled: false
+        ingress:
+          enabled: true
+          hosts:
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
+  - it: derives the MCP endpoint from the first MCP ingress host
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+            - host: mcp.other.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: derives the MCP endpoint from the first MCP HTTPRoute hostname
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+          hostnames:
+            - mcp.example.org
+            - mcp.other.example.org
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: skips a wildcard MCP ingress host for the next one
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: "*.example.org"
+              paths:
+                - path: /
+                  pathType: Prefix
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: skips a wildcard MCP HTTPRoute hostname for the next one
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+          hostnames:
+            - "*.example.org"
+            - mcp.example.org
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: hands the application no MCP endpoint when every MCP host is a wildcard
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: "*.example.org"
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
+  - it: hands the application no MCP endpoint for an HTTPRoute with no hostname
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
+  - it: passes a configured MCP endpoint through over the derived one
+    set:
+      config:
+        mcpPublicUrl: "https://agents.example.org/mcp"
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://agents.example.org/mcp"
+
+  - it: fails schema validation for a configured MCP endpoint with another path
+    set:
+      config:
+        mcpPublicUrl: "https://agents.example.org/api"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/mcpPublicUrl'"
+
+  - it: fails schema validation for a configured MCP endpoint with a wildcard host
+    set:
+      config:
+        mcpPublicUrl: "https://*.example.org/mcp"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/mcpPublicUrl'"

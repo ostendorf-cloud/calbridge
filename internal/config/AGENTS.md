@@ -34,5 +34,8 @@ govue's `envconf`.
 - `MICROSOFT_WEBHOOK_RATE_LIMIT_BURST`, `_PER`, `MICROSOFT_WEBHOOK_GLOBAL_RATE_LIMIT_BURST` and
   `_PER` do the same for the Graph route, with the same defaults and bounds. They are separate
   from the Google budgets.
+- `MCP_PUBLIC_URL` is the endpoint the Tokens page shows to MCP clients. It is empty by default,
+  which hides the MCP section. A value is an http or https URL with the path `/mcp`, no
+  credentials, query or fragment. The chart derives it from the MCP route host.
 - `REGISTRATION_CLOSED` is a boolean and defaults to false, so registration is open. See
   `internal/auth/AGENTS.md`.

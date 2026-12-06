@@ -38,6 +38,12 @@ const apiPathPrefix = "/api/"
 // deployment instead.
 const publicSiteURLPlaceholder = "__CALBRIDGE_PUBLIC_SITE_URL__"
 
+// mcpPublicURLPlaceholder is the same mechanism for the
+// <meta name="calbridge-mcp-public-url"> tag and Deps.MCPPublicURL, the
+// endpoint the token page shows a client. Empty hides the MCP section,
+// and a missing placeholder is refused for the reason given above.
+const mcpPublicURLPlaceholder = "__CALBRIDGE_MCP_PUBLIC_URL__"
+
 // newSPAHandler serves the embedded Vue build: a real static asset when
 // the request path names one, and index.html for everything else so the
 // SPA's own client-side router can take over, matching how a single page
@@ -46,18 +52,20 @@ const publicSiteURLPlaceholder = "__CALBRIDGE_PUBLIC_SITE_URL__"
 // envelope every other endpoint in this package uses, never the SPA's
 // HTML, so a client calling a mistyped or removed API path gets something
 // it can actually parse.
-func newSPAHandler(distFS fs.FS, publicSiteURL string) (http.Handler, error) {
+func newSPAHandler(distFS fs.FS, publicSiteURL, mcpPublicURL string) (http.Handler, error) {
 	rawIndex, err := fs.ReadFile(distFS, "index.html")
 	if err != nil {
 		return nil, fmt.Errorf("httpapi: read embedded index.html: %w", err)
 	}
 
-	if !strings.Contains(string(rawIndex), publicSiteURLPlaceholder) {
-		return nil, fmt.Errorf(
-			"httpapi: embedded index.html does not carry the %q placeholder", publicSiteURLPlaceholder)
+	for _, placeholder := range []string{publicSiteURLPlaceholder, mcpPublicURLPlaceholder} {
+		if !strings.Contains(string(rawIndex), placeholder) {
+			return nil, fmt.Errorf(
+				"httpapi: embedded index.html does not carry the %q placeholder", placeholder)
+		}
 	}
 
-	// Escaped for the context the placeholder sits in: the value of a
+	// Escaped for the context each placeholder sits in: the value of a
 	// double-quoted HTML attribute. internal/config's own
 	// checkPublicSiteURL refuses a URL that is not absolute http or
 	// https with a host, credentials, a path, a query or a fragment, but
@@ -69,8 +77,12 @@ func newSPAHandler(distFS fs.FS, publicSiteURL string) (http.Handler, error) {
 	// attribute names. The document has to come out well-formed for
 	// whatever the configuration holds, which is this escape and not the
 	// validator. internal/landingapi's newStaticHandler escapes its own
-	// APP_URL the same way.
-	index := []byte(strings.ReplaceAll(string(rawIndex), publicSiteURLPlaceholder, html.EscapeString(publicSiteURL)))
+	// APP_URL the same way. checkMCPPublicURL has the same gap, so the
+	// MCP endpoint takes the same escape.
+	index := []byte(strings.NewReplacer(
+		publicSiteURLPlaceholder, html.EscapeString(publicSiteURL),
+		mcpPublicURLPlaceholder, html.EscapeString(mcpPublicURL),
+	).Replace(string(rawIndex)))
 
 	fileServer := http.FileServer(http.FS(distFS))
 

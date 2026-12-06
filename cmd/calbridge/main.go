@@ -145,6 +145,7 @@ func run() error {
 		MetricsRegistry:        metricsRegistry,
 		DistFS:                 distFS,
 		PublicSiteURL:          cfg.PublicSiteURL,
+		MCPPublicURL:           cfg.MCPPublicURL,
 		AllowPlainHTTP:         cfg.SessionAllowPlainHTTP,
 		RegistrationClosed:     cfg.RegistrationClosed,
 		RateLimitBurst:         cfg.RateLimitBurst,

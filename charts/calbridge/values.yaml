@@ -356,6 +356,16 @@ config:
   # redirect. It takes an origin: no path, query or credentials.
   publicSiteUrl: ""
 
+  # MCP_PUBLIC_URL: the MCP endpoint an MCP client connects to, for
+  # example "https://mcp.calbridge.example.com/mcp". The token page shows
+  # it with the client configuration. Its path must be /mcp. Empty by
+  # default, and then derived while mcp.enabled and an MCP route are on:
+  # "https://<host>/mcp" from the first mcp.ingress.hosts entry, or from
+  # the first mcp.httproute.hostnames entry. A wildcard host is skipped,
+  # and a value set here may not name one. Set it when the endpoint is reached
+  # another way. Empty after that hides the page's MCP section.
+  mcpPublicUrl: ""
+
   # REGISTRATION_CLOSED: true refuses every new account, by password
   # signup and by first provider sign-in alike, with a 403. Accounts that
   # already exist keep signing in. False by default, which leaves an

@@ -89,6 +89,35 @@ spec:
               value: {{ .Values.config.authBaseUrl | quote }}
             - name: PUBLIC_SITE_URL
               value: {{ .Values.config.publicSiteUrl | quote }}
+            # config.mcpPublicUrl wins. Empty derives the endpoint from
+            # the first host of the enabled MCP route, see values.yaml. A
+            # wildcard host names no endpoint a client can reach, so it is
+            # skipped for the next one.
+            {{- $mcpPublicUrl := .Values.config.mcpPublicUrl | default "" }}
+            {{- if and (not $mcpPublicUrl) .Values.mcp.enabled }}
+            {{- $mcpHosts := list }}
+            {{- if .Values.mcp.ingress.enabled }}
+            {{- range .Values.mcp.ingress.hosts }}
+            {{- $mcpHosts = append $mcpHosts (.host | default "") }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.mcp.httproute.enabled }}
+            {{- range .Values.mcp.httproute.hostnames }}
+            {{- $mcpHosts = append $mcpHosts (. | default "") }}
+            {{- end }}
+            {{- end }}
+            {{- $mcpHost := "" }}
+            {{- range $mcpHosts }}
+            {{- if and (not $mcpHost) . (not (contains "*" .)) }}
+            {{- $mcpHost = . }}
+            {{- end }}
+            {{- end }}
+            {{- if $mcpHost }}
+            {{- $mcpPublicUrl = printf "https://%s/mcp" $mcpHost }}
+            {{- end }}
+            {{- end }}
+            - name: MCP_PUBLIC_URL
+              value: {{ $mcpPublicUrl | quote }}
             - name: REGISTRATION_CLOSED
               value: {{ .Values.config.registrationClosed | default false | quote }}
             - name: WEBHOOK_BASE_URL

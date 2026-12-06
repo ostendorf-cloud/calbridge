@@ -192,46 +192,27 @@
     "lead": "Lassen Sie einen MCP-Client Ihren Kalendergraphen lesen und mit einem Schreib-Token Kanten und Freigaben ändern.",
     "loading": "Token werden geladen",
     "loadError": "Die Token konnten nicht geladen werden.",
-    "unexpectedError": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
-    "revoke": "Widerrufen",
-    "lifetimeDays": "{days} Tage",
-    "scope": {
-      "read": "Nur lesen",
-      "write": "Lesen und schreiben"
-    },
-    "status": {
-      "active": "Aktiv",
-      "expired": "Abgelaufen",
-      "revoked": "Widerrufen"
-    },
-    "form": {
-      "title": "Token erstellen",
-      "name": "Name",
-      "scope": "Berechtigung",
-      "days": "Gültig für",
-      "submit": "Token erstellen",
-      "validation": {
-        "name": "Bitte geben Sie dem Token einen Namen.",
-        "scope": "Bitte wählen Sie eine Berechtigung.",
-        "days": "Bitte wählen Sie eine Gültigkeitsdauer."
+    "noEndpoint": "Diese Instanz bietet keinen MCP-Server an. Es gibt nichts, womit sich ein Client verbinden könnte.",
+    "scopes": {
+      "read": {
+        "label": "Nur lesen",
+        "description": "Liest Konten, Kalender, Kanten und Freigaben. Ändert nichts."
+      },
+      "write": {
+        "label": "Lesen und schreiben",
+        "description": "Alles, was Nur lesen erlaubt, und dazu Kanten und Freigaben anlegen und ändern."
       }
     },
-    "secret": {
-      "title": "Ihr neues Token: {name}",
-      "once": "Kopieren Sie dieses Token jetzt. Es wird nur einmal angezeigt und kann nicht erneut angezeigt werden. Wenn Sie es verlieren, widerrufen Sie es und erstellen ein neues.",
-      "dismiss": "Ich habe es kopiert"
-    },
-    "list": {
-      "title": "Ihre Token",
-      "emptyTitle": "Noch keine Token",
-      "emptyDescription": "Token, die Sie erstellen, erscheinen hier.",
-      "expires": "läuft ab am {date}"
-    },
-    "revokeDialog": {
-      "title": "Dieses Token widerrufen?",
-      "message": "Jeder Client, der dieses Token nutzt, verliert sofort den Zugriff. Das lässt sich nicht rückgängig machen.",
-      "confirm": "Token widerrufen",
-      "cancel": "Abbrechen"
+    "tools": {
+      "list_topology": "Alles in einer Antwort: Konten, Kalender, Kanten, Freigaben und die Detailstufen.",
+      "list_connections": "Die verbundenen Konten mit Anbieter und Anzeigename. Nie ein Zugangsdatum.",
+      "list_calendars": "Die Kalender Ihrer Konten und die Kalender, die andere mit Ihnen teilen.",
+      "list_edges": "Die Kanten: Kopien in eine Richtung von einem Quell- in einen Zielkalender.",
+      "list_grants": "Die Freigaben, die Sie erteilt und erhalten haben. Eine Freigabe begrenzt die Detailstufe einer Kante.",
+      "create_edge": "Legt eine Kante zwischen zwei bestehenden Kalendern an, so weit eine Freigabe es erlaubt.",
+      "update_edge": "Ändert die Detailstufe einer Kante, so weit eine Freigabe es erlaubt.",
+      "create_grant": "Teilt einen Ihrer Kalender mit einem anderen Konto bis zu einer höchsten Detailstufe.",
+      "update_grant": "Ändert die höchste Detailstufe einer Freigabe, die Sie erteilt haben."
     }
   }
 }

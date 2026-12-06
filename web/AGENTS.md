@@ -46,6 +46,13 @@
 
 - `TokensView` at `/tokens` mints and revokes the API tokens an MCP client uses. See
   `docs/calbridge-mcp.md`.
-- The secret is in exactly one answer, the one that mints. The view holds it in memory, shows it
-  with a sentence that says so, and drops it on dismiss. It is never stored and never listed.
-- The lifetime is a fixed choice of 7, 30, 90 or 365 days. The server enforces 1 to 365.
+- govue's `GovueMcpAccess` draws the section. The view owns every request and maps each error
+  to `rateLimited` for a 429 and `failed` otherwise. A 401 goes to the login page.
+- The endpoint comes from `config.mcpPublicUrl` through `src/mcpEndpoint.ts`. Without one the
+  view shows a note in place of the section.
+- The secret is in exactly one answer, the one that mints. The view holds it in one ref and
+  drops it on `secret-hidden`. It is never stored and never listed.
+- The lifetime is a fixed choice of 7, 30, 90 or 365 days, 30 by default. The server enforces
+  1 to 365. The limit of 10 live tokens matches `maxLiveTokens` in `internal/httpapi`.
+- The tool list repeats `internal/mcp/tools.go`. A new tool gets a `tokens.tools` text in both
+  locales.

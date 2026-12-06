@@ -9,6 +9,10 @@
          page a deployment configured. src/publicSiteUrl.ts reads it
          back out at runtime; see that file's own comment. -->
     <meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__" />
+    <!-- The same substitution for the configured MCP_PUBLIC_URL, the
+         endpoint the token page shows a client. src/mcpEndpoint.ts reads
+         it back out. Empty hides the page's MCP section. -->
+    <meta name="calbridge-mcp-public-url" content="__CALBRIDGE_MCP_PUBLIC_URL__" />
     <title>calbridge</title>
   </head>
   <body>

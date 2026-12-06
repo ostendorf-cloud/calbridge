@@ -39,16 +39,26 @@ const generousRateLimit = 1000
 
 // indexHTML is the SPA shell's own content, distinct from any API error
 // body, so a test can tell the fallback and a JSON answer apart. It
-// carries the public site URL placeholder the committed web/index.html
-// carries, because newSPAHandler refuses a build without one.
+// carries both placeholders the committed web/index.html carries,
+// because newSPAHandler refuses a build without either.
 const indexHTML = `<!doctype html><title>calbridge test shell</title>` +
-	`<meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__">`
+	`<meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__">` +
+	mcpMetaPlaceholder
 
 // servedIndexHTML is indexHTML as the handler serves it under testDeps's
-// own empty PublicSiteURL: the placeholder substituted for nothing,
-// which is what web/'s own composable reads as "render no link back".
+// own empty PublicSiteURL and MCPPublicURL: both placeholders substituted
+// for nothing, which web/ reads as "render no link back" and "show no
+// MCP section".
 const servedIndexHTML = `<!doctype html><title>calbridge test shell</title>` +
-	`<meta name="calbridge-public-site-url" content="">`
+	`<meta name="calbridge-public-site-url" content="">` +
+	servedEmptyMCPMeta
+
+// mcpMetaPlaceholder is web/index.html's MCP endpoint tag as committed,
+// and servedEmptyMCPMeta the same tag served with no MCP_PUBLIC_URL.
+const (
+	mcpMetaPlaceholder = `<meta name="calbridge-mcp-public-url" content="__CALBRIDGE_MCP_PUBLIC_URL__">`
+	servedEmptyMCPMeta = `<meta name="calbridge-mcp-public-url" content="">`
+)
 
 // testDistFS is a minimal embedded-build stand-in: an index.html and one
 // real asset, matching what vite's own build always produces.
@@ -907,10 +917,16 @@ func TestSessionCookieDropsSecureWhenPlainHTTPIsAllowed(t *testing.T) {
 }
 
 // indexHTMLWithPublicSiteURLPlaceholder is a minimal embedded build
-// carrying nothing but the placeholder web/index.html carries, so
+// carrying nothing but the placeholders web/index.html carries, so
 // TestPublicSiteURLIsRenderedIntoTheSPAShell can assert the served body
 // exactly, without testDistFS's own title in the way.
-const indexHTMLWithPublicSiteURLPlaceholder = `<!doctype html><meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__">`
+const indexHTMLWithPublicSiteURLPlaceholder = `<!doctype html><meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__">` +
+	mcpMetaPlaceholder
+
+// servedEmptyPublicSiteMeta is the public site tag served with no
+// PUBLIC_SITE_URL, the prefix TestMCPPublicURLIsRenderedIntoTheSPAShell
+// expects in front of the MCP endpoint tag.
+const servedEmptyPublicSiteMeta = `<!doctype html><meta name="calbridge-public-site-url" content="">`
 
 // committedIndexHTMLPath is web/'s own index.html as committed, the file
 // vite copies into the build output and the one the substitution has to
@@ -939,6 +955,26 @@ func TestNewHandlerFailsOnAnIndexWithNoPlaceholder(t *testing.T) {
 	}
 }
 
+// TestNewHandlerFailsOnAnIndexWithNoMCPPlaceholder is the same refusal
+// for the MCP endpoint tag: dropping it would hide the token page's MCP
+// section on every deployment, with every check still green.
+func TestNewHandlerFailsOnAnIndexWithNoMCPPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	deps := testDeps(t)
+	deps.DistFS = fstest.MapFS{
+		"index.html": {Data: []byte(`<!doctype html><meta name="calbridge-public-site-url" content="__CALBRIDGE_PUBLIC_SITE_URL__">`)},
+	}
+
+	_, err := httpapi.NewHandler(deps)
+	if err == nil {
+		t.Fatal("NewHandler accepted an index.html with no MCP public URL placeholder")
+	}
+	if !strings.Contains(err.Error(), "__CALBRIDGE_MCP_PUBLIC_URL__") {
+		t.Errorf("error %q does not name the missing MCP placeholder", err)
+	}
+}
+
 // TestTheCommittedIndexCarriesThePlaceholder reads web/index.html
 // itself. Every other test here builds its markup in Go, so all of them
 // keep passing if the meta tag is dropped from the committed file: the
@@ -952,11 +988,13 @@ func TestTheCommittedIndexCarriesThePlaceholder(t *testing.T) {
 		t.Fatalf("read the committed index.html: %v", err)
 	}
 
-	if !strings.Contains(string(committed), "__CALBRIDGE_PUBLIC_SITE_URL__") {
-		t.Errorf(
-			"%s carries no __CALBRIDGE_PUBLIC_SITE_URL__ placeholder; newSPAHandler refuses such a build at startup",
-			committedIndexHTMLPath,
-		)
+	for _, placeholder := range []string{"__CALBRIDGE_PUBLIC_SITE_URL__", "__CALBRIDGE_MCP_PUBLIC_URL__"} {
+		if !strings.Contains(string(committed), placeholder) {
+			t.Errorf(
+				"%s carries no %s placeholder; newSPAHandler refuses such a build at startup",
+				committedIndexHTMLPath, placeholder,
+			)
+		}
 	}
 }
 
@@ -974,6 +1012,7 @@ func TestTheCommittedIndexIsSubstitutedAsMarkup(t *testing.T) {
 	deps := testDeps(t)
 	deps.DistFS = fstest.MapFS{"index.html": {Data: committed}}
 	deps.PublicSiteURL = "https://calbridge.example.com"
+	deps.MCPPublicURL = "https://mcp.calbridge.example.com/mcp"
 	handlers := build(t, deps)
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
@@ -981,11 +1020,14 @@ func TestTheCommittedIndexIsSubstitutedAsMarkup(t *testing.T) {
 	handlers.Public.ServeHTTP(rec, req)
 
 	body := rec.Body.String()
-	if strings.Contains(body, "__CALBRIDGE_PUBLIC_SITE_URL__") {
-		t.Error("the placeholder is still present in the served committed shell")
+	if strings.Contains(body, "__CALBRIDGE_PUBLIC_SITE_URL__") || strings.Contains(body, "__CALBRIDGE_MCP_PUBLIC_URL__") {
+		t.Error("a placeholder is still present in the served committed shell")
 	}
 	if !strings.Contains(body, `content="https://calbridge.example.com"`) {
 		t.Errorf("body = %q, want the public site URL inside the meta tag's content attribute", body)
+	}
+	if !strings.Contains(body, `content="https://mcp.calbridge.example.com/mcp"`) {
+		t.Errorf("body = %q, want the MCP endpoint inside the meta tag's content attribute", body)
 	}
 }
 
@@ -1030,7 +1072,7 @@ func TestAPublicSiteURLWithMarkupInItIsEscaped(t *testing.T) {
 
 			handler, err := httpapi.NewSPAHandler(fstest.MapFS{
 				"index.html": {Data: []byte(indexHTMLWithPublicSiteURLPlaceholder)},
-			}, tc.publicSiteURL)
+			}, tc.publicSiteURL, "")
 			if err != nil {
 				t.Fatalf("NewSPAHandler() error = %v", err)
 			}
@@ -1039,8 +1081,60 @@ func TestAPublicSiteURLWithMarkupInItIsEscaped(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Body.String() != tc.want {
-				t.Errorf("body = %q, want %q", rec.Body.String(), tc.want)
+			if want := tc.want + servedEmptyMCPMeta; rec.Body.String() != want {
+				t.Errorf("body = %q, want %q", rec.Body.String(), want)
+			}
+		})
+	}
+}
+
+// TestMCPPublicURLIsRenderedIntoTheSPAShell covers the MCP endpoint tag:
+// a configured value lands in it, an unset one leaves it empty, and a
+// value with markup in it is escaped, for the reasons
+// TestAPublicSiteURLWithMarkupInItIsEscaped gives.
+func TestMCPPublicURLIsRenderedIntoTheSPAShell(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		mcpPublicURL string
+		want         string
+	}{
+		"configured": {
+			mcpPublicURL: "https://mcp.calbridge.example.com/mcp",
+			want:         `<meta name="calbridge-mcp-public-url" content="https://mcp.calbridge.example.com/mcp">`,
+		},
+		"left unset": {
+			mcpPublicURL: "",
+			want:         servedEmptyMCPMeta,
+		},
+		"markup in the value is escaped": {
+			mcpPublicURL: `https://x"><script>alert(1)</script>/mcp`,
+			want: `<meta name="calbridge-mcp-public-url" ` +
+				`content="https://x&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;/mcp">`,
+		},
+		"a public site placeholder in the value is not substituted again": {
+			mcpPublicURL: "https://x/__CALBRIDGE_PUBLIC_SITE_URL__/mcp",
+			want:         `<meta name="calbridge-mcp-public-url" content="https://x/__CALBRIDGE_PUBLIC_SITE_URL__/mcp">`,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handler, err := httpapi.NewSPAHandler(fstest.MapFS{
+				"index.html": {Data: []byte(indexHTMLWithPublicSiteURLPlaceholder)},
+			}, "", tc.mcpPublicURL)
+			if err != nil {
+				t.Fatalf("NewSPAHandler() error = %v", err)
+			}
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if want := servedEmptyPublicSiteMeta + tc.want; rec.Body.String() != want {
+				t.Errorf("body = %q, want %q", rec.Body.String(), want)
 			}
 		})
 	}
@@ -1086,8 +1180,8 @@ func TestPublicSiteURLIsRenderedIntoTheSPAShell(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handlers.Public.ServeHTTP(rec, req)
 
-			if rec.Body.String() != tc.want {
-				t.Errorf("body = %q, want %q", rec.Body.String(), tc.want)
+			if want := tc.want + servedEmptyMCPMeta; rec.Body.String() != want {
+				t.Errorf("body = %q, want %q", rec.Body.String(), want)
 			}
 		})
 	}
