@@ -132,7 +132,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 65535,
-          "description": "The administrative container port cmd/calbridge serves liveness, readiness and metrics on through govue's httpserver.RunAdmin. Must match config.adminListenAddr. Exposed on the Service as its own named port; the Ingress and the HTTPRoute still only ever route to service.port, never here."
+          "description": "The administrative container port cmd/calbridge serves liveness, readiness and metrics on through govue's httpserver.RunMetrics. Must match config.adminListenAddr. Exposed on the Service as its own named port; the Ingress and the HTTPRoute still only ever route to service.port, never here."
         }
       }
     },

@@ -26,12 +26,12 @@
 // NewHandler builds two handlers, not one: Public, which cmd/calbridge
 // runs through govue's httpserver.Config on the listener its Ingress or
 // HTTPRoute routes to, and Admin, which it runs through
-// httpserver.AdminConfig on a second listener reached only from inside
+// httpserver.MetricsConfig on a second listener reached only from inside
 // the cluster. Liveness, readiness and metrics live on Admin and nowhere
 // on Public: anything that can reach this application through its
 // Ingress or HTTPRoute could otherwise scrape its metrics or poll its
 // probes, which is the vulnerability this split closes. See govue's own
-// example/app.go (adminHandler) and httpserver.RunAdmin's own doc
+// example/app.go (adminHandler) and httpserver.RunMetrics's own doc
 // comment for the shape this reproduces, and cmd/calbridge's main for
 // how the two listeners are run and drained together.
 //

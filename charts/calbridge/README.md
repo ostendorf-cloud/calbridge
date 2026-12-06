@@ -400,7 +400,7 @@ installing an `HTTPRoute` that nothing ever attaches.
 
 ## Metrics and probes live on their own port
 
-`cmd/calbridge` runs two listeners, through govue's `httpserver.RunAdmin`: the public one,
+`cmd/calbridge` runs two listeners, through govue's `httpserver.RunMetrics`: the public one,
 `config.listenAddr`/`service.port`, and a second, administrative one,
 `config.adminListenAddr`/`service.adminPort`, serving liveness, readiness and metrics. The
 `Service` exposes both, each as its own named port (`http` and `admin`); `templates/ingress.yaml`

@@ -83,13 +83,13 @@ func run() error {
 	// the mux matched, never the raw path.
 	handler := metrics.NewHTTP(metricsRegistry).Middleware(server.Handler())
 
-	return httpserver.RunAdmin(ctx, httpserver.Config{
+	return httpserver.RunMetrics(ctx, httpserver.Config{
 		Addr:           cfg.ListenAddr,
 		Handler:        handler,
 		Logger:         logger,
 		DrainDelay:     cfg.DrainDelay,
 		BeforeShutdown: healthRegistry.Drain,
-	}, httpserver.AdminConfig{
+	}, httpserver.MetricsConfig{
 		Addr:    cfg.AdminListenAddr,
 		Handler: adminMux,
 	})

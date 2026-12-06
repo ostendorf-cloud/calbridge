@@ -149,6 +149,17 @@ describe('TokensView', () => {
     expect(await screen.findByRole('button', { name: 'Create token' })).toBeVisible()
   })
 
+  it('does not count a revoked or an expired token against the limit', async () => {
+    mockLoad([
+      ...liveTokens(9),
+      revokedToken,
+      { ...activeToken, id: 'token-expired', name: 'Lapsed', expires_at: '2026-01-01T00:00:00Z' },
+    ])
+    renderTokensView()
+
+    expect(await screen.findByRole('button', { name: 'Create token' })).toBeVisible()
+  })
+
   it('mints a token with the name, scope and lifetime the form holds', async () => {
     mockLoad([])
     vi.mocked(apiClient.post).mockResolvedValue({

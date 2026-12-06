@@ -204,7 +204,7 @@ func run() error {
 		<-renewMicrosoftDone
 	}()
 
-	return httpserver.RunAdmin(ctx, httpserver.Config{
+	return httpserver.RunMetrics(ctx, httpserver.Config{
 		Addr:    cfg.ListenAddr,
 		Handler: handlers.Public,
 		Logger:  logger,
@@ -215,10 +215,10 @@ func run() error {
 		// Failing the readiness probe before the drain delay starts is
 		// what lets a load balancer stop sending new requests before
 		// either listener stops accepting connections at all. This runs
-		// once, for both listeners together; see httpserver.ServeAdmin's
+		// once, for both listeners together; see httpserver.ServeMetrics's
 		// own doc comment.
 		BeforeShutdown: healthRegistry.Drain,
-	}, httpserver.AdminConfig{
+	}, httpserver.MetricsConfig{
 		Addr:    cfg.AdminListenAddr,
 		Handler: handlers.Admin,
 	})
