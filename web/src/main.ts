@@ -5,7 +5,7 @@ import { createApp } from 'vue'
 import { useTheme } from '@ostendorf-cloud/govue'
 
 import App from './App.vue'
-import { createAppI18n, detectPreferredLocale, readStoredLocale } from './i18n'
+import { createAppGovue, createAppI18n, detectPreferredLocale, readStoredLocale } from './i18n'
 import { createAppRouter } from './router'
 import './styles.css'
 
@@ -26,7 +26,10 @@ document.documentElement.lang = initialLocale
 const i18n = createAppI18n(initialLocale)
 const router = createAppRouter()
 
+const govue = createAppGovue(i18n)
+
 const app = createApp(App)
 app.use(router)
 app.use(i18n)
+app.use(govue)
 app.mount('#app')

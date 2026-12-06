@@ -350,6 +350,10 @@ config:
   # default, which is correct for a deployment that has not published a
   # landing page (or runs this application standalone, as
   # docker-compose.yaml does): the frontend then renders no such link.
+  # It also names the host of the legal pages. The footer links imprint,
+  # privacy and terms there, and /imprint, /privacy, /terms and the German
+  # aliases redirect there. Empty leaves the footer out and registers no
+  # redirect. It takes an origin: no path, query or credentials.
   publicSiteUrl: ""
 
   # REGISTRATION_CLOSED: true refuses every new account, by password

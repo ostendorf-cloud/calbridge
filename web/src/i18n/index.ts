@@ -1,6 +1,7 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Elastic-2.0
 
+import { createGovueI18n } from '@ostendorf-cloud/govue'
 import { createI18n } from 'vue-i18n'
 
 import de from './locales/de.json'
@@ -56,5 +57,21 @@ export function createAppI18n(locale: Locale = DEFAULT_LOCALE) {
     missingWarn: true,
     fallbackWarn: false,
     messages: { de, en },
+  })
+}
+
+/** createAppGovue hands the app's own vue-i18n instance to govue's language
+ *  layer, which keeps the locale the app resolved (detect is off), so the
+ *  footer's legal links read in that language. govue labels the terms link
+ *  "AGB", the German word for the general terms of a seller. calbridge sells
+ *  nothing, so the footer says what the page is called on the landing site. */
+export function createAppGovue(i18n: ReturnType<typeof createAppI18n>) {
+  return createGovueI18n({
+    i18n,
+    detect: false,
+    messages: {
+      de: { govue: { legal: { link: { terms: de.footer.termsLink } } } },
+      en: { govue: { legal: { link: { terms: en.footer.termsLink } } } },
+    },
   })
 }

@@ -4,6 +4,9 @@
     "skipToContent": "Zum Inhalt springen",
     "backToSite": "Zur Startseite von calbridge"
   },
+  "footer": {
+    "termsLink": "Nutzungsbedingungen"
+  },
   "login": {
     "title": "Anmelden",
     "lead": "Melden Sie sich mit Ihrem calbridge-Konto an, legen Sie ein neues an, oder fahren Sie mit einem verbundenen Anbieter fort.",
