@@ -94,6 +94,18 @@ const tokens = ref<McpToken[]>([])
 const busy = ref<McpBusy>()
 const problem = ref<McpProblem>()
 
+/** limitReached is true once the owner holds maxTokens live tokens, the count the server
+ *  checks a mint against: not revoked and not expired. govue's own doc counts an expired
+ *  one too, but CountLiveAPITokens does not, so the form would stay hidden for a mint the
+ *  server accepts. */
+const limitReached = computed(() => {
+  const now = Date.now()
+  return (
+    tokens.value.filter((token) => !token.revoked && Date.parse(token.expires) > now).length >=
+    maxTokens
+  )
+})
+
 /** secret is the one copy of a freshly minted token. It lives here only. */
 const secret = ref('')
 
@@ -205,6 +217,7 @@ function dropSecret(): void {
       :scopes="scopes"
       :tokens="tokens"
       :max-tokens="maxTokens"
+      :limit-reached="limitReached"
       :lifetimes="lifetimes"
       :secret="secret"
       :busy="busy"
