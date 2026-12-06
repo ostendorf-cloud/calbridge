@@ -90,6 +90,7 @@ names=(
   "mcp startup probe enabled"
   "mcp service account disabled"
   "mcp failed attempt limit changed"
+  "mcp public url configured"
   "trusted proxy with a single address and an IPv6 range"
   "network policies disabled"
   "network policy with a named database, no internet egress and extra rules"
@@ -122,6 +123,7 @@ sets=(
   "${baseline},mcp.enabled=true,mcp.startupProbe.enabled=true"
   "${baseline},mcp.enabled=true,mcp.serviceAccount.create=false"
   "${baseline},mcp.enabled=true,mcp.config.trustedProxyCIDRs=10.0.0.0/8,mcp.config.authFailRateLimitBurst=3,mcp.config.authFailRateLimitPer=30s,mcp.config.grantRateLimitBurst=4,mcp.config.grantRateLimitPer=5m,mcp.config.allowedOrigins=https://claude.ai"
+  "${baseline},config.mcpPublicUrl=https://mcp.calbridge.example.org/mcp"
   "${baseline},${app_route},ingress.enabled=true,config.trustedProxyCIDRs=10.1.2.3/32\,fd00::/8"
   "${baseline},networkPolicy.enabled=false,landing.networkPolicy.enabled=false,mcp.enabled=true,mcp.networkPolicy.enabled=false"
   "${baseline},mcp.enabled=true,networkPolicy.internet.enabled=false,networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,mcp.networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,networkPolicy.extraEgress[0].ports[0].port=9443,landing.networkPolicy.extraEgress[0].ports[0].port=9443,networkPolicy.extraIngress[0].ports[0].port=8081"
@@ -210,6 +212,7 @@ if [ "$mode" = "lint" ]; then
     "metrics.serviceMonitor.enabled true with networkPolicy.scraper.from empty"
     "metrics.serviceMonitor.enabled true with landing.networkPolicy.scraper.from empty"
     "metrics.serviceMonitor.enabled true with mcp.networkPolicy.scraper.from empty"
+    "config.mcpPublicUrl with a path other than /mcp"
   )
 
   fail_sets=(
@@ -264,6 +267,7 @@ if [ "$mode" = "lint" ]; then
     "${baseline},metrics.serviceMonitor.enabled=true,networkPolicy.scraper.from=null"
     "${baseline},metrics.serviceMonitor.enabled=true,landing.networkPolicy.scraper.from=null"
     "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,mcp.networkPolicy.scraper.from=null"
+    "${baseline},config.mcpPublicUrl=https://mcp.calbridge.example.org/api"
   )
 
   fail_messages=(
@@ -318,6 +322,7 @@ if [ "$mode" = "lint" ]; then
     "networkPolicy.scraper.from must name the scraper"
     "networkPolicy.scraper.from must name the scraper"
     "networkPolicy.scraper.from must name the scraper"
+    "at '/config/mcpPublicUrl': 'https://mcp.calbridge.example.org/api' does not match pattern"
   )
 
   for i in "${!fail_names[@]}"; do

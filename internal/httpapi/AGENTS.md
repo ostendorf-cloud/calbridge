@@ -64,10 +64,10 @@
 
 ## Public site link
 
-- `newSPAHandler` substitutes `config.publicSiteUrl` into the served `index.html` in place of a
-  placeholder, and refuses a build whose `index.html` carries none. See
+- `newSPAHandler` substitutes `config.publicSiteUrl` and `config.mcpPublicUrl` into the served
+  `index.html`, one placeholder each, and refuses a build missing either. See
   `cmd/calbridge-landing/AGENTS.md` for the landing side of the same mechanism.
-- The value is escaped for the attribute it lands in. `PUBLIC_SITE_URL` and `APP_URL` are
+- Each value is escaped for the attribute it lands in. `PUBLIC_SITE_URL` and `APP_URL` are
   checked to the same strictness, credentials in the URL included.
 - With it set, `NewHandler` mounts govue's `language.HandleLegal` with that origin and
   `Terms: true`: the legal paths, aliases and locale forms answer 302 to the landing host. An

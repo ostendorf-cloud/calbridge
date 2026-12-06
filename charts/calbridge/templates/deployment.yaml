@@ -89,6 +89,22 @@ spec:
               value: {{ .Values.config.authBaseUrl | quote }}
             - name: PUBLIC_SITE_URL
               value: {{ .Values.config.publicSiteUrl | quote }}
+            # config.mcpPublicUrl wins. Empty derives the endpoint from
+            # the first host of the enabled MCP route, see values.yaml.
+            {{- $mcpPublicUrl := .Values.config.mcpPublicUrl | default "" }}
+            {{- if and (not $mcpPublicUrl) .Values.mcp.enabled }}
+            {{- $mcpHost := "" }}
+            {{- if and .Values.mcp.ingress.enabled .Values.mcp.ingress.hosts }}
+            {{- $mcpHost = (first .Values.mcp.ingress.hosts).host | default "" }}
+            {{- else if and .Values.mcp.httproute.enabled .Values.mcp.httproute.hostnames }}
+            {{- $mcpHost = first .Values.mcp.httproute.hostnames | default "" }}
+            {{- end }}
+            {{- if $mcpHost }}
+            {{- $mcpPublicUrl = printf "https://%s/mcp" $mcpHost }}
+            {{- end }}
+            {{- end }}
+            - name: MCP_PUBLIC_URL
+              value: {{ $mcpPublicUrl | quote }}
             - name: REGISTRATION_CLOSED
               value: {{ .Values.config.registrationClosed | default false | quote }}
             - name: WEBHOOK_BASE_URL

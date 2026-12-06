@@ -304,6 +304,11 @@ type Deps struct {
 	// default, which leaves that link out.
 	PublicSiteURL string
 
+	// MCPPublicURL mirrors config.Config.MCPPublicURL: the MCP endpoint a
+	// client reaches, rendered into the served SPA shell for the token
+	// page. Empty by default, which hides the page's MCP section.
+	MCPPublicURL string
+
 	// AllowPlainHTTP mirrors config.Config.SessionAllowPlainHTTP: it drops
 	// the session cookie's Secure attribute and the security headers'
 	// HSTS, for a plain HTTP development run. Left false, the default,
@@ -516,7 +521,7 @@ func NewHandler(d Deps) (Handlers, error) {
 
 	var spaHandler http.Handler
 	if d.DistFS != nil {
-		spaHandler, err = newSPAHandler(d.DistFS, d.PublicSiteURL)
+		spaHandler, err = newSPAHandler(d.DistFS, d.PublicSiteURL, d.MCPPublicURL)
 		fail(err)
 	}
 

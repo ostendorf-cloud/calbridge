@@ -261,6 +261,15 @@ type Config struct {
 	// shows no such link.
 	PublicSiteURL string
 
+	// MCPPublicURL is the absolute URL an MCP client reaches
+	// cmd/calbridge-mcp's endpoint at, for example
+	// "https://mcp.calbridge.example.com/mcp". internal/httpapi renders it
+	// into the SPA shell, and the token page shows it with the client
+	// configuration. Its path is always mcpEndpointPath. Empty by default,
+	// which is a deployment without a reachable MCP server, and the token
+	// page then shows no MCP section.
+	MCPPublicURL string
+
 	// RegistrationClosed refuses every path that would create an account:
 	// the local signup and a provider sign-in whose subject has no account
 	// yet. False by default, which keeps the hosted service open to anyone
@@ -470,6 +479,10 @@ func Load(getenv func(string) string) (Config, error) {
 	publicSiteURL := strings.TrimSuffix(strings.TrimSpace(l.String("PUBLIC_SITE_URL", "")), "/")
 	fail(checkPublicSiteURL(publicSiteURL))
 	cfg.PublicSiteURL = publicSiteURL
+
+	mcpPublicURL := strings.TrimSuffix(strings.TrimSpace(l.String("MCP_PUBLIC_URL", "")), "/")
+	fail(checkMCPPublicURL(mcpPublicURL))
+	cfg.MCPPublicURL = mcpPublicURL
 
 	if err := errors.Join(append(problems, l.Err())...); err != nil {
 		return Config{}, fmt.Errorf("config: load: %w", err)
@@ -683,6 +696,47 @@ func checkPublicSiteURL(publicSiteURL string) error {
 
 	if strings.TrimSuffix(parsed.Path, "/") != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("PUBLIC_SITE_URL: %q must carry scheme and host only, no path", publicSiteURL)
+	}
+
+	return nil
+}
+
+// mcpEndpointPath is the path cmd/calbridge-mcp serves its endpoint at.
+// It repeats internal/mcp.Path rather than importing it, so the service
+// does not link the MCP server's package. TestMCPEndpointPathMatchesTheServer
+// fails once the two disagree.
+const mcpEndpointPath = "/mcp"
+
+// checkMCPPublicURL requires an absolute http or https URL with a host,
+// no credentials, no query, no fragment and exactly mcpEndpointPath as
+// its path, but only once MCPPublicURL is set. A client pastes the value
+// as it stands, so a URL that names another path is one every client
+// fails against. The credentials check runs first for the reason
+// checkPublicSiteURL gives.
+func checkMCPPublicURL(mcpPublicURL string) error {
+	if mcpPublicURL == "" {
+		return nil
+	}
+
+	if namesCredentialsBeforeHost(mcpPublicURL) {
+		return errors.New("MCP_PUBLIC_URL: must not contain credentials")
+	}
+
+	parsed, err := url.Parse(mcpPublicURL)
+	if err != nil {
+		return fmt.Errorf("MCP_PUBLIC_URL: %w", err)
+	}
+
+	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("MCP_PUBLIC_URL: %q is not an absolute http or https URL", mcpPublicURL)
+	}
+
+	if parsed.User != nil {
+		return errors.New("MCP_PUBLIC_URL: must not contain credentials")
+	}
+
+	if strings.TrimSuffix(parsed.Path, "/") != mcpEndpointPath || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("MCP_PUBLIC_URL: %q must carry the path %s and nothing after it", mcpPublicURL, mcpEndpointPath)
 	}
 
 	return nil

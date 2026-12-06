@@ -646,6 +646,11 @@ Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
 - `mcp.config.allowedOrigins` lists browser origins that may call the endpoint. A request with
   no `Origin` header is always allowed. A request with one is refused with a 403 unless it is
   listed. The default lists none.
+- The application's token page shows the endpoint a client connects to. The chart hands it the
+  application as `MCP_PUBLIC_URL`, `https://<host>/mcp` from the first `mcp.ingress.hosts` entry
+  or the first `mcp.httproute.hostnames` entry. `config.mcpPublicUrl` overrides it, for an
+  endpoint reached another way. Its path must be `/mcp`. With neither, the page hides its MCP
+  section.
 
 ```sh
 helm install calbridge charts/calbridge \
@@ -710,6 +715,7 @@ for the full list `cmd/calbridge` reads today.
 | `metrics.serviceMonitor.labels` | Extra labels on every `ServiceMonitor`, for example the label a Prometheus selects monitors by. | `{}` |
 | `config.authBaseUrl` | `AUTH_BASE_URL`, the public base URL provider redirect URLs are built from. See "Provider sign-in" above. | `""` |
 | `config.publicSiteUrl` | `PUBLIC_SITE_URL`, the public landing page's own base URL. Rendered into the login screen and the signed-in shell as the link back to the public site. Empty renders no such link. See "The public landing server" above. | `""` |
+| `config.mcpPublicUrl` | `MCP_PUBLIC_URL`, the MCP endpoint the token page shows a client. Its path must be `/mcp`. Empty derives `https://<host>/mcp` from the first MCP route host while `mcp.enabled`. See "The MCP server" above. | `""` |
 | `config.registrationClosed` | `REGISTRATION_CLOSED`. `true` refuses every new account, by password signup and by first provider sign-in. Existing accounts keep signing in. See "Closing registration" above. | `false` |
 | `config.webhook.baseUrl` | `WEBHOOK_BASE_URL`, the public HTTPS base URL Google and Microsoft deliver push notifications to. No path, query or credentials. Empty mounts no webhook route. See "Google push notifications" and "Microsoft push notifications" above. | `""` |
 | `config.webhook.google.rateLimitBurst` / `config.webhook.google.rateLimitPer` | `GOOGLE_WEBHOOK_RATE_LIMIT_BURST` and `GOOGLE_WEBHOOK_RATE_LIMIT_PER`, the per channel bucket of the push route. A burst of 1 to 100000 and a Go duration of one second to one hour. | `30` / `1m` |

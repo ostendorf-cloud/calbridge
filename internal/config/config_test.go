@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/mcp"
 )
 
 // validEnv returns a getenv function satisfying every required field, so
@@ -888,6 +890,89 @@ func TestLoad(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("no mcp public url is configured by default", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(nil))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if cfg.MCPPublicURL != "" {
+			t.Errorf("MCPPublicURL = %q, want empty by default", cfg.MCPPublicURL)
+		}
+	})
+
+	t.Run("mcp public url is accepted with the endpoint path", func(t *testing.T) {
+		t.Parallel()
+
+		tests := map[string]string{
+			"plain":               "https://mcp.calbridge.example.com/mcp",
+			"trailing slash":      "https://mcp.calbridge.example.com/mcp/",
+			"plain http and port": "http://localhost:8091/mcp",
+		}
+
+		for name, value := range tests {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				cfg, err := Load(validEnv(map[string]string{"MCP_PUBLIC_URL": value}))
+				if err != nil {
+					t.Fatalf("Load() error = %v", err)
+				}
+				if want := strings.TrimSuffix(value, "/"); cfg.MCPPublicURL != want {
+					t.Errorf("MCPPublicURL = %q, want %q", cfg.MCPPublicURL, want)
+				}
+				if !strings.HasSuffix(cfg.MCPPublicURL, "/mcp") {
+					t.Errorf("MCPPublicURL = %q, want it to end in /mcp", cfg.MCPPublicURL)
+				}
+			})
+		}
+	})
+
+	t.Run("mcp public url refusals", func(t *testing.T) {
+		t.Parallel()
+
+		tests := map[string]string{
+			"not absolute":                       "mcp.calbridge.example.com/mcp",
+			"another scheme":                     "ftp://mcp.calbridge.example.com/mcp",
+			"no path":                            "https://mcp.calbridge.example.com",
+			"another path":                       "https://mcp.calbridge.example.com/api/mcp",
+			"a path below the endpoint":          "https://mcp.calbridge.example.com/mcp/tools",
+			"carries a query":                    "https://mcp.calbridge.example.com/mcp?token=x",
+			"carries a fragment":                 "https://mcp.calbridge.example.com/mcp#tools",
+			"carries credentials":                "https://user:a-password@mcp.calbridge.example.com/mcp",
+			"carries credentials with no scheme": "user:a-password@mcp.calbridge.example.com/mcp",
+		}
+
+		for name, value := range tests {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
+				_, err := Load(validEnv(map[string]string{"MCP_PUBLIC_URL": value}))
+				if err == nil {
+					t.Fatal("Load() error = nil, want a refusal")
+				}
+				if !strings.Contains(err.Error(), "MCP_PUBLIC_URL") {
+					t.Errorf("error %q does not mention MCP_PUBLIC_URL", err)
+				}
+				if strings.Contains(err.Error(), "a-password") {
+					t.Errorf("error %q repeats the password out of the URL", err)
+				}
+			})
+		}
+	})
+}
+
+// TestMCPEndpointPathMatchesTheServer is the drift check between the URL
+// the token page hands a client and the path cmd/calbridge-mcp serves.
+// checkMCPPublicURL accepts mcpEndpointPath alone, so the two must agree.
+func TestMCPEndpointPathMatchesTheServer(t *testing.T) {
+	t.Parallel()
+
+	if mcpEndpointPath != mcp.Path {
+		t.Errorf("mcpEndpointPath = %q, internal/mcp serves %q", mcpEndpointPath, mcp.Path)
+	}
 }
 
 // TestCheckPublicSiteURLAcceptsATrailingSlash pins the direction the two

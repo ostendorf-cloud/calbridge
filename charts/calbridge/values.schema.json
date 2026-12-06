@@ -297,6 +297,11 @@
           "type": "string",
           "description": "PUBLIC_SITE_URL, the public landing page's own base URL, for example \"https://calbridge.example.com\". Rendered into the login screen and the signed-in shell as the link back to the public site. Empty by default, which renders no such link."
         },
+        "mcpPublicUrl": {
+          "type": "string",
+          "pattern": "^$|^https?://[^/?#@]+/mcp/?$",
+          "description": "MCP_PUBLIC_URL, the MCP endpoint a client connects to, for example \"https://mcp.calbridge.example.com/mcp\". Shown on the token page. Its path must be /mcp. Empty by default, and then derived as https://<host>/mcp from the first MCP ingress host or HTTPRoute hostname while mcp.enabled and an MCP route are on."
+        },
         "registrationClosed": {
           "type": "boolean",
           "description": "REGISTRATION_CLOSED. True refuses every new account, by password signup and by first provider sign-in, and leaves existing accounts able to sign in. False by default, which leaves an exposed instance open to anyone who can reach it."
