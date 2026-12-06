@@ -63,7 +63,14 @@
     "home": "Overview",
     "canvas": "Calendar canvas",
     "grants": "Grants",
-    "tokens": "API tokens"
+    "tokens": "API tokens",
+    "account": "Account"
+  },
+  "account": {
+    "title": "Account",
+    "lead": "Link other sign-in providers to your account, or remove one.",
+    "loading": "Loading your account",
+    "loadError": "Could not load your account."
   },
   "canvas": {
     "title": "Calendar canvas",

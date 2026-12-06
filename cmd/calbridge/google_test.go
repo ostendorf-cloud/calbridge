@@ -53,7 +53,7 @@ func TestNewGoogleConnector(t *testing.T) {
 		t.Parallel()
 
 		cfg := loadConfig(t, map[string]string{
-			"AUTH_BASE_URL":                 "https://calbridge.example.com",
+			"APP_URL":                       "https://calbridge.example.com",
 			"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
 			"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 		})

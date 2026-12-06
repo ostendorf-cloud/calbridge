@@ -6,15 +6,24 @@ package auth
 import (
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/govue/account/page"
+
+	"github.com/ostendorf-cloud/calbridge/internal/storage"
 )
 
-// ScopesFor is what a sign-in provider was actually configured to ask
-// for. It is test-only on purpose: the scope list is fixed by this
-// package and nothing outside it has a reason to read one, but the test
-// that holds the consent split down has to assert on what NewProvider
-// built rather than on the constant it read from.
-func ScopesFor(p *Provider) []string {
-	return p.scopes
+// ScopesFor is what the sign-in provider called name was actually built
+// to ask for. It is test-only on purpose: nothing outside this package
+// has a reason to read one, but the test that holds the consent split
+// down has to assert on what NewProviders built rather than on what a
+// caller passed.
+func ScopesFor(p *Providers, name storage.IdentityProvider) []string {
+	return p.scopes[name]
+}
+
+// NewOIDCAccounts is the registrar's adapter, for a test of its mapping.
+func NewOIDCAccounts(store Store, providers *Providers) page.OIDCAccounts {
+	return &oidcAccounts{store: store, providers: providers}
 }
 
 // SetDeriveKey replaces the Argon2id derivation with observe and

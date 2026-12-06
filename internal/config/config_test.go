@@ -5,11 +5,15 @@ package config
 
 import (
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/govue/oidc"
 
 	"github.com/ostendorf-cloud/calbridge/internal/mcp"
 )
@@ -480,48 +484,118 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
-		if len(cfg.AuthProviders) != 0 {
-			t.Errorf("AuthProviders = %v, want none by default", cfg.AuthProviders)
+		if len(cfg.OIDCProviders) != 0 {
+			t.Errorf("OIDCProviders = %v, want none by default", cfg.OIDCProviders)
 		}
-		if cfg.AuthBaseURL != "" {
-			t.Errorf("AuthBaseURL = %q, want empty by default", cfg.AuthBaseURL)
+		if cfg.AppURL != "" {
+			t.Errorf("AppURL = %q, want empty by default", cfg.AppURL)
 		}
 	})
 
-	t.Run("a configured provider is loaded in the fixed order", func(t *testing.T) {
+	t.Run("providers load in the listed order with fixed scopes", func(t *testing.T) {
 		t.Parallel()
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                "https://calbridge.example.com",
-			"AUTH_APPLE_CLIENT_ID":         "an-apple-client",
-			"AUTH_APPLE_CLIENT_SECRET":     "an-apple-secret",
-			"AUTH_GOOGLE_CLIENT_ID":        "a-google-client",
-			"AUTH_GOOGLE_CLIENT_SECRET":    "a-google-secret",
-			"AUTH_MICROSOFT_CLIENT_ID":     "a-microsoft-client",
-			"AUTH_MICROSOFT_CLIENT_SECRET": "a-microsoft-secret",
-			"AUTH_MICROSOFT_ISSUER":        "https://login.microsoftonline.com/a-tenant/v2.0",
+			"OIDC_PROVIDERS":               "microsoft,apple,corp-idp",
+			"OIDC_REDIRECT_BASE_URL":       "https://calbridge.example.com",
+			"OIDC_MICROSOFT_ISSUER":        "https://login.microsoftonline.com/a-tenant/v2.0",
+			"OIDC_MICROSOFT_CLIENT_ID":     "a-microsoft-client",
+			"OIDC_MICROSOFT_CLIENT_SECRET": "a-microsoft-secret",
+			"OIDC_APPLE_ISSUER":            "https://appleid.apple.com",
+			"OIDC_APPLE_CLIENT_ID":         "an-apple-client",
+			"OIDC_APPLE_CLIENT_SECRET":     "an-apple-secret",
+			"OIDC_CORP_IDP_ISSUER":         "https://idp.example.com/realms/corp",
+			"OIDC_CORP_IDP_CLIENT_ID":      "a-corp-client",
+			"OIDC_CORP_IDP_CLIENT_SECRET":  "a-corp-secret",
+			"OIDC_CORP_IDP_NAME":           "Corporate login",
+			"OIDC_CORP_IDP_REDIRECT_URL":   "https://login.example.com/login/corp-idp/callback",
 		}))
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
 
-		if len(cfg.AuthProviders) != 3 {
-			t.Fatalf("AuthProviders = %d, want 3", len(cfg.AuthProviders))
+		tests := []struct {
+			name       string
+			wantLabel  string
+			wantRedir  string
+			wantScopes []string
+			wantIssuer string
+			wantSecret string
+			wantClient string
+		}{
+			{
+				name:       "microsoft",
+				wantRedir:  "https://calbridge.example.com/login/microsoft/callback",
+				wantScopes: oidc.DefaultScopes,
+				wantIssuer: "https://login.microsoftonline.com/a-tenant/v2.0",
+				wantClient: "a-microsoft-client",
+				wantSecret: "a-microsoft-secret",
+			},
+			{
+				name:       "apple",
+				wantRedir:  "https://calbridge.example.com/login/apple/callback",
+				wantScopes: []string{"openid"},
+				wantIssuer: "https://appleid.apple.com",
+				wantClient: "an-apple-client",
+				wantSecret: "an-apple-secret",
+			},
+			{
+				name:       "corp-idp",
+				wantLabel:  "Corporate login",
+				wantRedir:  "https://login.example.com/login/corp-idp/callback",
+				wantScopes: oidc.DefaultScopes,
+				wantIssuer: "https://idp.example.com/realms/corp",
+				wantClient: "a-corp-client",
+				wantSecret: "a-corp-secret",
+			},
 		}
 
-		wantOrder := []string{"google", "microsoft", "apple"}
-		for i, want := range wantOrder {
-			if got := cfg.AuthProviders[i].ID; got != want {
-				t.Errorf("AuthProviders[%d].ID = %q, want %q: the order must not change between restarts", i, got, want)
+		if len(cfg.OIDCProviders) != len(tests) {
+			t.Fatalf("OIDCProviders = %d entries, want %d", len(cfg.OIDCProviders), len(tests))
+		}
+
+		for i, tc := range tests {
+			got := cfg.OIDCProviders[i]
+
+			if got.Name != tc.name {
+				t.Errorf("OIDCProviders[%d].Name = %q, want %q: the listed order is the button order", i, got.Name, tc.name)
+			}
+			if got.Label != tc.wantLabel {
+				t.Errorf("%s Label = %q, want %q", tc.name, got.Label, tc.wantLabel)
+			}
+			if got.Config.RedirectURL != tc.wantRedir {
+				t.Errorf("%s RedirectURL = %q, want %q", tc.name, got.Config.RedirectURL, tc.wantRedir)
+			}
+			if !slices.Equal(got.Config.Scopes, tc.wantScopes) {
+				t.Errorf("%s Scopes = %v, want %v", tc.name, got.Config.Scopes, tc.wantScopes)
+			}
+			if got.Config.Issuer != tc.wantIssuer {
+				t.Errorf("%s Issuer = %q, want %q", tc.name, got.Config.Issuer, tc.wantIssuer)
+			}
+			if got.Config.ClientID != tc.wantClient || got.Config.ClientSecret != tc.wantSecret {
+				t.Errorf("%s client = %q, want %q with its secret", tc.name, got.Config.ClientID, tc.wantClient)
 			}
 		}
+	})
 
-		if got := cfg.AuthProviders[1].Issuer; got != "https://login.microsoftonline.com/a-tenant/v2.0" {
-			t.Errorf("microsoft Issuer = %q, want the tenant-specific one it was given", got)
+	t.Run("a provider's scopes are its own copy", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"OIDC_PROVIDERS":            "google",
+			"OIDC_REDIRECT_BASE_URL":    "https://calbridge.example.com",
+			"OIDC_GOOGLE_ISSUER":        "https://accounts.google.com",
+			"OIDC_GOOGLE_CLIENT_ID":     "a-google-client",
+			"OIDC_GOOGLE_CLIENT_SECRET": "a-google-secret",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
 		}
 
-		if got := cfg.AuthProviders[0].Issuer; got != "" {
-			t.Errorf("google Issuer = %q, want empty so internal/auth's own default applies", got)
+		cfg.OIDCProviders[0].Config.Scopes[0] = "changed"
+
+		if oidc.DefaultScopes[0] != "openid" {
+			t.Fatal("changing a loaded provider's scopes changed oidc.DefaultScopes")
 		}
 	})
 
@@ -534,16 +608,35 @@ func TestLoad(t *testing.T) {
 		}
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                  "https://calbridge.example.com",
-			"AUTH_GOOGLE_CLIENT_ID":          "a-google-client",
-			"AUTH_GOOGLE_CLIENT_SECRET_FILE": secretFile,
+			"OIDC_PROVIDERS":                 "google",
+			"OIDC_REDIRECT_BASE_URL":         "https://calbridge.example.com",
+			"OIDC_GOOGLE_ISSUER":             "https://accounts.google.com",
+			"OIDC_GOOGLE_CLIENT_ID":          "a-google-client",
+			"OIDC_GOOGLE_CLIENT_SECRET_FILE": secretFile,
 		}))
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
 
-		if len(cfg.AuthProviders) != 1 || cfg.AuthProviders[0].ClientSecret != "a-google-secret" {
-			t.Fatalf("AuthProviders = %+v, want one google provider whose secret came from the file", cfg.AuthProviders)
+		if len(cfg.OIDCProviders) != 1 || cfg.OIDCProviders[0].Config.ClientSecret != "a-google-secret" {
+			t.Fatal("OIDCProviders: want one google provider whose secret came from the file")
+		}
+	})
+
+	t.Run("the removed AUTH variables configure nothing", func(t *testing.T) {
+		t.Parallel()
+
+		cfg, err := Load(validEnv(map[string]string{
+			"AUTH_BASE_URL":             "https://calbridge.example.com",
+			"AUTH_GOOGLE_CLIENT_ID":     "a-google-client",
+			"AUTH_GOOGLE_CLIENT_SECRET": "a-google-secret",
+		}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+
+		if len(cfg.OIDCProviders) != 0 || cfg.AppURL != "" {
+			t.Fatalf("OIDCProviders = %d, AppURL = %q, want neither read from AUTH_*", len(cfg.OIDCProviders), cfg.AppURL)
 		}
 	})
 
@@ -563,7 +656,7 @@ func TestLoad(t *testing.T) {
 		t.Parallel()
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                 "https://calbridge.example.com/",
+			"APP_URL":                       "https://calbridge.example.com/",
 			"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
 			"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 		}))
@@ -579,8 +672,8 @@ func TestLoad(t *testing.T) {
 		if cfg.GoogleCalendar != want {
 			t.Errorf("GoogleCalendar = %+v, want %+v", cfg.GoogleCalendar, want)
 		}
-		if len(cfg.AuthProviders) != 0 {
-			t.Errorf("AuthProviders = %v, want the calendar client kept apart from sign-in", cfg.AuthProviders)
+		if len(cfg.OIDCProviders) != 0 {
+			t.Errorf("OIDCProviders = %d, want the calendar client kept apart from sign-in", len(cfg.OIDCProviders))
 		}
 	})
 
@@ -593,7 +686,7 @@ func TestLoad(t *testing.T) {
 		}
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                      "https://calbridge.example.com",
+			"APP_URL":                            "https://calbridge.example.com",
 			"GOOGLE_CALENDAR_CLIENT_ID":          "a-calendar-client",
 			"GOOGLE_CALENDAR_CLIENT_SECRET_FILE": secretFile,
 		}))
@@ -611,11 +704,11 @@ func TestLoad(t *testing.T) {
 
 		tests := map[string]map[string]string{
 			"a client id with no secret": {
-				"AUTH_BASE_URL":             "https://calbridge.example.com",
+				"APP_URL":                   "https://calbridge.example.com",
 				"GOOGLE_CALENDAR_CLIENT_ID": "a-calendar-client",
 			},
 			"a secret with no client id": {
-				"AUTH_BASE_URL":                 "https://calbridge.example.com",
+				"APP_URL":                       "https://calbridge.example.com",
 				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 			},
 			"a client with no base url": {
@@ -623,7 +716,7 @@ func TestLoad(t *testing.T) {
 				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 			},
 			"a client with a base url carrying a path": {
-				"AUTH_BASE_URL":                 "https://calbridge.example.com/app",
+				"APP_URL":                       "https://calbridge.example.com/app",
 				"GOOGLE_CALENDAR_CLIENT_ID":     "a-calendar-client",
 				"GOOGLE_CALENDAR_CLIENT_SECRET": "a-calendar-secret",
 			},
@@ -661,7 +754,7 @@ func TestLoad(t *testing.T) {
 		t.Parallel()
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                    "https://calbridge.example.com/",
+			"APP_URL":                          "https://calbridge.example.com/",
 			"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
 			"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
 			"MICROSOFT_CALENDAR_TENANT":        "contoso.example.com",
@@ -679,8 +772,8 @@ func TestLoad(t *testing.T) {
 		if cfg.MicrosoftCalendar != want {
 			t.Errorf("MicrosoftCalendar = %+v, want %+v", cfg.MicrosoftCalendar, want)
 		}
-		if len(cfg.AuthProviders) != 0 {
-			t.Errorf("AuthProviders = %v, want the calendar client kept apart from sign-in", cfg.AuthProviders)
+		if len(cfg.OIDCProviders) != 0 {
+			t.Errorf("OIDCProviders = %d, want the calendar client kept apart from sign-in", len(cfg.OIDCProviders))
 		}
 	})
 
@@ -693,7 +786,7 @@ func TestLoad(t *testing.T) {
 		}
 
 		cfg, err := Load(validEnv(map[string]string{
-			"AUTH_BASE_URL":                         "https://calbridge.example.com",
+			"APP_URL":                               "https://calbridge.example.com",
 			"MICROSOFT_CALENDAR_CLIENT_ID":          "a-graph-client",
 			"MICROSOFT_CALENDAR_CLIENT_SECRET_FILE": secretFile,
 		}))
@@ -711,15 +804,15 @@ func TestLoad(t *testing.T) {
 
 		tests := map[string]map[string]string{
 			"a client id with no secret": {
-				"AUTH_BASE_URL":                "https://calbridge.example.com",
+				"APP_URL":                      "https://calbridge.example.com",
 				"MICROSOFT_CALENDAR_CLIENT_ID": "a-graph-client",
 			},
 			"a secret with no client id": {
-				"AUTH_BASE_URL":                    "https://calbridge.example.com",
+				"APP_URL":                          "https://calbridge.example.com",
 				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
 			},
 			"a tenant with no client": {
-				"AUTH_BASE_URL":             "https://calbridge.example.com",
+				"APP_URL":                   "https://calbridge.example.com",
 				"MICROSOFT_CALENDAR_TENANT": "common",
 			},
 			"a client with no base url": {
@@ -727,12 +820,12 @@ func TestLoad(t *testing.T) {
 				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
 			},
 			"a client with a base url carrying a path": {
-				"AUTH_BASE_URL":                    "https://calbridge.example.com/app",
+				"APP_URL":                          "https://calbridge.example.com/app",
 				"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
 				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
 			},
 			"a tenant that is not a path segment": {
-				"AUTH_BASE_URL":                    "https://calbridge.example.com",
+				"APP_URL":                          "https://calbridge.example.com",
 				"MICROSOFT_CALENDAR_CLIENT_ID":     "a-graph-client",
 				"MICROSOFT_CALENDAR_CLIENT_SECRET": "a-graph-secret",
 				"MICROSOFT_CALENDAR_TENANT":        "../common",
@@ -758,42 +851,138 @@ func TestLoad(t *testing.T) {
 	t.Run("provider configuration refusals", func(t *testing.T) {
 		t.Parallel()
 
-		tests := map[string]map[string]string{
-			"a client id with no secret": {
-				"AUTH_BASE_URL":         "https://calbridge.example.com",
-				"AUTH_GOOGLE_CLIENT_ID": "a-google-client",
+		google := func(overrides map[string]string) map[string]string {
+			env := map[string]string{
+				"OIDC_PROVIDERS":            "google",
+				"OIDC_REDIRECT_BASE_URL":    "https://calbridge.example.com",
+				"OIDC_GOOGLE_ISSUER":        "https://accounts.google.com",
+				"OIDC_GOOGLE_CLIENT_ID":     "a-google-client",
+				"OIDC_GOOGLE_CLIENT_SECRET": "a-google-secret",
+			}
+			for key, value := range overrides {
+				if value == "" {
+					delete(env, key)
+
+					continue
+				}
+				env[key] = value
+			}
+
+			return env
+		}
+
+		tests := []struct {
+			name     string
+			env      map[string]string
+			wantCode oidc.SetCode
+		}{
+			{
+				name:     "a provider with no secret",
+				env:      google(map[string]string{"OIDC_GOOGLE_CLIENT_SECRET": ""}),
+				wantCode: oidc.CodeMissing,
 			},
-			"a secret with no client id": {
-				"AUTH_BASE_URL":             "https://calbridge.example.com",
-				"AUTH_GOOGLE_CLIENT_SECRET": "a-google-secret",
+			{
+				name:     "a provider with no client id",
+				env:      google(map[string]string{"OIDC_GOOGLE_CLIENT_ID": ""}),
+				wantCode: oidc.CodeMissing,
 			},
-			"a provider with no base url": {
-				"AUTH_GOOGLE_CLIENT_ID":     "a-google-client",
-				"AUTH_GOOGLE_CLIENT_SECRET": "a-google-secret",
+			{
+				name:     "a provider with no issuer",
+				env:      google(map[string]string{"OIDC_GOOGLE_ISSUER": ""}),
+				wantCode: oidc.CodeMissing,
 			},
-			"a base url that is not absolute": {
-				"AUTH_BASE_URL":             "calbridge.example.com",
-				"AUTH_GOOGLE_CLIENT_ID":     "a-google-client",
-				"AUTH_GOOGLE_CLIENT_SECRET": "a-google-secret",
+			{
+				name:     "a provider with no redirect",
+				env:      google(map[string]string{"OIDC_REDIRECT_BASE_URL": ""}),
+				wantCode: oidc.CodeMissing,
 			},
-			"a base url carrying a path": {
-				"AUTH_BASE_URL":             "https://calbridge.example.com/app",
-				"AUTH_GOOGLE_CLIENT_ID":     "a-google-client",
-				"AUTH_GOOGLE_CLIENT_SECRET": "a-google-secret",
+			{
+				name:     "a secret and its file",
+				env:      google(map[string]string{"OIDC_GOOGLE_CLIENT_SECRET_FILE": "/run/secrets/google"}),
+				wantCode: oidc.CodeConflict,
+			},
+			{
+				name:     "a name that is not a valid provider name",
+				env:      google(map[string]string{"OIDC_PROVIDERS": "Google"}),
+				wantCode: oidc.CodeName,
+			},
+			{
+				name:     "the reserved callback name",
+				env:      google(map[string]string{"OIDC_PROVIDERS": "callback"}),
+				wantCode: oidc.CodeName,
+			},
+			{
+				name:     "a name listed twice",
+				env:      google(map[string]string{"OIDC_PROVIDERS": "google,google"}),
+				wantCode: oidc.CodeDuplicate,
+			},
+			{
+				name: "a redirect base with no provider",
+				env: map[string]string{
+					"OIDC_REDIRECT_BASE_URL": "https://calbridge.example.com",
+				},
+				wantCode: oidc.CodeInvalid,
+			},
+			{
+				name:     "a redirect base with a query",
+				env:      google(map[string]string{"OIDC_REDIRECT_BASE_URL": "https://calbridge.example.com?x=1"}),
+				wantCode: oidc.CodeInvalid,
 			},
 		}
 
-		for name, overrides := range tests {
-			t.Run(name, func(t *testing.T) {
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 
-				_, err := Load(validEnv(overrides))
-				if err == nil {
-					t.Fatal("Load() error = nil, want a refusal")
+				_, err := Load(validEnv(tc.env))
+
+				var setErr *oidc.SetError
+				if !errors.As(err, &setErr) || setErr.Code != tc.wantCode {
+					t.Fatalf("Load() error = %v, want an oidc.SetError with code %q", err, tc.wantCode)
 				}
 
 				if strings.Contains(err.Error(), "a-google-secret") {
 					t.Fatalf("Load() error = %v, want it never to carry a client secret's value", err)
+				}
+			})
+		}
+	})
+
+	t.Run("two providers with one issuer are refused", func(t *testing.T) {
+		t.Parallel()
+
+		tests := []struct {
+			name         string
+			secondIssuer string
+		}{
+			{name: "the same issuer", secondIssuer: "https://accounts.google.com"},
+			{name: "the same issuer with a trailing slash", secondIssuer: "https://accounts.google.com/"},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				_, err := Load(validEnv(map[string]string{
+					"OIDC_PROVIDERS":                "google,google-two",
+					"OIDC_REDIRECT_BASE_URL":        "https://calbridge.example.com",
+					"OIDC_GOOGLE_ISSUER":            "https://accounts.google.com",
+					"OIDC_GOOGLE_CLIENT_ID":         "a-google-client",
+					"OIDC_GOOGLE_CLIENT_SECRET":     "a-google-secret",
+					"OIDC_GOOGLE_TWO_ISSUER":        tc.secondIssuer,
+					"OIDC_GOOGLE_TWO_CLIENT_ID":     "another-google-client",
+					"OIDC_GOOGLE_TWO_CLIENT_SECRET": "another-google-secret",
+				}))
+				if err == nil {
+					t.Fatal("Load() error = nil, want two providers with one issuer refused")
+				}
+
+				if !strings.Contains(err.Error(), "OIDC_GOOGLE_TWO_ISSUER") {
+					t.Errorf("Load() error = %v, want it to name the second provider's issuer variable", err)
+				}
+
+				if strings.Contains(err.Error(), "accounts.google.com") || strings.Contains(err.Error(), "secret") {
+					t.Errorf("Load() error = %v, want it never to carry the issuer or a secret", err)
 				}
 			})
 		}

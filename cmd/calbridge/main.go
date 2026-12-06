@@ -30,7 +30,6 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/provider/caldav"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/google"
 	"github.com/ostendorf-cloud/calbridge/internal/provider/microsoft"
-	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/postgres"
 	"github.com/ostendorf-cloud/calbridge/internal/sync"
 	"github.com/ostendorf-cloud/calbridge/internal/syncmetrics"
@@ -312,29 +311,16 @@ func newMirror(
 	return service, nil
 }
 
-// signInProviders builds one auth.Provider per configured sign-in
-// provider. Each redirect URL is assembled here, from the public base
-// URL and the route internal/httpapi actually mounts the callback at, so
-// the URL registered at the provider and the route that answers it
-// cannot drift apart; see httpapi.ProviderCallbackPath.
+// signInProviders builds the configured sign-in providers. Each redirect
+// URL is the one internal/config resolved through govue's
+// oidc.LoadConfigs.
 //
-// A deployment that configured none gets none, which is the ordinary
-// shape of a deployment offering local accounts only.
-func signInProviders(cfg config.Config) ([]*auth.Provider, error) {
-	providers := make([]*auth.Provider, 0, len(cfg.AuthProviders))
-
-	for _, configured := range cfg.AuthProviders {
-		built, err := auth.NewProvider(storage.IdentityProvider(configured.ID), auth.ProviderConfig{
-			Issuer:       configured.Issuer,
-			ClientID:     configured.ClientID,
-			ClientSecret: configured.ClientSecret,
-			RedirectURL:  cfg.AuthBaseURL + httpapi.ProviderCallbackPath(configured.ID),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("calbridge: %w", err)
-		}
-
-		providers = append(providers, built)
+// A deployment that configured none gets an empty set, which is the
+// ordinary shape of a deployment offering local accounts only.
+func signInProviders(cfg config.Config) (*auth.Providers, error) {
+	providers, err := auth.NewProviders(cfg.OIDCProviders)
+	if err != nil {
+		return nil, fmt.Errorf("calbridge: %w", err)
 	}
 
 	return providers, nil

@@ -50,14 +50,22 @@ type UserScope interface {
 // racing with the same code cannot both pass it. A caller treats
 // ErrNotFound as a refused login, never as a missing account.
 //
+// RegisterWithIdentity is Create plus the first identity of the new
+// account, in one transaction scoped to the new user's id. Either both
+// rows exist afterwards or neither does, so a failed sign-up never leaves
+// an account holding an address with no way to sign in to it. An address
+// another account holds is ErrConflict, a (provider, subject) pair
+// another account holds is ErrIdentityLinked.
+//
 // DeleteAccount removes the user and everything it owns: its identities,
 // its connections, its calendars, its edges, the grants on either side
-// of it, and every row its edges wrote into the event mapping. There is
-// no ON DELETE CASCADE anywhere in this schema, so the order those rows
-// go in is part of the contract; see internal/storage/postgres's
-// queries/account_deletion.sql.
+// of it, and every row its edges wrote into the event mapping. The only
+// ON DELETE CASCADE in this schema is identities.user_id, so the order
+// the other rows go in is part of the contract; see
+// internal/storage/postgres's queries/account_deletion.sql.
 type UserRepository interface {
 	Create(ctx context.Context, user User) (User, error)
+	RegisterWithIdentity(ctx context.Context, user User, provider IdentityProvider, subject string) (User, Identity, error)
 	FindByID(ctx context.Context, id uuid.UUID) (User, error)
 	FindByEmail(ctx context.Context, email string) (User, error)
 	Update(ctx context.Context, user User) (User, error)
@@ -84,12 +92,20 @@ type UserRepository interface {
 // calendar someone connected becomes a path into that person's calbridge
 // account. The collision creates a separate account instead; see
 // db/migrations's own reasoning on the identities table.
+//
+// UnlinkUnlessLast deletes one identity of the scoped user unless it is
+// the last way to sign in: an account without a password keeps its last
+// identity, and the refusal is ErrLastSignInMethod. An id the scope does
+// not hold is ErrNotFound. The check and the delete are one transaction
+// that holds the user's row lock, so two unlinks of the same account
+// never both see a second identity that the other one is removing.
 type IdentityRepository interface {
 	Create(ctx context.Context, identity Identity) (Identity, error)
 	FindByID(ctx context.Context, id uuid.UUID) (Identity, error)
 	FindByProviderSubject(ctx context.Context, provider IdentityProvider, subject string) (Identity, error)
 	List(ctx context.Context) ([]Identity, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	UnlinkUnlessLast(ctx context.Context, id uuid.UUID) error
 }
 
 // ConnectionRepository persists and queries provider accounts connected

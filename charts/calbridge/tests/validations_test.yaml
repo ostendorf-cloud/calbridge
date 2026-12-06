@@ -90,12 +90,27 @@ tests:
   - it: renders nothing of its own when a provider is configured
     set:
       config:
+        appUrl: "https://calbridge.example.com"
         auth:
-          google:
-            clientId: google-client-id
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: fails the render for a provider with no redirect base and no redirect URL
+    set:
+      config:
+        auth:
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: google-client-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "has no redirectUrl"
 
   - it: fails the render when landing.config.listenAddr and landing.service.port disagree
     set:
@@ -216,6 +231,44 @@ tests:
           errorMessage: >-
             mcp.ingress.enabled and mcp.httproute.enabled cannot both be true: enable at most
             one route to the MCP Service.
+
+  - it: fails the render for the reserved provider name callback
+    set:
+      config:
+        appUrl: "https://calbridge.example.com"
+        auth:
+          providers:
+            - name: callback
+              issuer: "https://idp.example.com"
+              clientId: client-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "the name \"callback\" is reserved"
+
+  - it: fails the render for a provider with no redirect base and no redirect URL
+    set:
+      config:
+        auth:
+          providers:
+            - name: google
+              issuer: "https://accounts.google.com"
+              clientId: client-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "\"google\" has no redirectUrl"
+
+  - it: fails the schema for a provider name that starts with a digit
+    set:
+      config:
+        appUrl: "https://calbridge.example.com"
+        auth:
+          providers:
+            - name: 1password
+              issuer: "https://idp.example.com"
+              clientId: client-id
+    asserts:
+      - failedTemplate:
+          errorPattern: "does not match pattern"
 
   - it: fails the render when the mcp failed attempt burst is out of range
     set:

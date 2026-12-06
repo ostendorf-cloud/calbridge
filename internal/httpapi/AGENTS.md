@@ -4,23 +4,25 @@
 
 - The admin listener serves liveness, readiness and metrics.
 - The public listener serves signup, login, logout, `GET` and `DELETE /api/v1/me`, the sign-in
-  provider list and a pair of routes per configured provider. It also serves the SPA fallback
-  for the embedded Vue build.
+  provider list, a login and a callback per configured provider and the account page. It also
+  serves the SPA fallback for the embedded Vue build.
 - Every account decision belongs to `internal/auth`. This package decodes a request, calls that
   package and turns the answer into JSON or a session cookie.
-- `graph.go` carries the sync graph API the canvas is a view of: `GET /api/v1/graph`, the edge
-  routes and the grant routes.
-- `graph_service.go` is the exported `Graph` that `cmd/calbridge-mcp` calls. `tokens.go` carries
-  the token routes under `/api/v1/tokens`. Their rules are in `internal/mcp/AGENTS.md`.
+- `account.go` mounts govue's account page, OIDC only, behind `route` and only with a provider.
+  `providerCallback` peeks at the login cookie and sends a `Link` login to the page's callback.
+  The unlink holds `auth.HoldHashSlot` for its whole run. A full slot answers 503. govue's
+  `pagetest` suite is not run yet. It follows with govue#393.
+- `graph.go` carries the sync graph API: `GET /api/v1/graph`, the edge and the grant routes.
+  `graph_service.go` is the `Graph` that `cmd/calbridge-mcp` calls. `tokens.go` carries
+  `/api/v1/tokens`. Their rules are in `internal/mcp/AGENTS.md`.
 - `webhook.go` carries `POST /api/v1/hooks/google`. It is mounted only when `Deps.GooglePush` is
   set, and only with a rate limit budget in `Deps.GoogleWebhookLimits`.
 - `connections.go` carries the connection API: `POST /api/v1/connections/{google,microsoft}/start`,
   `GET .../{google,microsoft}/callback` and `DELETE /api/v1/connections/{id}`. They are mounted
   only when `Deps.Connections` is set. A provider with no connector answers 404 at its start route.
-  - The flow state lives in the signed login cookie, next to the user id, the provider and the
-    PKCE verifier. The callback reads it once, compares the state in constant time, refuses a
-    flow with no verifier, refuses a flow another provider started and refuses a session of
-    another user.
+  - The signed login cookie holds the flow state, the user id, the provider and the PKCE verifier.
+    The callback reads it once and compares the state in constant time. It refuses a flow with
+    no verifier, one another provider started and a session of another user.
   - Every callback outcome is a 303 to `/?connection=<word>`. No provider text reaches the address.
   - A delete answers 409 while an edge or a share names a calendar of the connection.
 - `webhook_microsoft.go` carries `POST /api/v1/hooks/microsoft`, mounted only with
@@ -84,10 +86,9 @@
 
 ## Rate limits
 
-- There are four budgets, not one.
-  - The routes a request reaches with no session carry one.
-  - `POST /api/v1/grants` carries its own, so a share cannot spend what a login needs.
-  - Each webhook carries one. A flood of notifications must not spend what a login needs.
+- There are four budgets, not one. The routes a request reaches with no session carry one.
+  `POST /api/v1/grants` and each webhook carry their own. Neither a share nor a flood of
+  notifications may spend what a login needs.
 - A webhook budget is two token buckets: one for the whole route and one per sender id.
   - Google takes the channel bucket first, keyed by `X-Goog-Channel-ID`. A flooded channel stops
     at its own bucket and spends nothing global.

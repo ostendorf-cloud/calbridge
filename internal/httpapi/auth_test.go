@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/ostendorf-cloud/govue/api"
+	"github.com/ostendorf-cloud/govue/oidc"
 
 	"github.com/ostendorf-cloud/calbridge/internal/auth"
 	"github.com/ostendorf-cloud/calbridge/internal/httpapi"
@@ -49,21 +50,39 @@ func fakeIssuer(t *testing.T) string {
 	return server.URL
 }
 
-// testProvider builds one sign-in provider against the fake issuer.
-func testProvider(t *testing.T, id storage.IdentityProvider, issuer string) *auth.Provider {
+// testProviders builds the named sign-in providers, each against a fake
+// issuer of its own: a verified identity names its provider by issuer,
+// so two providers never share one. Apple asks for openid alone, the
+// scopes internal/config gives it.
+func testProviders(t *testing.T, ids ...storage.IdentityProvider) *auth.Providers {
 	t.Helper()
 
-	provider, err := auth.NewProvider(id, auth.ProviderConfig{
-		Issuer:       issuer,
-		ClientID:     "a-client-id",
-		ClientSecret: "a-client-secret",
-		RedirectURL:  "https://calbridge.example.com" + httpapi.ProviderCallbackPath(string(id)),
-	})
-	if err != nil {
-		t.Fatalf("auth.NewProvider(%s) error = %v", id, err)
+	configs := make([]oidc.ProviderConfig, 0, len(ids))
+
+	for _, id := range ids {
+		cfg := oidc.ProviderConfig{
+			Name: string(id),
+			Config: oidc.Config{
+				Issuer:       fakeIssuer(t),
+				ClientID:     "a-client-id",
+				ClientSecret: "a-client-secret",
+				RedirectURL:  "https://calbridge.example.com" + oidc.CallbackPath(string(id)),
+			},
+		}
+
+		if id == storage.IdentityProviderApple {
+			cfg.Config.Scopes = []string{"openid"}
+		}
+
+		configs = append(configs, cfg)
 	}
 
-	return provider
+	providers, err := auth.NewProviders(configs)
+	if err != nil {
+		t.Fatalf("auth.NewProviders() error = %v", err)
+	}
+
+	return providers
 }
 
 // TestProvidersListsOnlyWhatIsConfigured: a deployment that configured
@@ -85,13 +104,8 @@ func TestProvidersListsOnlyWhatIsConfigured(t *testing.T) {
 	t.Run("google and apple configured", func(t *testing.T) {
 		t.Parallel()
 
-		issuer := fakeIssuer(t)
-
 		deps := testDeps(t)
-		deps.AuthProviders = []*auth.Provider{
-			testProvider(t, storage.IdentityProviderGoogle, issuer),
-			testProvider(t, storage.IdentityProviderApple, issuer),
-		}
+		deps.AuthProviders = testProviders(t, storage.IdentityProviderGoogle, storage.IdentityProviderApple)
 
 		client, baseURL := testClient(t, build(t, deps))
 
@@ -144,13 +158,8 @@ func TestProvidersListsOnlyWhatIsConfigured(t *testing.T) {
 func TestProviderLoginRedirectsAskingForIdentityScopesOnly(t *testing.T) {
 	t.Parallel()
 
-	issuer := fakeIssuer(t)
-
 	deps := testDeps(t)
-	deps.AuthProviders = []*auth.Provider{
-		testProvider(t, storage.IdentityProviderGoogle, issuer),
-		testProvider(t, storage.IdentityProviderApple, issuer),
-	}
+	deps.AuthProviders = testProviders(t, storage.IdentityProviderGoogle, storage.IdentityProviderApple)
 
 	server := httptest.NewServer(build(t, deps).Public)
 	t.Cleanup(server.Close)
@@ -197,21 +206,31 @@ func TestProviderLoginRedirectsAskingForIdentityScopesOnly(t *testing.T) {
 // TestAnUnconfiguredProviderHasNoRoutes: nothing is mounted for a
 // provider a deployment did not configure, so a request for one falls
 // through to the API's own 404 rather than reaching a half-built
-// handler.
+// handler. The account page needs a provider as well.
 func TestAnUnconfiguredProviderHasNoRoutes(t *testing.T) {
 	t.Parallel()
 
 	client, baseURL := testClient(t, buildTestHandlers(t, nil))
 
-	for _, path := range []string{
-		httpapi.ProviderLoginPath("google"),
-		httpapi.ProviderCallbackPath("google"),
-		httpapi.ProviderLoginPath("dropbox"),
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, httpapi.ProviderLoginPath("google")},
+		{http.MethodGet, httpapi.ProviderLoginPath("dropbox")},
+		{http.MethodGet, "/api/v1/account/info"},
+		{http.MethodPost, "/api/v1/account/oidc/link"},
+		{http.MethodPost, "/api/v1/account/oidc/unlink"},
 	} {
-		resp := do(t, client, http.MethodGet, baseURL+path, "", "")
+		resp := do(t, client, route.method, baseURL+route.path, "{}", "")
 		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusNotFound)
+			t.Errorf("%s %s status = %d, want %d", route.method, route.path, resp.StatusCode, http.StatusNotFound)
 		}
+	}
+
+	// The callback sits outside /api, so an unmounted one is the SPA shell
+	// and never a provider handler's redirect or refusal.
+	resp := do(t, client, http.MethodGet, baseURL+oidc.CallbackPath("google"), "", "")
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("GET %s = %d %q, want the SPA shell", oidc.CallbackPath("google"),
+			resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 }
 

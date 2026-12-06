@@ -157,9 +157,23 @@ while mcp.enabled.
 {{- end -}}
 
 {{/*
+The name "callback" passes the schema pattern, which cannot express an exclusion. govue's
+oidc.ValidName and the identities CHECK refuse it, because /login/callback is the callback of a
+single provider deployment.
+*/}}
+{{- range (.Values.config.auth.providers | default list) -}}
+{{- if eq .name "callback" -}}
+{{ fail "config.auth.providers: the name \"callback\" is reserved: /login/callback is the callback of a single provider deployment. Pick another name." }}
+{{- end -}}
+{{- if and (not .redirectUrl) (not ($.Values.config.auth.redirectBaseUrl | default $.Values.config.appUrl)) -}}
+{{ fail (printf "config.auth.providers: %q has no redirectUrl, and neither config.auth.redirectBaseUrl nor config.appUrl is set, so no redirect URL can be built for it." .name) }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 A provider's client secret, like DATABASE_PASSWORD and ENCRYPTION_KEY, is
 only ever read from the Secret existingSecret.name points at, never from a
-default value. There is deliberately no guard here for a clientId set
+default value. There is deliberately no guard here for a provider listed
 while that name is empty: values.schema.json already requires
 existingSecret.name with minLength 1 on every install, providers or not,
 and schema validation runs before this file, so such a guard could never

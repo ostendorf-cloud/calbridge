@@ -99,6 +99,43 @@ describe('LoginView', () => {
     expect(await screen.findByRole('button', { name: 'Continue with Apple' })).toBeVisible()
   })
 
+  it('iterates whatever providers the API lists and prefers the label over the name', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      providers: [
+        {
+          id: 'corp',
+          name: 'corp',
+          label: 'Corporate SSO',
+          identity_only: false,
+          placeholder_email: false,
+        },
+        { id: 'lab', name: 'Lab', identity_only: false, placeholder_email: false },
+        { id: 'bare', identity_only: false, placeholder_email: false },
+      ],
+    })
+    renderLoginView()
+
+    expect(await screen.findByRole('button', { name: 'Continue with Corporate SSO' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Continue with Lab' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Continue with bare' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
+  })
+
+  it('starts the sign-in of the chosen provider by navigation', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    vi.mocked(apiClient.get).mockResolvedValue({
+      providers: [{ id: 'corp', name: 'Corp', identity_only: false, placeholder_email: false }],
+    })
+    const user = userEvent.setup()
+    renderLoginView()
+
+    await user.click(await screen.findByRole('button', { name: 'Continue with Corp' }))
+
+    expect(assign).toHaveBeenCalledWith('/api/v1/auth/providers/corp/login')
+    vi.unstubAllGlobals()
+  })
+
   it('notes that the Apple provider only confirms identity and connects no calendar', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ providers: configuredProviders })
     renderLoginView()

@@ -63,7 +63,14 @@
     "home": "Übersicht",
     "canvas": "Kalenderübersicht",
     "grants": "Freigaben",
-    "tokens": "API-Token"
+    "tokens": "API-Token",
+    "account": "Konto"
+  },
+  "account": {
+    "title": "Konto",
+    "lead": "Verknüpfen Sie weitere Anmeldeanbieter mit Ihrem Konto oder entfernen Sie einen.",
+    "loading": "Ihr Konto wird geladen",
+    "loadError": "Das Konto konnte nicht geladen werden."
   },
   "canvas": {
     "title": "Kalenderübersicht",

@@ -5,15 +5,17 @@ package auth_test
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/govue/oidc"
 
+	"github.com/ostendorf-cloud/calbridge/internal/auth"
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/storagetest"
 )
@@ -37,32 +39,87 @@ var errStoreUnavailable = errors.New("the store is unavailable")
 // stand-in (see auth.SetDeriveKey) and must not be parallel for a
 // second reason: they write package state.
 
+// identityProviderKeycloak is a provider name calbridge has no constant
+// for, standing in for any provider a deployment names itself.
+const identityProviderKeycloak storage.IdentityProvider = "keycloak"
+
+// testIssuer is the issuer the test configuration gives provider.
+func testIssuer(provider storage.IdentityProvider) string {
+	return "https://" + string(provider) + ".example.test"
+}
+
+// providerConfig is one sign-in provider the way internal/config hands
+// it over, scopes included.
+func providerConfig(name storage.IdentityProvider) oidc.ProviderConfig {
+	scopes := slices.Clone(oidc.DefaultScopes)
+	if name == storage.IdentityProviderApple {
+		scopes = []string{"openid"}
+	}
+
+	return oidc.ProviderConfig{
+		Name: string(name),
+		Config: oidc.Config{
+			Issuer:       testIssuer(name),
+			ClientID:     "a-client-id",
+			ClientSecret: "a-client-secret",
+			RedirectURL:  "https://calbridge.example.test/login/" + string(name) + "/callback",
+			Scopes:       scopes,
+			Now:          fixedNow,
+		},
+	}
+}
+
+// testProviders is the three well known providers and one a deployment
+// named itself. oidc.New makes no network call, so building them is cheap.
+func testProviders(t *testing.T) *auth.Providers {
+	t.Helper()
+
+	providers, err := auth.NewProviders([]oidc.ProviderConfig{
+		providerConfig(storage.IdentityProviderGoogle),
+		providerConfig(storage.IdentityProviderMicrosoft),
+		providerConfig(storage.IdentityProviderApple),
+		providerConfig(identityProviderKeycloak),
+	})
+	if err != nil {
+		t.Fatalf("auth.NewProviders() error = %v", err)
+	}
+
+	return providers
+}
+
+// callbackRequest is the request a sign-in callback carries.
+func callbackRequest(t *testing.T) *http.Request {
+	t.Helper()
+
+	return httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/login/callback", nil)
+}
+
+// signIn runs auth.SignIn for an identity verified by provider, the way
+// the callback does: the identity names its provider by issuer.
+func signIn(
+	t *testing.T,
+	store auth.Store,
+	provider storage.IdentityProvider,
+	verified oidc.Identity,
+	opts ...auth.Option,
+) (auth.Identity, error) {
+	t.Helper()
+
+	verified.Issuer = testIssuer(provider)
+
+	return auth.SignIn(callbackRequest(t), store, testProviders(t), verified, opts...)
+}
+
 // signedInAs builds the oidc.Identity govue hands over once it has
-// verified an ID token, including the token itself: internal/auth reads
-// the email_verified claim back out of it, so a test that left IDToken
-// empty would be testing the unverified path whatever Email said.
-//
-// The token is shaped like a JWT and is not signed. Nothing in this
-// package checks a signature: by the time SignIn runs, govue has already
-// verified the real token's signature, issuer, audience, expiry and
-// nonce, and this package only reads one more claim out of what it was
-// handed.
+// verified an ID token. The issuer is set by signIn.
 func signedInAs(t *testing.T, subject, email string, emailVerified bool) oidc.Identity {
 	t.Helper()
 
-	payload, err := json.Marshal(map[string]any{
-		"sub":            subject,
-		"email":          email,
-		"email_verified": emailVerified,
-	})
-	if err != nil {
-		t.Fatalf("encode the id token payload: %v", err)
-	}
-
 	return oidc.Identity{
-		Subject: subject,
-		Email:   email,
-		IDToken: "e30." + base64.RawURLEncoding.EncodeToString(payload) + ".signature",
+		Subject:       subject,
+		Email:         email,
+		EmailVerified: emailVerified,
+		IDToken:       "an-id-token",
 	}
 }
 
@@ -72,15 +129,7 @@ func signedInAs(t *testing.T, subject, email string, emailVerified bool) oidc.Id
 func signedInWithoutAnEmailClaim(t *testing.T, subject string) oidc.Identity {
 	t.Helper()
 
-	payload, err := json.Marshal(map[string]any{"sub": subject})
-	if err != nil {
-		t.Fatalf("encode the id token payload: %v", err)
-	}
-
-	return oidc.Identity{
-		Subject: subject,
-		IDToken: "e30." + base64.RawURLEncoding.EncodeToString(payload) + ".signature",
-	}
+	return oidc.Identity{Subject: subject, IDToken: "an-id-token"}
 }
 
 // createUser puts an ordinary account in the store, for a test that
@@ -111,4 +160,38 @@ func disableAccount(t *testing.T, store *storagetest.Store, id uuid.UUID) {
 
 	user.Status = storage.UserStatusDisabled
 	store.SetUser(user)
+}
+
+// racingStore answers the first hidden identity lookups with "not
+// found", then the truth. It reproduces a sign-in that loses the race for
+// an identity: its own lookups found nothing, its write collides, and the
+// lookup after the collision finds the winner.
+type racingStore struct {
+	*storagetest.Store
+
+	hidden int
+}
+
+func (s *racingStore) Identities() storage.IdentityRepository {
+	return &racingIdentities{IdentityRepository: s.Store.Identities(), store: s}
+}
+
+type racingIdentities struct {
+	storage.IdentityRepository
+
+	store *racingStore
+}
+
+func (r *racingIdentities) FindByProviderSubject(
+	ctx context.Context,
+	provider storage.IdentityProvider,
+	subject string,
+) (storage.Identity, error) {
+	if r.store.hidden > 0 {
+		r.store.hidden--
+
+		return storage.Identity{}, storage.ErrNotFound
+	}
+
+	return r.IdentityRepository.FindByProviderSubject(ctx, provider, subject)
 }

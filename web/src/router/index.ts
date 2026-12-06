@@ -34,6 +34,11 @@ const routes = [
     component: () => import('../views/TokensView.vue'),
   },
   {
+    path: '/account',
+    name: 'account',
+    component: () => import('../views/AccountView.vue'),
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: { name: 'home' },
   },

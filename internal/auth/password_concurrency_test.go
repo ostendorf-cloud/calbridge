@@ -316,6 +316,69 @@ func TestVerifyPasswordIsUnderTheSameCap(t *testing.T) {
 	wg.Wait()
 }
 
+// TestHoldHashSlotSharesTheCapWithTheDerivations: a request that verifies
+// its password through govue's own hasher holds the same slot a login here
+// derives under, so the two never hold an Argon2id block at once. A busy
+// slot sheds with ErrHashingBusy both ways, and release frees it once.
+//
+// Not parallel on purpose: it holds package state.
+func TestHoldHashSlotSharesTheCapWithTheDerivations(t *testing.T) {
+	var releases []func()
+
+	for range auth.MaxConcurrentPasswordHashes {
+		release, err := auth.HoldHashSlot(context.Background())
+		if err != nil {
+			t.Fatalf("HoldHashSlot() with a slot free error = %v", err)
+		}
+
+		releases = append(releases, release)
+	}
+
+	err := shedOrTimeOut(t, func(ctx context.Context) error {
+		_, err := auth.HashPassword(ctx, "a-long-enough-test-passphrase")
+
+		return err
+	})
+	if !errors.Is(err, auth.ErrHashingBusy) {
+		t.Fatalf("HashPassword() under a held slot error = %v, want ErrHashingBusy", err)
+	}
+
+	err = shedOrTimeOut(t, func(ctx context.Context) error {
+		release, err := auth.HoldHashSlot(ctx)
+		if release != nil {
+			release()
+		}
+
+		return err
+	})
+	if !errors.Is(err, auth.ErrHashingBusy) {
+		t.Fatalf("HoldHashSlot() under a held slot error = %v, want ErrHashingBusy", err)
+	}
+
+	for _, release := range releases {
+		release()
+		// A second call must not free a slot somebody else holds.
+		release()
+	}
+
+	release, err := auth.HoldHashSlot(context.Background())
+	if err != nil {
+		t.Fatalf("HoldHashSlot() after the release error = %v", err)
+	}
+
+	auth.SetMaxHashWait(t, 50*time.Millisecond)
+
+	if _, err := auth.HashPassword(context.Background(), "a-long-enough-test-passphrase"); !errors.Is(err, auth.ErrHashingBusy) {
+		t.Fatalf("HashPassword() error = %v, want ErrHashingBusy: a double release freed a second slot", err)
+	}
+
+	release()
+
+	if _, err := auth.HashPassword(context.Background(), "a-long-enough-test-passphrase"); err != nil {
+		t.Fatalf("HashPassword() after every release error = %v", err)
+	}
+}
+
 // shedOrTimeOut runs call with an already cancelled context and returns
 // what it answered, or fails the test if it did not answer at all.
 //

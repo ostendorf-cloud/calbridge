@@ -17,6 +17,16 @@
 - It reads `config.publicSiteUrl` and renders no link where that is empty. See
   `internal/httpapi/AGENTS.md`.
 
+## Account
+
+- `AccountView` at `/account` lists the linked sign-in providers and links or unlinks one, on
+  govue's `GovueAccountView` and `GovueOidcLink`. Every signed-in view links to it.
+- It proves its own session with `GET /me` on mount, like the other signed-in views, and sends a
+  401 to the login view.
+- The link result comes back as `/account?link=done|failed`. `GovueOidcLink` reads it and shows
+  the note, so the view adds none.
+- The unlink asks for the account password. An account with no password sees no unlink button.
+
 ## Footer
 
 - `App.vue` renders govue's `GovueFooter` under every route. It links imprint, privacy and terms

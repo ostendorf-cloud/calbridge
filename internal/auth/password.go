@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -124,9 +125,14 @@ const PasswordHashMemoryMiB = argon2MemoryKiB / 1024
 // memory, signs everybody else out with it.
 const MaxConcurrentPasswordHashes = 1
 
-// hashSlots is that cap. A caller holds a slot only for the derivation
+// hashSlots is that cap. derive holds a slot only for the derivation
 // itself, never across a database call, so the queue in front of it
 // drains at the rate the derivations finish.
+//
+// HoldHashSlot is the one exception. It holds a slot for a whole request
+// whose derivation runs in govue's own hasher, outside derive, so the
+// cap stays process-wide. That request's database calls then run under
+// the slot too, and the queue drains that much slower while it lasts.
 var hashSlots = make(chan struct{}, MaxConcurrentPasswordHashes)
 
 // maxHashWait is how long a caller waits for a slot before the request
@@ -199,6 +205,25 @@ func acquireHashSlot(ctx context.Context) error {
 	case <-timer.C:
 		return ErrHashingBusy
 	}
+}
+
+// HoldHashSlot takes a slot from hashSlots for a request that verifies a
+// password through govue's account.Service, whose hasher keeps its own
+// cap and never passes through derive. Without the hold, that request
+// and a login here could each hold a 64 MiB block at once, which is the
+// budget internal/depsync checks against the chart's memory limit.
+//
+// It waits as acquireHashSlot does and fails with ErrHashingBusy. The
+// caller calls release exactly once, when the request is done. Nothing
+// under the hold may call derive: with one slot that waits on itself.
+func HoldHashSlot(ctx context.Context) (release func(), err error) {
+	if err := acquireHashSlot(ctx); err != nil {
+		return nil, err
+	}
+
+	var once sync.Once
+
+	return func() { once.Do(func() { <-hashSlots }) }, nil
 }
 
 // HashPassword derives an Argon2id hash of password with a fresh random

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/govue/logging"
+	"github.com/ostendorf-cloud/govue/oidc"
 	"github.com/ostendorf-cloud/govue/session"
 
 	"github.com/ostendorf-cloud/calbridge/internal/auth"
@@ -164,16 +165,19 @@ func newSignInFlow(t *testing.T, store *storagetest.Store, options ...auth.Optio
 
 	flow := &signInFlow{t: t, store: store, provider: &fakeIdentityProvider{t: t}}
 
-	provider, err := auth.NewProvider(storage.IdentityProviderGoogle, auth.ProviderConfig{
-		Issuer:       flowIssuer,
-		ClientID:     flowClientID,
-		ClientSecret: "a-client-secret",
-		RedirectURL:  "https://calbridge.example.test/api/v1/auth/google/callback",
-		HTTPClient:   &http.Client{Transport: flow.provider},
-		Now:          fixedNow,
-	})
+	providers, err := auth.NewProviders([]oidc.ProviderConfig{{
+		Name: string(storage.IdentityProviderGoogle),
+		Config: oidc.Config{
+			Issuer:       flowIssuer,
+			ClientID:     flowClientID,
+			ClientSecret: "a-client-secret",
+			RedirectURL:  "https://calbridge.example.test/api/v1/auth/google/callback",
+			HTTPClient:   &http.Client{Transport: flow.provider},
+			Now:          fixedNow,
+		},
+	}})
 	if err != nil {
-		t.Fatalf("auth.NewProvider() error = %v", err)
+		t.Fatalf("auth.NewProviders() error = %v", err)
 	}
 
 	flow.codec, err = session.NewCodec(session.CodecConfig{
@@ -193,7 +197,7 @@ func newSignInFlow(t *testing.T, store *storagetest.Store, options ...auth.Optio
 		t.Fatalf("session.New() error = %v", err)
 	}
 
-	flow.handlers, err = auth.NewProviderHandlers(provider, auth.ProviderHandlerConfig{
+	flow.handlers, err = auth.NewProviderHandlers(providers, auth.ProviderHandlerConfig{
 		Logins:   flow.codec,
 		Sessions: sessions,
 		Store:    store,
@@ -232,7 +236,15 @@ func (f *signInFlow) serve(handler http.Handler, target string, cookies ...*http
 func (f *signInFlow) signIn(subject, email string) *httptest.ResponseRecorder {
 	f.t.Helper()
 
-	start := f.serve(f.handlers.Login(), "/api/v1/auth/google/login")
+	return f.signInAs(subject, email, nil)
+}
+
+// signInAs is signIn with a hook that may rewrite the signed login before
+// the callback reads it.
+func (f *signInFlow) signInAs(subject, email string, rewrite func(*oidc.Login)) *httptest.ResponseRecorder {
+	f.t.Helper()
+
+	start := f.serve(f.handlers.Login("google"), "/api/v1/auth/google/login")
 	if start.Code != http.StatusSeeOther {
 		f.t.Fatalf("login status = %d, want %d", start.Code, http.StatusSeeOther)
 	}
@@ -254,11 +266,43 @@ func (f *signInFlow) signIn(subject, email string) *httptest.ResponseRecorder {
 		f.t.Fatal("the login set no login cookie")
 	}
 
+	if rewrite != nil {
+		cookie = f.rewriteLogin(cookie, rewrite)
+	}
+
 	f.provider.setIDToken(signToken(f.t, subject, email, redirect.Query().Get("nonce")))
 
 	query := url.Values{"state": {redirect.Query().Get("state")}, "code": {"an-authorization-code"}}
 
-	return f.serve(f.handlers.Callback(), "/api/v1/auth/google/callback?"+query.Encode(), cookie)
+	return f.serve(f.handlers.Callback("google"), "/api/v1/auth/google/callback?"+query.Encode(), cookie)
+}
+
+// rewriteLogin decodes the signed login in cookie, applies rewrite and
+// signs the result again with the same codec.
+func (f *signInFlow) rewriteLogin(cookie *http.Cookie, rewrite func(*oidc.Login)) *http.Cookie {
+	f.t.Helper()
+
+	var login oidc.Login
+	if err := f.codec.Decode(cookie.Value, &login); err != nil {
+		f.t.Fatalf("decode the login cookie: %v", err)
+	}
+
+	rewrite(&login)
+
+	rec := httptest.NewRecorder()
+	if err := f.codec.SetLoginCookie(rec, login); err != nil {
+		f.t.Fatalf("sign the rewritten login: %v", err)
+	}
+
+	for _, candidate := range rec.Result().Cookies() {
+		if candidate.Name == f.codec.LoginCookieName() {
+			return candidate
+		}
+	}
+
+	f.t.Fatal("the rewritten login set no cookie")
+
+	return nil
 }
 
 // TestProviderCallbackOnAClosedInstanceHandsTheRefusalToOnError is the whole
@@ -318,7 +362,7 @@ func TestProviderCallbackStillSignsInALinkedAccountOnAClosedInstance(t *testing.
 	store := storagetest.NewStore()
 
 	identity := signedInAs(t, "google-subject-1", "person@example.com", true)
-	if _, err := auth.SignIn(t.Context(), store, storage.IdentityProviderGoogle, identity); err != nil {
+	if _, err := signIn(t, store, storage.IdentityProviderGoogle, identity); err != nil {
 		t.Fatalf("SignIn() on the open instance error = %v", err)
 	}
 
@@ -336,5 +380,42 @@ func TestProviderCallbackStillSignsInALinkedAccountOnAClosedInstance(t *testing.
 
 	if got := store.CountUsers(); got != 1 {
 		t.Fatalf("users = %d, want 1", got)
+	}
+}
+
+// TestProviderCallbackRefusesALoginStartedAsALink: a login the account page
+// signed to link an identity never signs anybody in, not even an account the
+// identity already belongs to, and the refusal is neither of the two errors
+// that carry a reason.
+func TestProviderCallbackRefusesALoginStartedAsALink(t *testing.T) {
+	t.Parallel()
+
+	store := storagetest.NewStore()
+
+	identity := signedInAs(t, "google-subject-1", "person@example.com", true)
+	if _, err := signIn(t, store, storage.IdentityProviderGoogle, identity); err != nil {
+		t.Fatalf("SignIn() error = %v", err)
+	}
+
+	flow := newSignInFlow(t, store)
+
+	rec := flow.signInAs("google-subject-1", "person@example.com", func(login *oidc.Login) { login.Link = true })
+
+	if flow.refused == nil {
+		t.Fatal("OnError never ran, want the link login refused")
+	}
+
+	if errors.Is(flow.refused, oidc.ErrProvider) || errors.Is(flow.refused, auth.ErrRegistrationClosed) {
+		t.Fatalf("OnError got %v, want the generic sign-in refusal", flow.refused)
+	}
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("callback status = %d, want the OnError answer %d", rec.Code, http.StatusForbidden)
+	}
+
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == "session" && cookie.Value != "" {
+			t.Fatal("the refused link login set a session cookie")
+		}
 	}
 }
