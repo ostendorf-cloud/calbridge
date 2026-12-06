@@ -424,8 +424,9 @@ config:
   # OIDC_PROVIDERS and the OIDC_<NAME>_* variables, in list order, which is
   # the order of the sign-in buttons. <NAME> is the entry's name in upper
   # case with dashes written as underscores. An entry takes:
-  #   name:            required, lower case letters and digits with single
-  #                    dashes, at most 32 characters. Also the callback
+  #   name:            required, starts with a lower case letter, then
+  #                    letters and digits with single dashes, at most 32
+  #                    characters, and not "callback". Also the callback
   #                    path /login/<name>/callback.
   #   issuer:          required, no default: OIDC_<NAME>_ISSUER.
   #   clientId:        required: OIDC_<NAME>_CLIENT_ID.
