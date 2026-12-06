@@ -74,3 +74,37 @@ func Reason(err error) string {
 
 	return ReasonUnclassified
 }
+
+// Classes ClassOf answers with. A metric label carries one of these,
+// because the fourteen reasons exceed the few values a label may hold.
+const (
+	ClassCredential = "credential"
+	ClassNetwork    = "network"
+	ClassData       = "data"
+	ClassConfig     = "config"
+	ClassOther      = "other"
+)
+
+// Class classifies an error as one of the five classes, through Reason.
+// No byte of the error reaches the caller.
+func Class(err error) string {
+	return ClassOf(Reason(err))
+}
+
+// ClassOf maps a word Reason answers with to its class. A word that is no
+// reason is ClassOther.
+func ClassOf(reason string) string {
+	switch reason {
+	case ReasonCredentialRefused, ReasonCredentialMissing, ReasonCredentialOther:
+		return ClassCredential
+	case ReasonNetwork, ReasonTimeout:
+		return ClassNetwork
+	case ReasonUnknownCalendar, ReasonUnknownEvent, ReasonSyncTokenInvalid,
+		ReasonInvalidEvent, ReasonInvalidChange:
+		return ClassData
+	case ReasonUnsupported, ReasonUnknownProvider:
+		return ClassConfig
+	default:
+		return ClassOther
+	}
+}
