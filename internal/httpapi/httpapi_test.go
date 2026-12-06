@@ -1087,6 +1087,78 @@ func TestPublicSiteURLIsRenderedIntoTheSPAShell(t *testing.T) {
 	}
 }
 
+// TestLegalPathsRedirectToThePublicSite pins the legal paths the app
+// host sends to the landing host: the status and the absolute Location,
+// in the language of the Accept-Language header, German by default.
+func TestLegalPathsRedirectToThePublicSite(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		path           string
+		acceptLanguage string
+		want           string
+	}{
+		{name: "imprint, default language", path: "/imprint", want: "https://calbridge.example.org/de/imprint"},
+		{name: "imprint, English visitor", path: "/imprint", acceptLanguage: "en", want: "https://calbridge.example.org/en/imprint"},
+		{name: "impressum alias", path: "/impressum", acceptLanguage: "en", want: "https://calbridge.example.org/de/imprint"},
+		{name: "privacy, English visitor", path: "/privacy", acceptLanguage: "en", want: "https://calbridge.example.org/en/privacy"},
+		{name: "datenschutz alias", path: "/datenschutz", acceptLanguage: "en", want: "https://calbridge.example.org/de/privacy"},
+		{name: "terms, English visitor", path: "/terms", acceptLanguage: "en", want: "https://calbridge.example.org/en/terms"},
+		{name: "agb alias", path: "/agb", acceptLanguage: "en", want: "https://calbridge.example.org/de/terms"},
+		{name: "locale form", path: "/en/imprint", want: "https://calbridge.example.org/en/imprint"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			deps := testDeps(t)
+			deps.PublicSiteURL = "https://calbridge.example.org"
+			handlers := build(t, deps)
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, tc.path, nil)
+			if tc.acceptLanguage != "" {
+				req.Header.Set("Accept-Language", tc.acceptLanguage)
+			}
+			rec := httptest.NewRecorder()
+			handlers.Public.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusFound {
+				t.Errorf("status = %d, want %d", rec.Code, http.StatusFound)
+			}
+			if got := rec.Header().Get("Location"); got != tc.want {
+				t.Errorf("Location = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestLegalPathsAreNotRegisteredWithoutAPublicSite proves a deployment
+// with no PUBLIC_SITE_URL leaves the legal paths to the SPA fallback.
+func TestLegalPathsAreNotRegisteredWithoutAPublicSite(t *testing.T) {
+	t.Parallel()
+
+	handlers := build(t, testDeps(t))
+
+	for _, path := range []string{"/imprint", "/impressum", "/privacy", "/datenschutz", "/terms", "/agb"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+			rec := httptest.NewRecorder()
+			handlers.Public.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Errorf("status = %d, want %d from the SPA fallback", rec.Code, http.StatusOK)
+			}
+			if loc := rec.Header().Get("Location"); loc != "" {
+				t.Errorf("Location = %q, want none", loc)
+			}
+		})
+	}
+}
+
 // errorContainsAll reports whether err's message contains every one of
 // subs, used only to assert that NewHandler joins every construction
 // problem into one error rather than reporting the first and discarding

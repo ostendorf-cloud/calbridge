@@ -178,6 +178,7 @@ import (
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/csrf"
 	"github.com/ostendorf-cloud/govue/health"
+	"github.com/ostendorf-cloud/govue/language"
 	"github.com/ostendorf-cloud/govue/metrics"
 	"github.com/ostendorf-cloud/govue/middleware"
 	"github.com/ostendorf-cloud/govue/ratelimit"
@@ -714,6 +715,20 @@ func NewHandler(d Deps) (Handlers, error) {
 	for _, path := range [...]string{"/metrics", "/healthz", "/readyz"} {
 		mux.Handle(path, route(api.NotFoundHandler()))
 		mux.Handle(path+"/", route(api.NotFoundHandler()))
+	}
+
+	// The legal pages live on the landing host, not here. With a public
+	// site URL the paths and aliases redirect there, to the page of the
+	// visitor's language, as an absolute Location. Without one nothing is
+	// registered and the SPA fallback answers them, so the footer shows no
+	// legal link either. The redirects need no session and no CSRF check,
+	// so they sit outside route. They go in before the catch-all below,
+	// which they must not conflict with: that one is method-less on purpose.
+	if d.PublicSiteURL != "" {
+		legal := language.LegalConfig{Origin: d.PublicSiteURL, Terms: true}
+		if err := language.HandleLegal(mux, legal, nil); err != nil {
+			return Handlers{}, fmt.Errorf("httpapi: register legal redirects: %w", err)
+		}
 	}
 
 	// The SPA fallback. It answers an unmatched /api/ path with the same

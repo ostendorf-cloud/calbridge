@@ -73,6 +73,17 @@
 - The value is escaped for the attribute it lands in. `PUBLIC_SITE_URL` and `APP_URL` are
   checked to the same strictness, credentials in the URL included.
 
+## Legal paths
+
+- The legal pages live on the landing host only. With `Deps.PublicSiteURL` set, `NewHandler`
+  mounts govue's `language.HandleLegal` with that origin and `Terms: true`.
+- `/imprint`, `/privacy`, `/terms` and the German aliases answer 302 with an absolute `Location`
+  on the landing host. The locale forms such as `/en/imprint` redirect there too.
+- Without `PUBLIC_SITE_URL` nothing is registered and the SPA fallback answers these paths. The
+  footer shows no legal link then either, see `web/AGENTS.md`.
+- The redirects sit outside `route`, since they need no session and no CSRF check. They are
+  registered before the method-less `/` fallback, which they must not conflict with.
+
 ## Closed registration
 
 - `Deps.RegistrationClosed` closes both ways in, `POST /api/v1/auth/signup` and a first sign-in
