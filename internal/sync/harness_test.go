@@ -27,6 +27,7 @@ type setup struct {
 	targetZone string
 	window     sync.Window
 	now        time.Time
+	recorder   sync.Recorder
 }
 
 // defaultSourceCaps is a provider that can do everything, so a test that
@@ -152,6 +153,7 @@ func newHarness(t *testing.T, cfg setup) *harness {
 		Binder:    binder,
 		Window:    cfg.window,
 		Now:       func() time.Time { return clock },
+		Recorder:  cfg.recorder,
 	})
 	if err != nil {
 		t.Fatalf("build engine: %v", err)

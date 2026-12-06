@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -28,6 +29,15 @@ import (
 // push notification having been delivered, which is what makes a pass
 // the floor under every edge rather than a repair for an unlucky one.
 func (e *Engine) Run(ctx context.Context, userID uuid.UUID) (Report, error) {
+	start := time.Now()
+
+	report, err := e.run(ctx, userID)
+	e.rec.Pass(err == nil, time.Since(start))
+
+	return report, err
+}
+
+func (e *Engine) run(ctx context.Context, userID uuid.UUID) (Report, error) {
 	var edges []storage.Edge
 
 	if err := e.scope.WithUser(ctx, userID, func(ctx context.Context) error {
@@ -72,6 +82,13 @@ func (e *Engine) Run(ctx context.Context, userID uuid.UUID) (Report, error) {
 //
 // The caller prevents two passes over one edge at the same time.
 func (e *Engine) RunEdge(ctx context.Context, edge storage.Edge) (Report, error) {
+	report, err := e.runEdge(ctx, edge)
+	e.countFailure(err)
+
+	return report, err
+}
+
+func (e *Engine) runEdge(ctx context.Context, edge storage.Edge) (Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
 
@@ -213,6 +230,13 @@ func (e *Engine) remove(ctx context.Context, edge storage.Edge, reason Reason) (
 // tearDown is the teardown itself, with the reason the caller is acting
 // for.
 func (e *Engine) tearDown(ctx context.Context, b Binding, reason Reason) (Report, error) {
+	report, err := e.dismantle(ctx, b, reason)
+	e.countChanges(report)
+
+	return report, err
+}
+
+func (e *Engine) dismantle(ctx context.Context, b Binding, reason Reason) (Report, error) {
 	mappings, err := e.listMappings(ctx, b)
 	if err != nil {
 		return Report{}, err
