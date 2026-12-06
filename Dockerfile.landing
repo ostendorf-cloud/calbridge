@@ -42,7 +42,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/calbridge-landing 
 
 # Same base image as the application's own runtime stage, for the same
 # reasons: no shell, no package manager, a minimal trust store for the
-# admin listener's own metrics scrape (no outbound call of its own
+# metrics listener's own metrics scrape (no outbound call of its own
 # today, kept anyway for consistency with the application's image).
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 

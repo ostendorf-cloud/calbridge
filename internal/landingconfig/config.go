@@ -26,12 +26,12 @@ import (
 type Config struct {
 	// ListenAddr is where the public handler listens.
 	ListenAddr string
-	// AdminListenAddr is the second, administrative listener govue's
+	// MetricsListenAddr is the second listener govue's
 	// httpserver.RunMetrics serves alongside ListenAddr: liveness,
 	// readiness and metrics live there and nowhere on ListenAddr. See
-	// internal/config.Config.AdminListenAddr for the full reasoning,
+	// internal/config.Config.MetricsListenAddr for the full reasoning,
 	// reproduced here unchanged.
-	AdminListenAddr string
+	MetricsListenAddr string
 	// DrainDelay mirrors internal/config.Config.DrainDelay: how long
 	// httpserver.Serve waits after the health registry starts draining
 	// before either listener stops accepting new connections.
@@ -74,8 +74,8 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		ListenAddr:      l.String("LISTEN_ADDR", ":8080"),
-		AdminListenAddr: l.String("ADMIN_LISTEN_ADDR", ":8081"),
+		ListenAddr:        l.String("LISTEN_ADDR", ":8080"),
+		MetricsListenAddr: l.String("METRICS_LISTEN_ADDR", ":8081"),
 	}
 
 	cfg.DrainDelay = l.Duration("DRAIN_DELAY", httpserver.DefaultDrainDelay, time.Second, 5*time.Minute)

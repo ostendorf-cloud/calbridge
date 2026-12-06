@@ -42,8 +42,8 @@ const (
 type Config struct {
 	// ListenAddr is where the MCP endpoint listens.
 	ListenAddr string
-	// AdminListenAddr serves liveness, readiness and metrics.
-	AdminListenAddr string
+	// MetricsListenAddr serves liveness, readiness and metrics.
+	MetricsListenAddr string
 	// DrainDelay is the wait between readiness failing and the listeners
 	// closing. See internal/config.Config.DrainDelay.
 	DrainDelay time.Duration
@@ -93,8 +93,8 @@ func Load(getenv func(string) string) (Config, error) {
 	var problems []error
 
 	cfg := Config{
-		ListenAddr:      l.String("LISTEN_ADDR", ":8080"),
-		AdminListenAddr: l.String("ADMIN_LISTEN_ADDR", ":8081"),
+		ListenAddr:        l.String("LISTEN_ADDR", ":8080"),
+		MetricsListenAddr: l.String("METRICS_LISTEN_ADDR", ":8081"),
 	}
 
 	cfg.DrainDelay = l.Duration("DRAIN_DELAY", httpserver.DefaultDrainDelay, time.Second, 5*time.Minute)

@@ -75,9 +75,9 @@ func run() error {
 	healthRegistry := health.New()
 	metricsRegistry := metrics.NewRegistry()
 
-	adminMux := http.NewServeMux()
-	healthRegistry.Handle(adminMux)
-	adminMux.Handle("GET /metrics", metrics.Handler(metricsRegistry))
+	metricsMux := http.NewServeMux()
+	healthRegistry.Handle(metricsMux)
+	metricsMux.Handle("GET /metrics", metrics.Handler(metricsRegistry))
 
 	// The HTTP metrics wrap the mux itself, so they read the route pattern
 	// the mux matched, never the raw path.
@@ -90,7 +90,7 @@ func run() error {
 		DrainDelay:     cfg.DrainDelay,
 		BeforeShutdown: healthRegistry.Drain,
 	}, httpserver.MetricsConfig{
-		Addr:    cfg.AdminListenAddr,
-		Handler: adminMux,
+		Addr:    cfg.MetricsListenAddr,
+		Handler: metricsMux,
 	})
 }

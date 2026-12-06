@@ -55,8 +55,8 @@ func TestLoad(t *testing.T) {
 		if cfg.ListenAddr != ":8080" {
 			t.Errorf("ListenAddr = %q, want default :8080", cfg.ListenAddr)
 		}
-		if cfg.AdminListenAddr != ":8081" {
-			t.Errorf("AdminListenAddr = %q, want default :8081", cfg.AdminListenAddr)
+		if cfg.MetricsListenAddr != ":8081" {
+			t.Errorf("MetricsListenAddr = %q, want default :8081", cfg.MetricsListenAddr)
 		}
 		if cfg.DrainDelay != 2*time.Second {
 			t.Errorf("DrainDelay = %v, want default 2s", cfg.DrainDelay)
@@ -100,15 +100,15 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("admin listen addr override", func(t *testing.T) {
+	t.Run("metrics listen addr override", func(t *testing.T) {
 		t.Parallel()
 
-		cfg, err := Load(validEnv(map[string]string{"ADMIN_LISTEN_ADDR": ":9091"}))
+		cfg, err := Load(validEnv(map[string]string{"METRICS_LISTEN_ADDR": ":9091"}))
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
 		}
-		if cfg.AdminListenAddr != ":9091" {
-			t.Errorf("AdminListenAddr = %q, want :9091", cfg.AdminListenAddr)
+		if cfg.MetricsListenAddr != ":9091" {
+			t.Errorf("MetricsListenAddr = %q, want :9091", cfg.MetricsListenAddr)
 		}
 	})
 

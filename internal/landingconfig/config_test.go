@@ -46,8 +46,8 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	if cfg.ListenAddr != ":8080" {
 		t.Errorf("ListenAddr = %q, want %q", cfg.ListenAddr, ":8080")
 	}
-	if cfg.AdminListenAddr != ":8081" {
-		t.Errorf("AdminListenAddr = %q, want %q", cfg.AdminListenAddr, ":8081")
+	if cfg.MetricsListenAddr != ":8081" {
+		t.Errorf("MetricsListenAddr = %q, want %q", cfg.MetricsListenAddr, ":8081")
 	}
 	if cfg.AppURL != "https://app.calbridge.example" {
 		t.Errorf("AppURL = %q, want %q", cfg.AppURL, "https://app.calbridge.example")
