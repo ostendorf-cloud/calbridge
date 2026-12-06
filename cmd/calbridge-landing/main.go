@@ -73,7 +73,7 @@ func run() error {
 		return fmt.Errorf("calbridge-landing: build http handler: %w", err)
 	}
 
-	return httpserver.RunAdmin(ctx, httpserver.Config{
+	return httpserver.RunMetrics(ctx, httpserver.Config{
 		Addr:       cfg.ListenAddr,
 		Handler:    handlers.Public,
 		Logger:     logger,
@@ -82,7 +82,7 @@ func run() error {
 		// a load balancer stop sending new requests before either
 		// listener stops accepting connections; see health.Registry.Drain.
 		BeforeShutdown: healthRegistry.Drain,
-	}, httpserver.AdminConfig{
+	}, httpserver.MetricsConfig{
 		Addr:    cfg.AdminListenAddr,
 		Handler: handlers.Admin,
 	})

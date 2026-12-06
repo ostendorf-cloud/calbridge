@@ -137,7 +137,7 @@ type Config struct {
 	// listens.
 	ListenAddr string
 	// AdminListenAddr is the second, administrative listener govue's
-	// httpserver.RunAdmin serves alongside ListenAddr. Liveness,
+	// httpserver.RunMetrics serves alongside ListenAddr. Liveness,
 	// readiness and metrics are served there and nowhere on ListenAddr,
 	// so nothing routed through ListenAddr's Ingress or HTTPRoute ever
 	// reaches them.

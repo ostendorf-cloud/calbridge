@@ -51,7 +51,7 @@ service:
   # port; see adminPort below.
   port: 8080
   # The second, administrative container port cmd/calbridge listens on
-  # through govue's httpserver.RunAdmin: liveness, readiness and metrics
+  # through govue's httpserver.RunMetrics: liveness, readiness and metrics
   # live here, nowhere on port above. Must match the port encoded in
   # config.adminListenAddr (default ":8081" for both).
   #
