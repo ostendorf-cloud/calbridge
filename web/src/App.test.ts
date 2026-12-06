@@ -55,11 +55,11 @@ describe('App', () => {
     expect(hrefs).not.toContain('https://calbridge.example.org/en/agreement')
   })
 
-  it('renders no footer without a public site', async () => {
+  it('renders the footer without legal links when no public site is set', async () => {
     setPublicSiteUrlMeta('')
     await renderApp()
 
-    expect(screen.queryByRole('contentinfo')).toBeNull()
+    expect(screen.getByRole('contentinfo')).toBeVisible()
     const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(hrefs).toEqual(['#main'])
   })

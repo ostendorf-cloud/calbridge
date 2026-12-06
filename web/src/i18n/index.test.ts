@@ -1,9 +1,36 @@
 // Copyright 2026 Simon Ostendorf
 // SPDX-License-Identifier: Elastic-2.0
 
+import { GovueFooter } from '@ostendorf-cloud/govue'
+import { render, screen } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
-import { detectPreferredLocale, isLocale, readStoredLocale } from './index'
+import {
+  createAppGovue,
+  createAppI18n,
+  detectPreferredLocale,
+  isLocale,
+  readStoredLocale,
+} from './index'
+
+describe('createAppGovue', () => {
+  it.each([
+    ['de', 'Nutzungsbedingungen'],
+    ['en', 'Terms of use'],
+  ] as const)('labels the footer terms link in %s with the app text, not AGB', (locale, label) => {
+    const i18n = createAppI18n(locale)
+    const govue = createAppGovue(i18n)
+
+    render(GovueFooter, {
+      props: { legal: ['terms'], legalOrigin: 'https://calbridge.example.org' },
+      global: { plugins: [i18n, govue] },
+    })
+
+    const link = screen.getByRole('link', { name: label })
+    expect(link).toHaveAttribute('href', `https://calbridge.example.org/${locale}/terms`)
+    expect(screen.queryByText('AGB')).toBeNull()
+  })
+})
 
 describe('isLocale', () => {
   it('accepts a supported locale', () => {
