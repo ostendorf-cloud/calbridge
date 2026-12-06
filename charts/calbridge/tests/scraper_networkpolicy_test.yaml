@@ -1,6 +1,6 @@
 suite: NetworkPolicy scraper rule
 # While metrics.serviceMonitor.enabled, each workload's NetworkPolicy gets one more ingress rule: the
-# admin port, from that workload's networkPolicy.scraper.from, built by the library's scraperRule
+# metrics port, from that workload's networkPolicy.scraper.from, built by the library's scraperRule
 # helper. The helper fails on an empty list. By default no rule renders, so a default install does
 # not change.
 templates:
@@ -47,7 +47,7 @@ tests:
       - notExists:
           path: spec.ingress
 
-  - it: admits the admin port of the application from the default scraper namespace
+  - it: admits the metrics port of the application from the default scraper namespace
     template: templates/networkpolicy.yaml
     set:
       metrics:
@@ -68,7 +68,7 @@ tests:
               - protocol: TCP
                 port: 8081
 
-  - it: admits the admin port of the landing server from the default scraper namespace
+  - it: admits the metrics port of the landing server from the default scraper namespace
     template: templates/landing-networkpolicy.yaml
     set:
       metrics:
@@ -89,7 +89,7 @@ tests:
               - protocol: TCP
                 port: 8081
 
-  - it: admits the admin port of the MCP server from the default scraper namespace
+  - it: admits the metrics port of the MCP server from the default scraper namespace
     template: templates/mcp-networkpolicy.yaml
     set:
       metrics:
@@ -110,25 +110,25 @@ tests:
               - protocol: TCP
                 port: 8081
 
-  - it: follows the admin port of each Service
+  - it: follows the metrics port of each workload
     set:
       metrics:
         serviceMonitor:
           enabled: true
       service:
-        adminPort: 9001
+        metricsPort: 9001
       config:
-        adminListenAddr: ":9001"
+        metricsListenAddr: ":9001"
       landing:
         service:
-          adminPort: 9002
+          metricsPort: 9002
         config:
-          adminListenAddr: ":9002"
+          metricsListenAddr: ":9002"
       mcp:
         service:
-          adminPort: 9003
+          metricsPort: 9003
         config:
-          adminListenAddr: ":9003"
+          metricsListenAddr: ":9003"
     asserts:
       - equal:
           path: spec.ingress[0].ports[0].port

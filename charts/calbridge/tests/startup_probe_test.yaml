@@ -21,14 +21,14 @@ set:
   startupProbe:
     enabled: true
 tests:
-  - it: renders a startup probe against the admin port on the right path
+  - it: renders a startup probe against the metrics port on the right path
     asserts:
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet.path
           value: /healthz
       - equal:
           path: spec.template.spec.containers[0].startupProbe.httpGet.port
-          value: admin
+          value: metrics
       - equal:
           path: spec.template.spec.containers[0].startupProbe.periodSeconds
           value: 5

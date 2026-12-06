@@ -103,7 +103,7 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
-            name: ADMIN_LISTEN_ADDR
+            name: METRICS_LISTEN_ADDR
             value: ":8081"
       - contains:
           path: spec.template.spec.containers[0].env
@@ -263,7 +263,7 @@ tests:
           path: spec.template.spec.automountServiceAccountToken
           value: false
 
-  - it: has liveness and readiness probes on the admin port and no startup probe
+  - it: has liveness and readiness probes on the metrics port and no startup probe
     template: templates/mcp-deployment.yaml
     asserts:
       - notExists:
@@ -273,15 +273,15 @@ tests:
           value: /healthz
       - equal:
           path: spec.template.spec.containers[0].livenessProbe.httpGet.port
-          value: admin
+          value: metrics
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /readyz
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.port
-          value: admin
+          value: metrics
 
-  - it: has both the public and the admin container port
+  - it: has both the public and the metrics container port
     template: templates/mcp-deployment.yaml
     asserts:
       - contains:
@@ -293,6 +293,6 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].ports
           content:
-            name: admin
+            name: metrics
             containerPort: 8081
             protocol: TCP

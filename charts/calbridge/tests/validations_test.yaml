@@ -40,14 +40,14 @@ tests:
             config.listenAddr (:9000) and service.port (8080) disagree on the port: both
             must name the same container port.
 
-  - it: fails the render when config.adminListenAddr and service.adminPort disagree
+  - it: fails the render when config.metricsListenAddr and service.metricsPort disagree
     set:
       config:
-        adminListenAddr: ":9001"
+        metricsListenAddr: ":9001"
     asserts:
       - failedTemplate:
           errorMessage: >-
-            config.adminListenAddr (:9001) and service.adminPort (8081) disagree on the
+            config.metricsListenAddr (:9001) and service.metricsPort (8081) disagree on the
             port: both must name the same container port.
 
   - it: renders fine when every listen address matches its service port
@@ -123,15 +123,15 @@ tests:
             landing.config.listenAddr (:9000) and landing.service.port (8080) disagree on
             the port: both must name the same container port.
 
-  - it: fails the render when landing.config.adminListenAddr and landing.service.adminPort disagree
+  - it: fails the render when landing.config.metricsListenAddr and landing.service.metricsPort disagree
     set:
       landing:
         config:
-          adminListenAddr: ":9001"
+          metricsListenAddr: ":9001"
     asserts:
       - failedTemplate:
           errorMessage: >-
-            landing.config.adminListenAddr (:9001) and landing.service.adminPort (8081)
+            landing.config.metricsListenAddr (:9001) and landing.service.metricsPort (8081)
             disagree on the port: both must name the same container port.
 
   - it: renders fine when every landing listen address matches its service port
@@ -181,15 +181,15 @@ tests:
             mcp.config.listenAddr (:9000) and mcp.service.port (8080) disagree on the port:
             both must name the same container port.
 
-  - it: fails the render when mcp.config.adminListenAddr and mcp.service.adminPort disagree
+  - it: fails the render when mcp.config.metricsListenAddr and mcp.service.metricsPort disagree
     set:
       mcp:
         config:
-          adminListenAddr: ":9001"
+          metricsListenAddr: ":9001"
     asserts:
       - failedTemplate:
           errorMessage: >-
-            mcp.config.adminListenAddr (:9001) and mcp.service.adminPort (8081) disagree on
+            mcp.config.metricsListenAddr (:9001) and mcp.service.metricsPort (8081) disagree on
             the port: both must name the same container port.
 
   - it: renders fine when every mcp listen address matches its service port
