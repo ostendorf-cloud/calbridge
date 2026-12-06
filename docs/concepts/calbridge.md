@@ -153,6 +153,32 @@ Selective calendar mirroring across providers, one detail level per edge.
   that names the token. See `docs/adr/0004-the-mcp-server-shares-the-graph-rules-and-starts-with-api-tokens.md`
   and `docs/calbridge-mcp.md`.
 
+### Metrics
+
+- The admin port serves Prometheus metrics. The names follow `calbridge_<noun>_<verb>_total`.
+- A label is a fixed enum. It is never a user, a calendar, an event, an account, an address, a
+  path or the text of an error.
+- The main service and the MCP server also serve govue's HTTP metrics, labelled by route pattern.
+- The sync metrics:
+
+  | Metric | Label | Values |
+  | --- | --- | --- |
+  | `calbridge_sync_passes_total` | `result` | `ok`, `error` |
+  | `calbridge_sync_pass_duration_seconds` | none | none |
+  | `calbridge_sync_changes_total` | `action` | `create`, `update`, `delete` |
+  | `calbridge_provider_errors_total` | `class` | `credential`, `network`, `data`, `config`, `other` |
+
+- A pass is one run over the edges of one user. The duration is a histogram of that run.
+- A change counts when the engine wrote one. The action `none` is never counted.
+- A provider error counts once per failed pass over an edge. The class comes from `provider.Reason`:
+  - `credential` for `credential_refused`, `credential_missing` and `credential_for_another_provider`.
+  - `network` for `network` and `timeout`.
+  - `data` for `unknown_calendar`, `unknown_event`, `sync_token_invalid`, `invalid_event` and
+    `invalid_change`.
+  - `config` for `unsupported` and `unknown_provider`.
+  - `other` for `unclassified` and `canceled`. It also holds an edge failure no provider caused.
+- Neither reason set is a label, because `sync.Reason` has 16 values and `provider.Reason` 14.
+
 ## Alternatives
 
 - Managed sync providers such as Nylas or Cronofy: fastest to integrate, but every event passes a

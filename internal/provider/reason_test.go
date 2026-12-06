@@ -58,3 +58,51 @@ func TestReason(t *testing.T) {
 		})
 	}
 }
+
+func TestClassOf(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		reason string
+		want   string
+	}{
+		{provider.ReasonCredentialRefused, provider.ClassCredential},
+		{provider.ReasonCredentialMissing, provider.ClassCredential},
+		{provider.ReasonCredentialOther, provider.ClassCredential},
+		{provider.ReasonNetwork, provider.ClassNetwork},
+		{provider.ReasonTimeout, provider.ClassNetwork},
+		{provider.ReasonUnknownCalendar, provider.ClassData},
+		{provider.ReasonUnknownEvent, provider.ClassData},
+		{provider.ReasonSyncTokenInvalid, provider.ClassData},
+		{provider.ReasonInvalidEvent, provider.ClassData},
+		{provider.ReasonInvalidChange, provider.ClassData},
+		{provider.ReasonUnsupported, provider.ClassConfig},
+		{provider.ReasonUnknownProvider, provider.ClassConfig},
+		{provider.ReasonUnclassified, provider.ClassOther},
+		{provider.ReasonCanceled, provider.ClassOther},
+		{"grant_missing", provider.ClassOther},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.reason, func(t *testing.T) {
+			t.Parallel()
+
+			if got := provider.ClassOf(tt.reason); got != tt.want {
+				t.Errorf("ClassOf(%q) = %q, want %q", tt.reason, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClass(t *testing.T) {
+	t.Parallel()
+
+	wrapped := fmt.Errorf("list calendars: %w", provider.ErrCredentialRejected)
+	if got := provider.Class(wrapped); got != provider.ClassCredential {
+		t.Errorf("Class(wrapped refusal) = %q, want %q", got, provider.ClassCredential)
+	}
+
+	if got := provider.Class(errors.New("the credential was refused")); got != provider.ClassOther {
+		t.Errorf("Class(text only) = %q, want %q", got, provider.ClassOther)
+	}
+}

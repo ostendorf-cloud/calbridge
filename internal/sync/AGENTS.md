@@ -35,6 +35,14 @@ It is the only package meant to know what a detail level means.
   credential belongs to. The error `Run` returns names no edge.
 - A caller never copies the grant decision or the teardown. It calls `Run` or `RunEdge`.
 
+## Metrics
+
+- `Options.Recorder` receives the pass result and duration, each applied change and each failed
+  edge pass by `provider.Class`. The package imports no Prometheus. `internal/syncmetrics`
+  implements it.
+- A recorded value is a fixed word, never an id or error text. `docs/concepts/calbridge.md` lists
+  the metrics.
+
 ## The one edit not overwritten
 
 - A single overridden occurrence in a target that keeps its overrides inside the master's own

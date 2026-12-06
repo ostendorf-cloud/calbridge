@@ -33,6 +33,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/storage"
 	"github.com/ostendorf-cloud/calbridge/internal/storage/postgres"
 	"github.com/ostendorf-cloud/calbridge/internal/sync"
+	"github.com/ostendorf-cloud/calbridge/internal/syncmetrics"
 )
 
 func main() {
@@ -119,7 +120,7 @@ func run() error {
 		microsoft.ID: graphPush.Pusher,
 	})
 
-	mirrorService, err = newMirror(store, cfg, logger, conns, pusher, rotator)
+	mirrorService, err = newMirror(store, cfg, logger, conns, pusher, rotator, syncmetrics.New(metricsRegistry))
 	if err != nil {
 		return err
 	}
@@ -245,6 +246,7 @@ func newMirror(
 	conns connectors,
 	pusher mirror.Pusher,
 	rotator *credentialRotator,
+	recorder sync.Recorder,
 ) (*mirror.Service, error) {
 	registry := provider.NewRegistry()
 
@@ -287,6 +289,7 @@ func newMirror(
 		Mappings:  store.EventMappings(),
 		Binder:    binder,
 		Logger:    logger,
+		Recorder:  recorder,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("calbridge: build the sync engine: %w", err)

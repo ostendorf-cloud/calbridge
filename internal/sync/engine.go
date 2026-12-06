@@ -176,6 +176,9 @@ type Options struct {
 	// Logger receives the degradations a pass survives. The zero value
 	// discards them.
 	Logger *slog.Logger
+	// Recorder receives the counts and timings of the passes. The zero
+	// value discards them.
+	Recorder Recorder
 }
 
 // DefaultEdgeTimeout is the bound on one edge's pass where Options names
@@ -196,6 +199,7 @@ type Engine struct {
 	now       func() time.Time
 	timeout   time.Duration
 	log       *slog.Logger
+	rec       Recorder
 }
 
 // New builds an engine, reporting every missing dependency at once rather
@@ -241,6 +245,10 @@ func New(opts Options) (*Engine, error) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
+	rec := opts.Recorder
+	if rec == nil {
+		rec = discardRecorder{}
+	}
 
 	return &Engine{
 		scope:     opts.Scope,
@@ -253,6 +261,7 @@ func New(opts Options) (*Engine, error) {
 		now:       now,
 		timeout:   timeout,
 		log:       logger,
+		rec:       rec,
 	}, nil
 }
 
@@ -261,6 +270,13 @@ func New(opts Options) (*Engine, error) {
 // which sees the whole calendar and can repair what a single change
 // cannot.
 func (e *Engine) Apply(ctx context.Context, b Binding, change provider.Change) (Report, error) {
+	report, err := e.apply(ctx, b, change)
+	e.countChanges(report)
+
+	return report, err
+}
+
+func (e *Engine) apply(ctx context.Context, b Binding, change provider.Change) (Report, error) {
 	if err := b.validate(); err != nil {
 		return Report{}, err
 	}
@@ -381,6 +397,13 @@ func (e *Engine) pass() *pass {
 // whose source is gone, and removes the marked events in the target that
 // no mapping row claims.
 func (e *Engine) Reconcile(ctx context.Context, b Binding) (Report, error) {
+	report, err := e.reconcile(ctx, b)
+	e.countChanges(report)
+
+	return report, err
+}
+
+func (e *Engine) reconcile(ctx context.Context, b Binding) (Report, error) {
 	if err := b.validate(); err != nil {
 		return Report{}, err
 	}
