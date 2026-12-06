@@ -147,7 +147,8 @@ What the code does not do yet, on purpose.
   password.
 - Removing the last identity is refused for such an account in any case, so the gap only
   blocks the removal of a spare one.
-- No second proof route exists yet, for example signing in again at the provider.
+- No second proof route exists yet, for example signing in again at the provider. Issue #173
+  tracks it.
 
 ## govue's account page contract suite does not run yet
 
@@ -155,3 +156,4 @@ What the code does not do yet, on purpose.
   satisfy because it has no account deletion queue. The page is tested through
   `internal/httpapi`'s own tests meanwhile.
 - The call follows once govue releases an entry point that runs the identity checks alone.
+  Issue #172 tracks it.
