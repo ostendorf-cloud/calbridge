@@ -66,7 +66,7 @@ func testProviders(t *testing.T, ids ...storage.IdentityProvider) *auth.Provider
 				Issuer:       fakeIssuer(t),
 				ClientID:     "a-client-id",
 				ClientSecret: "a-client-secret",
-				RedirectURL:  "https://calbridge.example.com" + httpapi.ProviderCallbackPath(string(id)),
+				RedirectURL:  "https://calbridge.example.com" + oidc.CallbackPath(string(id)),
 			},
 		}
 
@@ -206,21 +206,31 @@ func TestProviderLoginRedirectsAskingForIdentityScopesOnly(t *testing.T) {
 // TestAnUnconfiguredProviderHasNoRoutes: nothing is mounted for a
 // provider a deployment did not configure, so a request for one falls
 // through to the API's own 404 rather than reaching a half-built
-// handler.
+// handler. The account page needs a provider as well.
 func TestAnUnconfiguredProviderHasNoRoutes(t *testing.T) {
 	t.Parallel()
 
 	client, baseURL := testClient(t, buildTestHandlers(t, nil))
 
-	for _, path := range []string{
-		httpapi.ProviderLoginPath("google"),
-		httpapi.ProviderCallbackPath("google"),
-		httpapi.ProviderLoginPath("dropbox"),
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, httpapi.ProviderLoginPath("google")},
+		{http.MethodGet, httpapi.ProviderLoginPath("dropbox")},
+		{http.MethodGet, "/api/v1/account/info"},
+		{http.MethodPost, "/api/v1/account/oidc/link"},
+		{http.MethodPost, "/api/v1/account/oidc/unlink"},
 	} {
-		resp := do(t, client, http.MethodGet, baseURL+path, "", "")
+		resp := do(t, client, route.method, baseURL+route.path, "{}", "")
 		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusNotFound)
+			t.Errorf("%s %s status = %d, want %d", route.method, route.path, resp.StatusCode, http.StatusNotFound)
 		}
+	}
+
+	// The callback sits outside /api, so an unmounted one is the SPA shell
+	// and never a provider handler's redirect or refusal.
+	resp := do(t, client, http.MethodGet, baseURL+oidc.CallbackPath("google"), "", "")
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("GET %s = %d %q, want the SPA shell", oidc.CallbackPath("google"),
+			resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 }
 

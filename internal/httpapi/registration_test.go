@@ -265,7 +265,7 @@ func TestAProviderCallbackOnAClosedInstanceIsAnswered403AndCreatesNoAccount(t *t
 					Issuer:       issuer,
 					ClientID:     "a-client-id",
 					ClientSecret: "a-client-secret",
-					RedirectURL:  "https://calbridge.example.com" + httpapi.ProviderCallbackPath("google"),
+					RedirectURL:  "https://calbridge.example.com" + oidc.CallbackPath("google"),
 				},
 			}})
 			if err != nil {
@@ -302,7 +302,7 @@ func TestAProviderCallbackOnAClosedInstanceIsAnswered403AndCreatesNoAccount(t *t
 
 			setToken(signIDToken(t, issuer, "a-client-id", "google-subject-1", "person@example.com", target.Query().Get("nonce")))
 
-			callback := httpapi.ProviderCallbackPath("google") + "?" +
+			callback := oidc.CallbackPath("google") + "?" +
 				url.Values{"state": {target.Query().Get("state")}, "code": {"an-authorization-code"}}.Encode()
 
 			resp := do(t, client, http.MethodGet, server.URL+callback, "", "")

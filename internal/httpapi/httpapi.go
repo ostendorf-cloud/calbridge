@@ -95,7 +95,10 @@
 //	DELETE /api/v1/me                               deletes the account and everything it owns
 //	GET    /api/v1/auth/providers                   the sign-in providers this deployment configured
 //	GET    /api/v1/auth/providers/{provider}/login     starts a provider sign-in
-//	GET    /api/v1/auth/providers/{provider}/callback  finishes one and starts the session
+//	GET    /login/{provider}/callback               finishes a sign-in or a link, by the signed login
+//	GET    /api/v1/account/info                     the account page: password set, providers, linked identities
+//	POST   /api/v1/account/oidc/link                answers the provider address that links an identity
+//	POST   /api/v1/account/oidc/unlink              removes a linked identity, with the current password
 //	GET    /api/v1/graph                            the whole sync graph: accounts, calendars, edges, grants, presets
 //	POST   /api/v1/edges                            draws one edge, into an existing target or one calbridge creates
 //	PATCH  /api/v1/edges/{id}                       changes an edge's detail level
@@ -155,11 +158,26 @@
 // says where the person decides: GET /api/v1/auth/providers carries the
 // identity_only flag the UI renders that from.
 //
-// ProviderLoginPath and ProviderCallbackPath below are the two routes
+// ProviderLoginPath and govue's oidc.CallbackPath are the two routes
 // mounted per configured provider. The callback path is also what
-// cmd/calbridge's main builds each provider's redirect URL from, rather
-// than a second spelling of the same path in configuration that could
-// drift from the route actually mounted here.
+// oidc.LoadConfigs builds each provider's redirect URL from, rather than
+// a second spelling of the same path that could drift from the route
+// actually mounted here.
+//
+// One callback serves two flows. The signed login cookie says whether
+// the login was started to sign in or, from the account page, to link an
+// identity to the account in session, and the callback hands it to that
+// flow alone. Each side refuses a login of the other kind again, so a
+// link never starts a session and a sign-in never links.
+//
+// # Account page
+//
+// The account routes are govue's account/page with OIDC as its only
+// control, mounted when a provider is configured. They need a session
+// and spend the CSRF token. An unlink checks the current password
+// through govue's own hasher, so the route holds internal/auth's hash
+// slot for the whole request: at most one Argon2id block stays live
+// across both hashers, and a busy slot answers 503.
 package httpapi
 
 import (
@@ -174,6 +192,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/ostendorf-cloud/govue/account/page"
 	"github.com/ostendorf-cloud/govue/api"
 	"github.com/ostendorf-cloud/govue/clientip"
 	"github.com/ostendorf-cloud/govue/csrf"
@@ -181,6 +200,7 @@ import (
 	"github.com/ostendorf-cloud/govue/language"
 	"github.com/ostendorf-cloud/govue/metrics"
 	"github.com/ostendorf-cloud/govue/middleware"
+	"github.com/ostendorf-cloud/govue/oidc"
 	"github.com/ostendorf-cloud/govue/ratelimit"
 	"github.com/ostendorf-cloud/govue/session"
 
@@ -237,18 +257,13 @@ const maxRateLimitKeys = 100_000
 // mistake, not a value to run with anyway.
 const csrfKeyBytes = session.MinKeyBytes
 
-// ProviderLoginPath and ProviderCallbackPath are the two routes a
-// configured sign-in provider is mounted at. cmd/calbridge's main builds
-// each provider's registered redirect URL from ProviderCallbackPath, so
-// the URL a provider is told to come back to and the route that answers
-// it can never drift apart.
+// ProviderLoginPath is where a sign-in at a configured provider starts.
+// The provider sends the browser back to govue's oidc.CallbackPath, the
+// path oidc.LoadConfigs builds each redirect URL from, so the URL a
+// provider is told to come back to and the route that answers it can
+// never drift apart.
 func ProviderLoginPath(providerID string) string {
 	return apiPathPrefix + "v1/auth/providers/" + providerID + "/login"
-}
-
-// ProviderCallbackPath is where a provider sends the browser back to.
-func ProviderCallbackPath(providerID string) string {
-	return apiPathPrefix + "v1/auth/providers/" + providerID + "/callback"
 }
 
 // Store is what this package needs from a storage backend. It is
@@ -353,7 +368,8 @@ type Deps struct {
 	// configured, already built by main from config.Config.OIDCProviders.
 	// Nil or empty is a deployment offering local accounts only, which
 	// is a supported shape, not a misconfiguration. Each one is mounted
-	// at ProviderLoginPath and ProviderCallbackPath for its own name.
+	// at ProviderLoginPath and oidc.CallbackPath for its own name, and any
+	// one of them mounts the account page routes.
 	AuthProviders *auth.Providers
 
 	// RegistrationClosed mirrors config.Config.RegistrationClosed. False,
@@ -554,7 +570,10 @@ func NewHandler(d Deps) (Handlers, error) {
 		a.now = time.Now
 	}
 
-	var providerHandlers *auth.ProviderHandlers
+	var (
+		providerHandlers *auth.ProviderHandlers
+		accountPage      *page.Handlers
+	)
 
 	if d.AuthProviders.Len() > 0 {
 		handlers, err := auth.NewProviderHandlers(d.AuthProviders, auth.ProviderHandlerConfig{
@@ -575,6 +594,11 @@ func NewHandler(d Deps) (Handlers, error) {
 		}
 
 		providerHandlers = handlers
+
+		accountPage, err = newAccountPage(d, sessions, logins)
+		if err != nil {
+			return Handlers{}, fmt.Errorf("httpapi: build handler: %w", err)
+		}
 	}
 
 	a.providers = d.AuthProviders.Info()
@@ -667,10 +691,24 @@ func NewHandler(d Deps) (Handlers, error) {
 	// than behind a single {provider} wildcard: a path segment that
 	// reaches a handler before anything has checked it is one more thing
 	// to validate, and an unconfigured provider answers with the SPA's
-	// own JSON 404 for free this way.
+	// own JSON 404 for free this way. The callback serves the sign-in and
+	// the account page's link finish; see providerCallback.
 	for _, name := range d.AuthProviders.Names() {
 		mux.Handle("GET "+ProviderLoginPath(name), openRoute(providerHandlers.Login(name)))
-		mux.Handle("GET "+ProviderCallbackPath(name), openRoute(providerHandlers.Callback(name)))
+		mux.Handle("GET "+oidc.CallbackPath(name), openRoute(providerCallback(
+			logins,
+			providerHandlers.Callback(name),
+			accountPage.OIDCLinkSetHandlers().Callback(name),
+		)))
+	}
+
+	// The account page. Each route needs a session, so none spends the
+	// open routes' budget, and the protector guards the two unsafe ones.
+	// The unlink holds the hash slot; see holdHashSlot.
+	if accountPage != nil {
+		mux.Handle("GET "+accountInfoPath, route(accountPage.Info()))
+		mux.Handle("POST "+accountOIDCLinkPath, route(accountPage.OIDCLink()))
+		mux.Handle("POST "+accountOIDCUnlinkPath, route(a.holdHashSlot(accountPage.OIDCUnlink())))
 	}
 
 	// The connection routes. The callback is a top level navigation back
