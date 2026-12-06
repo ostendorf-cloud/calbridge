@@ -17,6 +17,6 @@ var (
 )
 
 // NewSPAHandler is exported to a test only: it lets the escaping of the
-// public site URL be tested on its own, with a value NewHandler refuses
+// public site and MCP URLs be tested on their own, with a value NewHandler refuses
 // because the legal redirects need a bare origin.
 var NewSPAHandler = newSPAHandler
