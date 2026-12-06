@@ -96,6 +96,64 @@ tests:
             name: MCP_PUBLIC_URL
             value: "https://mcp.example.org/mcp"
 
+  - it: skips a wildcard MCP ingress host for the next one
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: "*.example.org"
+              paths:
+                - path: /
+                  pathType: Prefix
+            - host: mcp.example.org
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: skips a wildcard MCP HTTPRoute hostname for the next one
+    set:
+      mcp:
+        enabled: true
+        httproute:
+          enabled: true
+          parentRefs:
+            - name: eg
+          hostnames:
+            - "*.example.org"
+            - mcp.example.org
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: "https://mcp.example.org/mcp"
+
+  - it: hands the application no MCP endpoint when every MCP host is a wildcard
+    set:
+      mcp:
+        enabled: true
+        ingress:
+          enabled: true
+          hosts:
+            - host: "*.example.org"
+              paths:
+                - path: /
+                  pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_PUBLIC_URL
+            value: ""
+
   - it: hands the application no MCP endpoint for an HTTPRoute with no hostname
     set:
       mcp:
@@ -135,6 +193,14 @@ tests:
     set:
       config:
         mcpPublicUrl: "https://agents.example.org/api"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/config/mcpPublicUrl'"
+
+  - it: fails schema validation for a configured MCP endpoint with a wildcard host
+    set:
+      config:
+        mcpPublicUrl: "https://*.example.org/mcp"
     asserts:
       - failedTemplate:
           errorPattern: "/config/mcpPublicUrl'"

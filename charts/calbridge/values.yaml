@@ -361,8 +361,9 @@ config:
   # it with the client configuration. Its path must be /mcp. Empty by
   # default, and then derived while mcp.enabled and an MCP route are on:
   # "https://<host>/mcp" from the first mcp.ingress.hosts entry, or from
-  # the first mcp.httproute.hostnames entry. Set it when the endpoint is
-  # reached another way. Empty after that hides the page's MCP section.
+  # the first mcp.httproute.hostnames entry. A wildcard host is skipped,
+  # and a value set here may not name one. Set it when the endpoint is reached
+  # another way. Empty after that hides the page's MCP section.
   mcpPublicUrl: ""
 
   # REGISTRATION_CLOSED: true refuses every new account, by password

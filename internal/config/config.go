@@ -735,6 +735,11 @@ func checkMCPPublicURL(mcpPublicURL string) error {
 		return errors.New("MCP_PUBLIC_URL: must not contain credentials")
 	}
 
+	// url.Parse accepts a wildcard host, but no client can reach one.
+	if strings.Contains(parsed.Host, "*") {
+		return errors.New("MCP_PUBLIC_URL: the host must not be a wildcard")
+	}
+
 	if strings.TrimSuffix(parsed.Path, "/") != mcpEndpointPath || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("MCP_PUBLIC_URL: %q must carry the path %s and nothing after it", mcpPublicURL, mcpEndpointPath)
 	}

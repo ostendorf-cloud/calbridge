@@ -943,6 +943,7 @@ func TestLoad(t *testing.T) {
 			"carries a fragment":                 "https://mcp.calbridge.example.com/mcp#tools",
 			"carries credentials":                "https://user:a-password@mcp.calbridge.example.com/mcp",
 			"carries credentials with no scheme": "user:a-password@mcp.calbridge.example.com/mcp",
+			"a wildcard host":                    "https://*.calbridge.example.com/mcp",
 		}
 
 		for name, value := range tests {
@@ -960,6 +961,21 @@ func TestLoad(t *testing.T) {
 					t.Errorf("error %q repeats the password out of the URL", err)
 				}
 			})
+		}
+	})
+
+	t.Run("mcp public url wildcard refusal names no value", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := Load(validEnv(map[string]string{"MCP_PUBLIC_URL": "https://*.calbridge.example.com/mcp"}))
+		if err == nil {
+			t.Fatal("Load() error = nil, want a refusal")
+		}
+		if !strings.Contains(err.Error(), "wildcard") {
+			t.Errorf("error %q does not name the wildcard", err)
+		}
+		if strings.Contains(err.Error(), "calbridge.example.com") {
+			t.Errorf("error %q repeats the value", err)
 		}
 	})
 }

@@ -213,6 +213,7 @@ if [ "$mode" = "lint" ]; then
     "metrics.serviceMonitor.enabled true with landing.networkPolicy.scraper.from empty"
     "metrics.serviceMonitor.enabled true with mcp.networkPolicy.scraper.from empty"
     "config.mcpPublicUrl with a path other than /mcp"
+    "config.mcpPublicUrl with a wildcard host"
   )
 
   fail_sets=(
@@ -268,6 +269,7 @@ if [ "$mode" = "lint" ]; then
     "${baseline},metrics.serviceMonitor.enabled=true,landing.networkPolicy.scraper.from=null"
     "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,mcp.networkPolicy.scraper.from=null"
     "${baseline},config.mcpPublicUrl=https://mcp.calbridge.example.org/api"
+    "${baseline},config.mcpPublicUrl=https://*.calbridge.example.org/mcp"
   )
 
   fail_messages=(
@@ -323,6 +325,7 @@ if [ "$mode" = "lint" ]; then
     "networkPolicy.scraper.from must name the scraper"
     "networkPolicy.scraper.from must name the scraper"
     "at '/config/mcpPublicUrl': 'https://mcp.calbridge.example.org/api' does not match pattern"
+    "at '/config/mcpPublicUrl': 'https://*.calbridge.example.org/mcp' does not match pattern"
   )
 
   for i in "${!fail_names[@]}"; do

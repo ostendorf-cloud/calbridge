@@ -648,8 +648,9 @@ Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
   listed. The default lists none.
 - The application's token page shows the endpoint a client connects to. The chart hands it the
   application as `MCP_PUBLIC_URL`, `https://<host>/mcp` from the first `mcp.ingress.hosts` entry
-  or the first `mcp.httproute.hostnames` entry. `config.mcpPublicUrl` overrides it, for an
-  endpoint reached another way. Its path must be `/mcp`. With neither, the page hides its MCP
+  or the first `mcp.httproute.hostnames` entry. A wildcard host is skipped for the next one.
+  `config.mcpPublicUrl` overrides it, for an endpoint reached another way. Its path must be
+  `/mcp`, and its host may not be a wildcard. With neither, the page hides its MCP
   section.
 
 ```sh
