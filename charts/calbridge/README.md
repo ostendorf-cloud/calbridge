@@ -401,15 +401,16 @@ installing an `HTTPRoute` that nothing ever attaches.
 ## Metrics and probes live on their own port
 
 `cmd/calbridge` runs two listeners, through govue's `httpserver.RunMetrics`: the public one,
-`config.listenAddr`/`service.port`, and a second, administrative one,
-`config.adminListenAddr`/`service.adminPort`, serving liveness, readiness and metrics. The
-`Service` exposes both, each as its own named port (`http` and `admin`); `templates/ingress.yaml`
-and `templates/httproute.yaml` both route only to `service.port`, never to `service.adminPort`,
-so a caller reaching this application through either still cannot scrape its metrics or poll its
-probes that way.
+`config.listenAddr`/`service.port`, and a second, metrics one,
+`config.metricsListenAddr`/`service.metricsPort`, serving liveness, readiness and metrics. Each
+workload has two Services. The main `Service` carries the `http` port only. A second one, named
+`<fullname>-metrics`, carries the `metrics` port only. It is always `ClusterIP` and not
+configurable. `templates/ingress.yaml` and `templates/httproute.yaml` both route only to
+`service.port`, never to `service.metricsPort`, so a caller reaching this application through
+either still cannot scrape its metrics or poll its probes that way.
 
-`config.listenAddr` must encode the same port as `service.port`, and `config.adminListenAddr` the
-same port as `service.adminPort`: the render fails with a readable message otherwise, rather than
+`config.listenAddr` must encode the same port as `service.port`, and `config.metricsListenAddr` the
+same port as `service.metricsPort`: the render fails with a readable message otherwise, rather than
 installing a Deployment whose probes and Service point at a port `cmd/calbridge` never listens
 on.
 
@@ -480,9 +481,10 @@ contract of the `ostendorf-netpol` library chart.
 | `templates/landing-servicemonitor.yaml` | The landing server's Service | While `metrics.serviceMonitor.enabled` |
 | `templates/mcp-servicemonitor.yaml` | The MCP server's Service | While `metrics.serviceMonitor.enabled` and `mcp.enabled` |
 
-- Each monitor selects its Service by the workload's selector labels and has one endpoint: the
-  Service port named `admin`, the path `/metrics`.
-- All three workloads serve `/metrics` on their admin port. The monitors carry no namespace, so
+- Each monitor selects its workload's metrics Service by the selector labels plus
+  `app.kubernetes.io/component: metrics`, which the main Service does not carry. It has one
+  endpoint: the Service port named `metrics`, the path `/metrics`.
+- All three workloads serve `/metrics` on their metrics port. The monitors carry no namespace, so
   Helm installs them into the release namespace.
 - `metrics.serviceMonitor.interval` is a Prometheus duration such as `30s`. Empty leaves the
   field out, so the scrape interval of the Prometheus applies.
@@ -491,8 +493,8 @@ contract of the `ostendorf-netpol` library chart.
   example `release: prometheus`.
 
 The scraper must also pass the `NetworkPolicy`. While `metrics.serviceMonitor.enabled` is `true`,
-each workload's policy gets one more ingress rule: its admin port (`service.adminPort`,
-`landing.service.adminPort`, `mcp.service.adminPort`) from the peers in `networkPolicy.scraper.from`,
+each workload's policy gets one more ingress rule: its metrics port (`service.metricsPort`,
+`landing.service.metricsPort`, `mcp.service.metricsPort`) from the peers in `networkPolicy.scraper.from`,
 `landing.networkPolicy.scraper.from` or `mcp.networkPolicy.scraper.from`. The rule comes from
 `ostendorf-netpol.scraperRule`, which fails the render on an empty peer list. With the switch off,
 no rule renders, so a default install is unchanged. The default peer, every pod of the namespace
@@ -522,7 +524,7 @@ Ingress:
   controller's pods or turn that workload's `networkPolicy.enabled` off.
 - `from` takes the peers Kubernetes defines: `namespaceSelector`, `podSelector` or `ipBlock`.
   Put the namespace and the pod selector in one peer to require both.
-- The admin port gets a rule only while `metrics.serviceMonitor.enabled` is `true`: it admits the
+- The metrics port gets a rule only while `metrics.serviceMonitor.enabled` is `true`: it admits the
   peers in `networkPolicy.scraper.from`. See "ServiceMonitor" above. The kubelet's liveness and
   readiness probes are not subject to a `NetworkPolicy` on the node that runs the pod.
 
@@ -606,7 +608,7 @@ helm install calbridge charts/calbridge \
 ```
 
 `landing.config.listenAddr` must encode the same port as `landing.service.port`,
-and `landing.config.adminListenAddr` the same port as `landing.service.adminPort`,
+and `landing.config.metricsListenAddr` the same port as `landing.service.metricsPort`,
 for the same reason the application's own "Metrics and probes live on their own
 port" section gives; the render fails with a readable message otherwise.
 
@@ -655,8 +657,8 @@ Protocol server for the calendar graph. See `docs/calbridge-mcp.md`. It renders
   boundary, even though no tool reads one.
 - `mcp.ingress.enabled` and `mcp.httproute.enabled` are mutually exclusive and off by default,
   exactly like the application's own pair. The endpoint is `POST /mcp`.
-- `mcp.config.listenAddr` and `mcp.config.adminListenAddr` must encode the same ports as
-  `mcp.service.port` and `mcp.service.adminPort`. The render fails otherwise.
+- `mcp.config.listenAddr` and `mcp.config.metricsListenAddr` must encode the same ports as
+  `mcp.service.port` and `mcp.service.metricsPort`. The render fails otherwise.
 - `mcp.config.trustedProxyCIDRs` works like `config.trustedProxyCIDRs`. The failed token attempt
   limit keys on the resolved client address. The render fails when it is empty while
   `mcp.ingress.enabled` or `mcp.httproute.enabled` is true, and the schema refuses a prefix
@@ -709,7 +711,7 @@ for the full list `cmd/calbridge` reads today.
 | `podLabels` | Extra labels on the pod template. Must not set `app.kubernetes.io/name` or `app.kubernetes.io/instance`; the render fails otherwise, since either would collide with this chart's own immutable selector label. | `{}` |
 | `service.type` | Kubernetes Service type. | `ClusterIP` |
 | `service.port` | Service and public container port. Keep in sync with `config.listenAddr`. | `8080` |
-| `service.adminPort` | Administrative container port (liveness, readiness, metrics). Keep in sync with `config.adminListenAddr`. Exposed on the Service as its own named port; the `Ingress` and the `HTTPRoute` still never route to it. See "Metrics and probes live on their own port" above. | `8081` |
+| `service.metricsPort` | Metrics container port (liveness, readiness, metrics). Keep in sync with `config.metricsListenAddr`. Exposed on its own `<fullname>-metrics` Service, which is always `ClusterIP` and not configurable; the main Service carries the `http` port only, and the `Ingress` and the `HTTPRoute` never route to the metrics port. See "Metrics and probes live on their own port" above. | `8081` |
 | `ingress.enabled` | Expose the service through an `Ingress`. | `false` |
 | `httproute.enabled` | Expose the service through a Gateway API `HTTPRoute`. | `false` |
 | `httproute.parentRefs` | Gateways this `HTTPRoute` attaches to. | `[{name: ""}]` |
@@ -717,7 +719,7 @@ for the full list `cmd/calbridge` reads today.
 | `readinessProbe.periodSeconds` / `readinessProbe.failureThreshold` | Readiness probe timing. Their product is the drain window; see "Metrics and probes live on their own port" above. | `2` / `1` |
 | `terminationGracePeriodSeconds` | How long Kubernetes waits before killing the container. Must stay above `config.drainDelay`. | `30` |
 | `config.listenAddr` | `LISTEN_ADDR`. Keep in sync with `service.port`. | `:8080` |
-| `config.adminListenAddr` | `ADMIN_LISTEN_ADDR`. Keep in sync with `service.adminPort`. | `:8081` |
+| `config.metricsListenAddr` | `METRICS_LISTEN_ADDR`. Keep in sync with `service.metricsPort`. | `:8081` |
 | `config.drainDelay` | `DRAIN_DELAY`, a Go duration. Must stay above `readinessProbe.periodSeconds` times `readinessProbe.failureThreshold`. | `5s` |
 | `config.logLevel` | Structured log level. | `info` |
 | `config.reconcileInterval` | `RECONCILE_INTERVAL`, how often the scheduled full sync pass runs. One whole number and one unit, `m`, `h` or `d`, from `1m` to `24h`, for example `30m`, `6h` or `1d`. Empty renders no variable and keeps the service default of ten minutes. The service also accepts seconds and compound values such as `1h30m`. The schema refuses those so it can check the bounds exactly. | `""` |
@@ -733,7 +735,7 @@ for the full list `cmd/calbridge` reads today.
 | `config.trustedProxyCIDRs` | `TRUSTED_PROXY_CIDRS`, a comma separated list of CIDRs (or bare addresses) naming the ingress controller's or Gateway's pods, not the whole pod range. Required while `ingress.enabled` or `httproute.enabled` is true. The schema refuses a prefix length 0. See "The rate limits are per client only with trusted proxies configured" above. | `""` |
 | `networkPolicy.enabled` | Render the application's `NetworkPolicy`. See "NetworkPolicy" above. | `true` |
 | `networkPolicy.ingressController.from` | Peers allowed to reach `service.port`. Required while the policy and a route are on. | `[]` |
-| `networkPolicy.scraper.from` | Peers allowed to reach the admin port while `metrics.serviceMonitor.enabled`. Must not be empty then. The `landing.` and `mcp.` policies have the same key. | every pod of the namespace `monitoring` |
+| `networkPolicy.scraper.from` | Peers allowed to reach the metrics port while `metrics.serviceMonitor.enabled`. Must not be empty then. The `landing.` and `mcp.` policies have the same key. | every pod of the namespace `monitoring` |
 | `networkPolicy.dns.to` | Destinations of the DNS rule. | cluster DNS pods in `kube-system` |
 | `networkPolicy.database.to` | Destinations of the Postgres rule. Empty opens the port to every destination. | `[]` |
 | `networkPolicy.internet.enabled` / `networkPolicy.internet.to` | The HTTPS 443 rule and its destinations. The defaults exclude the private ranges. | `true` / every address except the private ranges |

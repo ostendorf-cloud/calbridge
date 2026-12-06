@@ -32,7 +32,12 @@ shape `charts/solobill` uses.
 - Each workload has its own `ServiceMonitor` template, copied from the `ostendorf-netpol` metrics
   contract: `servicemonitor.yaml`, `landing-servicemonitor.yaml` and `mcp-servicemonitor.yaml`.
 - One switch, `metrics.serviceMonitor.enabled`, covers all three. The MCP one also needs `mcp.enabled`.
-- While the switch is on, each workload's policy admits the admin port from its
+- Each workload has a second Service, `<fullname>-metrics`, in `templates/metrics-service.yaml`,
+  `landing-metrics-service.yaml` and `mcp-metrics-service.yaml`. It carries only the `metrics`
+  port, is always `ClusterIP` and has the label `app.kubernetes.io/component: metrics`.
+- The main Services carry the `http` port only and never that label. Each ServiceMonitor selects
+  on the label, so it never matches the main Service.
+- While the switch is on, each workload's policy admits the metrics port from its
   `networkPolicy.scraper.from`, through `ostendorf-netpol.scraperRule`. The rule renders only
   then, so a default install admits nothing. An empty `from` fails the render.
 

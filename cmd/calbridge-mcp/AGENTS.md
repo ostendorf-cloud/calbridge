@@ -8,7 +8,7 @@
 - It holds no provider connector and runs no sync. A new edge is picked up by the main
   service's next reconcile.
 - It serves the endpoint on `LISTEN_ADDR` and liveness, readiness and metrics on
-  `ADMIN_LISTEN_ADDR`, through govue's `httpserver`. govue's HTTP metrics wrap the mux.
+  `METRICS_LISTEN_ADDR`, through govue's `httpserver`. govue's HTTP metrics wrap the mux.
 - It embeds no frontend. `go build` needs no `dist/`, unlike `cmd/calbridge`.
 - `Dockerfile.mcp` builds its own image. `task mcp:build` and `task mcp:build:image` run it.
 - The process needs the database role of the application and `ENCRYPTION_KEY`. The store
