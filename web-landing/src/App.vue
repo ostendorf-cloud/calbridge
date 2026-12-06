@@ -33,6 +33,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 
+const FOOTER_PAGES: readonly LegalPage[] = ['imprint', 'privacy', 'terms']
+
 const navItems = computed<NavItem[]>(() => [
   { href: '/', label: t('nav.home'), current: route.path === '/' },
   { href: '/pricing', label: t('nav.pricing'), current: route.path === '/pricing' },
@@ -80,7 +82,8 @@ function openApplication(): void {
 
   <RouterView />
 
-  <!-- The footer links every legal page in the active language. govue builds
-       the links and their labels from its fixed page list. -->
-  <GovueFooter :legal="LEGAL_PAGES" :note="t('footer.note')" :aria-label="t('footer.ariaLabel')" />
+  <!-- The footer links the three legal pages the router serves, in the active
+       language. govue builds the links and their labels. It lists no
+       agreement page here: the site has none and no route for it. -->
+  <GovueFooter :legal="FOOTER_PAGES" :note="t('footer.note')" :aria-label="t('footer.ariaLabel')" />
 </template>
