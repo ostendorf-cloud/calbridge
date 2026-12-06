@@ -180,7 +180,7 @@ as underscores. The list order is the order of the sign-in buttons.
 
 | Entry key | Env var | Notes |
 | --- | --- | --- |
-| `name` | in `OIDC_PROVIDERS` | Required. Lower case letters and digits with single dashes, at most 32 characters. |
+| `name` | in `OIDC_PROVIDERS` | Required. Lower case letters and digits with single dashes, starting with a letter, at most 32 characters. `callback` is reserved. |
 | `issuer` | `OIDC_<NAME>_ISSUER` | Required. It has no default. |
 | `clientId` | `OIDC_<NAME>_CLIENT_ID` | Required. |
 | `label` | `OIDC_<NAME>_NAME` | Optional text of the sign-in button. |

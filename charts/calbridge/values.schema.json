@@ -387,9 +387,9 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                    "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
                     "maxLength": 32,
-                    "description": "The provider name: lower case letters and digits with single dashes. It becomes the login path /login/<name>/callback, the stored identity's provider and, in upper case with dashes as underscores, the OIDC_<NAME> variable prefix. Two providers may not name one issuer."
+                    "description": "The provider name: lower case letters and digits with single dashes, starting with a letter. \"callback\" is reserved and refused by templates/validations.yaml. It becomes the login path /login/<name>/callback, the stored identity's provider and, in upper case with dashes as underscores, the OIDC_<NAME> variable prefix. Two providers may not name one issuer."
                   },
                   "issuer": {
                     "type": "string",

@@ -220,6 +220,8 @@ if [ "$mode" = "lint" ]; then
     "config.mcpPublicUrl with a wildcard host"
     "a sign-in provider with no redirect base and no redirect URL"
     "a sign-in provider name that is not a valid name"
+    "a sign-in provider name that starts with a digit"
+    "the reserved sign-in provider name callback"
   )
 
   fail_sets=(
@@ -278,6 +280,8 @@ if [ "$mode" = "lint" ]; then
     "${baseline},config.mcpPublicUrl=https://*.calbridge.example.org/mcp"
     "${baseline},config.auth.providers[0].name=google,config.auth.providers[0].issuer=https://accounts.google.com,config.auth.providers[0].clientId=google-client-id"
     "${baseline},config.appUrl=https://calbridge.example.com,config.auth.providers[0].name=Bad_Name,config.auth.providers[0].issuer=https://accounts.google.com,config.auth.providers[0].clientId=google-client-id"
+    "${baseline},config.appUrl=https://calbridge.example.com,config.auth.providers[0].name=1password,config.auth.providers[0].issuer=https://idp.example.com,config.auth.providers[0].clientId=client-id"
+    "${baseline},config.appUrl=https://calbridge.example.com,config.auth.providers[0].name=callback,config.auth.providers[0].issuer=https://idp.example.com,config.auth.providers[0].clientId=client-id"
   )
 
   fail_messages=(
@@ -336,6 +340,8 @@ if [ "$mode" = "lint" ]; then
     "at '/config/mcpPublicUrl': 'https://*.calbridge.example.org/mcp' does not match pattern"
     "config.auth.providers: \"google\" has no redirectUrl, and neither config.auth.redirectBaseUrl nor config.appUrl is set"
     "at '/config/auth/providers/0/name': 'Bad_Name' does not match pattern"
+    "at '/config/auth/providers/0/name': '1password' does not match pattern"
+    "config.auth.providers: the name \"callback\" is reserved"
   )
 
   for i in "${!fail_names[@]}"; do

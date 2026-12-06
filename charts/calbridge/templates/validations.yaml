@@ -156,7 +156,15 @@ while mcp.enabled.
 {{ fail "mcp.networkPolicy.ingressController.from needs at least one peer when mcp.networkPolicy.enabled and mcp.ingress.enabled or mcp.httproute.enabled are set: the default deny policy would drop every request the ingress controller or Gateway sends. Name the controller's pods, or turn mcp.networkPolicy.enabled off." }}
 {{- end -}}
 
+{{/*
+The name "callback" passes the schema pattern, which cannot express an exclusion. govue's
+oidc.ValidName and the identities CHECK refuse it, because /login/callback is the callback of a
+single provider deployment.
+*/}}
 {{- range (.Values.config.auth.providers | default list) -}}
+{{- if eq .name "callback" -}}
+{{ fail "config.auth.providers: the name \"callback\" is reserved: /login/callback is the callback of a single provider deployment. Pick another name." }}
+{{- end -}}
 {{- if and (not .redirectUrl) (not ($.Values.config.auth.redirectBaseUrl | default $.Values.config.appUrl)) -}}
 {{ fail (printf "config.auth.providers: %q has no redirectUrl, and neither config.auth.redirectBaseUrl nor config.appUrl is set, so no redirect URL can be built for it." .name) }}
 {{- end -}}
