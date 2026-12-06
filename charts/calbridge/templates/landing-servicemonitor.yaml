@@ -1,0 +1,25 @@
+{{- /*
+The landing server's ServiceMonitor, the same shape as templates/servicemonitor.yaml with the
+landing server's own names and selector labels. Its Service always renders, so this does too, while
+metrics.serviceMonitor.enabled is true.
+*/ -}}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- $sm := .Values.metrics.serviceMonitor }}
+{{- $labels := mergeOverwrite (include "calbridge.landing.labels" . | fromYaml) ($sm.labels | default dict) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "calbridge.landing.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "calbridge.landing.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: admin
+      path: /metrics
+      {{- with $sm.interval }}
+      interval: {{ . | quote }}
+      {{- end }}
+{{- end }}

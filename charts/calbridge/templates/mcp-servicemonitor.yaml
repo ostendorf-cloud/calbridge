@@ -1,0 +1,25 @@
+{{- /*
+The MCP server's ServiceMonitor, the same shape as templates/servicemonitor.yaml with the MCP
+server's own names and selector labels. Its Service renders only while mcp.enabled, so this does
+too.
+*/ -}}
+{{- if and .Values.mcp.enabled .Values.metrics.serviceMonitor.enabled }}
+{{- $sm := .Values.metrics.serviceMonitor }}
+{{- $labels := mergeOverwrite (include "calbridge.mcp.labels" . | fromYaml) ($sm.labels | default dict) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "calbridge.mcp.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "calbridge.mcp.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: admin
+      path: /metrics
+      {{- with $sm.interval }}
+      interval: {{ . | quote }}
+      {{- end }}
+{{- end }}

@@ -190,6 +190,26 @@ networkPolicy:
   extraIngress: []
   extraEgress: []
 
+# Prometheus scraping of the admin port, the Service port named admin, path /metrics. Every
+# workload serves it: the application, the landing server and the MCP server. The values follow
+# the metrics contract of the ostendorf-netpol library chart.
+metrics:
+  # One ServiceMonitor per workload, for the Prometheus Operator. See
+  # templates/servicemonitor.yaml, templates/landing-servicemonitor.yaml and
+  # templates/mcp-servicemonitor.yaml. The MCP server's monitor renders only while mcp.enabled.
+  # Off by default, because the ServiceMonitor CRD must exist. The scraper also has to pass the
+  # workload's NetworkPolicy, which admits no rule for the admin port yet: see the chart README.
+  serviceMonitor:
+    enabled: false
+
+    # How often Prometheus scrapes, for example 30s. Empty leaves the field out, so the scrape
+    # interval of the Prometheus applies.
+    interval: ""
+
+    # Extra labels on every ServiceMonitor, for example the label its Prometheus selects monitors
+    # by. They come on top of the labels of the chart and win over one with the same key.
+    labels: {}
+
 resources:
   requests:
     # A govue HTTP server with no background polling and no database pool

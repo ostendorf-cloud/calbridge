@@ -1,0 +1,265 @@
+suite: ServiceMonitor
+# One ServiceMonitor per workload that has a Service with a port named admin: the application, the
+# landing server and, while mcp.enabled, the MCP server. Each scrapes the port admin, path
+# /metrics, and nothing else. The monitors render nothing while metrics.serviceMonitor.enabled is
+# false, which is the default.
+templates:
+  - templates/servicemonitor.yaml
+  - templates/landing-servicemonitor.yaml
+  - templates/mcp-servicemonitor.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing while the switch is off, whatever the other values say
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: false
+          interval: 15s
+          labels:
+            release: prometheus
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the application's ServiceMonitor for the port admin and the path /metrics
+    template: templates/servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ServiceMonitor
+      - isAPIVersion:
+          of: monitoring.coreos.com/v1
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge
+      - notExists:
+          path: metadata.namespace
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: calbridge
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+
+  - it: renders the landing server's ServiceMonitor for its own Service only
+    template: templates/landing-servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-landing
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+
+  - it: renders no MCP ServiceMonitor while mcp.enabled is false, because that Service does not exist
+    template: templates/mcp-servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the MCP server's ServiceMonitor while mcp.enabled is true
+    template: templates/mcp-servicemonitor.yaml
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-mcp
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+
+  - it: leaves the interval out while it is empty
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - notExists:
+          path: spec.endpoints[0].interval
+
+  - it: sets the interval on the endpoint of every ServiceMonitor
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+          interval: 30s
+    asserts:
+      - equal:
+          path: spec.endpoints
+          value:
+            - port: admin
+              path: /metrics
+              interval: 30s
+
+  - it: adds extra labels to the labels of the chart
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+          labels:
+            release: prometheus
+    asserts:
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          value: calbridge
+
+  - it: keeps the component label of each workload
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: server
+        template: templates/servicemonitor.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: landing
+        template: templates/landing-servicemonitor.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: mcp
+        template: templates/mcp-servicemonitor.yaml
+
+  - it: lets an extra label replace a label of the chart without rendering the key twice
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+          labels:
+            app.kubernetes.io/managed-by: custom
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: custom
+
+  - it: fails schema validation for an interval that is not a Prometheus duration
+    template: templates/servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          interval: every minute
+    asserts:
+      - failedTemplate:
+          errorPattern: "/metrics/serviceMonitor/interval'"
+
+  - it: fails schema validation for a numeric interval
+    template: templates/servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          interval: 30
+    asserts:
+      - failedTemplate:
+          errorPattern: "/metrics/serviceMonitor/interval'"
+
+  - it: fails schema validation for a key the contract does not know
+    template: templates/servicemonitor.yaml
+    set:
+      metrics:
+        serviceMonitor:
+          enabled: true
+          path: /other
+    asserts:
+      - failedTemplate:
+          errorPattern: "/metrics/serviceMonitor'"
+
+  - it: selects only Services that exist, each by its own selector labels
+    set:
+      mcp:
+        enabled: true
+      metrics:
+        serviceMonitor:
+          enabled: true
+    asserts:
+      - notEqual:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: RELEASE-NAME-calbridge-landing
+        template: templates/servicemonitor.yaml
+      - notEqual:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: RELEASE-NAME-calbridge-mcp
+        template: templates/servicemonitor.yaml
