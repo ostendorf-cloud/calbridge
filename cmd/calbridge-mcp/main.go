@@ -79,9 +79,13 @@ func run() error {
 	healthRegistry.Handle(adminMux)
 	adminMux.Handle("GET /metrics", metrics.Handler(metricsRegistry))
 
+	// The HTTP metrics wrap the mux itself, so they read the route pattern
+	// the mux matched, never the raw path.
+	handler := metrics.NewHTTP(metricsRegistry).Middleware(server.Handler())
+
 	return httpserver.RunAdmin(ctx, httpserver.Config{
 		Addr:           cfg.ListenAddr,
-		Handler:        server.Handler(),
+		Handler:        handler,
 		Logger:         logger,
 		DrainDelay:     cfg.DrainDelay,
 		BeforeShutdown: healthRegistry.Drain,
