@@ -1,0 +1,35 @@
+{{- /*
+The application's ServiceMonitor, copied from the reference of the ostendorf-netpol library chart's
+metrics contract (test-charts/ostendorf-netpol/templates/servicemonitor.yaml in
+ostendorf-cloud/charts) with this chart's helpers. It renders nothing while
+metrics.serviceMonitor.enabled is false.
+
+It selects the application's Service by its selector labels and scrapes the Service port named
+admin, path /metrics. templates/landing-servicemonitor.yaml and templates/mcp-servicemonitor.yaml
+do the same for the other two workloads, because each workload has its own selector labels. The
+chart needs the ServiceMonitor CRD of the Prometheus Operator only while the switch is on.
+
+The scraper must also pass the NetworkPolicy of the workload. While this switch is on, the policy
+admits the admin port from networkPolicy.scraper.from, see "ServiceMonitor" in the chart README.
+*/ -}}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- $sm := .Values.metrics.serviceMonitor }}
+{{- /* The extra labels win over a label of the chart with the same key, so no key renders twice. */}}
+{{- $labels := mergeOverwrite (include "calbridge.labels" . | fromYaml) ($sm.labels | default dict) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "calbridge.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: admin
+      path: /metrics
+      {{- with $sm.interval }}
+      interval: {{ . | quote }}
+      {{- end }}
+{{- end }}

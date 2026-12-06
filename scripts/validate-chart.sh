@@ -93,6 +93,7 @@ names=(
   "trusted proxy with a single address and an IPv6 range"
   "network policies disabled"
   "network policy with a named database, no internet egress and extra rules"
+  "service monitors enabled with an interval and extra labels"
 )
 
 # Each entry is one combination's --set arguments, matching the corresponding
@@ -124,6 +125,7 @@ sets=(
   "${baseline},${app_route},ingress.enabled=true,config.trustedProxyCIDRs=10.1.2.3/32\,fd00::/8"
   "${baseline},networkPolicy.enabled=false,landing.networkPolicy.enabled=false,mcp.enabled=true,mcp.networkPolicy.enabled=false"
   "${baseline},mcp.enabled=true,networkPolicy.internet.enabled=false,networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,mcp.networkPolicy.database.to[0].podSelector.matchLabels.cnpg\.io/cluster=calbridge,networkPolicy.extraEgress[0].ports[0].port=9443,landing.networkPolicy.extraEgress[0].ports[0].port=9443,networkPolicy.extraIngress[0].ports[0].port=8081"
+  "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,metrics.serviceMonitor.interval=30s,metrics.serviceMonitor.labels.release=prometheus"
 )
 
 for i in "${!names[@]}"; do
@@ -205,6 +207,9 @@ if [ "$mode" = "lint" ]; then
     "networkPolicy.dns.to empty"
     "networkPolicy.ingressController.from holding a peer with an unknown key"
     "networkPolicy with a key no template reads"
+    "metrics.serviceMonitor.enabled true with networkPolicy.scraper.from empty"
+    "metrics.serviceMonitor.enabled true with landing.networkPolicy.scraper.from empty"
+    "metrics.serviceMonitor.enabled true with mcp.networkPolicy.scraper.from empty"
   )
 
   fail_sets=(
@@ -256,6 +261,9 @@ if [ "$mode" = "lint" ]; then
     "${baseline},networkPolicy.dns.to=null"
     "${baseline},networkPolicy.ingressController.from[0].foo=bar"
     "${baseline},networkPolicy.unknown=true"
+    "${baseline},metrics.serviceMonitor.enabled=true,networkPolicy.scraper.from=null"
+    "${baseline},metrics.serviceMonitor.enabled=true,landing.networkPolicy.scraper.from=null"
+    "${baseline},mcp.enabled=true,metrics.serviceMonitor.enabled=true,mcp.networkPolicy.scraper.from=null"
   )
 
   fail_messages=(
@@ -307,6 +315,9 @@ if [ "$mode" = "lint" ]; then
     "networkPolicy.dns.to must name where DNS runs: an egress policy with no DNS rule stops every lookup."
     "at '/networkPolicy/ingressController/from/0': additional properties 'foo' not allowed"
     "at '/networkPolicy': additional properties 'unknown' not allowed"
+    "networkPolicy.scraper.from must name the scraper"
+    "networkPolicy.scraper.from must name the scraper"
+    "networkPolicy.scraper.from must name the scraper"
   )
 
   for i in "${!fail_names[@]}"; do

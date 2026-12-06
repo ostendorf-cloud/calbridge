@@ -108,6 +108,8 @@ httproute:
 #   providers and the CalDAV hosts people connect.
 # - The public port, from networkPolicy.ingressController.from only. Enabling
 #   ingress or httproute needs it, or the render fails.
+# - The admin port, from networkPolicy.scraper.from, only while
+#   metrics.serviceMonitor.enabled.
 #
 # This object does nothing at all on a cluster whose CNI does not enforce
 # NetworkPolicy, with no error or warning either way.
@@ -185,10 +187,42 @@ networkPolicy:
   ingressController:
     from: []
 
+  # Who may scrape the admin port. The rule renders only while
+  # metrics.serviceMonitor.enabled, so a default install opens nothing. The
+  # default is every pod of the namespace monitoring: that namespace is an
+  # unverified default, so check it against the cluster's collector and
+  # override "from" where it differs. Must not be empty while the
+  # ServiceMonitor is on, an empty list fails the render.
+  scraper:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+
   # Further rules in NetworkPolicy rule syntax, appended as they are. Any
   # extraIngress makes Ingress a policy type, which this chart already does.
   extraIngress: []
   extraEgress: []
+
+# Prometheus scraping of the admin port, the Service port named admin, path /metrics. Every
+# workload serves it: the application, the landing server and the MCP server. The values follow
+# the metrics contract of the ostendorf-netpol library chart.
+metrics:
+  # One ServiceMonitor per workload, for the Prometheus Operator. See
+  # templates/servicemonitor.yaml, templates/landing-servicemonitor.yaml and
+  # templates/mcp-servicemonitor.yaml. The MCP server's monitor renders only while mcp.enabled.
+  # Off by default, because the ServiceMonitor CRD must exist. While on, each workload's
+  # NetworkPolicy also admits the scraper to the admin port, from its networkPolicy.scraper.from.
+  serviceMonitor:
+    enabled: false
+
+    # How often Prometheus scrapes, for example 30s. Empty leaves the field out, so the scrape
+    # interval of the Prometheus applies.
+    interval: ""
+
+    # Extra labels on every ServiceMonitor, for example the label its Prometheus selects monitors
+    # by. They come on top of the labels of the chart and win over one with the same key.
+    labels: {}
 
 resources:
   requests:
@@ -643,6 +677,12 @@ landing:
               k8s-app: kube-dns
     ingressController:
       from: []
+    # Who may scrape the admin port, as the application's scraper above.
+    scraper:
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
     extraIngress: []
     extraEgress: []
 
@@ -821,6 +861,12 @@ mcp:
       to: []
     ingressController:
       from: []
+    # Who may scrape the admin port, as the application's scraper above.
+    scraper:
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
     extraIngress: []
     extraEgress: []
 

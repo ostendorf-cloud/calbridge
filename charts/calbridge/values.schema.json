@@ -16,6 +16,12 @@
       "properties": { "from": { "$ref": "#/definitions/peers" } },
       "additionalProperties": false
     },
+    "scraper": {
+      "type": "object",
+      "description": "Who may scrape the admin port while metrics.serviceMonitor.enabled. An empty from fails the render.",
+      "properties": { "from": { "$ref": "#/definitions/peers" } },
+      "additionalProperties": false
+    },
     "peers": {
       "type": "array",
       "description": "NetworkPolicy peers. An empty peer would match every pod, so each needs a selector or an ipBlock.",
@@ -182,8 +188,34 @@
           "additionalProperties": false
         },
         "ingressController": { "$ref": "#/definitions/source" },
+        "scraper": { "$ref": "#/definitions/scraper" },
         "extraIngress": { "$ref": "#/definitions/rules" },
         "extraEgress": { "$ref": "#/definitions/rules" }
+      },
+      "additionalProperties": false
+    },
+    "metrics": {
+      "type": "object",
+      "description": "Scraping of the admin port.",
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "description": "A ServiceMonitor per workload for the port admin and the path /metrics. Off by default.",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "interval": {
+              "type": "string",
+              "description": "The scrape interval as a Prometheus duration, for example 30s. Empty leaves the field out.",
+              "pattern": "^(([0-9]+)y)?(([0-9]+)w)?(([0-9]+)d)?(([0-9]+)h)?(([0-9]+)m)?(([0-9]+)s)?(([0-9]+)ms)?$"
+            },
+            "labels": {
+              "type": "object",
+              "description": "Extra labels of every ServiceMonitor.",
+              "additionalProperties": { "type": "string" }
+            }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     },
@@ -457,6 +489,7 @@
             "dns": { "$ref": "#/definitions/dns" },
             "database": { "$ref": "#/definitions/target" },
             "ingressController": { "$ref": "#/definitions/source" },
+            "scraper": { "$ref": "#/definitions/scraper" },
             "extraIngress": { "$ref": "#/definitions/rules" },
             "extraEgress": { "$ref": "#/definitions/rules" }
           },
@@ -650,6 +683,7 @@
             "enabled": { "type": "boolean" },
             "dns": { "$ref": "#/definitions/dns" },
             "ingressController": { "$ref": "#/definitions/source" },
+            "scraper": { "$ref": "#/definitions/scraper" },
             "extraIngress": { "$ref": "#/definitions/rules" },
             "extraEgress": { "$ref": "#/definitions/rules" }
           },
