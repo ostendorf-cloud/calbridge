@@ -21,5 +21,5 @@ dependencies:
   # The NetworkPolicy helpers, see templates/networkpolicy.yaml. Pinned to an exact version: below
   # 1.0.0 a breaking change of a helper bumps the minor version.
   - name: ostendorf-netpol
-    version: 0.4.0
+    version: 0.5.0
     repository: oci://ghcr.io/ostendorf-cloud/charts
