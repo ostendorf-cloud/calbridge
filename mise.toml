@@ -19,7 +19,7 @@ pnpm = "12"
 # 1.27.0; verified locally by running golangci-lint against both go versions, on solobill,
 # the sibling repository this pin is reused from. 1.27.0 is the version that is actually
 # proven to work.
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 actionlint = "1"
 # 0.24 is the latest minor on the mise registry (one newer release is held back by mise's
 # own minimum release age).
