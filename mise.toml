@@ -34,7 +34,7 @@ gitleaks = "8"
 # through each other's version, so a minor pin is enough; neither is coupled to the other's
 # patch the way golangci-lint is coupled to go above. 2.38 and 1.31 are each the latest minor
 # on the mise registry.
-dbmate = "2.38"
+dbmate = "2.39.0"
 sqlc = "1.31"
 # Helm for charts/calbridge. Pinned to the current latest stable, reused from solobill's
 # charts/solobill pin.
