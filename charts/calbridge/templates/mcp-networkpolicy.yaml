@@ -8,7 +8,7 @@ The library's policy helper reads networkPolicy from the context it gets, so thi
 context whose networkPolicy is mcp.networkPolicy. Ingress works as in templates/networkpolicy.yaml:
 mcp.networkPolicy.ingressController.from lists the peers that may reach the public port, and
 templates/validations.yaml requires it while a route is enabled. While metrics.serviceMonitor.enabled,
-a second rule admits the scraper to the admin port, from mcp.networkPolicy.scraper.from.
+a second rule admits the scraper to the metrics port, from mcp.networkPolicy.scraper.from.
 */ -}}
 {{- if .Values.mcp.enabled -}}
 {{- $np := .Values.mcp.networkPolicy -}}
@@ -20,7 +20,7 @@ a second rule admits the scraper to the admin port, from mcp.networkPolicy.scrap
 {{- $ingress = append $ingress (include "ostendorf-netpol.ingressRule" (dict "from" $ic.from "port" .Values.mcp.service.port) | fromYaml) -}}
 {{- end -}}
 {{- if .Values.metrics.serviceMonitor.enabled -}}
-{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" ($np.scraper | default dict).from "port" .Values.mcp.service.adminPort) | fromYaml) -}}
+{{- $ingress = append $ingress (include "ostendorf-netpol.scraperRule" (dict "from" ($np.scraper | default dict).from "port" .Values.mcp.service.metricsPort) | fromYaml) -}}
 {{- end -}}
 {{- $egress := list (include "ostendorf-netpol.egressRule" (dict "to" $db.to "port" (include "calbridge.databasePort" .)) | fromYaml) -}}
 {{- include "ostendorf-netpol.policy" (dict

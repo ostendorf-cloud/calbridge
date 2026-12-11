@@ -1,0 +1,22 @@
+{{- /*
+The MCP server's metrics Service, the same shape as templates/metrics-service.yaml with the MCP
+server's own names and selector labels. It renders only while mcp.enabled, like its main Service.
+*/ -}}
+{{- if .Values.mcp.enabled -}}
+{{- $labels := mergeOverwrite (include "calbridge.mcp.labels" . | fromYaml) (dict "app.kubernetes.io/component" "metrics") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "calbridge.mcp.metrics.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.mcp.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "calbridge.mcp.selectorLabels" . | nindent 4 }}
+{{- end -}}

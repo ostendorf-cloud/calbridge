@@ -18,7 +18,7 @@
     },
     "scraper": {
       "type": "object",
-      "description": "Who may scrape the admin port while metrics.serviceMonitor.enabled. An empty from fails the render.",
+      "description": "Who may scrape the metrics port while metrics.serviceMonitor.enabled. An empty from fails the render.",
       "properties": { "from": { "$ref": "#/definitions/peers" } },
       "additionalProperties": false
     },
@@ -117,7 +117,7 @@
     },
     "service": {
       "type": "object",
-      "required": ["type", "port", "adminPort"],
+      "required": ["type", "port", "metricsPort"],
       "properties": {
         "type": {
           "type": "string",
@@ -128,11 +128,11 @@
           "minimum": 1,
           "maximum": 65535
         },
-        "adminPort": {
+        "metricsPort": {
           "type": "integer",
           "minimum": 1,
           "maximum": 65535,
-          "description": "The administrative container port cmd/calbridge serves liveness, readiness and metrics on through govue's httpserver.RunMetrics. Must match config.adminListenAddr. Exposed on the Service as its own named port; the Ingress and the HTTPRoute still only ever route to service.port, never here."
+          "description": "The metrics container port cmd/calbridge serves liveness, readiness and metrics on through govue's httpserver.RunMetrics. Must match config.metricsListenAddr. Exposed on its own ClusterIP Service, <fullname>-metrics, whose type is not configurable; the Ingress and the HTTPRoute still only ever route to service.port, never here."
         }
       }
     },
@@ -196,11 +196,11 @@
     },
     "metrics": {
       "type": "object",
-      "description": "Scraping of the admin port.",
+      "description": "Scraping of the metrics port.",
       "properties": {
         "serviceMonitor": {
           "type": "object",
-          "description": "A ServiceMonitor per workload for the port admin and the path /metrics. Off by default.",
+          "description": "A ServiceMonitor per workload for the port metrics of the metrics Service and the path /metrics. Off by default.",
           "properties": {
             "enabled": { "type": "boolean" },
             "interval": {
@@ -252,13 +252,13 @@
     "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1 },
     "config": {
       "type": "object",
-      "required": ["listenAddr", "adminListenAddr", "drainDelay", "databaseUrl", "databaseUser"],
+      "required": ["listenAddr", "metricsListenAddr", "drainDelay", "databaseUrl", "databaseUser"],
       "properties": {
         "listenAddr": { "type": "string", "minLength": 1 },
-        "adminListenAddr": {
+        "metricsListenAddr": {
           "type": "string",
           "minLength": 1,
-          "description": "ADMIN_LISTEN_ADDR. Must match service.adminPort. Liveness, readiness and metrics are served here, never on listenAddr; see service.adminPort's own description."
+          "description": "METRICS_LISTEN_ADDR. Must match service.metricsPort. Liveness, readiness and metrics are served here, never on listenAddr; see service.metricsPort's own description."
         },
         "drainDelay": {
           "type": "string",
@@ -556,14 +556,14 @@
         },
         "service": {
           "type": "object",
-          "required": ["type", "port", "adminPort"],
+          "required": ["type", "port", "metricsPort"],
           "properties": {
             "type": {
               "type": "string",
               "enum": ["ClusterIP", "NodePort", "LoadBalancer"]
             },
             "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-            "adminPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            "metricsPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
           }
         },
         "ingress": {
@@ -634,10 +634,10 @@
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1 },
         "config": {
           "type": "object",
-          "required": ["listenAddr", "adminListenAddr", "drainDelay", "authFailRateLimitBurst", "authFailRateLimitPer", "grantRateLimitBurst", "grantRateLimitPer"],
+          "required": ["listenAddr", "metricsListenAddr", "drainDelay", "authFailRateLimitBurst", "authFailRateLimitPer", "grantRateLimitBurst", "grantRateLimitPer"],
           "properties": {
             "listenAddr": { "type": "string", "minLength": 1 },
-            "adminListenAddr": { "type": "string", "minLength": 1 },
+            "metricsListenAddr": { "type": "string", "minLength": 1 },
             "drainDelay": { "type": "string", "minLength": 1 },
             "logLevel": {
               "type": "string",
@@ -750,14 +750,14 @@
         },
         "service": {
           "type": "object",
-          "required": ["type", "port", "adminPort"],
+          "required": ["type", "port", "metricsPort"],
           "properties": {
             "type": {
               "type": "string",
               "enum": ["ClusterIP", "NodePort", "LoadBalancer"]
             },
             "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-            "adminPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            "metricsPort": { "type": "integer", "minimum": 1, "maximum": 65535 }
           }
         },
         "ingress": {
@@ -828,10 +828,10 @@
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1 },
         "config": {
           "type": "object",
-          "required": ["listenAddr", "adminListenAddr", "drainDelay", "appUrl", "operator"],
+          "required": ["listenAddr", "metricsListenAddr", "drainDelay", "appUrl", "operator"],
           "properties": {
             "listenAddr": { "type": "string", "minLength": 1 },
-            "adminListenAddr": { "type": "string", "minLength": 1 },
+            "metricsListenAddr": { "type": "string", "minLength": 1 },
             "drainDelay": { "type": "string", "minLength": 1 },
             "logLevel": {
               "type": "string",

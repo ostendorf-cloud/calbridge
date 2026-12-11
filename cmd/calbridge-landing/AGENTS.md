@@ -6,7 +6,7 @@
   no sign-in provider.
 - `internal/landingapi` builds its handler.
 - It is served with govue's `httpserver` through the same two-listener shape as `cmd/calbridge`.
-  The public listener serves the site. The admin listener serves liveness, readiness and metrics.
+  The public listener serves the site. The metrics listener serves liveness, readiness and metrics.
 - It is a static build with no session, no CSRF protector and no database connection at all.
 - So a correction to the privacy policy's text never redeploys the application.
 - The frontend is `web-landing/`. See `web-landing/AGENTS.md`.

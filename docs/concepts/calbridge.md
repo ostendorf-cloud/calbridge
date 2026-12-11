@@ -155,7 +155,7 @@ Selective calendar mirroring across providers, one detail level per edge.
 
 ### Metrics
 
-- The admin port serves Prometheus metrics. The names follow `calbridge_<noun>_<verb>_total`.
+- The metrics port serves Prometheus metrics. The names follow `calbridge_<noun>_<verb>_total`.
 - A label is a fixed enum. It is never a user, a calendar, an event, an account, an address, a
   path or the text of an error.
 - The main service and the MCP server also serve govue's HTTP metrics, labelled by route pattern.

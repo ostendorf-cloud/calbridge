@@ -1,7 +1,8 @@
 suite: ServiceMonitor
-# One ServiceMonitor per workload that has a Service with a port named admin: the application, the
-# landing server and, while mcp.enabled, the MCP server. Each scrapes the port admin, path
-# /metrics, and nothing else. The monitors render nothing while metrics.serviceMonitor.enabled is
+# One ServiceMonitor per workload that has a metrics Service: the application, the landing server
+# and, while mcp.enabled, the MCP server. Each selects the metrics Service by its selector labels
+# plus the component label metrics, so it never matches the main Service. Each scrapes the port
+# metrics, path /metrics, and nothing else. The monitors render nothing while metrics.serviceMonitor.enabled is
 # false, which is the default.
 templates:
   - templates/servicemonitor.yaml
@@ -44,7 +45,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the application's ServiceMonitor for the port admin and the path /metrics
+  - it: renders the application's ServiceMonitor for the port metrics and the path /metrics
     template: templates/servicemonitor.yaml
     set:
       metrics:
@@ -67,10 +68,11 @@ tests:
           value:
             app.kubernetes.io/name: calbridge
             app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: metrics
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
 
   - it: renders the landing server's ServiceMonitor for its own Service only
@@ -92,10 +94,11 @@ tests:
           value:
             app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
             app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: metrics
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
 
   - it: renders no MCP ServiceMonitor while mcp.enabled is false, because that Service does not exist
@@ -129,10 +132,11 @@ tests:
           value:
             app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
             app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: metrics
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
 
   - it: leaves the interval out while it is empty
@@ -158,7 +162,7 @@ tests:
       - equal:
           path: spec.endpoints
           value:
-            - port: admin
+            - port: metrics
               path: /metrics
               interval: 30s
 

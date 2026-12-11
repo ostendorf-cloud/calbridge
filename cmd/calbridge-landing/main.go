@@ -83,7 +83,7 @@ func run() error {
 		// listener stops accepting connections; see health.Registry.Drain.
 		BeforeShutdown: healthRegistry.Drain,
 	}, httpserver.MetricsConfig{
-		Addr:    cfg.AdminListenAddr,
+		Addr:    cfg.MetricsListenAddr,
 		Handler: handlers.Admin,
 	})
 }

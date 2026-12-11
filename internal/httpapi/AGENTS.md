@@ -2,7 +2,7 @@
 
 `internal/httpapi` builds the HTTP handler.
 
-- The admin listener serves liveness, readiness and metrics.
+- The metrics listener serves liveness, readiness and metrics.
 - The public listener serves signup, login, logout, `GET` and `DELETE /api/v1/me`, the sign-in
   provider list, a login and a callback per configured provider and the account page. It also
   serves the SPA fallback for the embedded Vue build.

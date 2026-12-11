@@ -30,13 +30,13 @@ liveness probe.
 {{- end -}}
 
 {{/*
-The same disagreement, for the administrative listener: config.adminListenAddr
-and service.adminPort must name the same port, so the admin containerPort and
+The same disagreement, for the metrics listener: config.metricsListenAddr
+and service.metricsPort must name the same port, so the metrics containerPort and
 the liveness, readiness and metrics probes stay pointed at where
 cmd/calbridge actually listens.
 */}}
-{{- if ne (include "calbridge.portFromAddr" .Values.config.adminListenAddr) (.Values.service.adminPort | toString) -}}
-{{ fail (printf "config.adminListenAddr (%s) and service.adminPort (%v) disagree on the port: both must name the same container port." .Values.config.adminListenAddr .Values.service.adminPort) }}
+{{- if ne (include "calbridge.portFromAddr" .Values.config.metricsListenAddr) (.Values.service.metricsPort | toString) -}}
+{{ fail (printf "config.metricsListenAddr (%s) and service.metricsPort (%v) disagree on the port: both must name the same container port." .Values.config.metricsListenAddr .Values.service.metricsPort) }}
 {{- end -}}
 
 {{/*
@@ -70,7 +70,7 @@ the actual cause, is strictly better than reproducing that error.
 {{/*
 The same two guards as above, for the landing server's own route and
 ports: landing.ingress.enabled and landing.httproute.enabled are
-mutually exclusive, and landing.config.listenAddr/adminListenAddr must
+mutually exclusive, and landing.config.listenAddr/metricsListenAddr must
 each agree with their matching landing.service port. The application's
 own route choice and the landing server's are independent of each
 other: nothing here stops the application rendering an Ingress while
@@ -84,8 +84,8 @@ the landing server renders an HTTPRoute, or either on its own.
 {{ fail (printf "landing.config.listenAddr (%s) and landing.service.port (%v) disagree on the port: both must name the same container port." .Values.landing.config.listenAddr .Values.landing.service.port) }}
 {{- end -}}
 
-{{- if ne (include "calbridge.portFromAddr" .Values.landing.config.adminListenAddr) (.Values.landing.service.adminPort | toString) -}}
-{{ fail (printf "landing.config.adminListenAddr (%s) and landing.service.adminPort (%v) disagree on the port: both must name the same container port." .Values.landing.config.adminListenAddr .Values.landing.service.adminPort) }}
+{{- if ne (include "calbridge.portFromAddr" .Values.landing.config.metricsListenAddr) (.Values.landing.service.metricsPort | toString) -}}
+{{ fail (printf "landing.config.metricsListenAddr (%s) and landing.service.metricsPort (%v) disagree on the port: both must name the same container port." .Values.landing.config.metricsListenAddr .Values.landing.service.metricsPort) }}
 {{- end -}}
 
 {{/*
@@ -110,8 +110,8 @@ moment someone turns the server on.
 {{ fail (printf "mcp.config.listenAddr (%s) and mcp.service.port (%v) disagree on the port: both must name the same container port." .Values.mcp.config.listenAddr .Values.mcp.service.port) }}
 {{- end -}}
 
-{{- if ne (include "calbridge.portFromAddr" .Values.mcp.config.adminListenAddr) (.Values.mcp.service.adminPort | toString) -}}
-{{ fail (printf "mcp.config.adminListenAddr (%s) and mcp.service.adminPort (%v) disagree on the port: both must name the same container port." .Values.mcp.config.adminListenAddr .Values.mcp.service.adminPort) }}
+{{- if ne (include "calbridge.portFromAddr" .Values.mcp.config.metricsListenAddr) (.Values.mcp.service.metricsPort | toString) -}}
+{{ fail (printf "mcp.config.metricsListenAddr (%s) and mcp.service.metricsPort (%v) disagree on the port: both must name the same container port." .Values.mcp.config.metricsListenAddr .Values.mcp.service.metricsPort) }}
 {{- end -}}
 
 {{- range $key, $_ := .Values.mcp.podLabels -}}

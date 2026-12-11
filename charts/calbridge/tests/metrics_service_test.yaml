@@ -1,0 +1,262 @@
+suite: Metrics Services
+# One metrics Service per workload: the application, the landing server and, while mcp.enabled, the
+# MCP server. Each carries only the port metrics, is always ClusterIP and has the component label
+# metrics, which the ServiceMonitor selects on. The main Services carry the port http only and
+# keep their own component label. No Service has a port named admin.
+templates:
+  - templates/service.yaml
+  - templates/landing-service.yaml
+  - templates/mcp-service.yaml
+  - templates/metrics-service.yaml
+  - templates/landing-metrics-service.yaml
+  - templates/mcp-metrics-service.yaml
+set:
+  existingSecret:
+    name: calbridge-secrets
+  landing:
+    config:
+      appUrl: "https://app.calbridge.example.org"
+      operator:
+        name: "Example Operator"
+        street: "Example Street 1"
+        postalCode: "12345"
+        city: "Example City"
+        email: "legal@calbridge.example.org"
+  config:
+    databaseUrl: "postgres://postgres.example.svc:5432/calbridge?sslmode=require"
+    databaseUser: calbridge_app
+  migrationJob:
+    databaseUser: calbridge_migrator
+tests:
+  - it: renders the application's metrics Service as ClusterIP with only the metrics port
+    template: templates/metrics-service.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-metrics
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8081
+              targetPort: metrics
+              protocol: TCP
+              name: metrics
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: calbridge
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+      - equal:
+          path: metadata.labels["app.kubernetes.io/part-of"]
+          value: calbridge
+
+  - it: renders the landing server's metrics Service as ClusterIP with only the metrics port
+    template: templates/landing-metrics-service.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-landing-metrics
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8081
+              targetPort: metrics
+              protocol: TCP
+              name: metrics
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-landing
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: renders no MCP metrics Service while mcp.enabled is false
+    template: templates/mcp-metrics-service.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the MCP server's metrics Service as ClusterIP with only the metrics port
+    template: templates/mcp-metrics-service.yaml
+    set:
+      mcp:
+        enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-calbridge-mcp-metrics
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8081
+              targetPort: metrics
+              protocol: TCP
+              name: metrics
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: RELEASE-NAME-calbridge-mcp
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: metrics
+
+  - it: keeps the metrics Service ClusterIP whatever service.type says
+    set:
+      service:
+        type: LoadBalancer
+      landing:
+        service:
+          type: NodePort
+      mcp:
+        enabled: true
+        service:
+          type: LoadBalancer
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+        template: templates/metrics-service.yaml
+      - equal:
+          path: spec.type
+          value: ClusterIP
+        template: templates/landing-metrics-service.yaml
+      - equal:
+          path: spec.type
+          value: ClusterIP
+        template: templates/mcp-metrics-service.yaml
+
+  - it: follows the metrics port of each workload
+    set:
+      service:
+        metricsPort: 9001
+      config:
+        metricsListenAddr: ":9001"
+      landing:
+        service:
+          metricsPort: 9002
+        config:
+          metricsListenAddr: ":9002"
+      mcp:
+        enabled: true
+        service:
+          metricsPort: 9003
+        config:
+          metricsListenAddr: ":9003"
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 9001
+        template: templates/metrics-service.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 9002
+        template: templates/landing-metrics-service.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 9003
+        template: templates/mcp-metrics-service.yaml
+
+  - it: carries the http port only on the main Services
+    set:
+      mcp:
+        enabled: true
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8080
+              targetPort: http
+              protocol: TCP
+              name: http
+        template: templates/service.yaml
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8080
+              targetPort: http
+              protocol: TCP
+              name: http
+        template: templates/landing-service.yaml
+      - equal:
+          path: spec.ports
+          value:
+            - port: 8080
+              targetPort: http
+              protocol: TCP
+              name: http
+        template: templates/mcp-service.yaml
+
+  - it: keeps the component label of each main Service and never labels one metrics
+    set:
+      mcp:
+        enabled: true
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: server
+        template: templates/service.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: landing
+        template: templates/landing-service.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: mcp
+        template: templates/mcp-service.yaml
+
+  - it: lists exactly one port on every Service, so none is named admin
+    set:
+      mcp:
+        enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/service.yaml
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/landing-service.yaml
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/mcp-service.yaml
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/metrics-service.yaml
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/landing-metrics-service.yaml
+      - lengthEqual:
+          path: spec.ports
+          count: 1
+        template: templates/mcp-metrics-service.yaml

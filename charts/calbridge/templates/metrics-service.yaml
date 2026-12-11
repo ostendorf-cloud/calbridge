@@ -1,0 +1,23 @@
+{{- /*
+The application's metrics Service. It carries only the metrics port (liveness, readiness and
+metrics), is always ClusterIP and has no values of its own, so nothing routes to it from outside the
+cluster. The component label tells it from the main Service, which shares the selector labels: the
+ServiceMonitor selects on it. templates/landing-metrics-service.yaml and
+templates/mcp-metrics-service.yaml do the same for the other two workloads.
+*/ -}}
+{{- $labels := mergeOverwrite (include "calbridge.labels" . | fromYaml) (dict "app.kubernetes.io/component" "metrics") }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "calbridge.metrics.fullname" . }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "calbridge.selectorLabels" . | nindent 4 }}

@@ -42,14 +42,14 @@ spec:
             - name: http
               containerPort: {{ .Values.landing.service.port }}
               protocol: TCP
-            - name: admin
-              containerPort: {{ .Values.landing.service.adminPort }}
+            - name: metrics
+              containerPort: {{ .Values.landing.service.metricsPort }}
               protocol: TCP
           env:
             - name: LISTEN_ADDR
               value: {{ .Values.landing.config.listenAddr | quote }}
-            - name: ADMIN_LISTEN_ADDR
-              value: {{ .Values.landing.config.adminListenAddr | quote }}
+            - name: METRICS_LISTEN_ADDR
+              value: {{ .Values.landing.config.metricsListenAddr | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.landing.config.logLevel | quote }}
             - name: DRAIN_DELAY
@@ -110,7 +110,7 @@ spec:
           startupProbe:
             httpGet:
               path: /healthz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.landing.startupProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.landing.startupProbe.periodSeconds }}
             failureThreshold: {{ .Values.landing.startupProbe.failureThreshold }}
@@ -118,14 +118,14 @@ spec:
           livenessProbe:
             httpGet:
               path: /healthz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.landing.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.landing.livenessProbe.periodSeconds }}
             failureThreshold: {{ .Values.landing.livenessProbe.failureThreshold }}
           readinessProbe:
             httpGet:
               path: /readyz
-              port: admin
+              port: metrics
             initialDelaySeconds: {{ .Values.landing.readinessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.landing.readinessProbe.periodSeconds }}
             failureThreshold: {{ .Values.landing.readinessProbe.failureThreshold }}

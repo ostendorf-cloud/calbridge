@@ -203,7 +203,7 @@ tests:
               - protocol: TCP
                 port: 8080
 
-  - it: opens no rule for the admin port
+  - it: opens no rule for the metrics port
     set:
       networkPolicy:
         ingressController:

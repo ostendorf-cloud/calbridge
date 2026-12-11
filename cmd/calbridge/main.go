@@ -219,7 +219,7 @@ func run() error {
 		// own doc comment.
 		BeforeShutdown: healthRegistry.Drain,
 	}, httpserver.MetricsConfig{
-		Addr:    cfg.AdminListenAddr,
+		Addr:    cfg.MetricsListenAddr,
 		Handler: handlers.Admin,
 	})
 }

@@ -12,7 +12,7 @@ while a private calendar keeps the real appointment. See
 `docs/concepts/calbridge.md` for the full design: problem, goals, non goals,
 architecture and the delivery order.
 
-`cmd/calbridge` serves liveness, readiness and metrics on an administrative
+`cmd/calbridge` serves liveness, readiness and metrics on a metrics
 listener, and on the public one local accounts with TOTP, sign in with
 Google, Microsoft or Apple, and the sync graph API the Vue Flow canvas in
 `web/` is a view of; that SPA is embedded into the binary at build time.
