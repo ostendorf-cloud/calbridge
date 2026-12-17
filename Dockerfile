@@ -10,7 +10,7 @@
 # web/vite.config.ts's own outDir is "../cmd/calbridge/dist", relative to
 # web/, so this stage keeps the same sibling layout the repository itself
 # has (cmd/ next to web/) instead of building web/ in isolation.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
+FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS web
 
 WORKDIR /src
 
