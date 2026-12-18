@@ -23,7 +23,7 @@ golangci-lint = "2.16.0"
 actionlint = "1"
 # 0.24 is the latest minor on the mise registry (one newer release is held back by mise's
 # own minimum release age).
-markdownlint-cli2 = "0.24"
+markdownlint-cli2 = "0.25.0"
 yamllint = "1"
 gitleaks = "8"
 # addlicense has no short name in the mise registry. It is the one entry here that needs the
