@@ -54,7 +54,7 @@ services:
   # environment variable, generated separately in .env, for exactly that
   # reason.
   postgres:
-    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19@sha256:20b384dbfbfa8097f8714aac02995252948d22b8592121637f3dac525d031752
     restart: unless-stopped
     environment:
       POSTGRES_USER: calbridge_super
@@ -150,7 +150,7 @@ services:
   # a users row it does not already own: see that migration's own
   # comment for why the GRANT cannot live inside db/migrations itself.
   grant-app-role:
-    image: postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    image: postgres:19@sha256:20b384dbfbfa8097f8714aac02995252948d22b8592121637f3dac525d031752
     depends_on:
       migrate:
         condition: service_completed_successfully
