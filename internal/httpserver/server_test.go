@@ -256,7 +256,7 @@ func TestRecoversFromPanic(t *testing.T) {
 	}
 }
 
-type panicAPI struct{ httpserver.Server }
+type panicAPI struct{ httpserver.API }
 
 func (*panicAPI) GetLiveness(context.Context, gen.GetLivenessRequestObject) (gen.GetLivenessResponseObject, error) {
 	panic("boom")

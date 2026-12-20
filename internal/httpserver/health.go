@@ -20,8 +20,6 @@ type Server struct {
 	Lifecycle *Lifecycle
 }
 
-var _ gen.StrictServerInterface = (*Server)(nil)
-
 // GetLiveness says the process lives. It checks nothing else.
 func (*Server) GetLiveness(context.Context, gen.GetLivenessRequestObject) (gen.GetLivenessResponseObject, error) {
 	return gen.GetLiveness200JSONResponse{Status: gen.Ok}, nil

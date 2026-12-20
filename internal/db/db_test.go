@@ -57,12 +57,12 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if err := db.Migrate(t.Context(), url, logger); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	want := []string{"accounts", "audit_events", "invitations", "organization_members", "organizations", "shares"}
+	want := []string{"accounts", "audit_events", "identities", "invitations", "organization_members", "organizations", "sessions", "shares", "signin_attempts"}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=2") {
-		t.Errorf("the first run did not apply one migration:\n%s", logs.String())
+	if !strings.Contains(logs.String(), "applied=3") {
+		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
 	logs.Reset()
@@ -104,8 +104,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 6 {
-		t.Errorf("tables after up again = %v, want 6", got)
+	if got := tables(t, url); len(got) != 9 {
+		t.Errorf("tables after up again = %v, want 9", got)
 	}
 }
 
@@ -309,5 +309,69 @@ func TestShareConstraints(t *testing.T) {
 	var left int
 	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM shares) + (SELECT count(*) FROM audit_events)`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("rows left after the organization was deleted: %d, %v", left, err)
+	}
+}
+
+func TestSignInConstraints(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	account := uuid.New()
+	if err := exec(t, conn, `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, account, now); err != nil {
+		t.Fatal(err)
+	}
+	identity := `INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at) VALUES ($1, $2, $3, $4, 'a@example.org', $5, $5)`
+	if err := exec(t, conn, identity, uuid.New(), account, "google", "sub", now); err != nil {
+		t.Fatalf("insert identity: %v", err)
+	}
+	for name, args := range map[string][]any{
+		"the same subject twice": {uuid.New(), account, "google", "sub", now},
+		"an unknown provider":    {uuid.New(), account, "facebook", "other", now},
+		"an empty subject":       {uuid.New(), account, "google", "", now},
+		"an account that is not": {uuid.New(), uuid.New(), "google", "other", now},
+	} {
+		if err := exec(t, conn, identity, args...); err == nil {
+			t.Errorf("identities accepted %s", name)
+		}
+	}
+
+	session := `INSERT INTO sessions (id, account_id, token_hash, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $4, $4, $4)`
+	if err := exec(t, conn, session, uuid.New(), account, make([]byte, 32), now); err != nil {
+		t.Fatalf("insert session: %v", err)
+	}
+	if err := exec(t, conn, session, uuid.New(), account, make([]byte, 32), now); err == nil {
+		t.Error("sessions accepted the same hash twice")
+	}
+	if err := exec(t, conn, session, uuid.New(), account, make([]byte, 16), now); err == nil {
+		t.Error("sessions accepted a short hash")
+	}
+
+	attempt := `INSERT INTO signin_attempts (id, browser_hash, state_hash, nonce, code_verifier, provider, created_at, expires_at) VALUES ($1, $2, $3, 'n', 'v', $4, $5, $5)`
+	if err := exec(t, conn, attempt, uuid.New(), make([]byte, 32), make([]byte, 32), "google", now); err != nil {
+		t.Fatalf("insert attempt: %v", err)
+	}
+	if err := exec(t, conn, attempt, uuid.New(), make([]byte, 32), make([]byte, 32), "google", now); err == nil {
+		t.Error("signin_attempts accepted the same browser hash twice")
+	}
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 1), make([]byte, 31), "google", now); err == nil {
+		t.Error("signin_attempts accepted a short state hash")
+	}
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 2), make([]byte, 32), "microsoft", now); err == nil {
+		t.Error("signin_attempts accepted a provider that has no sign-in yet")
+	}
+
+	if err := exec(t, conn, `DELETE FROM accounts WHERE id = $1`, account); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"identities", "sessions"} {
+		var n int
+		if err := conn.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s after the account is deleted = %d, %v", table, n, err)
+		}
 	}
 }
