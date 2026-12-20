@@ -95,6 +95,7 @@ tasks:
     cmds:
       - for:
           - {pkg: ./internal/invitation, target: FuzzParseToken}
+          - {pkg: ./internal/secretbox, target: FuzzParseKeys}
         cmd: go test {{.ITEM.pkg}} -run '^$' -fuzz '^{{.ITEM.target}}$' -fuzztime={{.FUZZTIME}}
 
   check:go-lint:
