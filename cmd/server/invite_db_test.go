@@ -17,7 +17,7 @@ import (
 // TestInviteAgainstTheStore runs create, list and revoke against a real database, and checks
 // that the database holds the hash of the token and nothing else of it.
 func TestInviteAgainstTheStore(t *testing.T) {
-	pool, err := pgxpool.New(t.Context(), dbtest.NewMigrated(t))
+	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(dbtest.NewMigrated(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/config"
@@ -274,17 +275,7 @@ func (s *Service) view(ctx context.Context, q *sqlcgen.Queries, orgID, shareID u
 // A failed mail gives ErrNotify together with the offer, which exists. The address is not
 // checked against any account.
 func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email string, level Level) (Share, error) {
-	q := sqlcgen.New(s.Pool)
-	if err := requireMember(ctx, q, fromOrg, actor); err != nil {
-		return Share{}, err
-	}
-	email, err := invitation.NormalizeEmail(email)
-	if err != nil {
-		return Share{}, ErrEmail
-	}
-	if !level.Valid() {
-		return Share{}, ErrLevel
-	}
+	email, emailErr := invitation.NormalizeEmail(email)
 	token, hash, err := invitation.NewToken(s.random())
 	if err != nil {
 		return Share{}, err
@@ -297,7 +288,7 @@ func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email str
 	expiresAt := now.Add(s.Limits.OfferTTL)
 
 	var created Share
-	err = db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+	err = db.InOrgTx(ctx, s.Pool, fromOrg, func(q *sqlcgen.Queries) error {
 		// The lock comes first, so two offers of one organization count one after the other.
 		if _, err := q.LockOrganization(ctx, fromOrg); err != nil {
 			if db.IsNoRows(err) {
@@ -305,8 +296,15 @@ func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email str
 			}
 			return fmt.Errorf("lock organization: %w", err)
 		}
+		// A stranger gets ErrNotFound before any check of the input.
 		if err := requireMember(ctx, q, fromOrg, actor); err != nil {
 			return err
+		}
+		if emailErr != nil {
+			return ErrEmail
+		}
+		if !level.Valid() {
+			return ErrLevel
 		}
 		if err := s.checkOfferLimits(ctx, q, fromOrg, now); err != nil {
 			return err
@@ -327,7 +325,7 @@ func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email str
 		return Share{}, err
 	}
 
-	if err := s.notify(ctx, q, actor, email, token, level, expiresAt); err != nil {
+	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, level, expiresAt); err != nil {
 		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id, "error", err)
 		return created, ErrNotify
 	}
@@ -369,7 +367,8 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 	}
 	now := s.now()
 	var accepted Share
-	err = db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+	err = db.InTxWith(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
 		account, err := q.GetAccount(ctx, actor)
 		if db.IsNoRows(err) || (err == nil && account.State != "active") {
 			return ErrInvalid
@@ -383,6 +382,10 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 		}
 		if err != nil {
 			return fmt.Errorf("read organization: %w", err)
+		}
+		// The organization is known only now. The policies need it from here on.
+		if err := db.SetOrganization(ctx, tx, org.ID); err != nil {
+			return err
 		}
 		offer, err := q.LockShareByTokenHash(ctx, hash)
 		if db.IsNoRows(err) {
@@ -407,9 +410,7 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 		if count >= int64(s.Limits.MaxAccepted) {
 			return &LimitError{Limit: LimitAccepted}
 		}
-		if err := q.AcceptShare(ctx, sqlcgen.AcceptShareParams{
-			OrganizationID: &org.ID, AccountID: &actor, Now: now, ID: offer.ID,
-		}); err != nil {
+		if err := q.AcceptShare(ctx, sqlcgen.AcceptShareParams{AccountID: actor, Now: now, ID: offer.ID}); err != nil {
 			return fmt.Errorf("accept share: %w", err)
 		}
 		from := offer.FromOrganizationID
@@ -429,15 +430,15 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 // ErrForbidden, a stranger gets ErrNotFound. An unchanged level does nothing and writes no
 // audit entry.
 func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UUID, level Level) (Share, error) {
-	if err := requireMember(ctx, sqlcgen.New(s.Pool), orgID, actor); err != nil {
-		return Share{}, err
-	}
-	if !level.Valid() {
-		return Share{}, ErrLevel
-	}
 	now := s.now()
 	var out Share
-	err := db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		if !level.Valid() {
+			return ErrLevel
+		}
 		row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: shareID, OrganizationID: orgID})
 		if db.IsNoRows(err) {
 			return ErrNotFound
@@ -473,11 +474,11 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 // End ends a share. Either side can. Ending an ended share succeeds and changes nothing. A
 // proposed offer has no receiving side yet, so only the offering side can withdraw it.
 func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) error {
-	if err := requireMember(ctx, sqlcgen.New(s.Pool), orgID, actor); err != nil {
-		return err
-	}
 	now := s.now()
-	return db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+	return db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
 		row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: shareID, OrganizationID: orgID})
 		if db.IsNoRows(err) {
 			return ErrNotFound
@@ -504,13 +505,20 @@ func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) erro
 
 // List returns the shares of the organization, the newest first, as the organization sees them.
 func (s *Service) List(ctx context.Context, actor, orgID uuid.UUID) ([]Share, error) {
-	q := sqlcgen.New(s.Pool)
-	if err := requireMember(ctx, q, orgID, actor); err != nil {
-		return nil, err
-	}
-	rows, err := q.ListSharesForOrganization(ctx, orgID)
+	var rows []sqlcgen.ListSharesForOrganizationRow
+	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		var err error
+		rows, err = q.ListSharesForOrganization(ctx, orgID)
+		if err != nil {
+			return fmt.Errorf("list shares: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("list shares: %w", err)
+		return nil, err
 	}
 	now := s.now()
 	out := make([]Share, 0, len(rows))
@@ -524,10 +532,6 @@ func (s *Service) List(ctx context.Context, actor, orgID uuid.UUID) ([]Share, er
 // entries of this organization show. A nil cursor starts at the newest entry. A limit of zero
 // means DefaultAuditPage.
 func (s *Service) Audit(ctx context.Context, actor, orgID uuid.UUID, cursor *Cursor, limit int) (AuditPage, error) {
-	q := sqlcgen.New(s.Pool)
-	if err := requireMember(ctx, q, orgID, actor); err != nil {
-		return AuditPage{}, err
-	}
 	if limit <= 0 {
 		limit = DefaultAuditPage
 	}
@@ -536,9 +540,20 @@ func (s *Service) Audit(ctx context.Context, actor, orgID uuid.UUID, cursor *Cur
 	if cursor != nil {
 		params.CursorAt, params.CursorID = &cursor.At, &cursor.ID
 	}
-	rows, err := q.ListAuditEventsForOrganization(ctx, params)
+	var rows []sqlcgen.ListAuditEventsForOrganizationRow
+	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		var err error
+		rows, err = q.ListAuditEventsForOrganization(ctx, params)
+		if err != nil {
+			return fmt.Errorf("list audit entries: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return AuditPage{}, fmt.Errorf("list audit entries: %w", err)
+		return AuditPage{}, err
 	}
 	page := AuditPage{Entries: make([]AuditEntry, 0, min(len(rows), limit))}
 	for i, r := range rows {

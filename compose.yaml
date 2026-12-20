@@ -5,7 +5,7 @@
 # The web app is not part of this file yet. The address of the app below is where it will run.
 
 x-api-environment: &api-environment
-  CALBRIDGE_DATABASE_URL: postgres://calbridge:calbridge@postgres:5432/calbridge?sslmode=disable
+  CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@postgres:5432/calbridge?sslmode=disable
   CALBRIDGE_LISTEN_ADDR: ":8080"
   CALBRIDGE_METRICS_ADDR: ":9090"
   CALBRIDGE_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
@@ -32,6 +32,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./build/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U calbridge -d calbridge"]
       interval: 2s
@@ -42,7 +43,10 @@ services:
     image: calbridge-api:local
     build: *api-build
     command: ["migrate"]
-    environment: *api-environment
+    # The only service with the URL of the owner of the tables.
+    environment:
+      <<: *api-environment
+      CALBRIDGE_MIGRATION_DATABASE_URL: postgres://calbridge:calbridge@postgres:5432/calbridge?sslmode=disable
     read_only: true
     restart: "no"
     depends_on:

@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- Every query here names an organization in its WHERE clause, except the two of the accept path:
--- LockShareByTokenHash and AcceptShare. The token is the proof there, and AcceptShare changes the
--- row that the lock by token returned. The test TestEveryQueryNamesAnOrganization in
+-- LockShareByTokenHash and AcceptShare. They go through the narrow security definer functions of
+-- migration 00003, because row-level security hides the offer from the receiving side until it
+-- accepts. The token is the proof there. The test TestEveryQueryNamesAnOrganization in
 -- internal/share enforces it.
 
 -- True when the account is an active member of the organization.
@@ -67,19 +68,16 @@ FROM shares
 WHERE id = @id AND (from_organization_id = @organization_id OR to_organization_id = @organization_id)
 FOR UPDATE;
 
--- The one query without an organization. Accept reads an offer by its token, and the token is
--- the proof. It locks the row, so two acceptances of one token take turns.
+-- Accept reads an offer by its token, and the token is the proof. The function of migration 00003
+-- locks the row, so two acceptances of one token take turns.
 -- name: LockShareByTokenHash :one
 SELECT id, from_organization_id, to_organization_id, state, expires_at
-FROM shares
-WHERE token_hash = @token_hash
-FOR UPDATE;
+FROM lock_share_by_token_hash(@token_hash);
 
+-- Accepts the offer for the organization of the transaction (app.organization_id), which the
+-- function of migration 00003 reads itself. It changes the row only while it is an open offer.
 -- name: AcceptShare :exec
-UPDATE shares
-SET state = 'accepted', to_organization_id = @organization_id, accepted_by_account_id = @account_id,
-    accepted_at = @now::timestamptz, updated_at = @now::timestamptz
-WHERE id = @id AND state = 'proposed';
+SELECT accept_share(@id::uuid, @account_id::uuid, @now::timestamptz);
 
 -- Only the offering side changes the level.
 -- name: UpdateShareLevel :execrows

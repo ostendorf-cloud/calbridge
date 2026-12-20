@@ -154,7 +154,7 @@ func TestEndOfAProposedOfferLeavesNoReceivingSide(t *testing.T) {
 	if got := actions(e.audit(t, anna)); !slices.Equal(got, []share.Action{share.ActionOffered, share.ActionEnded}) {
 		t.Errorf("audit = %v", got)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM audit_events`); n != 2 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM audit_events`); n != 2 {
 		t.Errorf("%d audit rows, want 2", n)
 	}
 }
@@ -184,7 +184,7 @@ func TestOfferExpires(t *testing.T) {
 	if err := e.Svc.End(t.Context(), anna.Account, anna.Org, s.ID); err != nil {
 		t.Errorf("End of an expired offer: %v", err)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 0 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 0 {
 		t.Errorf("%d accepted shares", n)
 	}
 }
@@ -226,13 +226,13 @@ func TestTokensThatDoNotWorkGiveOneError(t *testing.T) {
 	if _, err := e.Svc.Accept(t.Context(), uuid.New(), fresh); !errors.Is(err, share.ErrInvalid) {
 		t.Errorf("unknown account: Accept = %v, want ErrInvalid", err)
 	}
-	if _, err := e.Pool.Exec(t.Context(), `UPDATE accounts SET state = 'disabled' WHERE id = $1`, cleo.Account); err != nil {
+	if _, err := e.Owner.Exec(t.Context(), `UPDATE accounts SET state = 'disabled' WHERE id = $1`, cleo.Account); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Svc.Accept(t.Context(), cleo.Account, fresh); !errors.Is(err, share.ErrInvalid) {
 		t.Errorf("disabled account: Accept = %v, want ErrInvalid", err)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 1 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 1 {
 		t.Errorf("%d accepted shares, want 1", n)
 	}
 }
@@ -244,7 +244,7 @@ func TestAcceptOfAnOwnOfferIsRefused(t *testing.T) {
 	if _, err := e.Svc.Accept(t.Context(), anna.Account, token); !errors.Is(err, share.ErrOwnShare) {
 		t.Errorf("Accept = %v, want ErrOwnShare", err)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE state = 'proposed'`); n != 1 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares WHERE state = 'proposed'`); n != 1 {
 		t.Errorf("the offer is gone: %d proposed", n)
 	}
 }
@@ -258,9 +258,9 @@ func TestEndIsIdempotent(t *testing.T) {
 	if err := e.Svc.End(t.Context(), anna.Account, anna.Org, s.ID); err != nil {
 		t.Fatal(err)
 	}
-	before := count(t, e.Pool, `SELECT count(*) FROM audit_events`)
+	before := count(t, e.Owner, `SELECT count(*) FROM audit_events`)
 	var endedAt time.Time
-	if err := e.Pool.QueryRow(t.Context(), `SELECT ended_at FROM shares WHERE id = $1`, s.ID).Scan(&endedAt); err != nil {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT ended_at FROM shares WHERE id = $1`, s.ID).Scan(&endedAt); err != nil {
 		t.Fatal(err)
 	}
 	e.Time.Advance(time.Hour)
@@ -269,11 +269,11 @@ func TestEndIsIdempotent(t *testing.T) {
 			t.Errorf("End by %s again: %v", p.Name, err)
 		}
 	}
-	if after := count(t, e.Pool, `SELECT count(*) FROM audit_events`); after != before {
+	if after := count(t, e.Owner, `SELECT count(*) FROM audit_events`); after != before {
 		t.Errorf("audit rows %d -> %d", before, after)
 	}
 	var again time.Time
-	if err := e.Pool.QueryRow(t.Context(), `SELECT ended_at FROM shares WHERE id = $1`, s.ID).Scan(&again); err != nil || !again.Equal(endedAt) {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT ended_at FROM shares WHERE id = $1`, s.ID).Scan(&again); err != nil || !again.Equal(endedAt) {
 		t.Errorf("ended_at moved from %v to %v, %v", endedAt, again, err)
 	}
 }
@@ -290,12 +290,12 @@ func TestChangeLevelRules(t *testing.T) {
 	if _, err := e.Svc.ChangeLevel(t.Context(), anna.Account, anna.Org, s.ID, "all"); !errors.Is(err, share.ErrLevel) {
 		t.Errorf("ChangeLevel to an unknown level = %v, want ErrLevel", err)
 	}
-	before := count(t, e.Pool, `SELECT count(*) FROM audit_events`)
+	before := count(t, e.Owner, `SELECT count(*) FROM audit_events`)
 	e.Time.Advance(time.Minute)
 	if _, err := e.Svc.ChangeLevel(t.Context(), anna.Account, anna.Org, s.ID, share.LevelBusy); err != nil {
 		t.Errorf("ChangeLevel to the same level: %v", err)
 	}
-	if after := count(t, e.Pool, `SELECT count(*) FROM audit_events`); after != before {
+	if after := count(t, e.Owner, `SELECT count(*) FROM audit_events`); after != before {
 		t.Errorf("an unchanged level wrote %d audit rows", after-before)
 	}
 	if err := e.Svc.End(t.Context(), anna.Account, anna.Org, s.ID); err != nil {
@@ -372,11 +372,11 @@ func TestAuditPages(t *testing.T) {
 	}
 	// The newest first.
 	var times []time.Time
-	if err := e.Pool.QueryRow(t.Context(), `SELECT array_agg(at ORDER BY at DESC, id DESC) FROM audit_events`).Scan(&times); err != nil {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT array_agg(at ORDER BY at DESC, id DESC) FROM audit_events`).Scan(&times); err != nil {
 		t.Fatal(err)
 	}
 	var ids []uuid.UUID
-	if err := e.Pool.QueryRow(t.Context(), `SELECT array_agg(id ORDER BY at DESC, id DESC) FROM audit_events`).Scan(&ids); err != nil {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT array_agg(id ORDER BY at DESC, id DESC) FROM audit_events`).Scan(&ids); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(ids, seen) {
@@ -387,7 +387,7 @@ func TestAuditPages(t *testing.T) {
 func TestAnInactiveOrNonMemberAccountIsNotFound(t *testing.T) {
 	e := newEnv(t, defaultLimits)
 	anna := e.person(t, "Anna", "en")
-	if _, err := e.Pool.Exec(t.Context(), `UPDATE accounts SET state = 'disabled' WHERE id = $1`, anna.Account); err != nil {
+	if _, err := e.Owner.Exec(t.Context(), `UPDATE accounts SET state = 'disabled' WHERE id = $1`, anna.Account); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Svc.Offer(t.Context(), anna.Account, anna.Org, "ben@example.org", share.LevelBusy); !errors.Is(err, share.ErrNotFound) {
@@ -396,7 +396,7 @@ func TestAnInactiveOrNonMemberAccountIsNotFound(t *testing.T) {
 	if _, err := e.Svc.List(t.Context(), anna.Account, anna.Org); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("List by a disabled account = %v, want ErrNotFound", err)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares`); n != 0 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares`); n != 0 {
 		t.Errorf("%d shares", n)
 	}
 }
@@ -421,7 +421,7 @@ func TestOfferInputErrors(t *testing.T) {
 			t.Errorf("%s: Offer = %v, want %v", tt.name, err, tt.want)
 		}
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares`) + len(e.Mail.Messages()); n != 0 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares`) + len(e.Mail.Messages()); n != 0 {
 		t.Errorf("an invalid offer left %d traces", n)
 	}
 }
@@ -430,19 +430,19 @@ func TestOnlyTheHashOfTheTokenIsStored(t *testing.T) {
 	e := newEnv(t, defaultLimits)
 	anna := e.person(t, "Anna", "en")
 	_, token := e.offer(t, anna, "ben@example.org", share.LevelBusy)
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE token_hash = convert_to($1::text, 'UTF8')`, token); n != 0 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares WHERE token_hash = convert_to($1::text, 'UTF8')`, token); n != 0 {
 		t.Error("the token is stored")
 	}
 	// Nothing of the database holds the token as text.
 	var dump string
-	if err := e.Pool.QueryRow(t.Context(), `SELECT string_agg(s::text, ' ') FROM shares s`).Scan(&dump); err != nil {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT string_agg(s::text, ' ') FROM shares s`).Scan(&dump); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(dump, token) {
 		t.Error("the token shows in the row")
 	}
 	var rows int
-	if err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events a WHERE a::text LIKE '%' || $1 || '%'`, token).Scan(&rows); err != nil || rows != 0 {
+	if err := e.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events a WHERE a::text LIKE '%' || $1 || '%'`, token).Scan(&rows); err != nil || rows != 0 {
 		t.Errorf("the token shows in %d audit rows, %v", rows, err)
 	}
 }

@@ -98,6 +98,7 @@ func TestLoadErrors(t *testing.T) {
 	}{
 		{"no database", map[string]string{}, "CALBRIDGE_DATABASE_URL: is required"},
 		{"bad database", map[string]string{"CALBRIDGE_DATABASE_URL": "://x"}, "not a valid PostgreSQL connection string"},
+		{"bad migration database", map[string]string{"CALBRIDGE_DATABASE_URL": "postgres://d/c", "CALBRIDGE_MIGRATION_DATABASE_URL": "://x"}, "CALBRIDGE_MIGRATION_DATABASE_URL: is not a valid PostgreSQL connection string"},
 		{"same address", map[string]string{"CALBRIDGE_DATABASE_URL": "postgres://d/c", "CALBRIDGE_LISTEN_ADDR": ":1", "CALBRIDGE_METRICS_ADDR": ":1"}, "must differ"},
 		{"bad origin", map[string]string{"CALBRIDGE_DATABASE_URL": "postgres://d/c", "CALBRIDGE_ALLOWED_ORIGINS": "app.example.com"}, "is not an origin"},
 		{"bad host", map[string]string{"CALBRIDGE_DATABASE_URL": "postgres://d/c", "CALBRIDGE_ALLOWED_HOSTS": "a b"}, "is not a host name"},
@@ -189,6 +190,49 @@ func TestValidateServe(t *testing.T) {
 	cfg.AllowedHosts = []string{"api.example.com"}
 	if err := cfg.ValidateServe(); err != nil {
 		t.Errorf("ValidateServe = %v", err)
+	}
+}
+
+func TestValidateMigrate(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.Load(lookup(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.ValidateMigrate()
+	if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_MIGRATION_DATABASE_URL: is required") {
+		t.Errorf("ValidateMigrate = %v", err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_MIGRATION_DATABASE_URL"] = "postgres://owner:secret@db:5432/c"
+	cfg, err = config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.ValidateMigrate(); err != nil {
+		t.Errorf("ValidateMigrate = %v", err)
+	}
+	if got := cfg.MigrationDatabaseURL.Reveal(); got != "postgres://owner:secret@db:5432/c" { //nolint:gosec // A test value, not a credential.
+		t.Errorf("MigrationDatabaseURL = %q", got)
+	}
+}
+
+func TestMigrationURLFromFile(t *testing.T) {
+	t.Parallel()
+
+	file := t.TempDir() + "/url"
+	if err := writeFile(file, "postgres://owner@db/c\n"); err != nil {
+		t.Fatal(err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_MIGRATION_DATABASE_URL_FILE"] = file
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.MigrationDatabaseURL.Reveal() != "postgres://owner@db/c" {
+		t.Errorf("MigrationDatabaseURL = %q", got.MigrationDatabaseURL.Reveal())
 	}
 }
 

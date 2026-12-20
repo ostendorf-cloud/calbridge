@@ -53,8 +53,12 @@ type Config struct {
 	ListenAddr string
 	// MetricsAddr is the address of the metrics endpoint.
 	MetricsAddr string
-	// DatabaseURL is the connection string of PostgreSQL.
+	// DatabaseURL is the connection string of PostgreSQL for the API. Its role has no
+	// BYPASSRLS and owns no table, so row-level security binds it.
 	DatabaseURL Secret
+	// MigrationDatabaseURL is the connection string of the owner of the tables. Only `migrate`
+	// uses it. It is optional for every other command.
+	MigrationDatabaseURL Secret
 	// DatabaseWait is how long a command waits for the database at start.
 	DatabaseWait time.Duration
 	// AllowedOrigins are the origins of the web app, for example https://app.example.com.
@@ -138,6 +142,8 @@ func Load(lookup Lookup) (Config, error) {
 		ListenAddr:  r.value("LISTEN_ADDR", ":8080"),
 		MetricsAddr: r.value("METRICS_ADDR", ":9090"),
 		DatabaseURL: Secret(r.secret("DATABASE_URL")),
+
+		MigrationDatabaseURL: Secret(r.secret("MIGRATION_DATABASE_URL")),
 	}
 
 	r.checkAddr("LISTEN_ADDR", cfg.ListenAddr)
@@ -151,6 +157,12 @@ func Load(lookup Lookup) (Config, error) {
 	} else if _, err := pgx.ParseConfig(dsn); err != nil {
 		// The error of the parser is dropped: it can quote the string.
 		r.fail("DATABASE_URL", errors.New("is not a valid PostgreSQL connection string"))
+	}
+
+	if dsn := cfg.MigrationDatabaseURL.Reveal(); dsn != "" {
+		if _, err := pgx.ParseConfig(dsn); err != nil {
+			r.fail("MIGRATION_DATABASE_URL", errors.New("is not a valid PostgreSQL connection string"))
+		}
 	}
 
 	origins, err := parseOrigins(splitList(r.value("ALLOWED_ORIGINS", "")))
@@ -225,6 +237,14 @@ func LoadMicrosoft(lookup Lookup) (Microsoft, error) {
 		return Microsoft{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return m, nil
+}
+
+// ValidateMigrate checks the setting only `migrate` needs: the URL of the owner of the tables.
+func (c Config) ValidateMigrate() error {
+	if c.MigrationDatabaseURL.Reveal() == "" {
+		return fmt.Errorf("invalid configuration: %sMIGRATION_DATABASE_URL: is required", Prefix)
+	}
+	return nil
 }
 
 // ValidateServe checks the settings only the API needs.

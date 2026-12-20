@@ -49,11 +49,13 @@ The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, o
 Invitations are links the operator hands over. Only the hash of the token is stored, and the link is printed once.
 
 ```sh
-CALBRIDGE_DATABASE_URL=... CALBRIDGE_APP_URL=http://localhost:3000 \
+CALBRIDGE_DATABASE_URL=postgres://calbridge_api:... CALBRIDGE_APP_URL=http://localhost:3000 \
   go run ./cmd/server invite create --email anna@example.org --note "for Anna"
 docker compose exec api /calbridge-server invite list
 docker compose exec api /calbridge-server invite revoke <id>
 ```
+
+The API and the migrations use two URLs and two roles. `CALBRIDGE_DATABASE_URL` is the URL of the role `calbridge_api`, which owns no table and has no `BYPASSRLS`, so the row-level security policies bind it. `CALBRIDGE_MIGRATION_DATABASE_URL` is the URL of the owner of the tables and only `migrate` reads it. The operator creates `calbridge_api` before the first migration. The migrations grant it its rights.
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
 
