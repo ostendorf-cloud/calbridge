@@ -44,6 +44,7 @@ func TestLoadDefaults(t *testing.T) {
 		LogLevel:     slog.LevelInfo,
 		Share:        defaultShare,
 		SMTP:         config.SMTP{Port: 587},
+		Microsoft:    config.Microsoft{Tenant: "common"},
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -80,6 +81,7 @@ func TestLoadValues(t *testing.T) {
 		ShutdownDrainDelay: 5 * time.Second,
 		Share:              defaultShare,
 		SMTP:               config.SMTP{Port: 587},
+		Microsoft:          config.Microsoft{Tenant: "common"},
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -351,5 +353,85 @@ func TestSMTPPasswordFromFile(t *testing.T) {
 	env["CALBRIDGE_SMTP_PASSWORD"] = "x"
 	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "not both") {
 		t.Errorf("both set: error = %v", err)
+	}
+}
+
+func TestMicrosoft(t *testing.T) {
+	t.Parallel()
+
+	secretFile := t.TempDir() + "/secret"
+	if err := writeFile(secretFile, "s3cret\n"); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    config.Microsoft
+		wantErr string
+	}{
+		{"off", nil, config.Microsoft{Tenant: "common"}, ""},
+		{
+			"on",
+			map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"},
+			config.Microsoft{ClientID: "id", ClientSecret: "s", Tenant: "common"},
+			"",
+		},
+		{
+			"tenant and secret file",
+			map[string]string{
+				"CALBRIDGE_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_MICROSOFT_CLIENT_SECRET_FILE": secretFile,
+				"CALBRIDGE_MICROSOFT_TENANT": "contoso.onmicrosoft.com",
+			},
+			config.Microsoft{ClientID: "id", ClientSecret: "s3cret", Tenant: "contoso.onmicrosoft.com"},
+			"",
+		},
+		{"only id", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "id"}, config.Microsoft{}, "must be set together"},
+		{"only secret", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"}, config.Microsoft{}, "must be set together"},
+		{
+			"bad tenant",
+			map[string]string{"CALBRIDGE_MICROSOFT_TENANT": "a/b"},
+			config.Microsoft{},
+			"CALBRIDGE_MICROSOFT_TENANT",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.Microsoft != tt.want {
+				t.Errorf("Microsoft = %+v, want %+v", got.Microsoft, tt.want)
+			}
+			if got.Microsoft.Enabled() != (tt.want.ClientID != "") {
+				t.Errorf("Enabled = %v", got.Microsoft.Enabled())
+			}
+		})
+	}
+}
+
+func TestLoadMicrosoftNeedsTheSettings(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.LoadMicrosoft(lookup(nil))
+	if err == nil || !strings.Contains(err.Error(), "MICROSOFT_CLIENT_ID") {
+		t.Errorf("error = %v", err)
+	}
+	got, err := config.LoadMicrosoft(lookup(map[string]string{
+		"CALBRIDGE_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s",
+	}))
+	if err != nil || got.ClientID != "id" || got.Tenant != "common" {
+		t.Errorf("LoadMicrosoft = %+v, %v", got, err)
 	}
 }

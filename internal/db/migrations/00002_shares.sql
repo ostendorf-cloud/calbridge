@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- +goose Up
--- Shares between organizations and the audit trail. See decisions/0004-sharing.md, which
+-- Shares between organizations and the audit trail. See decisions/0005-sharing.md, which
 -- amends the shares table of decisions/0001-data-model.md.
 
 -- An offer from one organization to an e-mail address. The token of the offer is random. Only

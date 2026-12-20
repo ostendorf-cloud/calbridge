@@ -75,6 +75,9 @@ type Config struct {
 	Share ShareLimits
 	// SMTP is the mail server. Without a host, no mail goes out.
 	SMTP SMTP
+	// Microsoft holds the settings of the Microsoft 365 connector. The zero value means
+	// the connector is off.
+	Microsoft Microsoft
 }
 
 // Bounds of the share settings.
@@ -112,6 +115,17 @@ func (s SMTP) Enabled() bool { return s.Host != "" }
 
 // Local reports whether the host is this machine. Only then the connection may skip STARTTLS.
 func (s SMTP) Local() bool { return s.Host == "localhost" || s.Host == "127.0.0.1" }
+
+// Microsoft holds the settings of the Microsoft 365 connector.
+type Microsoft struct {
+	ClientID     string
+	ClientSecret Secret
+	// Tenant is common, organizations, consumers or a tenant ID.
+	Tenant string
+}
+
+// Enabled reports whether the connector is configured.
+func (m Microsoft) Enabled() bool { return m.ClientID != "" }
 
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
@@ -153,6 +167,8 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.AppURL = r.publicURL("APP_URL")
 	cfg.APIURL = r.publicURL("API_URL")
+
+	cfg.Microsoft = r.microsoft()
 
 	drain, err := time.ParseDuration(r.value("SHUTDOWN_DRAIN_DELAY", "0s"))
 	if err != nil || drain < 0 || drain > MaxDrainDelay {
@@ -196,6 +212,21 @@ func LoadListenAddr(lookup Lookup) (string, error) {
 	return addr, nil
 }
 
+// LoadMicrosoft reads the settings of the Microsoft connector alone, for commands that
+// need no database. Unlike Load it fails when the connector is not configured.
+func LoadMicrosoft(lookup Lookup) (Microsoft, error) {
+	r := reader{lookup: lookup}
+	m := r.microsoft()
+	if !m.Enabled() && len(r.errs) == 0 {
+		r.fail("MICROSOFT_CLIENT_ID", errors.New("is required"))
+		r.fail("MICROSOFT_CLIENT_SECRET", errors.New("is required"))
+	}
+	if err := errors.Join(r.errs...); err != nil {
+		return Microsoft{}, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return m, nil
+}
+
 // ValidateServe checks the settings only the API needs.
 func (c Config) ValidateServe() error {
 	var errs []error
@@ -210,6 +241,24 @@ func (c Config) ValidateServe() error {
 	}
 	return nil
 }
+
+// microsoft reads the three settings of the connector. They are optional together.
+func (r *reader) microsoft() Microsoft {
+	m := Microsoft{
+		ClientID:     r.value("MICROSOFT_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("MICROSOFT_CLIENT_SECRET")),
+		Tenant:       r.value("MICROSOFT_TENANT", "common"),
+	}
+	if (m.ClientID == "") != (m.ClientSecret == "") {
+		r.fail("MICROSOFT_CLIENT_ID", errors.New("and MICROSOFT_CLIENT_SECRET must be set together"))
+	}
+	if !tenantName.MatchString(m.Tenant) {
+		r.fail("MICROSOFT_TENANT", errors.New("must be common, organizations, consumers, a tenant ID or a domain"))
+	}
+	return m
+}
+
+var tenantName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 
 type reader struct {
 	lookup Lookup

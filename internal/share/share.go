@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package share is the model of sharing between accounts (decision 0004). One organization
+// Package share is the model of sharing between accounts (decision 0005). One organization
 // offers a share to an e-mail address. The other side accepts it with the link of the mail.
 // Either side ends it, and only the offering side changes its level.
 //

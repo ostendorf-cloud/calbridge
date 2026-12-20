@@ -38,7 +38,7 @@ IDs are UUIDv7, set by the application. Times are `timestamptz`, set by the appl
 - `connection_rules`: `id`, `organization_id`, `connection_id`, `position`, `match` (a document over title, calendar and time, never copied), `action` (`skip`, `busy`, `title`, `details`).
 - `copies`: `id`, `organization_id`, `connection_id`, `source_instance_key`, `target_event_id`, `content_hash`, `state` (`synced`, `needs_attention`, `removing`), `needs_attention_since`, `created_at`, `updated_at`. The mapping holds no title, description, location or attendees. `content_hash` is a hash of the mapped fields and cannot be reversed.
 - `shares`: `id`, `connection_id`, `from_organization_id`, `to_organization_id`, `state` (`proposed`, `accepted`, `ended`), `proposed_by_account_id`, `accepted_by_account_id`, `created_at`, `updated_at`. A connection between two organizations needs an accepted share from both sides.
-  Amended by [0004](0004-sharing.md): `connection_id` is nullable, and `level`, `to_email`, `token_hash`, `expires_at`, `accepted_at`, `ended_at` and `ended_by_account_id` are added.
+  Amended by [0005](0005-sharing.md): `connection_id` is nullable, and `level`, `to_email`, `token_hash`, `expires_at`, `accepted_at`, `ended_at` and `ended_by_account_id` are added.
 - `audit_events`: `id`, `organization_id`, `actor_account_id`, `action`, `subject_type`, `subject_id`, `other_organization_id`, `at`. Append only: no update or delete query exists. It never holds event content or provider tokens.
 
 The marker in a target calendar holds an opaque copy ID only, never data of the source.

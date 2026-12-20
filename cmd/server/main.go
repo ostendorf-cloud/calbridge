@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Command calbridge-server is the calbridge server: `serve` (the default), `migrate`,
-// `invite`, `healthcheck` and `version`.
+// `invite`, `connector-check`, `healthcheck` and `version`.
 package main
 
 import (
@@ -36,6 +36,8 @@ commands:
   invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
   invite list
   invite revoke ID
+  connector-check microsoft [--port N] [--calendar ID]
+                                          sign in once and read a calendar, for the check against a real tenant
   healthcheck                             call /healthz of the running server
   version`
 
@@ -63,12 +65,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version":
 		_, _ = fmt.Fprintln(stdout, versionLine())
 		return 0
-	case "serve", "migrate", "healthcheck", "invite":
+	case "serve", "migrate", "healthcheck", "invite", "connector-check":
 	default:
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if command != "invite" && len(args) > 0 {
+	if command != "invite" && command != "connector-check" && len(args) > 0 {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -83,7 +85,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}()
 
 	logger := slog.New(slog.NewJSONHandler(stdout, nil))
-	if command == "invite" {
+	if command == "invite" || command == "connector-check" {
 		// The output of this command is for a person, so the log goes to stderr.
 		logger = slog.New(slog.NewJSONHandler(stderr, nil))
 	}
@@ -101,6 +103,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func execute(ctx context.Context, command string, args []string, logger *slog.Logger, stdout io.Writer) error {
+	if command == "connector-check" {
+		return runConnectorCheck(ctx, stdout, args)
+	}
 	if command == "healthcheck" {
 		addr, err := config.LoadListenAddr(os.LookupEnv)
 		if err != nil {

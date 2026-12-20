@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-20
 ---
 
-# 0004 Sharing between accounts
+# 0005 Sharing between accounts
 
 ## Context
 

@@ -169,6 +169,11 @@ tasks:
       - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
       - sqlc generate
 
+  generate:windows-zones:
+    desc: Render the table of Windows to IANA time zones from the pinned CLDR release. Needs network, so check:generate does not run it
+    cmds:
+      - python scripts/gen_windows_zones.py
+
   build:
     desc: Build every component
     deps:
