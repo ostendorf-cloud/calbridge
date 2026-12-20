@@ -21,11 +21,12 @@ Accounts are by invitation. The data model separates every account's data from t
 
 ## 🚧 Status
 
-Base only. This version holds:
+Base only, with the two public sites. This version holds:
 
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
-- the invitation model and the operator command that creates, lists and revokes invitations.
+- the invitation model and the operator command that creates, lists and revokes invitations,
+- the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 
 There is no sign-in, no web app and no calendar connector yet. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
@@ -39,6 +40,15 @@ task dev      # PostgreSQL and the migrations through Compose, the API on the ho
 task up       # the built image through Compose
 task check    # every check
 ```
+
+The sites need Node and pnpm, which mise installs too. Run `task install:web` once, then:
+
+```sh
+task dev:landing   # the landing page with reload, http://127.0.0.1:3200/en-US
+task dev:docs      # the documentation with reload, http://127.0.0.1:3100
+```
+
+`task up` builds both sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
 
 The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
 
