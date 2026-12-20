@@ -27,7 +27,9 @@ Base only. This version holds:
 - the first migration with accounts, organizations and invitations,
 - the invitation model and the operator command that creates, lists and revokes invitations.
 
-There is no sign-in, no web app and no calendar connector yet. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+- the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
+
+Not there yet: Microsoft push notifications, writing events, sign-in, the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -54,6 +56,20 @@ docker compose exec api /calbridge-server invite revoke <id>
 ```
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
+
+### Register the Microsoft app and check the connector
+
+1. In the Microsoft Entra admin center, register an application. Choose the account types the tenant policy allows.
+2. Add the platform "Mobile and desktop applications" or "Web" with the redirect `http://localhost:8765/callback` for the check. The API's own redirect is `<CALBRIDGE_API_URL>/v1/connect/microsoft/callback`.
+3. Add the delegated Microsoft Graph permissions `offline_access`, `User.Read` and `Calendars.Read`. A tenant may need an administrator to approve them.
+4. Create a client secret and set `CALBRIDGE_MICROSOFT_CLIENT_ID`, `CALBRIDGE_MICROSOFT_CLIENT_SECRET` and, to limit the sign-in to one tenant, `CALBRIDGE_MICROSOFT_TENANT` (default `common`).
+5. Run the check. It prints an address, you sign in, and it prints the account, the calendars and the counts of a full pass and of a second pass with the delta link. It prints no event content and stores nothing.
+
+```sh
+go run ./cmd/server connector-check microsoft --calendar <id>
+```
+
+`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
 
 ## 📄 License
 
