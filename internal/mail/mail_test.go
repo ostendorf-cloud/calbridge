@@ -47,7 +47,9 @@ type fakeServer struct {
 	secured  bool
 }
 
-func newFakeServer(t *testing.T) *fakeServer {
+// newFakeServer starts the server. The options change it before it takes its first connection,
+// so a test never writes a field the server goroutines read.
+func newFakeServer(t *testing.T, options ...func(*fakeServer)) *fakeServer {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -75,6 +77,9 @@ func newFakeServer(t *testing.T) *fakeServer {
 		t.Fatal(err)
 	}
 	s := &fakeServer{ln: ln, roots: pool, starttls: true}
+	for _, option := range options {
+		option(s)
+	}
 	tlsCfg := &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12}
 	t.Cleanup(func() { _ = ln.Close() })
 	go func() {
@@ -230,8 +235,7 @@ func TestSendWithSTARTTLS(t *testing.T) {
 
 func TestSendRefusesAServerWithoutSTARTTLS(t *testing.T) {
 	t.Parallel()
-	s := newFakeServer(t)
-	s.starttls = false
+	s := newFakeServer(t, func(s *fakeServer) { s.starttls = false })
 	snd := s.sender()
 	snd.Username, snd.Password = "mailer", "hunter2"
 
@@ -249,8 +253,7 @@ func TestSendRefusesAServerWithoutSTARTTLS(t *testing.T) {
 
 func TestSendToALocalServerWithoutSTARTTLS(t *testing.T) {
 	t.Parallel()
-	s := newFakeServer(t)
-	s.starttls = false
+	s := newFakeServer(t, func(s *fakeServer) { s.starttls = false })
 	snd := s.sender()
 	snd.Local = true
 	if err := snd.Send(t.Context(), mail.Message{To: "anna@example.org", Subject: "s", Text: "t"}); err != nil {
@@ -260,8 +263,7 @@ func TestSendToALocalServerWithoutSTARTTLS(t *testing.T) {
 
 func TestSendErrorsHoldNoSecretAndNoAddress(t *testing.T) {
 	t.Parallel()
-	s := newFakeServer(t)
-	s.failRcpt = true
+	s := newFakeServer(t, func(s *fakeServer) { s.failRcpt = true })
 	snd := s.sender()
 	snd.Username, snd.Password = "mailer", "hunter2"
 
@@ -305,8 +307,7 @@ func TestSendRefusesAnUntrustedCertificate(t *testing.T) {
 
 func TestSendTimesOut(t *testing.T) {
 	t.Parallel()
-	s := newFakeServer(t)
-	s.hang = true
+	s := newFakeServer(t, func(s *fakeServer) { s.hang = true })
 	snd := s.sender()
 	snd.Timeout = 200 * time.Millisecond
 	start := time.Now()
