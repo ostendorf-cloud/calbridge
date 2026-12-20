@@ -17,6 +17,8 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
 
+const concurrentCallers = 8
+
 var start = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 
 // clock is a clock a test moves.
@@ -39,7 +41,14 @@ func (c *clock) Advance(d time.Duration) {
 
 func newService(t *testing.T) (*invitation.Service, *pgxpool.Pool, *clock) {
 	t.Helper()
-	pool, err := pgxpool.New(t.Context(), dbtest.NewMigrated(t))
+	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	if err != nil {
+		t.Fatalf("parse URL: %v", err)
+	}
+	// The concurrent test holds one connection for each caller. The default of the pool is
+	// the number of CPUs, at least 4, so a small runner would wait for itself.
+	cfg.MaxConns = 2 * concurrentCallers
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("open pool: %v", err)
 	}
@@ -331,7 +340,7 @@ func TestConcurrentRedeemCreatesOneAccount(t *testing.T) {
 	svc, pool, _ := newService(t)
 	created := mustCreate(t, svc, "a@example.org")
 
-	const callers = 8
+	const callers = concurrentCallers
 	results := make(chan error, callers)
 	var ready, done sync.WaitGroup
 	ready.Add(callers)
