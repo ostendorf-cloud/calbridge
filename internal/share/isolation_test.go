@@ -194,10 +194,10 @@ func TestTheAnswerIsTheSameForAKnownAndAnUnknownAddress(t *testing.T) {
 var namesAnOrganization = regexp.MustCompile(`(?i)@organization_id|@from_organization_id|@to_organization_id`)
 
 // TestEveryQueryNamesAnOrganization walks the query files of shares and audit events. A query
-// that does not take an organization fails the test, except the one that reads an offer by its
-// token.
+// that does not take an organization fails the test, except the two of the accept path: the one
+// that reads an offer by its token and the one that accepts the row it returned.
 func TestEveryQueryNamesAnOrganization(t *testing.T) {
-	const exception = "LockShareByTokenHash"
+	const lockByToken, acceptShare = "LockShareByTokenHash", "AcceptShare"
 	var found int
 	for _, file := range []string{"shares.sql", "audit.sql"} {
 		data, err := os.ReadFile(filepath.Join("..", "db", "queries", file)) //nolint:gosec // The names are the two constants above.
@@ -207,10 +207,10 @@ func TestEveryQueryNamesAnOrganization(t *testing.T) {
 		for _, block := range strings.Split(string(data), "-- name: ")[1:] {
 			name, body, _ := strings.Cut(block, " ")
 			found++
-			if name == exception {
-				if namesAnOrganization.MatchString(body) {
-					t.Errorf("%s names an organization, so it is no longer the exception", name)
-				}
+			if name == lockByToken && namesAnOrganization.MatchString(body) {
+				t.Errorf("%s names an organization, so it is no longer an exception", name)
+			}
+			if name == lockByToken || name == acceptShare {
 				continue
 			}
 			if !namesAnOrganization.MatchString(body) {

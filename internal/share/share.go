@@ -470,8 +470,8 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 	return out, nil
 }
 
-// End ends a share. Either side can. Ending an ended share succeeds and changes nothing. For
-// the receiving side, ending a proposed share is a decline.
+// End ends a share. Either side can. Ending an ended share succeeds and changes nothing. A
+// proposed offer has no receiving side yet, so only the offering side can withdraw it.
 func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) error {
 	if err := requireMember(ctx, sqlcgen.New(s.Pool), orgID, actor); err != nil {
 		return err

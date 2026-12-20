@@ -1,7 +1,9 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
--- Every query here names an organization, except LockShareByTokenHash. The test
--- TestEveryQueryNamesAnOrganization in internal/share enforces it.
+-- Every query here names an organization in its WHERE clause, except the two of the accept path:
+-- LockShareByTokenHash and AcceptShare. The token is the proof there, and AcceptShare changes the
+-- row that the lock by token returned. The test TestEveryQueryNamesAnOrganization in
+-- internal/share enforces it.
 
 -- True when the account is an active member of the organization.
 -- name: IsActiveMember :one

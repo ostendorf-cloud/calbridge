@@ -20,7 +20,7 @@ One person offers a part of their calendars to another person, for example the w
 - **Limits** count for the acting organization, which is the personal organization of the account for now. The defaults are 10 open offers, 20 accepted shares and 5 offers sent in 24 hours. The operator sets them in configuration. A check locks the organization row before it counts, so parallel offers cannot pass a limit.
 - **Audit entries are written once for each side.** Every action writes a row with `organization_id` of the offering side and one with `organization_id` of the receiving side, once that side is known. Each row names the other side in `other_organization_id`. Each side reads only its own rows. The actions are `share.offered`, `share.accepted`, `share.level_changed`, `share.ended` and `share.expired`. The rows hold no event content.
 - **What the other side sees** is a fixed projection: the name of the other organization, level, state, times and, for the offering side only, the address the offer went to. It never sees event content, calendar data or the audit rows of the other side.
-- **Scoping.** Every query except the one that reads an offer by its token names an organization in its `WHERE` clause. A share of another organization is "not found", never "forbidden", so an ID leaks nothing. A test walks the query files and fails when a query has no organization.
+- **Scoping.** Every query names an organization in its `WHERE` clause, except the two of the accept path: `LockShareByTokenHash`, which reads an offer by its token, and `AcceptShare`, which changes the row that lock returned. A share of another organization is "not found", never "forbidden", so an ID leaks nothing. A test walks the query files and fails when a query has no organization.
 - **E-mail** goes out for an offer only. Accounts have no address of their own yet, so accept, level change and end show in the audit entries. The language of the mail is the locale of the offering account.
 
 ## Amendment to 0001
@@ -35,7 +35,7 @@ One person offers a part of their calendars to another person, for example the w
 
 ## Row-level security
 
-The follow-up task of 0001 gives `shares` this policy: `from_organization_id = current_setting('app.organization_id')::uuid OR to_organization_id = current_setting('app.organization_id')::uuid`. `audit_events` gets the policy of 0001 on `organization_id`. The accept query reads by token without an organization, so the API role needs a narrow function for it then.
+The follow-up task of 0001 gives `shares` this policy: `from_organization_id = current_setting('app.organization_id')::uuid OR to_organization_id = current_setting('app.organization_id')::uuid`. `audit_events` gets the policy of 0001 on `organization_id`. The two queries of the accept path, `LockShareByTokenHash` and `AcceptShare`, work without an organization, so the API role needs a narrow function for them then.
 
 ## Consequences
 

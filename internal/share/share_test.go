@@ -430,7 +430,7 @@ func TestOnlyTheHashOfTheTokenIsStored(t *testing.T) {
 	e := newEnv(t, defaultLimits)
 	anna := e.person(t, "Anna", "en")
 	_, token := e.offer(t, anna, "ben@example.org", share.LevelBusy)
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE convert_from(token_hash, 'LATIN1') = $1`, token); n != 0 {
+	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE token_hash = convert_to($1::text, 'UTF8')`, token); n != 0 {
 		t.Error("the token is stored")
 	}
 	// Nothing of the database holds the token as text.
