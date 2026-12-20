@@ -11,9 +11,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/google"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
+	"github.com/ostendorf-cloud/calbridge/internal/poller"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 )
 
 // Options are the inputs of the server.
@@ -33,7 +38,10 @@ type Options struct {
 
 // App is the built server.
 type App struct {
-	Handler   http.Handler
+	Handler http.Handler
+	// Poller reads the calendars of the connected accounts. It is nil when no connector is
+	// configured. The caller runs it.
+	Poller    *poller.Poller
 	Lifecycle *httpserver.Lifecycle
 	Metrics   *httpserver.Metrics
 }
@@ -54,6 +62,14 @@ func New(o Options) (*App, error) {
 	if err := metrics.Register(m.Registry(), o.Version, o.Revision, o.Pool); err != nil {
 		return nil, fmt.Errorf("register the metrics: %w", err)
 	}
+	syncMetrics, err := metrics.RegisterSync(m.Registry())
+	if err != nil {
+		return nil, fmt.Errorf("register the sync metrics: %w", err)
+	}
+	pl, err := newPoller(o, syncMetrics)
+	if err != nil {
+		return nil, err
+	}
 	var database httpserver.Pinger
 	if o.Pool != nil {
 		database = o.Pool
@@ -69,5 +85,32 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
-	return &App{Handler: handler, Lifecycle: lifecycle, Metrics: m}, nil
+	return &App{Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m}, nil
+}
+
+// newPoller builds the poller for the connectors that are configured. It returns nil when there
+// is none, or no database.
+func newPoller(o Options, syncMetrics *metrics.Sync) (*poller.Poller, error) {
+	cfg := o.Config
+	providers := map[string]poller.Provider{}
+	if cfg.Google.Enabled() {
+		providers["google"] = google.New(cfg.Google, cfg.APIURL+google.CallbackPath)
+	}
+	if cfg.Microsoft.Enabled() {
+		providers["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
+	}
+	if len(providers) == 0 || o.Pool == nil {
+		return nil, nil //nolint:nilnil // No poller is a valid answer.
+	}
+	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
+	if err != nil {
+		return nil, fmt.Errorf("build the keyring: %w", err)
+	}
+	return &poller.Poller{
+		Store:     &calendar.Store{Pool: o.Pool, Keys: keys},
+		Providers: providers,
+		Interval:  cfg.SyncInterval,
+		Logger:    o.Logger,
+		Metrics:   syncMetrics,
+	}, nil
 }
