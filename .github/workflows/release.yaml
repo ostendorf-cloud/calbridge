@@ -2,8 +2,8 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
-# signs and publishes the image of the API. Only when it is there does it make the release
-# public. Nobody runs a release by hand. The image is built for linux/amd64 only. The
+# signs and publishes the images of the API, the landing page and the docs site. Only when they are
+# there does it make the release public. Nobody runs a release by hand. The image is built for linux/amd64 only. The
 # multi-platform build comes with the deployment.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
@@ -14,7 +14,8 @@
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# After the first release the package calbridge-api can be made public in the settings of GitHub.
+# After the first release the packages calbridge-api, calbridge-landing and calbridge-docs can be made
+# public in the settings of GitHub.
 name: release
 
 on:
@@ -153,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api]
+        image: [api, landing, docs]
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}

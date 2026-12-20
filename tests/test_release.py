@@ -105,6 +105,13 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual(command[command.index("--platform") + 1], "linux/amd64")
         self.assertEqual(command[-1], ".")
 
+    def test_the_sites_build_from_their_own_containerfile_into_their_own_package(self) -> None:
+        self.assertEqual(release.IMAGES, ("api", "landing", "docs"))
+        for name in ("landing", "docs"):
+            command = release.build_command(name, "1.2.3", "r" * 40, "O", "2026", "", False)
+            self.assertIn(f"build/{name}/Containerfile", command)
+            self.assertIn(f"ghcr.io/o/calbridge-{name}:1.2.3", command)
+
     def test_a_published_build_pushes_with_an_sbom_and_both_tags(self) -> None:
         command = release.build_command("api", "1.2.3", "r" * 40, "O", "2026", "/tmp/m.json", True)
         self.assertIn("--push", command)

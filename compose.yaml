@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Elastic-2.0
 #
 # The local environment. The credentials below are for local use only.
-# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090.
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, landing page 3200, docs 3100.
 # The web app is not part of this file yet. The address of the app below is where it will run.
 
 x-api-environment: &api-environment
@@ -69,6 +69,59 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  docs:
+    profiles: [app]
+    image: calbridge-docs:local
+    build:
+      context: .
+      dockerfile: build/docs/Containerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        REVISION: ${REVISION:-unknown}
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3000"
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
+      # The links to the imprint and the privacy policy, hosted elsewhere. Empty means no link.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-3100}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  landing:
+    profiles: [app]
+    image: calbridge-landing:local
+    build:
+      context: .
+      dockerfile: build/landing/Containerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        REVISION: ${REVISION:-unknown}
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3000"
+      # The addresses of the page are settings of the running image. Locally they name the
+      # published ports. Empty means no link.
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
+      STATIC_SERVER_VAR_DOCS_URL: ${LANDING_DOCS_URL:-http://localhost:${DOCS_PORT:-3100}}
+      STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/calbridge}
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${LANDING_PORT:-3200}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres-data:

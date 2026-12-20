@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
-"""The publish steps of a release: the image of the API.
+"""The publish steps of a release: the images of the API, the landing page and the docs site.
 
 The release workflow calls these steps through the tasks `release:verify`,
 `release:verify-release`, `release:image` and `release:publish`. Without `--publish` a step
@@ -16,7 +16,7 @@ registry is only signed if it has no signature.
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
-    python scripts/release.py [--publish] image api
+    python scripts/release.py [--publish] image api|landing|docs
     python scripts/release.py publish
 """
 
@@ -37,7 +37,7 @@ from urllib.parse import quote
 REGISTRY = "ghcr.io"
 # One platform for now: the multi-platform build comes with the deployment task.
 IMAGE_PLATFORMS = ("linux/amd64",)
-IMAGES = ("api",)
+IMAGES = ("api", "landing", "docs")
 
 
 WORKFLOW = "release"
