@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Elastic-2.0
+#
+# The local environment. The credentials below are for local use only.
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090.
+# The web app is not part of this file yet. The address of the app below is where it will run.
+
+x-api-environment: &api-environment
+  CALBRIDGE_DATABASE_URL: postgres://calbridge:calbridge@postgres:5432/calbridge?sslmode=disable
+  CALBRIDGE_LISTEN_ADDR: ":8080"
+  CALBRIDGE_METRICS_ADDR: ":9090"
+  CALBRIDGE_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
+  CALBRIDGE_ALLOWED_HOSTS: localhost,127.0.0.1
+  CALBRIDGE_APP_URL: http://localhost:${APP_PORT:-3000}
+  CALBRIDGE_API_URL: http://localhost:${API_PORT:-8080}
+  CALBRIDGE_LOG_LEVEL: info
+
+x-api-build: &api-build
+  context: .
+  dockerfile: build/api/Containerfile
+  args:
+    VERSION: ${VERSION:-dev}
+    REVISION: ${REVISION:-unknown}
+
+services:
+  postgres:
+    image: postgres:18.7-alpine3.25@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
+    environment:
+      POSTGRES_USER: calbridge
+      POSTGRES_PASSWORD: calbridge
+      POSTGRES_DB: calbridge
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U calbridge -d calbridge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: calbridge-api:local
+    build: *api-build
+    command: ["migrate"]
+    environment: *api-environment
+    read_only: true
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The service is called api: `docker compose exec api calbridge-server invite create ...`.
+  api:
+    profiles: [app]
+    image: calbridge-api:local
+    build: *api-build
+    environment: *api-environment
+    read_only: true
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+      - "127.0.0.1:${METRICS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "/calbridge-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:

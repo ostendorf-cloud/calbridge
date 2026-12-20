@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: Elastic-2.0
+version: "3"
+
+vars:
+  # The Compose command. Override it from the environment, for example COMPOSE="docker compose".
+  COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+  # Built into the binary and shown by `calbridge-server version` and in the start log line.
+  VERSION: '{{.VERSION | default "dev"}}'
+  REVISION:
+    sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
+
+env:
+  VERSION: "{{.VERSION}}"
+  REVISION: "{{.REVISION}}"
+
+tasks:
+  check:
+    desc: Every check, in parallel
+    deps:
+      - check:api-lint
+      - check:commit-signatures
+      - check:commit-signoff
+      - check:commit-subjects
+      - check:fuzz
+      - check:generate
+      - check:gitignore
+      - check:go-lint
+      - check:go-test
+      - check:go-vuln
+      - check:image-build
+      - check:image-run
+      - check:license-headers
+      - check:license-spdx
+      - check:scripts-lint
+      - check:scripts-test
+      - check:spelling
+      - check:wording
+
+  check:api-lint:
+    desc: Lint of the OpenAPI file
+    cmds:
+      - vacuum lint --no-banner --details --ruleset api/vacuum.yaml api/openapi.yaml
+
+  check:commit-signatures:
+    desc: GitHub reports every commit of the pull request as verified. Skipped outside a pull request
+    cmds:
+      - python scripts/check_commit_signatures.py
+
+  check:commit-signoff:
+    desc: Every commit of a range has a Signed-off-by line, by default origin/main to HEAD
+    vars:
+      BASE: '{{.BASE | default "origin/main"}}'
+      HEAD: '{{.HEAD | default "HEAD"}}'
+    cmds:
+      - python scripts/check_commits.py signoff "{{.BASE}}" "{{.HEAD}}"
+
+  check:commit-subjects:
+    desc: Every commit of a range has a Conventional Commit subject, by default origin/main to HEAD
+    vars:
+      BASE: '{{.BASE | default "origin/main"}}'
+      HEAD: '{{.HEAD | default "HEAD"}}'
+    cmds:
+      - python scripts/check_commits.py subjects "{{.BASE}}" "{{.HEAD}}"
+
+  check:generate:
+    desc: Fails when the generated code is stale
+    vars:
+      TMP:
+        sh: mktemp -d
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - oapi-codegen -config api/oapi-codegen.yaml -o "{{.TMP}}/api.gen.go" api/openapi.yaml
+      - git diff --no-index --exit-code -- internal/api/gen/api.gen.go "{{.TMP}}/api.gen.go"
+      - sqlc diff
+
+  check:gitignore:
+    desc: The .gitignore matches the stacks of its managed region
+    cmds:
+      - gitignore-sync check
+
+  check:license-headers:
+    desc: Every source file starts with an SPDX line. The file set is scripts/license_files.py
+    cmds:
+      - python scripts/check_license_headers.py
+
+  check:license-spdx:
+    desc: The SPDX identifier of every source file is the license in LICENSE
+    cmds:
+      - python scripts/check_license_spdx.py
+
+  check:fuzz:
+    desc: Runs every fuzz test for a short fixed time. The tests also run as ordinary tests with their seeds in `go test`. A finding is a bug to fix, and its input becomes a seed
+    vars:
+      FUZZTIME: '{{.FUZZTIME | default "10s"}}'
+    cmds:
+      - for:
+          - {pkg: ./internal/invitation, target: FuzzParseToken}
+        cmd: go test {{.ITEM.pkg}} -run '^$' -fuzz '^{{.ITEM.target}}$' -fuzztime={{.FUZZTIME}}
+
+  check:go-lint:
+    desc: Lint and format check of the Go code
+    cmds:
+      - golangci-lint run --allow-parallel-runners ./...
+      - golangci-lint fmt --diff ./...
+
+  check:go-test:
+    desc: Go tests with the race detector. Tests that need PostgreSQL start it through Compose, or use CALBRIDGE_TEST_DATABASE_URL. Without a container engine they are skipped, except when CI is set.
+    env:
+      COMPOSE: "{{.COMPOSE}}"
+    cmds:
+      - go test -race -count=1 ./...
+
+  check:go-vuln:
+    desc: Known vulnerabilities in the Go dependencies
+    cmds:
+      - govulncheck ./...
+
+  check:image-build:
+    desc: Builds the container images
+    cmds:
+      - task: image
+
+  check:image-run:
+    desc: Starts the built images as they ship, waits until they are healthy, makes an invitation with the command of the image, then stops them. Uses free ports and its own project, so it runs next to task dev.
+    cmds:
+      - python scripts/image_run.py "{{.COMPOSE}}"
+
+  check:scripts-lint:
+    desc: Lint and format check of the Python scripts
+    cmds:
+      - ruff check .
+      - ruff format --check .
+
+  check:scripts-test:
+    desc: Unit tests of the Python scripts
+    cmds:
+      - python -m unittest discover -s tests -p "test_*.py"
+
+  check:spelling:
+    desc: English text uses American spelling. A line marked spelling-ok with a reason is exempt
+    cmds:
+      - python scripts/check_spelling.py
+
+  check:wording:
+    desc: Markdown files have none of the patterns of generated prose that a script finds, in English and German. A line with wording-ok and a reason is exempt, the paths in scripts/check_wording.py are not read
+    cmds:
+      - python scripts/check_wording.py
+
+  fmt:
+    desc: Format the Go code and the Python scripts
+    cmds:
+      - golangci-lint fmt ./...
+      - ruff format .
+      - ruff check --fix .
+
+  fix:license-headers:
+    desc: Add the missing SPDX line to every source file, in the comment style of its type
+    cmds:
+      - python scripts/check_license_headers.py --fix
+
+  gitignore:sync:
+    desc: Render the managed region of the .gitignore again
+    cmds:
+      - gitignore-sync sync
+
+  generate:
+    desc: Run every generator
+    cmds:
+      - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
+      - sqlc generate
+
+  build:
+    desc: Build every component
+    deps:
+      - build:server
+
+  build:server:
+    desc: Build the server binary into bin/
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o bin/calbridge-server ./cmd/server
+
+  image:
+    desc: Build every container image through Compose
+    deps:
+      - image:api
+
+  image:api:
+    desc: Build the image of the API
+    cmds:
+      - "{{.COMPOSE}} --profile app build api"
+
+  dev:
+    desc: PostgreSQL and the migrations through Compose, the server on the host with reload
+    env:
+      CALBRIDGE_DATABASE_URL: postgres://calbridge:calbridge@127.0.0.1:5432/calbridge?sslmode=disable
+      CALBRIDGE_LISTEN_ADDR: 127.0.0.1:8080
+      CALBRIDGE_METRICS_ADDR: 127.0.0.1:9090
+      CALBRIDGE_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      CALBRIDGE_ALLOWED_HOSTS: localhost,127.0.0.1
+      CALBRIDGE_APP_URL: http://localhost:3000
+      CALBRIDGE_API_URL: http://localhost:8080
+      CALBRIDGE_LOG_LEVEL: debug
+    cmds:
+      - "{{.COMPOSE}} up --detach --build postgres"
+      - "{{.COMPOSE}} run --rm --build migrate"
+      - air
+
+  up:
+    desc: Build the images and run the whole application through Compose
+    cmds:
+      - "{{.COMPOSE}} --profile app up --build --detach"
+
+  down:
+    desc: Stop the Compose services
+    cmds:
+      - "{{.COMPOSE}} --profile app down"
+
+  reset:
+    desc: Stop the Compose services and remove their volumes
+    cmds:
+      - "{{.COMPOSE}} --profile app down --volumes"
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - rm -rf bin tmp .tmp
+
+  release:next:
+    desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.
+    cmds:
+      - release-me next
+      - release-me changelog
+
+  release:verify:
+    desc: Check that RELEASE_TAG is on main. Runs only in the release workflow.
+    cmds:
+      - python scripts/release.py verify
+
+  release:verify-release:
+    desc: The same as release:verify, and the tag must have a GitHub release, draft or not. For a manual run, with a token that has push access.
+    cmds:
+      - python scripts/release.py verify-release
+
+  release:image:
+    desc: Build the release image of the API. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    vars:
+      IMAGE: '{{.IMAGE | default "api"}}'
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
+
+  release:publish:
+    desc: Make the draft release public once its image is there. Runs only in the release workflow.
+    cmds:
+      - python scripts/release.py publish

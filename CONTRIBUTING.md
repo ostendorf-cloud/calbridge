@@ -1,0 +1,54 @@
+# Contributing
+
+## Set up
+
+```sh
+mise install
+git config core.hooksPath hooks/git
+```
+
+The commit hook needs `python3` on the path.
+
+## Run it locally
+
+You need a container engine and `git`. The API needs PostgreSQL 18 or newer. Compose runs it. Set `COMPOSE="docker compose"` when you use Docker.
+
+```sh
+task dev     # PostgreSQL and the migrations through Compose, the API on the host with reload
+task up      # build the image and run the API with PostgreSQL
+task down    # stop
+```
+
+The API listens on `http://localhost:8080`. The settings are in `.env.example`. `task dev` and `compose.yaml` set the values for local use.
+
+## Checks
+
+```sh
+task check
+```
+
+Each check is its own task named `check:<name>`. CI runs one job per check, named like the check. Each job is a required status of `main`.
+
+`check:go-test` runs the database tests against a real PostgreSQL. It starts one through Compose. `CALBRIDGE_TEST_DATABASE_URL` points the tests at a server you already run, and the role needs the right to create databases. Without a container engine and without that variable the database tests skip with a message. When the variable `CI` is set, a missing engine fails the run, so CI never skips them. `check:image-build` and `check:image-run` need a container engine as well. On a machine without one, only CI runs these three.
+
+`check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
+
+## Commits and pull requests
+
+- Conventional Commit: `type(scope): subject`, at most 72 characters.
+- Every commit is signed and has a `Signed-off-by` line: `git commit -s`.
+- Three checks guard this: `commit-subjects` (the subject form), `commit-signoff` (the `Signed-off-by` line) and `commit-signatures` (GitHub reports every commit as verified).
+- One feature per pull request, with its tests and its documentation.
+- Pull requests are squash merged.
+
+## Decisions
+
+Choices that bind later changes are records in `decisions/`. Read the accepted ones that touch your area before you change it.
+
+## Releases
+
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then publishes the image `ghcr.io/<owner>/calbridge-api` for `linux/amd64`, signed with keyless `cosign`, with an SBOM. `latest` moves only on a stable release. The multi-platform build comes with the deployment.
+
+`task release:next` shows the next version. Releases start once the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues exist. Until then the release job is skipped.
+
+To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The tag must be on `main` and have a release. The repeat signs an image that has no signature and never overwrites a published version. `--publish` steps refuse to run outside this workflow.

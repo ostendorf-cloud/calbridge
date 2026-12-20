@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Elastic-2.0
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: gen
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  # Keep the schemas no operation names, like the error codes.
+  skip-prune: true
