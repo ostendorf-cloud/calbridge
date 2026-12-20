@@ -28,8 +28,9 @@ Base only. This version holds:
 - the invitation model and the operator command that creates, lists and revokes invitations.
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
+- the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 
-Not there yet: Microsoft push notifications, writing events, sign-in, the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: Microsoft push notifications, writing events, the pages of the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -70,6 +71,16 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 ```
 
 `--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
+
+### Register the Google app
+
+1. In the Google Cloud console, create an OAuth client of type "Web application".
+2. Add the redirect `<CALBRIDGE_API_URL>/v1/auth/google/callback`.
+3. Use the scopes `openid email profile`.
+4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Both or neither. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Google routes answer `404`.
+5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are `invitation_invalid`, `invitation_email_mismatch`, `email_in_use`, `not_registered` and `signin_failed`.
+
+An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
 
 ## 📄 License
 
