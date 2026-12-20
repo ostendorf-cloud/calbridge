@@ -124,6 +124,12 @@ type Authorizer interface {
 }
 
 // Reader reads calendars. The caller refreshes the credential before it expires.
+//
+// A Reader does not refresh. CodeReauthorize from a Reader means the provider
+// rejected the access token: the caller refreshes once and repeats the call. When the
+// call fails again, or when Refresh itself returns CodeReauthorize, the grant is gone
+// and the person has to connect again. The default calendar of the account comes
+// first in Calendars. A provider without a default puts its main calendar first.
 type Reader interface {
 	Calendars(ctx context.Context, cred Credential) ([]Calendar, error)
 	Changes(ctx context.Context, cred Credential, calendarID string, cursor *Cursor, now time.Time) (Changes, error)

@@ -37,27 +37,40 @@ type batchResponse struct {
 	} `json:"body"`
 }
 
-// readMarkers fills Event.Marker of every event. Graph documents no $expand on the
-// delta endpoint, so the property is read with JSON batching.
-func (p *Provider) readMarkers(ctx context.Context, cred connector.Credential, events []connector.Event) error {
+// readMarkers fills Event.Marker of every event and returns the events that are
+// still there. An event that is gone since the pass (404) is left out and its ID is
+// returned, so an unread event is never handed over as unmarked. Graph documents no
+// $expand on the delta endpoint, so the property is read with JSON batching, in the
+// calendar of the event: a shared calendar lives in another mailbox.
+func (p *Provider) readMarkers(ctx context.Context, cred connector.Credential, calendarID string, events []connector.Event) ([]connector.Event, []string, error) {
+	kept := make([]connector.Event, 0, len(events))
+	var gone []string
 	for start := 0; start < len(events); start += batchSize {
 		chunk := events[start:min(start+batchSize, len(events))]
-		markers, err := p.batch(ctx, cred, chunk)
+		markers, missing, err := p.batch(ctx, cred, calendarID, chunk)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		for i := range chunk {
+			if missing[i] {
+				gone = append(gone, chunk[i].ID)
+				continue
+			}
 			chunk[i].Marker = markers[i]
+			kept = append(kept, chunk[i])
 		}
 	}
-	return nil
+	return kept, gone, nil
 }
 
 // batch reads the markers of at most batchSize events. A sub-response that is
-// throttled is asked again with the same retry rule as a single call.
-func (p *Provider) batch(ctx context.Context, cred connector.Credential, events []connector.Event) ([]string, error) {
+// throttled is asked again with the same retry rule as a single call. A sub-response
+// that is missing or twice in the answer is an invalid response.
+func (p *Provider) batch(ctx context.Context, cred connector.Credential, calendarID string, events []connector.Event) ([]string, []bool, error) {
 	filter := url.PathEscape("id eq '" + MarkerPropertyID + "'")
+	prefix := "/me/calendars/" + url.PathEscape(calendarID) + "/events/"
 	markers := make([]string, len(events))
+	missing := make([]bool, len(events))
 	pending := make([]int, len(events))
 	for i := range events {
 		pending[i] = i
@@ -67,36 +80,42 @@ func (p *Provider) batch(ctx context.Context, cred connector.Credential, events 
 		for _, i := range pending {
 			reqs = append(reqs, batchRequest{
 				ID: strconv.Itoa(i), Method: http.MethodGet,
-				URL: "/me/events/" + url.PathEscape(events[i].ID) +
+				URL: prefix + url.PathEscape(events[i].ID) +
 					"?$select=id&$expand=singleValueExtendedProperties($filter=" + filter + ")",
 			})
 		}
 		payload, err := json.Marshal(map[string]any{"requests": reqs})
 		if err != nil {
-			return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+			return nil, nil, &connector.Error{Code: connector.CodeInvalidResponse}
 		}
 		body, err := p.do(ctx, request{
 			method: http.MethodPost, url: p.graph("/$batch"), token: cred.AccessToken.Reveal(),
 			header: http.Header{"Content-Type": {"application/json"}}, body: payload,
 		})
 		if err != nil {
-			return nil, toError(err)
+			return nil, nil, toError(err)
 		}
 		var answer struct {
 			Responses []batchResponse `json:"responses"`
 		}
 		if json.Unmarshal(body, &answer) != nil {
-			return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+			return nil, nil, &connector.Error{Code: connector.CodeInvalidResponse}
 		}
 		var retry []int
 		var longest time.Duration
 		hasHeader := false
 		var throttled *apiError
+		seen := map[int]bool{}
+		asked := map[int]bool{}
+		for _, i := range pending {
+			asked[i] = true
+		}
 		for _, r := range answer.Responses {
 			i, err := strconv.Atoi(r.ID)
-			if err != nil || i < 0 || i >= len(events) {
-				return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+			if err != nil || !asked[i] || seen[i] {
+				return nil, nil, &connector.Error{Code: connector.CodeInvalidResponse}
 			}
+			seen[i] = true
 			switch {
 			case r.Status >= 200 && r.Status < 300:
 				for _, prop := range r.Body.Properties {
@@ -105,7 +124,7 @@ func (p *Provider) batch(ctx context.Context, cred connector.Credential, events 
 					}
 				}
 			case r.Status == http.StatusNotFound:
-				// The event is gone since the pass. The next pass reports it.
+				missing[i] = true
 			case retryable(r.Status):
 				d, ok := p.parseRetryAfter(r.Headers["Retry-After"])
 				if ok {
@@ -115,19 +134,23 @@ func (p *Provider) batch(ctx context.Context, cred connector.Credential, events 
 				throttled = &apiError{status: r.Status, retryAfter: longest}
 				retry = append(retry, i)
 			default:
-				return nil, toError(&apiError{status: r.Status})
+				return nil, nil, toError(&apiError{status: r.Status})
 			}
 		}
+		if len(seen) != len(pending) {
+			// An event without an answer must not pass as an event without a marker.
+			return nil, nil, &connector.Error{Code: connector.CodeInvalidResponse}
+		}
 		if len(retry) == 0 {
-			return markers, nil
+			return markers, missing, nil
 		}
 		if attempt >= maxRetries {
-			return nil, toError(throttled)
+			return nil, nil, toError(throttled)
 		}
 		if err := p.Sleep(ctx, p.wait(attempt, longest, hasHeader)); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		pending = retry
 	}
-	return markers, nil
+	return markers, missing, nil
 }

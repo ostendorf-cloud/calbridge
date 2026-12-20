@@ -20,7 +20,7 @@ type graphCalendar struct {
 	} `json:"owner"`
 }
 
-// Calendars lists the calendars of the account.
+// Calendars lists the calendars of the account. The default calendar comes first.
 func (p *Provider) Calendars(ctx context.Context, cred connector.Credential) ([]connector.Calendar, error) {
 	m, err := p.readMe(ctx, cred)
 	if err != nil {
@@ -40,7 +40,12 @@ func (p *Provider) Calendars(ctx context.Context, cred connector.Credential) ([]
 			if c.ID == "" {
 				return nil, &connector.Error{Code: connector.CodeInvalidResponse}
 			}
-			out = append(out, connector.Calendar{ID: c.ID, Name: c.Name, Color: c.HexColor, Role: roleOf(c, m)})
+			cal := connector.Calendar{ID: c.ID, Name: c.Name, Color: c.HexColor, Role: roleOf(c, m)}
+			if c.IsDefault {
+				out = append([]connector.Calendar{cal}, out...)
+				continue
+			}
+			out = append(out, cal)
 		}
 		next = page.NextLink
 		if next != "" && !p.sameHost(next) {

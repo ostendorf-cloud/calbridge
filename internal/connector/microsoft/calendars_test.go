@@ -25,8 +25,8 @@ func TestCalendars(t *testing.T) {
 				t.Errorf("$select = %q", got)
 			}
 			_, _ = w.Write([]byte(`{"value":[
-				{"id":"c1","name":"Calendar","hexColor":"#0078d4","canEdit":true,"isDefaultCalendar":true,"owner":{"address":"anna@example.org"}},
-				{"id":"c2","name":"Team","hexColor":"","canEdit":true,"owner":{"address":"team@example.org"}}
+				{"id":"c1","name":"Calendar","hexColor":"#0078d4","canEdit":true,"owner":{"address":"anna@example.org"}},
+				{"id":"c2","name":"Team","hexColor":"","canEdit":true,"isDefaultCalendar":true,"owner":{"address":"team@example.org"}}
 			],"@odata.nextLink":"` + f.srv.URL + `/v1.0/me/calendars?page=2"}`))
 		case r.URL.Path == "/v1.0/me/calendars":
 			_, _ = w.Write([]byte(`{"value":[{"id":"c3","name":"Holidays","canEdit":false,"owner":{"address":"x@example.org"}}]}`))
@@ -39,8 +39,8 @@ func TestCalendars(t *testing.T) {
 		t.Fatalf("Calendars: %v", err)
 	}
 	want := []connector.Calendar{
-		{ID: "c1", Name: "Calendar", Color: "#0078d4", Role: connector.RoleOwner},
 		{ID: "c2", Name: "Team", Role: connector.RoleWriter},
+		{ID: "c1", Name: "Calendar", Color: "#0078d4", Role: connector.RoleOwner},
 		{ID: "c3", Name: "Holidays", Role: connector.RoleReader},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {

@@ -73,12 +73,13 @@ func (p *Provider) Changes(ctx context.Context, cred connector.Credential, calen
 	if err != nil {
 		return connector.Changes{}, toError(err)
 	}
-	if err := p.readMarkers(ctx, cred, pass.events); err != nil {
+	events, gone, err := p.readMarkers(ctx, cred, calendarID, pass.events)
+	if err != nil {
 		return connector.Changes{}, err
 	}
 	return connector.Changes{
-		Events:  pass.events,
-		Removed: pass.removed,
+		Events:  events,
+		Removed: append(pass.removed, gone...),
 		Full:    full,
 		Next:    connector.Cursor{Window: window, Token: pass.deltaLink},
 	}, nil

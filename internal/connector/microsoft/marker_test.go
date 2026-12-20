@@ -33,8 +33,9 @@ func TestMarkerBatches(t *testing.T) {
 	}
 	g := &graphState{markers: markers}
 	f := newGraph(t, g)
-	if err := f.p.readMarkers(context.Background(), cred(), events); err != nil {
-		t.Fatalf("readMarkers: %v", err)
+	events, gone, err := f.p.readMarkers(context.Background(), cred(), "cal-1", events)
+	if err != nil || len(gone) != 0 || len(events) != n {
+		t.Fatalf("readMarkers: %v, gone %v, %d events", err, gone, len(events))
 	}
 	if len(g.batches) != 3 || len(g.batches[0]) != 20 || len(g.batches[2]) != 5 {
 		sizes := []int{}
@@ -68,14 +69,14 @@ func TestMarkerRequestShape(t *testing.T) {
 		_, _ = w.Write([]byte(`{"responses":[{"id":"0","status":200,"body":{"id":"x"}}]}`))
 	})
 	events := []connector.Event{{ID: "AAA=/b"}}
-	if err := f.p.readMarkers(context.Background(), cred(), events); err != nil {
+	if _, _, err := f.p.readMarkers(context.Background(), cred(), "cal/1=", events); err != nil {
 		t.Fatal(err)
 	}
 	u, err := url.Parse(got.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.EscapedPath() != "/me/events/AAA=%2Fb" {
+	if u.EscapedPath() != "/me/calendars/cal%2F1=/events/AAA=%2Fb" {
 		t.Errorf("path = %q", u.EscapedPath())
 	}
 	if got.Method != "GET" || !strings.Contains(got.URL, "$expand=singleValueExtendedProperties($filter=id%20eq%20%27String%20%7B41cef584-") {
@@ -106,7 +107,8 @@ func TestMarkerBatchRetriesThrottledResponses(t *testing.T) {
 		_, _ = fmt.Fprintf(w, `{"responses":[%s]}`, strings.Join(out, ","))
 	})
 	events := []connector.Event{{ID: "a"}, {ID: "b"}}
-	if err := f.p.readMarkers(context.Background(), cred(), events); err != nil {
+	events, _, err := f.p.readMarkers(context.Background(), cred(), "cal-1", events)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if events[0].Marker != "m0" || events[1].Marker != "m1" {
@@ -123,11 +125,56 @@ func TestMarkerBatchGivesUp(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"responses":[{"id":"0","status":429,"headers":{"Retry-After":"1"},"body":{}}]}`))
 	})
-	err := f.p.readMarkers(context.Background(), cred(), []connector.Event{{ID: "a"}})
+	_, _, err := f.p.readMarkers(context.Background(), cred(), "cal-1", []connector.Event{{ID: "a"}})
 	if got := code(t, err); got != connector.CodeThrottled {
 		t.Errorf("code = %q", got)
 	}
 	if len(f.slept()) != 3 {
 		t.Errorf("sleeps = %v", f.slept())
+	}
+}
+
+func TestMarkerBatchAnswerGaps(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		responses string
+		wantCode  connector.Code
+		wantKept  []string
+		wantGone  []string
+	}{
+		{"missing answer", `{"id":"0","status":200,"body":{"id":"a"}}`, connector.CodeInvalidResponse, nil, nil},
+		{"duplicate answer", `{"id":"0","status":200,"body":{}},{"id":"0","status":200,"body":{}},{"id":"1","status":200,"body":{}}`, connector.CodeInvalidResponse, nil, nil},
+		{"unknown id", `{"id":"0","status":200,"body":{}},{"id":"7","status":200,"body":{}}`, connector.CodeInvalidResponse, nil, nil},
+		{"404 leaves the event out", `{"id":"0","status":404,"body":{}},{"id":"1","status":200,"body":{}}`, "", []string{"b"}, []string{"a"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = fmt.Fprintf(w, `{"responses":[%s]}`, tt.responses)
+			})
+			kept, gone, err := f.p.readMarkers(context.Background(), cred(), "cal-1", []connector.Event{{ID: "a"}, {ID: "b"}})
+			if tt.wantCode != "" {
+				if got := code(t, err); got != tt.wantCode {
+					t.Errorf("code = %q, want %q", got, tt.wantCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, e := range kept {
+				ids = append(ids, e.ID)
+			}
+			if diff := cmp.Diff(tt.wantKept, ids); diff != "" {
+				t.Errorf("kept (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tt.wantGone, gone); diff != "" {
+				t.Errorf("gone (-want +got):\n%s", diff)
+			}
+		})
 	}
 }

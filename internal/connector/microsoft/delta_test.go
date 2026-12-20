@@ -65,7 +65,7 @@ func (g *graphState) serveBatch(w http.ResponseWriter, r *http.Request) {
 	var ids []string
 	var out []string
 	for _, req := range in.Requests {
-		id, _ := url.PathUnescape(strings.TrimPrefix(strings.SplitN(req.URL, "?", 2)[0], "/me/events/"))
+		id, _ := url.PathUnescape(strings.TrimPrefix(strings.SplitN(req.URL, "?", 2)[0], "/me/calendars/cal-1/events/"))
 		ids = append(ids, id)
 		body := fmt.Sprintf(`{"id":%q}`, id)
 		if m, ok := g.markers[id]; ok {

@@ -69,7 +69,7 @@ An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 day
 go run ./cmd/server connector-check microsoft --calendar <id>
 ```
 
-`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the first calendar of the account.
+`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
 
 ## 📄 License
 

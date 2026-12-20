@@ -20,6 +20,7 @@ calbridge reads calendars of Microsoft 365 first, then Google and CalDAV. Each p
 - Credentials and cursors are values. The provider returns them, the caller stores them encrypted (0001). The provider has no database access.
 - Event content is returned in memory only (0002). A provider never writes it to disk or to a log.
 - Errors are a closed set of codes (`reauthorize`, `forbidden`, `not_found`, `throttled`, `unavailable`, `invalid_response`), never provider text. `status_reason` and `last_error_code` take a code as it is.
+- A `Reader` never refreshes. `reauthorize` from a `Reader` means the access token was rejected: the caller refreshes once and repeats the call. `reauthorize` from `Refresh`, or from the repeated call, means the grant is gone and the person connects again.
 - An expired cursor is not an error: `Changes` starts a full pass and sets `Full`.
 - Tokens use `config.Secret`, so they never reach a log line or JSON.
 

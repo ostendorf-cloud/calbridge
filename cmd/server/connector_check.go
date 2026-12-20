@@ -38,7 +38,7 @@ func runConnectorCheck(ctx context.Context, stdout io.Writer, args []string) err
 	fs := flag.NewFlagSet("connector-check microsoft", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	port := fs.Int("port", 8765, "port of the loopback redirect")
-	calendar := fs.String("calendar", "", "calendar ID, by default the first calendar of the account")
+	calendar := fs.String("calendar", "", "calendar ID, by default the default calendar of the account")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return usageError("connector-check microsoft takes --port and --calendar")
 	}
