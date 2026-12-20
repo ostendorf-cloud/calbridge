@@ -19,7 +19,7 @@ import (
 
 func TestUsageNamesConnectorCheck(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "connector-check microsoft") {
+	if code := run([]string{"help"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "connector-check microsoft|google") {
 		t.Errorf("code = %d, usage = %q", code, stdout.String())
 	}
 }
@@ -28,6 +28,9 @@ func TestConnectorCheckNeedsTheSettings(t *testing.T) {
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_ID", "")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET", "")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET_FILE", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_ID", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET_FILE", "")
 	tests := []struct {
 		name string
 		args []string
@@ -35,7 +38,10 @@ func TestConnectorCheckNeedsTheSettings(t *testing.T) {
 	}{
 		{"no settings", []string{"connector-check", "microsoft"}, "MICROSOFT_CLIENT_ID"},
 		{"no provider", []string{"connector-check"}, "needs a provider"},
-		{"unknown provider", []string{"connector-check", "google"}, "needs a provider"},
+		{"google, no settings", []string{"connector-check", "google"}, "GOOGLE_CLIENT_ID"},
+		{"unknown provider", []string{"connector-check", "apple"}, "needs a provider: microsoft or google"},
+		{"google, bad flag", []string{"connector-check", "google", "--nope"}, "connector-check google takes --port"},
+		{"google, bad port", []string{"connector-check", "google", "--port", "70000"}, "--port"},
 		{"bad flag", []string{"connector-check", "microsoft", "--nope"}, "takes --port"},
 		{"bad port", []string{"connector-check", "microsoft", "--port", "0"}, "--port"},
 	}
@@ -207,4 +213,27 @@ func listenLoopback(t *testing.T) (net.Listener, error) {
 	t.Helper()
 	var lc net.ListenConfig
 	return lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+}
+
+func TestNewCheckProviderUsesTheSettingsOfItsProvider(t *testing.T) {
+	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_ID", "gid")
+	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET", "gsecret")
+	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_ID", "mid")
+	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET", "msecret")
+
+	g, err := newCheckProvider("google", "http://localhost:8765/callback")
+	if err != nil {
+		t.Fatalf("google: %v", err)
+	}
+	if u := g.AuthCodeURL("s", "v"); !strings.Contains(u, "accounts.google.com") || !strings.Contains(u, "client_id=gid") ||
+		!strings.Contains(u, "calendar.readonly") || strings.Contains(u, "gsecret") {
+		t.Errorf("google URL = %q", u)
+	}
+	m, err := newCheckProvider("microsoft", "http://localhost:8765/callback")
+	if err != nil {
+		t.Fatalf("microsoft: %v", err)
+	}
+	if u := m.AuthCodeURL("s", "v"); !strings.Contains(u, "login.microsoftonline.com") || !strings.Contains(u, "client_id=mid") {
+		t.Errorf("microsoft URL = %q", u)
+	}
 }

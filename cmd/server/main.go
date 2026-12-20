@@ -36,8 +36,8 @@ commands:
   invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
   invite list
   invite revoke ID
-  connector-check microsoft [--port N] [--calendar ID]
-                                          sign in once and read a calendar, for the check against a real tenant
+  connector-check microsoft|google [--port N] [--calendar ID]
+                                          sign in once and read a calendar, for the check against a real account
   healthcheck                             call /healthz of the running server
   version`
 
