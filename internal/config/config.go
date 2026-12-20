@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	netmail "net/mail"
 	"net/url"
 	"os"
 	"regexp"
@@ -70,10 +71,50 @@ type Config struct {
 	AppURL string
 	// APIURL is the public address of this API.
 	APIURL string
+	// Share holds the limits of sharing between accounts.
+	Share ShareLimits
+	// SMTP is the mail server. Without a host, no mail goes out.
+	SMTP SMTP
 	// Microsoft holds the settings of the Microsoft 365 connector. The zero value means
 	// the connector is off.
 	Microsoft Microsoft
 }
+
+// Bounds of the share settings.
+const (
+	MinShareOfferTTL = time.Hour
+	MaxShareOfferTTL = 90 * 24 * time.Hour
+	// MaxShareLimit is the largest value of a count limit.
+	MaxShareLimit = 100000
+)
+
+// ShareLimits are the limits of sharing between accounts, counted for each organization.
+type ShareLimits struct {
+	// MaxOpenOffers is how many offers an organization has open at once.
+	MaxOpenOffers int
+	// MaxAccepted is how many accepted shares an organization has.
+	MaxAccepted int
+	// MaxOffersPerDay is how many offers an organization sends in 24 hours.
+	MaxOffersPerDay int
+	// OfferTTL is how long an offer is valid.
+	OfferTTL time.Duration
+}
+
+// SMTP is the mail server for outgoing mail.
+type SMTP struct {
+	Host     string
+	Port     int
+	Username string
+	Password Secret
+	// From is the sender address, for example calbridge@example.org.
+	From string
+}
+
+// Enabled reports whether a mail server is configured.
+func (s SMTP) Enabled() bool { return s.Host != "" }
+
+// Local reports whether the host is this machine. Only then the connection may skip STARTTLS.
+func (s SMTP) Local() bool { return s.Host == "localhost" || s.Host == "127.0.0.1" }
 
 // Microsoft holds the settings of the Microsoft 365 connector.
 type Microsoft struct {
@@ -140,6 +181,14 @@ func Load(lookup Lookup) (Config, error) {
 		r.fail("DATABASE_WAIT", fmt.Errorf("must be a duration like 60s between 0s and %s", MaxDatabaseWait))
 	}
 	cfg.DatabaseWait = wait
+
+	cfg.Share = ShareLimits{
+		MaxOpenOffers:   r.count("SHARE_MAX_OPEN_OFFERS", 10),
+		MaxAccepted:     r.count("SHARE_MAX_ACCEPTED", 20),
+		MaxOffersPerDay: r.count("SHARE_MAX_OFFERS_PER_DAY", 5),
+		OfferTTL:        r.offerTTL("SHARE_OFFER_TTL", 14*24*time.Hour),
+	}
+	cfg.SMTP = r.smtp()
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -256,6 +305,71 @@ func (r *reader) secret(name string) string {
 		return direct
 	}
 	return ""
+}
+
+// count reads a positive integer.
+func (r *reader) count(name string, fallback int) int {
+	text := r.value(name, "")
+	if text == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > MaxShareLimit {
+		r.fail(name, fmt.Errorf("must be a whole number between 1 and %d", MaxShareLimit))
+		return fallback
+	}
+	return n
+}
+
+// offerTTL reads a duration between MinShareOfferTTL and MaxShareOfferTTL.
+func (r *reader) offerTTL(name string, fallback time.Duration) time.Duration {
+	text := r.value(name, "")
+	if text == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(text)
+	if err != nil || d < MinShareOfferTTL || d > MaxShareOfferTTL {
+		r.fail(name, fmt.Errorf("must be a duration like 336h between %s and %s", MinShareOfferTTL, MaxShareOfferTTL))
+		return fallback
+	}
+	return d
+}
+
+// smtp reads the mail server. The settings are optional. A host needs a sender, and a user name
+// needs a password. Outside this machine the server has to offer STARTTLS, which the sender checks.
+func (r *reader) smtp() SMTP {
+	s := SMTP{
+		Host:     strings.ToLower(r.value("SMTP_HOST", "")),
+		Username: r.value("SMTP_USERNAME", ""),
+		Password: Secret(r.secret("SMTP_PASSWORD")),
+		From:     r.value("SMTP_FROM", ""),
+	}
+	s.Port = 587
+	if text := r.value("SMTP_PORT", ""); text != "" {
+		if !validPort(text) {
+			r.fail("SMTP_PORT", errors.New("must be a port between 1 and 65535"))
+		} else {
+			s.Port, _ = strconv.Atoi(text)
+		}
+	}
+	if s.Host == "" {
+		if s.From != "" || s.Username != "" || s.Password != "" {
+			r.fail("SMTP_HOST", errors.New("is required when another SMTP setting is set"))
+		}
+		return s
+	}
+	if !validHost(s.Host) || strings.Contains(s.Host, ":") && !strings.HasPrefix(s.Host, "[") {
+		r.fail("SMTP_HOST", errors.New("must be a host name or IP address without a port"))
+	}
+	if s.From == "" {
+		r.fail("SMTP_FROM", errors.New("is required when SMTP_HOST is set"))
+	} else if addr, err := netmail.ParseAddress(s.From); err != nil || addr.Name != "" || addr.Address != s.From {
+		r.fail("SMTP_FROM", errors.New("must be an address like calbridge@example.org"))
+	}
+	if (s.Username == "") != (s.Password == "") {
+		r.fail("SMTP_USERNAME", errors.New("and the password are set together"))
+	}
+	return s
 }
 
 // publicURL reads an address like https://app.example.com. Empty is allowed: the

@@ -57,11 +57,11 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if err := db.Migrate(t.Context(), url, logger); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	want := []string{"accounts", "invitations", "organization_members", "organizations"}
+	want := []string{"accounts", "audit_events", "invitations", "organization_members", "organizations", "shares"}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=1") {
+	if !strings.Contains(logs.String(), "applied=2") {
 		t.Errorf("the first run did not apply one migration:\n%s", logs.String())
 	}
 
@@ -104,8 +104,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 4 {
-		t.Errorf("tables after up again = %v, want 4", got)
+	if got := tables(t, url); len(got) != 6 {
+		t.Errorf("tables after up again = %v, want 6", got)
 	}
 }
 
@@ -230,5 +230,84 @@ func TestConstraints(t *testing.T) {
 	var left int
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM organizations WHERE id = $1`, personal).Scan(&left); err != nil || left != 0 {
 		t.Errorf("personal organization left after its account was deleted: %d, %v", left, err)
+	}
+}
+
+func TestShareConstraints(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	var accounts, orgs [2]uuid.UUID
+	for i := range accounts {
+		accounts[i], orgs[i] = uuid.New(), uuid.New()
+		if err := exec(t, conn, `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, accounts[i], now); err != nil {
+			t.Fatal(err)
+		}
+		if err := exec(t, conn, `INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'A', 'personal', $2, $3, $3)`, orgs[i], accounts[i], now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const insert = `INSERT INTO shares (id, from_organization_id, to_organization_id, to_email, level, state, token_hash,
+		expires_at, proposed_by_account_id, accepted_by_account_id, accepted_at, ended_at, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $8, $8)`
+	hash := func(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
+	later := now.Add(time.Hour)
+	var noOrg *uuid.UUID
+	var noAccount *uuid.UUID
+	var noTime *time.Time
+	to, acc := &orgs[1], &accounts[1]
+
+	tests := []struct {
+		name string
+		args []any
+		ok   bool
+	}{
+		{"a proposed offer", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "proposed", hash(1), later, accounts[0], noAccount, noTime, noTime}, true},
+		{"an accepted share", []any{uuid.New(), orgs[0], to, "b@example.org", "details", "accepted", hash(2), later, accounts[0], acc, &now, noTime}, true},
+		{"an ended share", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "title", "ended", hash(3), later, accounts[0], noAccount, noTime, &now}, true},
+		{"a share to its own organization", []any{uuid.New(), orgs[0], &orgs[0], "b@example.org", "busy", "proposed", hash(4), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"an accepted share without the to side", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "accepted", hash(5), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"an accepted share without the time", []any{uuid.New(), orgs[0], to, "b@example.org", "busy", "accepted", hash(6), later, accounts[0], acc, noTime, noTime}, false},
+		{"an ended share without the time", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "ended", hash(7), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"a proposed share with an end time", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "proposed", hash(8), later, accounts[0], noAccount, noTime, &now}, false},
+		{"an unknown level", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "all", "proposed", hash(9), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"an unknown state", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "paused", hash(10), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"an upper case address", []any{uuid.New(), orgs[0], noOrg, "B@Example.org", "busy", "proposed", hash(11), later, accounts[0], noAccount, noTime, noTime}, false},
+		{"a short token hash", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "proposed", []byte{1}, later, accounts[0], noAccount, noTime, noTime}, false},
+		{"a token hash used twice", []any{uuid.New(), orgs[0], noOrg, "b@example.org", "busy", "proposed", hash(1), later, accounts[0], noAccount, noTime, noTime}, false},
+	}
+	for _, tt := range tests {
+		err := exec(t, conn, insert, tt.args...)
+		if tt.ok && err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	if err := exec(t, conn, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at) VALUES ($1, $2, 'share.offered', 'share', $3, $4)`, uuid.New(), orgs[0], uuid.New(), now); err != nil {
+		t.Errorf("an audit event was refused: %v", err)
+	}
+	for _, action := range []string{"share.deleted", ""} {
+		if err := exec(t, conn, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at) VALUES ($1, $2, $3, 'share', $4, $5)`, uuid.New(), orgs[0], action, uuid.New(), now); err == nil {
+			t.Errorf("an audit event with the action %q was accepted", action)
+		}
+	}
+
+	// Deleting an organization removes its shares and audit events, but the history of the
+	// other side stays.
+	if err := exec(t, conn, `DELETE FROM organizations WHERE id = $1`, orgs[0]); err != nil {
+		t.Fatalf("delete organization: %v", err)
+	}
+	var left int
+	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM shares) + (SELECT count(*) FROM audit_events)`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("rows left after the organization was deleted: %d, %v", left, err)
 	}
 }
