@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import { sitemapXml } from '../../shared/seo'
+import type { Settings } from '../../shared/settings'
+
+// Written once at build time: the prerender renders this route into sitemap.xml. No server runs.
+export default defineEventHandler((event) => {
+  setHeader(event, 'Content-Type', 'application/xml; charset=utf-8')
+  return sitemapXml(useRuntimeConfig(event).public as unknown as Settings)
+})

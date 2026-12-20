@@ -38,10 +38,17 @@ class FakeSteps:
     """Records the calls of check_image."""
 
     def __init__(
-        self, up: int = 0, healthy: bool = True, ready: bool = True, invite: bool = True
+        self,
+        up: int = 0,
+        healthy: bool = True,
+        ready: bool = True,
+        invite: bool = True,
+        sites_healthy: bool = True,
+        sites: bool = True,
     ) -> None:
         self.calls: list[str] = []
         self._up, self._healthy, self._ready, self._invite = up, healthy, ready, invite
+        self._sites_healthy, self._sites = sites_healthy, sites
 
     def steps(self) -> image_run.Steps:
         return image_run.Steps(
@@ -49,6 +56,8 @@ class FakeSteps:
             healthy=lambda: self.record("healthy", self._healthy),
             ready=lambda: self.record("ready", self._ready),
             invite=lambda: self.record("invite", self._invite),
+            sites_healthy=lambda: self.record("sites_healthy", self._sites_healthy),
+            sites=lambda: self.record("sites", self._sites),
             logs=lambda: self.calls.append("logs"),
             down=lambda: self.calls.append("down"),
         )
@@ -92,7 +101,9 @@ class CheckImageTest(unittest.TestCase):
     def test_success_stops_the_project(self) -> None:
         fake = FakeSteps()
         self.assertEqual(self.run_check(fake), 0)
-        self.assertEqual(fake.calls, ["up", "healthy", "ready", "invite", "down"])
+        self.assertEqual(
+            fake.calls, ["up", "healthy", "ready", "invite", "sites_healthy", "sites", "down"]
+        )
 
     def test_failed_up_stops_the_project_and_never_waits(self) -> None:
         fake = FakeSteps(up=1)
@@ -110,6 +121,19 @@ class CheckImageTest(unittest.TestCase):
         fake = FakeSteps(ready=False)
         self.assertEqual(self.run_check(fake), 1)
         self.assertNotIn("invite", fake.calls)
+        self.assertEqual(fake.calls[-1], "down")
+
+    def test_sites_that_never_become_healthy_fail_and_stop_the_project(self) -> None:
+        fake = FakeSteps(sites_healthy=False)
+        self.assertEqual(self.run_check(fake), 1)
+        self.assertNotIn("sites", fake.calls)
+        self.assertIn("logs", fake.calls)
+        self.assertEqual(fake.calls[-1], "down")
+
+    def test_a_site_that_answers_wrong_fails_and_stops_the_project(self) -> None:
+        fake = FakeSteps(sites=False)
+        self.assertEqual(self.run_check(fake), 1)
+        self.assertIn("logs", fake.calls)
         self.assertEqual(fake.calls[-1], "down")
 
     def test_a_broken_invite_command_fails_and_stops_the_project(self) -> None:
@@ -134,6 +158,56 @@ def good_answers() -> dict[str, tuple[int, dict[str, str], str]]:
         "/readyz": (200, GOOD_HEADERS, '{"status":"ready"}'),
         "/no-such-path": (404, GOOD_HEADERS, '{"code":"not_found"}'),
     }
+
+
+POLICY = {"Content-Security-Policy": "default-src 'none'; script-src 'self'"}
+
+
+def site_fetcher(
+    answers: dict[tuple[str, str], tuple[int, dict[str, str], str]],
+) -> image_run.FetchSite:
+    def fetch(site: str, path: str) -> tuple[int, dict[str, str], str]:
+        if (site, path) not in answers:
+            raise ConnectionRefusedError(path)
+        return answers[(site, path)]
+
+    return fetch
+
+
+def good_site_answers() -> dict[tuple[str, str], tuple[int, dict[str, str], str]]:
+    return {
+        (site, path): (200, POLICY, "<html></html>")
+        for site, paths in image_run.SITE_PAGES.items()
+        for path in paths
+    }
+
+
+class SiteProblemsTest(unittest.TestCase):
+    def test_both_languages_of_both_sites_are_checked(self) -> None:
+        self.assertEqual(image_run.site_problems(site_fetcher(good_site_answers())), [])
+        pages = good_site_answers()
+        self.assertEqual({path for site, path in pages if site == "landing"}, {"/en-US", "/de-DE"})
+        self.assertEqual(len([key for key in pages if key[0] == "docs"]), 2)
+
+    def test_a_page_that_is_not_found_is_a_problem(self) -> None:
+        answers = good_site_answers()
+        answers[("landing", "/de-DE")] = (404, POLICY, "")
+        problems = image_run.site_problems(site_fetcher(answers))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("landing /de-DE", problems[0])
+
+    def test_a_page_without_a_policy_is_a_problem(self) -> None:
+        answers = good_site_answers()
+        key = ("docs", "/de-DE/getting-started/what-calbridge-does")
+        answers[key] = (200, {}, "")
+        problems = image_run.site_problems(site_fetcher(answers))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("Content-Security-Policy", problems[0])
+
+    def test_a_site_that_does_not_answer_is_a_problem(self) -> None:
+        answers = good_site_answers()
+        del answers[("landing", "/en-US")]
+        self.assertEqual(len(image_run.site_problems(site_fetcher(answers))), 1)
 
 
 class ApiProblemsTest(unittest.TestCase):

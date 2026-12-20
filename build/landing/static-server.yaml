@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Elastic-2.0
+mode: site
+
+variables:
+  docs_url: {type: url}
+  repository_url: {type: url}
+  imprint_url: {type: url}
+  privacy_url: {type: url}
+
+derived:
+  # robots.txt names the sitemap of the docs only when the docs share the host of this page.
+  docs_sitemap: {of: docs_url, as: url, suffix: /sitemap_index.xml}
+
+csp:
+  # The pages of the build hold a few style attributes.
+  style_attributes: true
+
+cache:
+  immutable: [_nuxt/]
+  revalidate: [_nuxt/builds/]
