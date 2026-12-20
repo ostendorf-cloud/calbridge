@@ -30,6 +30,46 @@ type AuditEvent struct {
 	At                  time.Time
 }
 
+type Calendar struct {
+	ID                 uuid.UUID
+	OrganizationID     uuid.UUID
+	GrantID            uuid.UUID
+	ProviderCalendarID string
+	DisplayName        string
+	Color              string
+	AccessRole         string
+	Tracked            bool
+	CreatedAt          time.Time
+}
+
+type CalendarGrant struct {
+	ID                   uuid.UUID
+	OrganizationID       uuid.UUID
+	ConnectedByAccountID *uuid.UUID
+	Provider             string
+	ProviderAccountID    string
+	ProviderEmail        string
+	Scopes               []string
+	CredentialCiphertext []byte
+	CredentialNonce      []byte
+	CredentialKeyID      string
+	Status               string
+	StatusReason         *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type CalendarSyncState struct {
+	CalendarID          uuid.UUID
+	OrganizationID      uuid.UUID
+	SyncTokenCiphertext []byte
+	SyncTokenNonce      []byte
+	SyncTokenKeyID      *string
+	LastSyncedAt        *time.Time
+	LastErrorCode       *string
+	EventsInWindow      int32
+}
+
 type Invitation struct {
 	ID              uuid.UUID
 	TokenHash       []byte

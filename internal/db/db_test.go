@@ -57,11 +57,14 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if err := db.Migrate(t.Context(), url, logger); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
-	want := []string{"accounts", "audit_events", "invitations", "organization_members", "organizations", "shares"}
+	want := []string{
+		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "invitations",
+		"organization_members", "organizations", "shares",
+	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=2") {
+	if !strings.Contains(logs.String(), "applied=3") {
 		t.Errorf("the first run did not apply one migration:\n%s", logs.String())
 	}
 
@@ -104,8 +107,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 6 {
-		t.Errorf("tables after up again = %v, want 6", got)
+	if got := tables(t, url); len(got) != 9 {
+		t.Errorf("tables after up again = %v, want 9", got)
 	}
 }
 
@@ -308,6 +311,123 @@ func TestShareConstraints(t *testing.T) {
 	}
 	var left int
 	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM shares) + (SELECT count(*) FROM audit_events)`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("rows left after the organization was deleted: %d, %v", left, err)
+	}
+}
+
+func TestCalendarConstraints(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	account, org := uuid.New(), uuid.New()
+	if err := exec(t, conn, `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, account, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec(t, conn, `INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'A', 'personal', $2, $3, $3)`, org, account, now); err != nil {
+		t.Fatal(err)
+	}
+
+	const grant = `INSERT INTO calendar_grants (id, organization_id, provider, provider_account_id, provider_email, scopes,
+		credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, 'a@example.org', '{}', '\x01', $5, $6, $7, $8, $9, $9)`
+	nonce := bytes.Repeat([]byte{1}, 12)
+	reason := func(s string) *string { return &s }
+	good := uuid.New()
+	grants := []struct {
+		name string
+		args []any
+		ok   bool
+	}{
+		{"an ok grant", []any{good, org, "google", "sub-1", nonce, "k1", "ok", (*string)(nil), now}, true},
+		{"a grant that needs attention", []any{uuid.New(), org, "microsoft", "sub-1", nonce, "k1", "needs_attention", reason("reauthorize"), now}, true},
+		{"an unreadable credential", []any{uuid.New(), org, "google", "sub-2", nonce, "k1", "needs_attention", reason("credential_unreadable"), now}, true},
+		{"the same account twice", []any{uuid.New(), org, "google", "sub-1", nonce, "k1", "ok", (*string)(nil), now}, false},
+		{"an unknown provider", []any{uuid.New(), org, "apple", "sub-3", nonce, "k1", "ok", (*string)(nil), now}, false},
+		{"an empty account ID", []any{uuid.New(), org, "google", "", nonce, "k1", "ok", (*string)(nil), now}, false},
+		{"a short nonce", []any{uuid.New(), org, "google", "sub-4", []byte{1}, "k1", "ok", (*string)(nil), now}, false},
+		{"an empty key ID", []any{uuid.New(), org, "google", "sub-5", nonce, "", "ok", (*string)(nil), now}, false},
+		{"a reason on an ok grant", []any{uuid.New(), org, "google", "sub-6", nonce, "k1", "ok", reason("reauthorize"), now}, false},
+		{"no reason on a grant that needs attention", []any{uuid.New(), org, "google", "sub-7", nonce, "k1", "needs_attention", (*string)(nil), now}, false},
+		{"a reason that is no code", []any{uuid.New(), org, "google", "sub-8", nonce, "k1", "needs_attention", reason("invalid_grant: token expired"), now}, false},
+		{"an unknown status", []any{uuid.New(), org, "google", "sub-9", nonce, "k1", "paused", (*string)(nil), now}, false},
+	}
+	for _, tt := range grants {
+		err := exec(t, conn, grant, tt.args...)
+		if tt.ok && err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	const calendar = `INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
+		VALUES ($1, $2, $3, $4, 'Work', '', $5, true, $6)`
+	cal := uuid.New()
+	for _, tt := range []struct {
+		name string
+		args []any
+		ok   bool
+	}{
+		{"a calendar", []any{cal, org, good, "primary", "owner", now}, true},
+		{"the same calendar twice", []any{uuid.New(), org, good, "primary", "owner", now}, false},
+		{"an unknown role", []any{uuid.New(), org, good, "other", "admin", now}, false},
+		{"a calendar of no grant", []any{uuid.New(), org, uuid.New(), "other", "owner", now}, false},
+	} {
+		err := exec(t, conn, calendar, tt.args...)
+		if tt.ok && err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	const state = `INSERT INTO calendar_sync_state (calendar_id, organization_id, sync_token_ciphertext, sync_token_nonce, sync_token_key_id,
+		last_error_code, events_in_window) VALUES ($1, $2, $3, $4, $5, $6, $7)`
+	var noBytes []byte
+	var noText *string
+	for i, tt := range []struct {
+		name string
+		args []any
+		ok   bool
+	}{
+		{"a state with a token", []any{cal, org, []byte{1}, nonce, reason("k1"), noText, 3}, true},
+		{"a token without a nonce", []any{uuid.New(), org, []byte{1}, noBytes, reason("k1"), noText, 0}, false},
+		{"a nonce without a token", []any{uuid.New(), org, noBytes, nonce, reason("k1"), noText, 0}, false},
+		{"a key ID without a token", []any{uuid.New(), org, noBytes, noBytes, reason("k1"), noText, 0}, false},
+		{"a negative count", []any{uuid.New(), org, noBytes, noBytes, noText, noText, -1}, false},
+		{"an error that is no code", []any{uuid.New(), org, noBytes, noBytes, noText, reason("HTTP 500 for Dinner with X"), 0}, false},
+	} {
+		if i > 0 {
+			// Each rejected row has a calendar of its own, so a duplicate key cannot be the reason.
+			own := uuid.New()
+			if err := exec(t, conn, calendar, own, org, good, "state-"+tt.name, "owner", now); err != nil {
+				t.Fatal(err)
+			}
+			tt.args[0] = own
+		}
+		err := exec(t, conn, state, tt.args...)
+		if tt.ok && err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	// Deleting the organization removes the grants, calendars and sync state.
+	if err := exec(t, conn, `DELETE FROM organizations WHERE id = $1`, org); err != nil {
+		t.Fatalf("delete organization: %v", err)
+	}
+	var left int
+	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM calendar_grants) + (SELECT count(*) FROM calendars) + (SELECT count(*) FROM calendar_sync_state)`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("rows left after the organization was deleted: %d, %v", left, err)
 	}
 }
