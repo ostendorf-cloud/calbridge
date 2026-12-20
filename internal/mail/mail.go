@@ -114,7 +114,7 @@ func (s *SMTP) Send(ctx context.Context, msg Message) error {
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
-	// The deadline covers a server that stops answering. This covers a cancelled context.
+	// The deadline covers a server that stops answering. This covers a canceled context.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 

@@ -319,13 +319,13 @@ func TestSendTimesOut(t *testing.T) {
 	}
 }
 
-func TestSendStopsOnACancelledContext(t *testing.T) {
+func TestSendStopsOnACanceledContext(t *testing.T) {
 	t.Parallel()
 	s := newFakeServer(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := s.sender().Send(ctx, mail.Message{To: "anna@example.org", Subject: "s", Text: "t"}); err == nil {
-		t.Fatal("Send succeeded with a cancelled context")
+		t.Fatal("Send succeeded with a canceled context")
 	}
 }
 
