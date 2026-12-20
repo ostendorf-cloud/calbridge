@@ -126,10 +126,16 @@ for (const { locale, heading } of pages) {
       ).toHaveAttribute('href', `${docs}${prefix}/concepts/stored-data`)
     })
 
-    test('says access is by invitation, with no date, no price and no form', async ({ page }) => {
+    test('says the service is in development and access will be by invitation, with no date, no price and no form', async ({
+      page,
+    }) => {
       await page.goto(`/${locale}`)
       await expect(
-        page.getByText(/Access is by invitation|Zugang erfolgt auf Einladung/).first(),
+        page
+          .getByText(
+            /In development.*Access will be by invitation|In Entwicklung.*Zugang erfolgt künftig auf Einladung/,
+          )
+          .first(),
       ).toBeVisible()
       await expect(page.locator('form, input')).toHaveCount(0)
     })

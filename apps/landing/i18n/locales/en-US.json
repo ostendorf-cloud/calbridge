@@ -4,7 +4,7 @@
   },
   "meta": {
     "title": "calbridge: copy calendar events across providers",
-    "description": "calbridge copies events from one calendar into another across Microsoft 365, Google and iCloud, one direction per connection. You choose how much of an event the copy shows. Source available. Access is by invitation."
+    "description": "calbridge copies events from one calendar into another across Microsoft 365, Google and iCloud, one direction per connection. You choose how much of an event the copy shows. Source available. In development, access will be by invitation."
   },
   "a11y": {
     "skip": "Skip to the content"
@@ -31,7 +31,7 @@
     "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. calbridge keeps the copies current.",
     "docs": "Documentation",
     "source": "Repository",
-    "note": "Access is by invitation.",
+    "note": "In development: there is no sign-in and no connector yet. Access will be by invitation.",
     "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet."
   },
   "features": {

@@ -4,7 +4,7 @@
   },
   "meta": {
     "title": "calbridge: Kalendertermine zwischen Anbietern kopieren",
-    "description": "calbridge kopiert Termine aus einem Kalender in einen anderen, über Microsoft 365, Google und iCloud hinweg, eine Richtung pro Verbindung. Du wählst, wie viel von einem Termin die Kopie zeigt. Quelloffen einsehbar. Der Zugang erfolgt auf Einladung."
+    "description": "calbridge kopiert Termine aus einem Kalender in einen anderen, über Microsoft 365, Google und iCloud hinweg, eine Richtung pro Verbindung. Du wählst, wie viel von einem Termin die Kopie zeigt. Quelloffen einsehbar. In Entwicklung, der Zugang erfolgt künftig auf Einladung."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -31,7 +31,7 @@
     "lead": "Du ziehst eine Verbindung von einem Quellkalender zu einem Zielkalender und legst fest, was das Ziel bekommt: nur „Beschäftigt“, den Titel ohne Details oder alle Details ohne Teilnehmer. calbridge hält die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "Der Zugang erfolgt auf Einladung.",
+    "note": "In Entwicklung: Anmeldung und Konnektoren gibt es noch nicht. Der Zugang erfolgt künftig auf Einladung.",
     "pictureAlt": "Das Zeichen von calbridge: zwei Kalenderblätter, verbunden durch einen Pfeil, der vom linken zum rechten Blatt zeigt."
   },
   "features": {
