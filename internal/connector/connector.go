@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package connector holds the neutral types and interfaces every calendar provider
+// implements. A provider has no database access: credentials and cursors are
+// values that the caller stores encrypted.
+package connector
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+)
+
+// WindowBack and WindowAhead are the rolling window of decision 0002.
+const (
+	WindowBack  = 30 * 24 * time.Hour
+	WindowAhead = 365 * 24 * time.Hour
+)
+
+// Credential is what a provider needs to act for an account.
+type Credential struct {
+	AccessToken  config.Secret
+	RefreshToken config.Secret
+	Expiry       time.Time
+	Scopes       []string
+}
+
+// Account identifies the provider account of a grant.
+type Account struct {
+	ID    string
+	Email string
+}
+
+// Role is what the account may do with a calendar.
+type Role string
+
+// The roles of a calendar.
+const (
+	RoleOwner  Role = "owner"
+	RoleWriter Role = "writer"
+	RoleReader Role = "reader"
+)
+
+// Calendar is one calendar of an account.
+type Calendar struct {
+	ID    string
+	Name  string
+	Color string
+	Role  Role
+}
+
+// Window is the time range a pass covers.
+type Window struct {
+	Start, End time.Time
+}
+
+// WindowAt returns the window around now: 30 days back and 365 days ahead, both
+// truncated to the UTC day.
+func WindowAt(now time.Time) Window {
+	day := func(t time.Time) time.Time {
+		y, m, d := t.UTC().Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	utc := now.UTC()
+	return Window{Start: day(utc.Add(-WindowBack)), End: day(utc.Add(WindowAhead))}
+}
+
+// Cursor is opaque to the caller. Token is the provider's delta link.
+type Cursor struct {
+	Window Window
+	Token  string
+}
+
+// Busy is how an event shows in a calendar.
+type Busy string
+
+// The values of Busy.
+const (
+	BusyFree      Busy = "free"
+	BusyTentative Busy = "tentative"
+	BusyBusy      Busy = "busy"
+	BusyOOF       Busy = "oof"
+)
+
+// Event is one occurrence. The content lives in memory only.
+type Event struct {
+	// ID is the instance key of one occurrence.
+	ID       string
+	SeriesID string
+	// Start and End are UTC. For an all-day event they are midnight UTC.
+	Start, End time.Time
+	AllDay     bool
+	// TimeZone is an IANA name and may be empty.
+	TimeZone    string
+	Busy        Busy
+	Private     bool
+	Title       string
+	Location    string
+	Description string
+	Canceled    bool
+	// Marker is the copy ID of decision 0002, empty when the event is not a copy.
+	Marker string
+}
+
+// Changes is the result of one pass.
+type Changes struct {
+	Events  []Event
+	Removed []string
+	// Full means the result replaces everything the caller knows about the calendar.
+	Full bool
+	Next Cursor
+}
+
+// Authorizer runs the connection of an account.
+type Authorizer interface {
+	AuthCodeURL(state, verifier string) string
+	Exchange(ctx context.Context, code, verifier string) (Credential, Account, error)
+	Refresh(ctx context.Context, cred Credential) (Credential, error)
+}
+
+// Reader reads calendars. The caller refreshes the credential before it expires.
+type Reader interface {
+	Calendars(ctx context.Context, cred Credential) ([]Calendar, error)
+	Changes(ctx context.Context, cred Credential, calendarID string, cursor *Cursor, now time.Time) (Changes, error)
+}
+
+// NewVerifier returns a PKCE code verifier: 32 random bytes, base64url without padding.
+func NewVerifier() string {
+	b := make([]byte, 32)
+	// Since Go 1.24 rand.Read never returns an error: it ends the program on failure.
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Challenge returns the S256 challenge of a verifier.
+func Challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// Code is a closed set of error codes. It is safe to store and to show.
+type Code string
+
+// The error codes.
+const (
+	CodeReauthorize     Code = "reauthorize"
+	CodeForbidden       Code = "forbidden"
+	CodeNotFound        Code = "not_found"
+	CodeThrottled       Code = "throttled"
+	CodeUnavailable     Code = "unavailable"
+	CodeInvalidResponse Code = "invalid_response"
+)
+
+// Error carries one code and never provider text.
+type Error struct {
+	Code Code
+	// RetryAfter is set for CodeThrottled.
+	RetryAfter time.Duration
+}
+
+// Error returns the code.
+func (e *Error) Error() string { return "connector: " + string(e.Code) }
+
+// CodeOf returns the code of an error from a provider, or "" for any other error.
+func CodeOf(err error) Code {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
