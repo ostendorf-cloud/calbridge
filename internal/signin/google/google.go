@@ -48,7 +48,7 @@ type Endpoints struct {
 // DefaultEndpoints are the endpoints of Google. They are fixed, so the start of the server
 // makes no network call.
 func DefaultEndpoints() Endpoints {
-	return Endpoints{
+	return Endpoints{ //nolint:gosec // G101: public addresses of Google, not credentials.
 		Issuer:   "https://accounts.google.com",
 		AuthURL:  "https://accounts.google.com/o/oauth2/v2/auth",
 		TokenURL: "https://oauth2.googleapis.com/token",

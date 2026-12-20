@@ -4,6 +4,7 @@ package signin_test
 
 import (
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -109,7 +110,7 @@ func TestResolveRefusals(t *testing.T) {
 		want  error
 	}{
 		{"no invitation", func(*testing.T, *env) string { return "" }, signin.ErrNotRegistered},
-		{"unknown token", func(t *testing.T, e *env) string {
+		{"unknown token", func(t *testing.T, _ *env) string {
 			token, _, err := invitation.NewToken(zeroReader{})
 			if err != nil {
 				t.Fatal(err)
@@ -184,7 +185,7 @@ func TestResolveConcurrentRedemptionsMakeOneAccount(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = e.resolve(t, claimsFor("sub-"+string(rune('a'+i)), "anna@example.org"), token)
+			_, errs[i] = e.resolve(t, claimsFor("sub-"+strconv.Itoa(i), "anna@example.org"), token)
 		}()
 	}
 	wg.Wait()

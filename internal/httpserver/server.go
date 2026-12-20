@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 const (
@@ -34,8 +35,20 @@ type Options struct {
 	AllowedOrigins []string
 	AllowedHosts   []string
 	// API answers the operations of the contract. The default answers the
-	// probes.
+	// probes and the sign-in.
 	API gen.StrictServerInterface
+	// SignIn keeps sign-ins and sessions. Without it no route has a session, so every
+	// route that needs one answers 401.
+	SignIn *signin.Service
+	// Google is the client of the sign-in with Google. Nil means the sign-in is off.
+	Google GoogleClient
+	// AppURL is the address of the web app, where every sign-in ends.
+	AppURL string
+	// AuthRateLimit is how many requests a client address may make to a route of the
+	// sign-in in one minute. The default is DefaultAuthRateLimit.
+	AuthRateLimit int
+	// Now is the clock of the rate limit. The default is the wall clock.
+	Now func() time.Time
 	// NewID makes a request ID. The default is a UUIDv7.
 	NewID func() string
 	// Lifecycle tells the handlers about the shutdown. The default never ends.
@@ -62,6 +75,12 @@ func New(opts Options) (http.Handler, error) {
 	if opts.BodyReadTimeout == 0 {
 		opts.BodyReadTimeout = defaultBodyTimeout
 	}
+	if opts.AuthRateLimit == 0 {
+		opts.AuthRateLimit = DefaultAuthRateLimit
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 
 	spec, err := gen.GetSpec()
 	if err != nil {
@@ -73,7 +92,14 @@ func New(opts Options) (http.Handler, error) {
 	}
 
 	if opts.API == nil {
-		opts.API = &Server{Database: opts.Database, Lifecycle: opts.Lifecycle}
+		opts.API = &API{
+			Server: &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
+			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, AppURL: opts.AppURL},
+		}
+	}
+	var sessions Authenticator
+	if opts.SignIn != nil {
+		sessions = opts.SignIn
 	}
 
 	mux := http.NewServeMux()
@@ -105,6 +131,12 @@ func New(opts Options) (http.Handler, error) {
 		return "unmatched"
 	}
 
+	pattern := func(r *http.Request) string {
+		_, p := mux.Handler(r)
+		return p
+	}
+	authLimit := newLimiter(opts.AuthRateLimit, time.Minute, opts.Now)
+
 	return chain(router,
 		requestIDMiddleware(opts.Logger, opts.NewID),
 		observeMiddleware(opts.Metrics, route),
@@ -113,9 +145,19 @@ func New(opts Options) (http.Handler, error) {
 		hostMiddleware(opts.AllowedHosts),
 		corsMiddleware(opts.AllowedOrigins),
 		originMiddleware(opts.AllowedOrigins),
+		sessionMiddleware(sessions, publicPatterns(spec), pattern),
+		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback"),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
 	), nil
 }
+
+// API implements every operation of the contract: the probes and the sign-in.
+type API struct {
+	*Server
+	*Auth
+}
+
+var _ gen.StrictServerInterface = (*API)(nil)
 
 // statusProbe records what a handler would answer, without answering.
 type statusProbe struct {
