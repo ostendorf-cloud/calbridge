@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Elastic-2.0
+packages:
+  - apps/*
+  - packages/*
+minimumReleaseAgeExclude:
+  - '@volar/language-core@2.4.34'
+  - '@volar/language-service@2.4.34'
+  - '@volar/source-map@2.4.34'
+  - '@volar/typescript@2.4.34'
+  - '@vue/language-core@3.4.3'
+  - vue-tsc@3.4.3
+  - '@ostendorf-cloud/ui@0.2.0'
+# No release of the direct dependencies fixes these advisories yet. Remove each entry when the
+# dependency chain ships the fixed version.
+# tar comes from nitropack through @vercel/nft and @mapbox/node-pre-gyp (25 advisories, fixed in 8.0.2).
+# minimatch comes from archiver through readdir-glob (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249).
+# zod comes from @nuxt/content 3.17.0, the latest release, which asks for ^3.25.76 (GHSA-mrhx-c7xc-m3w5,
+# fixed in 4.6.6).
+overrides:
+  zod@<4: ^4.6.6
+  tar@<8: ^8.0.2
+  minimatch@>=10 <11: ^11.0.8
+allowBuilds:
+  esbuild: true
+  # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
+  # and pnpm refuses the install when a build script is not allowed.
+  vue-demi: true
