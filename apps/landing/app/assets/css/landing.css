@@ -1,0 +1,157 @@
+/* SPDX-License-Identifier: Elastic-2.0 */
+/*
+ * The brand of calbridge: the neutral grays of the UI library and one accent, the teal #00656e of
+ * the badge in the README (oklch 0.463 0.079 205.5). The dark mode takes a lighter value of the same
+ * hue. The tokens override those of the UI library and match apps/docs/app/assets/css/main.css:
+ * keep the two files in step. This is the only place of the landing page with color values.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.005 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.005 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.005 250);
+
+  --primary: oklch(0.463 0.079 205.5);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.968 0.003 250);
+  --secondary-foreground: oklch(0.27 0.005 250);
+  --muted: oklch(0.968 0.003 250);
+  --muted-foreground: oklch(0.49 0.01 250);
+  --accent: oklch(0.955 0.004 250);
+  --accent-foreground: oklch(0.21 0.005 250);
+  --destructive: oklch(0.5 0.19 27);
+
+  --border: oklch(0.92 0.003 250);
+  --input: oklch(0.62 0.01 250);
+  --ring: oklch(0.463 0.079 205.5);
+
+  --sidebar: oklch(0.985 0.002 250);
+  --sidebar-foreground: oklch(0.27 0.005 250);
+  --sidebar-primary: oklch(0.463 0.079 205.5);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.955 0.004 250);
+  --sidebar-accent-foreground: oklch(0.21 0.005 250);
+  --sidebar-border: oklch(0.92 0.003 250);
+  --sidebar-ring: oklch(0.463 0.079 205.5);
+}
+
+.dark {
+  --background: oklch(0.17 0.005 250);
+  --foreground: oklch(0.96 0.003 250);
+  --card: oklch(0.2 0.005 250);
+  --card-foreground: oklch(0.96 0.003 250);
+  --popover: oklch(0.22 0.005 250);
+  --popover-foreground: oklch(0.96 0.003 250);
+
+  --primary: oklch(0.78 0.09 200);
+  --primary-foreground: oklch(0.17 0.01 250);
+  --secondary: oklch(0.26 0.005 250);
+  --secondary-foreground: oklch(0.96 0.003 250);
+  --muted: oklch(0.26 0.005 250);
+  --muted-foreground: oklch(0.72 0.01 250);
+  --accent: oklch(0.3 0.006 250);
+  --accent-foreground: oklch(0.96 0.003 250);
+  --destructive: oklch(0.7 0.16 25);
+
+  --border: oklch(0.3 0.005 250);
+  --input: oklch(0.56 0.01 250);
+  --ring: oklch(0.78 0.09 200);
+
+  --sidebar: oklch(0.2 0.005 250);
+  --sidebar-foreground: oklch(0.96 0.003 250);
+  --sidebar-primary: oklch(0.78 0.09 200);
+  --sidebar-primary-foreground: oklch(0.17 0.01 250);
+  --sidebar-accent: oklch(0.3 0.006 250);
+  --sidebar-accent-foreground: oklch(0.96 0.003 250);
+  --sidebar-border: oklch(0.3 0.005 250);
+  --sidebar-ring: oklch(0.78 0.09 200);
+}
+
+/* The color mode control has an icon for each choice. The attribute on the html element, set before
+   the first paint from the stored choice, decides which one shows. Without it the choice is system. */
+.theme-icon {
+  display: none;
+}
+
+html:not([data-theme-preference]) .theme-icon-system,
+html[data-theme-preference='system'] .theme-icon-system,
+html[data-theme-preference='light'] .theme-icon-light,
+html[data-theme-preference='dark'] .theme-icon-dark {
+  display: block;
+}
+
+/* A jump to an anchor leaves room for the sticky header. */
+html {
+  scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/*
+ * The background. Pure CSS, no request. Every color comes from the tokens above, so the look
+ * follows light and dark mode. The hero has a faint grid and a soft glow of the accent behind it.
+ * Nothing moves, so there is nothing to switch off for prefers-reduced-motion. Sections have an
+ * edge line that fades out to both sides.
+ */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 70% 55% at 50% 0%,
+    color-mix(in oklch, var(--primary) 16%, transparent),
+    transparent 72%
+  );
+}
+
+.hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, color-mix(in oklch, var(--foreground) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 7%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 15%, black 10%, transparent 75%);
+}
+
+.dark .hero-backdrop {
+  background: radial-gradient(
+    ellipse 70% 55% at 50% 0%,
+    color-mix(in oklch, var(--primary) 22%, transparent),
+    transparent 72%
+  );
+}
+
+.section-edge {
+  position: relative;
+}
+
+.section-edge::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in oklch, var(--primary) 45%, var(--border)) 50%,
+    transparent
+  );
+}

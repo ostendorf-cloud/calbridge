@@ -1,0 +1,113 @@
+{
+  "app": {
+    "name": "calbridge"
+  },
+  "meta": {
+    "title": "calbridge: copy calendar events across providers",
+    "description": "calbridge copies events from one calendar into another across Microsoft 365, Google and iCloud, one direction per connection. You choose how much of an event the copy shows. Source available. Access is by invitation."
+  },
+  "a11y": {
+    "skip": "Skip to the content"
+  },
+  "preferences": {
+    "languageCurrent": "Language: {name}",
+    "theme": "Theme",
+    "themeCurrent": "Theme: {name}"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "nav": {
+    "label": "Main",
+    "home": "calbridge, to the top of the page",
+    "docs": "Documentation",
+    "repository": "Source repository on GitHub"
+  },
+  "hero": {
+    "eyebrow": "Calendar sync across providers",
+    "title": "Copy events from one calendar into another, across providers",
+    "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. calbridge keeps the copies current.",
+    "docs": "Documentation",
+    "source": "Repository",
+    "note": "Access is by invitation.",
+    "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet."
+  },
+  "features": {
+    "eyebrow": "Features",
+    "title": "What calbridge does",
+    "intro": "Copies of events, and nothing else.",
+    "providers": {
+      "title": "Microsoft 365, Google and iCloud",
+      "text": "Copy events from a calendar at one provider into a calendar at another."
+    },
+    "direction": {
+      "title": "One direction per connection",
+      "text": "A connection runs from a source to a target. A change in the target does not travel back."
+    },
+    "levels": {
+      "title": "Three levels of detail",
+      "text": "Busy only, the title without details, or all details without attendees."
+    },
+    "content": {
+      "title": "No event content stored",
+      "text": "The content of an event lives in memory during a sync. The store keeps IDs, a hash of the mapped fields and counts."
+    },
+    "copies": {
+      "title": "calbridge owns the copies",
+      "text": "A copy is overwritten when the source changes. When a connection ends, calbridge removes all its copies."
+    },
+    "vanished": {
+      "title": "A vanished source waits 14 days",
+      "text": "When a source disappears, its copies are marked as needing attention. They are removed after 14 days or when you say so."
+    }
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "Four steps",
+    "connect": {
+      "title": "Connect your accounts",
+      "text": "Connect the provider accounts whose calendars you want to use."
+    },
+    "draw": {
+      "title": "Draw a connection",
+      "text": "Pick a source calendar and a target calendar."
+    },
+    "level": {
+      "title": "Choose the level",
+      "text": "Decide whether the target gets busy only, the title, or all details without attendees."
+    },
+    "sync": {
+      "title": "calbridge keeps the copies current",
+      "text": "It overwrites a copy when the source changes and removes it when the connection ends."
+    }
+  },
+  "source": {
+    "eyebrow": "Source and license",
+    "title": "Source available under the Elastic License 2.0",
+    "text": "The source is in a repository on GitHub. You can read how calbridge works and what it stores.",
+    "security": "Provider credentials and sync tokens are encrypted with AES-256-GCM, and the data of every account is kept apart. Event content lives in memory during a sync only.",
+    "license": "Read the license",
+    "stored": "What calbridge stores"
+  },
+  "cta": {
+    "title": "Read how calbridge works",
+    "text": "The documentation explains the connections, the levels and the data calbridge stores."
+  },
+  "footer": {
+    "label": "Footer",
+    "copyright": "© 2026 calbridge. Source available under the Elastic License 2.0.",
+    "docs": "Documentation",
+    "github": "Repository",
+    "legalLabel": "Legal",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "newTab": "(opens in a new tab)"
+  },
+  "error": {
+    "title": "This page does not exist",
+    "text": "The address is wrong or the page has moved.",
+    "home": "Go to the start page"
+  }
+}
