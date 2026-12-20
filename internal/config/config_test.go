@@ -5,6 +5,7 @@ package config_test
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,8 @@ func validEnv() map[string]string {
 	return map[string]string{"CALBRIDGE_DATABASE_URL": "postgres://db:5432/c"}
 }
 
+var defaultShare = config.ShareLimits{MaxOpenOffers: 10, MaxAccepted: 20, MaxOffersPerDay: 5, OfferTTL: 336 * time.Hour}
+
 func TestLoadDefaults(t *testing.T) {
 	t.Parallel()
 
@@ -39,6 +42,8 @@ func TestLoadDefaults(t *testing.T) {
 		DatabaseURL:  "postgres://db:5432/c",
 		DatabaseWait: time.Minute,
 		LogLevel:     slog.LevelInfo,
+		Share:        defaultShare,
+		SMTP:         config.SMTP{Port: 587},
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -73,6 +78,8 @@ func TestLoadValues(t *testing.T) {
 		AppURL:             "https://app.example.com",
 		APIURL:             "https://api.example.com",
 		ShutdownDrainDelay: 5 * time.Second,
+		Share:              defaultShare,
+		SMTP:               config.SMTP{Port: 587},
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -192,5 +199,157 @@ func TestLoadListenAddr(t *testing.T) {
 	}
 	if _, err := config.LoadListenAddr(lookup(map[string]string{"CALBRIDGE_LISTEN_ADDR": "nope"})); err == nil {
 		t.Error("a bad address was accepted")
+	}
+}
+
+func TestLoadShareLimits(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_SHARE_MAX_OPEN_OFFERS"] = "3"
+	env["CALBRIDGE_SHARE_MAX_ACCEPTED"] = "4"
+	env["CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY"] = "2"
+	env["CALBRIDGE_SHARE_OFFER_TTL"] = "48h"
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := config.ShareLimits{MaxOpenOffers: 3, MaxAccepted: 4, MaxOffersPerDay: 2, OfferTTL: 48 * time.Hour}
+	if got.Share != want {
+		t.Errorf("Share = %+v, want %+v", got.Share, want)
+	}
+}
+
+func TestLoadShareLimitErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name, key, value string
+	}{
+		{"zero open offers", "SHARE_MAX_OPEN_OFFERS", "0"},
+		{"negative accepted", "SHARE_MAX_ACCEPTED", "-1"},
+		{"text per day", "SHARE_MAX_OFFERS_PER_DAY", "many"},
+		{"too many", "SHARE_MAX_ACCEPTED", "100001"},
+		{"ttl too short", "SHARE_OFFER_TTL", "59m"},
+		{"ttl too long", "SHARE_OFFER_TTL", "2161h"},
+		{"ttl not a duration", "SHARE_OFFER_TTL", "14 days"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			env["CALBRIDGE_"+tt.key] = tt.value
+			_, err := config.Load(lookup(env))
+			if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_"+tt.key) {
+				t.Fatalf("Load error = %v, want it to name %s", err, tt.key)
+			}
+		})
+	}
+
+	env := validEnv()
+	env["CALBRIDGE_SHARE_MAX_OPEN_OFFERS"] = "0"
+	env["CALBRIDGE_SHARE_OFFER_TTL"] = "1m"
+	_, err := config.Load(lookup(env))
+	if err == nil || !strings.Contains(err.Error(), "MAX_OPEN_OFFERS") || !strings.Contains(err.Error(), "OFFER_TTL") {
+		t.Errorf("both problems are not reported at once: %v", err)
+	}
+}
+
+func TestLoadSMTP(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_SMTP_HOST"] = "SMTP.Example.org"
+	env["CALBRIDGE_SMTP_PORT"] = "465"
+	env["CALBRIDGE_SMTP_USERNAME"] = "mailer"
+	env["CALBRIDGE_SMTP_PASSWORD"] = "hunter2"
+	env["CALBRIDGE_SMTP_FROM"] = "calbridge@example.org"
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := config.SMTP{Host: "smtp.example.org", Port: 465, Username: "mailer", Password: "hunter2", From: "calbridge@example.org"}
+	if got.SMTP != want {
+		t.Errorf("SMTP = %+v, want %+v", got.SMTP, want)
+	}
+	if !got.SMTP.Enabled() || got.SMTP.Local() {
+		t.Errorf("Enabled = %v, Local = %v", got.SMTP.Enabled(), got.SMTP.Local())
+	}
+	if strings.Contains(fmt.Sprintf("%+v %v", got.SMTP, got.SMTP), "hunter2") {
+		t.Error("the password shows in the formatted settings")
+	}
+}
+
+func TestLoadSMTPLocalHost(t *testing.T) {
+	t.Parallel()
+
+	for _, host := range []string{"localhost", "127.0.0.1"} {
+		env := validEnv()
+		env["CALBRIDGE_SMTP_HOST"] = host
+		env["CALBRIDGE_SMTP_FROM"] = "a@example.org"
+		got, err := config.Load(lookup(env))
+		if err != nil {
+			t.Fatalf("%s: Load: %v", host, err)
+		}
+		if !got.SMTP.Local() {
+			t.Errorf("%s is not local", host)
+		}
+	}
+}
+
+func TestLoadSMTPErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"host without from", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org"}, "SMTP_FROM"},
+		{"from without host", map[string]string{"CALBRIDGE_SMTP_FROM": "a@example.org"}, "SMTP_HOST"},
+		{"bad from", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Name <a@example.org>"}, "SMTP_FROM"},
+		{"bad port", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org", "CALBRIDGE_SMTP_PORT": "70000"}, "SMTP_PORT"},
+		{"host with port", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org:587", "CALBRIDGE_SMTP_FROM": "a@example.org"}, "SMTP_HOST"},
+		{"user without password", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org", "CALBRIDGE_SMTP_USERNAME": "u"}, "SMTP_USERNAME"},
+		{"password without user", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org", "CALBRIDGE_SMTP_PASSWORD": "p"}, "SMTP_USERNAME"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			maps.Copy(env, tt.env)
+			_, err := config.Load(lookup(env))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Load error = %v, want it to contain %q", err, tt.want)
+			}
+			if strings.Contains(err.Error(), "\"p\"") {
+				t.Errorf("the error shows the password: %v", err)
+			}
+		})
+	}
+}
+
+func TestSMTPPasswordFromFile(t *testing.T) {
+	t.Parallel()
+
+	file := t.TempDir() + "/smtp"
+	if err := writeFile(file, "s3cret\n"); err != nil {
+		t.Fatal(err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_SMTP_HOST"] = "smtp.example.org"
+	env["CALBRIDGE_SMTP_FROM"] = "a@example.org"
+	env["CALBRIDGE_SMTP_USERNAME"] = "u"
+	env["CALBRIDGE_SMTP_PASSWORD_FILE"] = file
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.SMTP.Password.Reveal() != "s3cret" {
+		t.Errorf("password = %q", got.SMTP.Password.Reveal())
+	}
+	env["CALBRIDGE_SMTP_PASSWORD"] = "x"
+	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Errorf("both set: error = %v", err)
 	}
 }

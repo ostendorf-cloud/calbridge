@@ -43,6 +43,24 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 	return i, err
 }
 
+const getPersonalOrganizationOfAccount = `-- name: GetPersonalOrganizationOfAccount :one
+SELECT id, name
+FROM organizations
+WHERE owner_account_id = $1 AND kind = 'personal'
+`
+
+type GetPersonalOrganizationOfAccountRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) GetPersonalOrganizationOfAccount(ctx context.Context, accountID *uuid.UUID) (GetPersonalOrganizationOfAccountRow, error) {
+	row := q.db.QueryRow(ctx, getPersonalOrganizationOfAccount, accountID)
+	var i GetPersonalOrganizationOfAccountRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const insertAccount = `-- name: InsertAccount :one
 
 INSERT INTO accounts (id, display_name, locale, state, created_at, updated_at)

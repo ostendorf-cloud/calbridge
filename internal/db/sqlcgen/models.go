@@ -19,6 +19,17 @@ type Account struct {
 	UpdatedAt   time.Time
 }
 
+type AuditEvent struct {
+	ID                  uuid.UUID
+	OrganizationID      uuid.UUID
+	ActorAccountID      *uuid.UUID
+	Action              string
+	SubjectType         string
+	SubjectID           uuid.UUID
+	OtherOrganizationID *uuid.UUID
+	At                  time.Time
+}
+
 type Invitation struct {
 	ID              uuid.UUID
 	TokenHash       []byte
@@ -46,4 +57,23 @@ type OrganizationMember struct {
 	AccountID      uuid.UUID
 	Role           string
 	CreatedAt      time.Time
+}
+
+type Share struct {
+	ID                  uuid.UUID
+	ConnectionID        *uuid.UUID
+	FromOrganizationID  uuid.UUID
+	ToOrganizationID    *uuid.UUID
+	ToEmail             string
+	Level               string
+	State               string
+	TokenHash           []byte
+	ExpiresAt           time.Time
+	ProposedByAccountID uuid.UUID
+	AcceptedByAccountID *uuid.UUID
+	AcceptedAt          *time.Time
+	EndedAt             *time.Time
+	EndedByAccountID    *uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
