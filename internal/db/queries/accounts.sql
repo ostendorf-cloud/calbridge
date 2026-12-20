@@ -32,4 +32,4 @@ SELECT count(*) FROM accounts;
 -- name: GetPersonalOrganizationOfAccount :one
 SELECT id, name
 FROM organizations
-WHERE owner_account_id = @account_id AND kind = 'personal';
+WHERE owner_account_id = @account_id::uuid AND kind = 'personal';

@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package share is the model of sharing between accounts (decision 0004). One organization
+// offers a share to an e-mail address. The other side accepts it with the link of the mail.
+// Either side ends it, and only the offering side changes its level.
+//
+// Every method takes the acting account and the organization it acts for. It first checks that
+// the account is an active member of that organization. A share of another organization is
+// ErrNotFound, never ErrForbidden, so an ID tells a stranger nothing. Nothing here reads or
+// changes a row of another organization, except that Accept finds an offer by its token.
+//
+// The package has no HTTP endpoints. They come with the sign-in, which gives a request its
+// acting account.
+package share
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
+	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/mail"
+)
+
+// The errors of sharing.
+var (
+	// ErrInvalid is the one answer for a token that is unknown, used, ended or expired, and for
+	// an account that cannot accept.
+	ErrInvalid = errors.New("share: invalid offer")
+	// ErrNotFound is the answer for a share that does not exist for the organization, and for an
+	// organization the account is not a member of.
+	ErrNotFound = errors.New("share: not found")
+	// ErrForbidden is the answer when the receiving side tries to change the level.
+	ErrForbidden = errors.New("share: only the offering side can do this")
+	// ErrOwnShare is the answer when an account accepts an offer of its own organization.
+	ErrOwnShare = errors.New("share: an organization cannot accept its own offer")
+	// ErrLimit is the answer when a limit stops the action. The error is a *LimitError that
+	// names the limit.
+	ErrLimit = errors.New("share: limit reached")
+	// ErrNotify is the answer when the offer is made but its mail could not be sent. The offer
+	// exists.
+	ErrNotify = errors.New("share: the mail could not be sent")
+	// ErrEmail is the answer for an address that is not one.
+	ErrEmail = errors.New("share: not an e-mail address")
+	// ErrLevel is the answer for a level that is not busy, title or details.
+	ErrLevel = errors.New("share: unknown level")
+	// ErrClosed is the answer when a level changes on a share that is ended or expired.
+	ErrClosed = errors.New("share: the share is ended or the offer expired")
+)
+
+// The names of the limits in a LimitError.
+const (
+	LimitOpenOffers   = "open_offers"
+	LimitAccepted     = "accepted"
+	LimitOffersPerDay = "offers_per_day"
+)
+
+// LimitError is the error of a limit that stops an action. It matches ErrLimit.
+type LimitError struct {
+	// Limit is one of LimitOpenOffers, LimitAccepted and LimitOffersPerDay.
+	Limit string
+}
+
+func (e *LimitError) Error() string { return "share: limit reached: " + e.Limit }
+
+// Is makes errors.Is(err, ErrLimit) true.
+func (e *LimitError) Is(target error) bool { return target == ErrLimit }
+
+// Level is how much of an event the other side sees.
+type Level string
+
+// The levels.
+const (
+	LevelBusy    Level = "busy"
+	LevelTitle   Level = "title"
+	LevelDetails Level = "details"
+)
+
+// Valid reports whether the level is one of the three.
+func (l Level) Valid() bool { return l == LevelBusy || l == LevelTitle || l == LevelDetails }
+
+// State is where a share stands. A proposed offer past its time shows as expired.
+type State string
+
+// The states.
+const (
+	StateProposed State = "proposed"
+	StateAccepted State = "accepted"
+	StateEnded    State = "ended"
+	StateExpired  State = "expired"
+)
+
+// Share is a share as one side sees it. It is a fixed projection: the name of the other
+// organization, the level, the state and the times. The address of the offer is set for the
+// offering side only.
+type Share struct {
+	ID uuid.UUID
+	// OfferedByMe is true for the offering side.
+	OfferedByMe bool
+	// OtherName is the name of the other organization. It is empty until the offer is accepted.
+	OtherName  string
+	ToEmail    string
+	Level      Level
+	State      State
+	ExpiresAt  time.Time
+	CreatedAt  time.Time
+	AcceptedAt *time.Time
+	EndedAt    *time.Time
+}
+
+// Action is what an audit entry records.
+type Action string
+
+// The actions.
+const (
+	ActionOffered      Action = "share.offered"
+	ActionAccepted     Action = "share.accepted"
+	ActionLevelChanged Action = "share.level_changed"
+	ActionEnded        Action = "share.ended"
+)
+
+// AuditEntry is one row of the audit trail of one side.
+type AuditEntry struct {
+	ID          uuid.UUID
+	Action      Action
+	SubjectType string
+	SubjectID   uuid.UUID
+	At          time.Time
+	// ActorAccountID is set when the actor is a member of this organization. A person on the
+	// other side stays unnamed.
+	ActorAccountID *uuid.UUID
+	// OtherName is the name of the other organization, empty when it is not known yet.
+	OtherName string
+}
+
+// Cursor is the place after the last entry of a page.
+type Cursor struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// AuditPage is a page of audit entries, the newest first. Next is nil on the last page.
+type AuditPage struct {
+	Entries []AuditEntry
+	Next    *Cursor
+}
+
+const (
+	// DefaultAuditPage is the size of a page when the caller names none.
+	DefaultAuditPage = 50
+	// MaxAuditPage is the largest page.
+	MaxAuditPage = 200
+)
+
+// Service offers, accepts, changes and ends shares.
+type Service struct {
+	Pool *pgxpool.Pool
+	// Now is the clock. The default is the wall clock.
+	Now func() time.Time
+	// Random is the source of tokens. The default is crypto/rand.
+	Random io.Reader
+	// Limits are the limits and the lifetime of an offer.
+	Limits config.ShareLimits
+	// Mail sends the mail of an offer.
+	Mail mail.Sender
+	// AppURL is the address of the web app, for the link of an offer.
+	AppURL string
+	// Logger gets the log lines. The default is slog.Default. A line never holds an address
+	// or a token.
+	Logger *slog.Logger
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (s *Service) random() io.Reader {
+	if s.Random != nil {
+		return s.Random
+	}
+	return invitation.RandomSource()
+}
+
+func (s *Service) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.Default()
+}
+
+// requireMember checks that the account is an active member of the organization.
+func requireMember(ctx context.Context, q *sqlcgen.Queries, orgID, accountID uuid.UUID) error {
+	ok, err := q.IsActiveMember(ctx, sqlcgen.IsActiveMemberParams{OrganizationID: orgID, AccountID: accountID})
+	if err != nil {
+		return fmt.Errorf("check membership: %w", err)
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func newID() (uuid.UUID, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("make id: %w", err)
+	}
+	return id, nil
+}
+
+// audit writes the entry of a share action once for each side. The other side is nil while the
+// offer has no receiving side.
+func audit(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor uuid.UUID, action Action, shareID, side uuid.UUID, other *uuid.UUID) error {
+	write := func(org uuid.UUID, otherOrg *uuid.UUID) error {
+		id, err := newID()
+		if err != nil {
+			return err
+		}
+		if err := q.InsertAuditEvent(ctx, sqlcgen.InsertAuditEventParams{
+			ID: id, OrganizationID: org, ActorAccountID: &actor, Action: string(action),
+			SubjectType: "share", SubjectID: shareID, OtherOrganizationID: otherOrg, At: now,
+		}); err != nil {
+			return fmt.Errorf("write audit entry: %w", err)
+		}
+		return nil
+	}
+	if err := write(side, other); err != nil {
+		return err
+	}
+	if other != nil {
+		return write(*other, &side)
+	}
+	return nil
+}
+
+func stateOf(state string, expiresAt, now time.Time) State {
+	if State(state) == StateProposed && !now.Before(expiresAt) {
+		return StateExpired
+	}
+	return State(state)
+}
+
+func project(r sqlcgen.GetShareForOrganizationRow, now time.Time) Share {
+	return Share{
+		ID: r.ID, OfferedByMe: r.IsOfferingSide, OtherName: r.OtherName, ToEmail: r.ToEmail,
+		Level: Level(r.Level), State: stateOf(r.State, r.ExpiresAt, now), ExpiresAt: r.ExpiresAt,
+		CreatedAt: r.CreatedAt, AcceptedAt: r.AcceptedAt, EndedAt: r.EndedAt,
+	}
+}
+
+func (s *Service) view(ctx context.Context, q *sqlcgen.Queries, orgID, shareID uuid.UUID, now time.Time) (Share, error) {
+	row, err := q.GetShareForOrganization(ctx, sqlcgen.GetShareForOrganizationParams{OrganizationID: orgID, ID: shareID})
+	if err != nil {
+		return Share{}, fmt.Errorf("read share: %w", err)
+	}
+	return project(row, now), nil
+}
+
+// Offer makes an offer from the organization to an e-mail address and sends the mail with the
+// link. The answer is the same whether the address has an account or not.
+//
+// A failed mail gives ErrNotify together with the offer, which exists. The address is not
+// checked against any account.
+func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email string, level Level) (Share, error) {
+	q := sqlcgen.New(s.Pool)
+	if err := requireMember(ctx, q, fromOrg, actor); err != nil {
+		return Share{}, err
+	}
+	email, err := invitation.NormalizeEmail(email)
+	if err != nil {
+		return Share{}, ErrEmail
+	}
+	if !level.Valid() {
+		return Share{}, ErrLevel
+	}
+	token, hash, err := invitation.NewToken(s.random())
+	if err != nil {
+		return Share{}, err
+	}
+	id, err := newID()
+	if err != nil {
+		return Share{}, err
+	}
+	now := s.now()
+	expiresAt := now.Add(s.Limits.OfferTTL)
+
+	var created Share
+	err = db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+		// The lock comes first, so two offers of one organization count one after the other.
+		if _, err := q.LockOrganization(ctx, fromOrg); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock organization: %w", err)
+		}
+		if err := requireMember(ctx, q, fromOrg, actor); err != nil {
+			return err
+		}
+		if err := s.checkOfferLimits(ctx, q, fromOrg, now); err != nil {
+			return err
+		}
+		if _, err := q.InsertShare(ctx, sqlcgen.InsertShareParams{
+			ID: id, OrganizationID: fromOrg, ToEmail: email, Level: string(level), TokenHash: hash,
+			ExpiresAt: expiresAt, AccountID: actor, Now: now,
+		}); err != nil {
+			return fmt.Errorf("insert share: %w", err)
+		}
+		if err := audit(ctx, q, now, actor, ActionOffered, id, fromOrg, nil); err != nil {
+			return err
+		}
+		created, err = s.view(ctx, q, fromOrg, id, now)
+		return err
+	})
+	if err != nil {
+		return Share{}, err
+	}
+
+	if err := s.notify(ctx, q, actor, email, token, level, expiresAt); err != nil {
+		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id, "error", err)
+		return created, ErrNotify
+	}
+	return created, nil
+}
+
+func (s *Service) checkOfferLimits(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, now time.Time) error {
+	open, err := q.CountOpenOffers(ctx, sqlcgen.CountOpenOffersParams{OrganizationID: orgID, Now: now})
+	if err != nil {
+		return fmt.Errorf("count open offers: %w", err)
+	}
+	if open >= int64(s.Limits.MaxOpenOffers) {
+		return &LimitError{Limit: LimitOpenOffers}
+	}
+	accepted, err := q.CountAcceptedShares(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("count accepted shares: %w", err)
+	}
+	if accepted >= int64(s.Limits.MaxAccepted) {
+		return &LimitError{Limit: LimitAccepted}
+	}
+	sent, err := q.CountOffersSince(ctx, sqlcgen.CountOffersSinceParams{OrganizationID: orgID, Since: now.Add(-24 * time.Hour)})
+	if err != nil {
+		return fmt.Errorf("count offers of the day: %w", err)
+	}
+	if sent >= int64(s.Limits.MaxOffersPerDay) {
+		return &LimitError{Limit: LimitOffersPerDay}
+	}
+	return nil
+}
+
+// Accept accepts the offer behind a token for the personal organization of the acting account.
+// A token that is unknown, used, ended or expired, and an account that is not active, give
+// ErrInvalid. An offer of the account's own organization is ErrOwnShare.
+func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Share, error) {
+	hash, err := invitation.ParseToken(token)
+	if err != nil {
+		return Share{}, ErrInvalid
+	}
+	now := s.now()
+	var accepted Share
+	err = db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+		account, err := q.GetAccount(ctx, actor)
+		if db.IsNoRows(err) || (err == nil && account.State != "active") {
+			return ErrInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("read account: %w", err)
+		}
+		org, err := q.GetPersonalOrganizationOfAccount(ctx, actor)
+		if db.IsNoRows(err) {
+			return ErrInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("read organization: %w", err)
+		}
+		offer, err := q.LockShareByTokenHash(ctx, hash)
+		if db.IsNoRows(err) {
+			return ErrInvalid
+		}
+		if err != nil {
+			return fmt.Errorf("lock share: %w", err)
+		}
+		if State(offer.State) != StateProposed || !now.Before(offer.ExpiresAt) {
+			return ErrInvalid
+		}
+		if offer.FromOrganizationID == org.ID {
+			return ErrOwnShare
+		}
+		if _, err := q.LockOrganization(ctx, org.ID); err != nil {
+			return fmt.Errorf("lock organization: %w", err)
+		}
+		count, err := q.CountAcceptedShares(ctx, org.ID)
+		if err != nil {
+			return fmt.Errorf("count accepted shares: %w", err)
+		}
+		if count >= int64(s.Limits.MaxAccepted) {
+			return &LimitError{Limit: LimitAccepted}
+		}
+		if err := q.AcceptShare(ctx, sqlcgen.AcceptShareParams{
+			OrganizationID: &org.ID, AccountID: &actor, Now: now, ID: offer.ID,
+		}); err != nil {
+			return fmt.Errorf("accept share: %w", err)
+		}
+		from := offer.FromOrganizationID
+		if err := audit(ctx, q, now, actor, ActionAccepted, offer.ID, from, &org.ID); err != nil {
+			return err
+		}
+		accepted, err = s.view(ctx, q, org.ID, offer.ID, now)
+		return err
+	})
+	if err != nil {
+		return Share{}, err
+	}
+	return accepted, nil
+}
+
+// ChangeLevel sets the level of a share. Only the offering side can. The receiving side gets
+// ErrForbidden, a stranger gets ErrNotFound. An unchanged level does nothing and writes no
+// audit entry.
+func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UUID, level Level) (Share, error) {
+	if err := requireMember(ctx, sqlcgen.New(s.Pool), orgID, actor); err != nil {
+		return Share{}, err
+	}
+	if !level.Valid() {
+		return Share{}, ErrLevel
+	}
+	now := s.now()
+	var out Share
+	err := db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+		row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: shareID, OrganizationID: orgID})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock share: %w", err)
+		}
+		if row.FromOrganizationID != orgID {
+			return ErrForbidden
+		}
+		if st := stateOf(row.State, row.ExpiresAt, now); st == StateEnded || st == StateExpired {
+			return ErrClosed
+		}
+		if Level(row.Level) != level {
+			if _, err := q.UpdateShareLevel(ctx, sqlcgen.UpdateShareLevelParams{
+				Level: string(level), Now: now, ID: shareID, OrganizationID: orgID,
+			}); err != nil {
+				return fmt.Errorf("update level: %w", err)
+			}
+			if err := audit(ctx, q, now, actor, ActionLevelChanged, shareID, orgID, row.ToOrganizationID); err != nil {
+				return err
+			}
+		}
+		out, err = s.view(ctx, q, orgID, shareID, now)
+		return err
+	})
+	if err != nil {
+		return Share{}, err
+	}
+	return out, nil
+}
+
+// End ends a share. Either side can. Ending an ended share succeeds and changes nothing. For
+// the receiving side, ending a proposed share is a decline.
+func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) error {
+	if err := requireMember(ctx, sqlcgen.New(s.Pool), orgID, actor); err != nil {
+		return err
+	}
+	now := s.now()
+	return db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+		row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: shareID, OrganizationID: orgID})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock share: %w", err)
+		}
+		if State(row.State) == StateEnded {
+			return nil
+		}
+		if _, err := q.EndShare(ctx, sqlcgen.EndShareParams{Now: now, AccountID: &actor, ID: shareID, OrganizationID: orgID}); err != nil {
+			return fmt.Errorf("end share: %w", err)
+		}
+		// The side that ends is the one named first. The other side is the one that is known.
+		other := row.ToOrganizationID
+		side := orgID
+		if row.FromOrganizationID != orgID {
+			other = &row.FromOrganizationID
+			side = *row.ToOrganizationID
+		}
+		return audit(ctx, q, now, actor, ActionEnded, shareID, side, other)
+	})
+}
+
+// List returns the shares of the organization, the newest first, as the organization sees them.
+func (s *Service) List(ctx context.Context, actor, orgID uuid.UUID) ([]Share, error) {
+	q := sqlcgen.New(s.Pool)
+	if err := requireMember(ctx, q, orgID, actor); err != nil {
+		return nil, err
+	}
+	rows, err := q.ListSharesForOrganization(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("list shares: %w", err)
+	}
+	now := s.now()
+	out := make([]Share, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, project(sqlcgen.GetShareForOrganizationRow(r), now))
+	}
+	return out, nil
+}
+
+// Audit returns one page of the audit entries of the organization, the newest first. Only the
+// entries of this organization show. A nil cursor starts at the newest entry. A limit of zero
+// means DefaultAuditPage.
+func (s *Service) Audit(ctx context.Context, actor, orgID uuid.UUID, cursor *Cursor, limit int) (AuditPage, error) {
+	q := sqlcgen.New(s.Pool)
+	if err := requireMember(ctx, q, orgID, actor); err != nil {
+		return AuditPage{}, err
+	}
+	if limit <= 0 {
+		limit = DefaultAuditPage
+	}
+	limit = min(limit, MaxAuditPage)
+	params := sqlcgen.ListAuditEventsForOrganizationParams{OrganizationID: orgID, RowLimit: int32(limit + 1)} //nolint:gosec // The limit is at most MaxAuditPage + 1.
+	if cursor != nil {
+		params.CursorAt, params.CursorID = &cursor.At, &cursor.ID
+	}
+	rows, err := q.ListAuditEventsForOrganization(ctx, params)
+	if err != nil {
+		return AuditPage{}, fmt.Errorf("list audit entries: %w", err)
+	}
+	page := AuditPage{Entries: make([]AuditEntry, 0, min(len(rows), limit))}
+	for i, r := range rows {
+		if i == limit {
+			last := page.Entries[limit-1]
+			page.Next = &Cursor{At: last.At, ID: last.ID}
+			break
+		}
+		page.Entries = append(page.Entries, AuditEntry{
+			ID: r.ID, Action: Action(r.Action), SubjectType: r.SubjectType, SubjectID: r.SubjectID,
+			At: r.At, ActorAccountID: r.ActorAccountID, OtherName: r.OtherName,
+		})
+	}
+	return page, nil
+}

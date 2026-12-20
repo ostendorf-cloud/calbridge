@@ -46,7 +46,7 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 const getPersonalOrganizationOfAccount = `-- name: GetPersonalOrganizationOfAccount :one
 SELECT id, name
 FROM organizations
-WHERE owner_account_id = $1 AND kind = 'personal'
+WHERE owner_account_id = $1::uuid AND kind = 'personal'
 `
 
 type GetPersonalOrganizationOfAccountRow struct {
@@ -54,7 +54,7 @@ type GetPersonalOrganizationOfAccountRow struct {
 	Name string
 }
 
-func (q *Queries) GetPersonalOrganizationOfAccount(ctx context.Context, accountID *uuid.UUID) (GetPersonalOrganizationOfAccountRow, error) {
+func (q *Queries) GetPersonalOrganizationOfAccount(ctx context.Context, accountID uuid.UUID) (GetPersonalOrganizationOfAccountRow, error) {
 	row := q.db.QueryRow(ctx, getPersonalOrganizationOfAccount, accountID)
 	var i GetPersonalOrganizationOfAccountRow
 	err := row.Scan(&i.ID, &i.Name)
