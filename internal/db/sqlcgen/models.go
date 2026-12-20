@@ -30,6 +30,16 @@ type AuditEvent struct {
 	At                  time.Time
 }
 
+type Identity struct {
+	ID         uuid.UUID
+	AccountID  uuid.UUID
+	Provider   string
+	Subject    string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
 type Invitation struct {
 	ID              uuid.UUID
 	TokenHash       []byte
@@ -59,6 +69,16 @@ type OrganizationMember struct {
 	CreatedAt      time.Time
 }
 
+type Session struct {
+	ID         uuid.UUID
+	AccountID  uuid.UUID
+	TokenHash  []byte
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	RevokedAt  *time.Time
+}
+
 type Share struct {
 	ID                  uuid.UUID
 	ConnectionID        *uuid.UUID
@@ -76,4 +96,16 @@ type Share struct {
 	EndedByAccountID    *uuid.UUID
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+type SigninAttempt struct {
+	ID              uuid.UUID
+	BrowserHash     []byte
+	StateHash       []byte
+	Nonce           string
+	CodeVerifier    string
+	InvitationToken *string
+	Provider        string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
 }

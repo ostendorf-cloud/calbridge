@@ -17,11 +17,17 @@ import (
 // InTx runs fn in one transaction. It commits when fn returns nil and rolls
 // back otherwise.
 func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlcgen.Queries) error) error {
+	return InPgxTx(ctx, pool, func(tx pgx.Tx) error { return fn(sqlcgen.New(tx)) })
+}
+
+// InPgxTx is InTx for code that needs the transaction itself, for example to pass it on to
+// another service.
+func InPgxTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	if err := fn(sqlcgen.New(tx)); err != nil {
+	if err := fn(tx); err != nil {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
 		return err
 	}
