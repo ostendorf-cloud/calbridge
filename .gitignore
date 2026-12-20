@@ -1,0 +1,122 @@
+# region gitignore-sync
+# stacks: core, agents, git, go, python, dotenv, vscode, intellij, macos, vim, linux, mise
+# ─────────────────────────────────────────
+
+# region core@v1
+.DS_Store
+# endregion
+
+# region agents@v4
+.claude/settings.local.json
+.claude/worktrees/
+.codex/config.toml
+# endregion
+
+# region git@v1
+*.orig
+*.rej
+*.BACKUP.*
+*.BASE.*
+*.LOCAL.*
+*.REMOTE.*
+*_BACKUP_*.txt
+*_BASE_*.txt
+*_LOCAL_*.txt
+*_REMOTE_*.txt
+# endregion
+
+# region go@v1
+*.exe
+*.test
+*.out
+*.prof
+# endregion
+
+# region python@v1
+__pycache__/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# endregion
+
+# region dotenv@v1
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.testing
+# endregion
+
+# region vscode@v1
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/mcp.json
+# endregion
+
+# region intellij@v1
+.idea/*
+# endregion
+
+# region macos@v1
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.DocumentRevisions-V100
+.fseventsd
+.TemporaryItems
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+*.icloud
+# endregion
+
+# region vim@v1
+*.swp
+*.swo
+*.swn
+Session.vim
+.netrwhist
+# endregion
+
+# region linux@v1
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+# endregion
+
+# region mise@v1
+.mise.*.local.toml
+.mise.local.toml
+mise.*.local.toml
+mise.local.toml
+**/.mise/*.local.toml
+**/mise/*.local.toml
+**/mise/conf.d/*.local.toml
+mise.local.lock
+mise.*.local.lock
+# endregion
+
+# endregion
+
+# Build output and local state at the repository root that no stack covers.
+/bin/
+/tmp/
+.cache/
+.task/
+
+# Secrets and local state that no stack covers.
+*.pem
+*.key
+.tmp/

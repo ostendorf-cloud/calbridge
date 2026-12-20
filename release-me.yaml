@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Elastic-2.0
+initial-version: 0.1.0
+bump-minor-pre-major: true
+# Pull requests are squash merged: one commit on the default branch is one entry.
+changelog-source: squash
+# The release commit carries the sign-off that the commit check requires.
+signoff: Simon Ostendorf <github@simon-ostendorf.de>
+# A release stays a draft until the workflow has attached every asset and published every package.
+github-release-draft-until-assets-attach: true

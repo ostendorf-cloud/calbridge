@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: Elastic-2.0
+"""Starts the built image the way it ships and waits until it is healthy.
+
+Runs the Compose profile `app` in a project of its own on free ports, waits until the health
+check of the API image succeeds inside its container, until `/readyz` answers on the host,
+until the answers carry the security headers and until an invitation can be made with the
+command of the image. Then it stops everything and removes the volumes. It runs next to
+`task dev` and `task up`.
+
+Usage:
+    python scripts/image_run.py "<compose command>"
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+
+TIMEOUT_SECONDS = 180.0
+INTERVAL_SECONDS = 2.0
+APP_URL = "http://localhost:3000"
+
+
+def compose_command(compose: str, project: str) -> list[str]:
+    """Returns the Compose command with the project and the profile of the check."""
+    return [*shlex.split(compose), "--project-name", project, "--profile", "app"]
+
+
+def free_port() -> int:
+    """Asks the system for a port nothing listens on."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def wait_until(
+    check: Callable[[], bool],
+    timeout: float,
+    interval: float,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Calls check until it returns True or the timeout passed."""
+    deadline = clock() + timeout
+    while True:
+        if check():
+            return True
+        if clock() >= deadline:
+            return False
+        sleep(interval)
+
+
+# What an answer of the API has to show: (header, a part of its value).
+API_HEADERS = (
+    ("Content-Security-Policy", "frame-ancestors 'none'"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "same-origin"),
+    ("Strict-Transport-Security", "max-age="),
+)
+
+# What the API answers: (path, status, a part of the body).
+API_PAGES = (
+    ("/healthz", 200, '"ok"'),
+    ("/readyz", 200, '"ready"'),
+    ("/no-such-path", 404, '"not_found"'),
+)
+
+Fetch = Callable[[str], tuple[int, dict[str, str], str]]
+
+LINK = re.compile(r"^" + re.escape(APP_URL) + r"/invite/[A-Za-z0-9_-]{43}$")
+
+
+def api_problems(fetch: Fetch) -> list[str]:
+    """Calls the API and returns what is wrong with its answers, empty when all is well."""
+    problems: list[str] = []
+    for path, want_status, body_part in API_PAGES:
+        try:
+            status, headers, body = fetch(path)
+        except OSError as error:
+            problems.append(f"{path}: {error}")
+            continue
+        lowered = {key.lower(): value for key, value in headers.items()}
+        if status != want_status:
+            problems.append(f"{path}: status {status}, want {want_status}")
+        if body_part not in body:
+            problems.append(f"{path}: the body lacks {body_part}")
+        for name, part in API_HEADERS:
+            if part not in lowered.get(name.lower(), ""):
+                problems.append(f"{path}: the header {name} lacks {part}")
+        if "x-request-id" not in lowered:
+            problems.append(f"{path}: no X-Request-ID header")
+    return problems
+
+
+def invite_problems(output: str) -> list[str]:
+    """Checks what `invite create` printed: one line, the link, and nothing else."""
+    lines = output.strip().splitlines()
+    if len(lines) != 1 or not LINK.fullmatch(lines[0]):
+        return [f"invite create printed {output.strip()!r}, not one link of the app"]
+    return []
+
+
+@dataclass
+class Steps:
+    """What the check does. The tests replace them."""
+
+    up: Callable[[], int]
+    healthy: Callable[[], bool]
+    ready: Callable[[], bool]
+    invite: Callable[[], bool]
+    logs: Callable[[], object]
+    down: Callable[[], object]
+
+
+def check_image(
+    steps: Steps,
+    timeout: float = TIMEOUT_SECONDS,
+    interval: float = INTERVAL_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Runs the steps and always stops the project. Returns the exit code."""
+    try:
+        if steps.up() != 0:
+            print("image_run: compose up failed", file=sys.stderr)
+            steps.logs()
+            return 1
+        healthy = wait_until(steps.healthy, timeout, interval, clock, sleep)
+        if not healthy or not wait_until(steps.ready, timeout, interval, clock, sleep):
+            print("image_run: the server did not become healthy", file=sys.stderr)
+            steps.logs()
+            return 1
+        if not steps.invite():
+            print("image_run: the invite command did not work", file=sys.stderr)
+            steps.logs()
+            return 1
+        print("image_run: the image is healthy and ready")
+        return 0
+    finally:
+        steps.down()
+
+
+def real_steps(compose: str) -> Steps:
+    """The steps against a real container engine, on free ports."""
+    base = compose_command(compose, f"calbridge-image-run-{os.getpid()}")
+    api_port = free_port()
+    env = {
+        **os.environ,
+        "API_PORT": str(api_port),
+        "METRICS_PORT": str(free_port()),
+        "POSTGRES_PORT": str(free_port()),
+        "APP_PORT": "3000",
+    }
+
+    def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*base, *arguments], check=False, capture_output=True, text=True, env=env
+        )
+
+    def fetch(path: str) -> tuple[int, dict[str, str], str]:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{api_port}{path}", timeout=3) as r:  # noqa: S310
+                return r.status, dict(r.headers), r.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, dict(error.headers), error.read().decode()
+
+    def ready() -> bool:
+        problems = api_problems(fetch)
+        for problem in problems:
+            print(f"image_run: {problem}", file=sys.stderr)
+        return not problems
+
+    def invite() -> bool:
+        created = run(
+            [
+                "exec",
+                "-T",
+                "api",
+                "/calbridge-server",
+                "invite",
+                "create",
+                "--email",
+                "a@example.org",
+            ]
+        )
+        problems = invite_problems(created.stdout) if created.returncode == 0 else [created.stderr]
+        listed = run(["exec", "-T", "api", "/calbridge-server", "invite", "list"])
+        if listed.returncode != 0 or "a@example.org" not in listed.stdout:
+            problems.append(f"invite list printed {listed.stdout!r}")
+        token = created.stdout.strip().rsplit("/", 1)[-1]
+        if token and token in listed.stdout:
+            problems.append("invite list printed a token")
+        for problem in problems:
+            print(f"image_run: {problem}", file=sys.stderr)
+        return not problems
+
+    return Steps(
+        up=lambda: (
+            subprocess.run([*base, "up", "--build", "--detach"], check=False, env=env).returncode
+        ),
+        # The health check of the image, run inside the container.
+        healthy=lambda: (
+            run(["exec", "-T", "api", "/calbridge-server", "healthcheck"]).returncode == 0
+        ),
+        ready=ready,
+        invite=invite,
+        logs=lambda: subprocess.run([*base, "logs"], check=False, env=env),
+        down=lambda: subprocess.run([*base, "down", "--volumes"], check=False, env=env),
+    )
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print("usage: image_run.py <compose command>", file=sys.stderr)
+        return 2
+    return check_image(real_steps(argv[1]))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

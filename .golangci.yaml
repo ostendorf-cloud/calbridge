@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Elastic-2.0
+version: "2"
+
+run:
+  timeout: 5m
+  # The end-to-end test builds only with this tag.
+  build-tags:
+    - e2e
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gosec
+    - errorlint
+    - bodyclose
+    - sqlclosecheck
+    - contextcheck
+    - gocritic
+    - misspell
+    - ineffassign
+    - unused
+    - exhaustive
+    - noctx
+    - sloglint
+    - unconvert
+    - unparam
+  exclusions:
+    generated: strict
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ostendorf-cloud/calbridge
+  exclusions:
+    generated: strict
