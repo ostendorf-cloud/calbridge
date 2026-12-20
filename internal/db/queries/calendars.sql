@@ -110,7 +110,7 @@ INSERT INTO calendar_sync_state (
     last_synced_at, last_error_code, events_in_window
 )
 VALUES (@calendar_id, @organization_id, @sync_token_ciphertext, @sync_token_nonce, @sync_token_key_id,
-        @now, NULL, COALESCE(sqlc.narg('events_in_window')::integer, 0))
+        @now::timestamptz, NULL, COALESCE(sqlc.narg('events_in_window')::integer, 0))
 ON CONFLICT (calendar_id) DO UPDATE
 SET sync_token_ciphertext = EXCLUDED.sync_token_ciphertext, sync_token_nonce = EXCLUDED.sync_token_nonce,
     sync_token_key_id = EXCLUDED.sync_token_key_id, last_synced_at = EXCLUDED.last_synced_at,

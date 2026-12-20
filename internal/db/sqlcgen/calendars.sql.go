@@ -399,7 +399,7 @@ INSERT INTO calendar_sync_state (
     last_synced_at, last_error_code, events_in_window
 )
 VALUES ($1, $2, $3, $4, $5,
-        $6, NULL, COALESCE($7::integer, 0))
+        $6::timestamptz, NULL, COALESCE($7::integer, 0))
 ON CONFLICT (calendar_id) DO UPDATE
 SET sync_token_ciphertext = EXCLUDED.sync_token_ciphertext, sync_token_nonce = EXCLUDED.sync_token_nonce,
     sync_token_key_id = EXCLUDED.sync_token_key_id, last_synced_at = EXCLUDED.last_synced_at,
@@ -414,7 +414,7 @@ type SaveSyncSuccessParams struct {
 	SyncTokenCiphertext []byte
 	SyncTokenNonce      []byte
 	SyncTokenKeyID      *string
-	Now                 *time.Time
+	Now                 time.Time
 	EventsInWindow      *int32
 }
 

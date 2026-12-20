@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package calendar_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+)
+
+var testNow = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+func ring(t *testing.T, keys map[string][]byte, current string) *secretbox.Keyring {
+	t.Helper()
+	k, err := secretbox.New(current, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// oneKey is a ring with the one key "a".
+func oneKey(t *testing.T) *secretbox.Keyring {
+	t.Helper()
+	return ring(t, map[string][]byte{"a": bytes.Repeat([]byte{1}, secretbox.KeySize)}, "a")
+}
+
+type person struct{ Account, Org uuid.UUID }
+
+type env struct {
+	Store *calendar.Store
+	Pool  *pgxpool.Pool
+}
+
+func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 10
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return &env{Pool: pool, Store: &calendar.Store{Pool: pool, Keys: keys, Now: func() time.Time { return testNow }}}
+}
+
+func (e *env) person(t *testing.T) person {
+	t.Helper()
+	p := person{Account: uuid.New(), Org: uuid.New()}
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, p.Account, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'A', 'personal', $2, $3, $3)`, p.Org, p.Account, testNow); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func credential(access string) connector.Credential {
+	return connector.Credential{
+		AccessToken: config.Secret(access), RefreshToken: config.Secret("refresh-" + access),
+		Expiry: testNow.Add(time.Hour), Scopes: []string{"calendar.readonly"},
+	}
+}
+
+func TestCreateGrantSealsTheCredential(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+
+	id, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "google", connector.Account{ID: "sub-1", Email: "anna@example.org"}, credential("ya29.secret-token"))
+	if err != nil {
+		t.Fatalf("CreateGrant: %v", err)
+	}
+	row, err := sqlcgen.New(e.Pool).GetGrant(t.Context(), sqlcgen.GetGrantParams{ID: id, OrganizationID: p.Org})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"ya29.secret-token", "refresh-ya29.secret-token"} {
+		if bytes.Contains(row.CredentialCiphertext, []byte(secret)) {
+			t.Errorf("the ciphertext holds %q", secret)
+		}
+	}
+	if row.CredentialKeyID != "a" || len(row.CredentialNonce) != 12 || row.Status != "ok" || row.StatusReason != nil {
+		t.Errorf("row = key %q, nonce %d, status %q", row.CredentialKeyID, len(row.CredentialNonce), row.Status)
+	}
+	if row.ProviderEmail != "anna@example.org" || row.ProviderAccountID != "sub-1" || row.ConnectedByAccountID == nil || *row.ConnectedByAccountID != p.Account {
+		t.Errorf("row = %+v", row)
+	}
+
+	// It opens with the right associated data and with no other.
+	ring := e.Store.Keys
+	plain, err := ring.Open(row.CredentialCiphertext, row.CredentialNonce, row.CredentialKeyID, secretbox.AAD(p.Org, id, secretbox.PurposeCredential))
+	if err != nil || !bytes.Contains(plain, []byte("ya29.secret-token")) {
+		t.Errorf("Open = %q, %v", plain, err)
+	}
+	for name, aad := range map[string][]byte{
+		"other organization": secretbox.AAD(uuid.New(), id, secretbox.PurposeCredential),
+		"other row":          secretbox.AAD(p.Org, uuid.New(), secretbox.PurposeCredential),
+		"other purpose":      secretbox.AAD(p.Org, id, secretbox.PurposeSyncToken),
+	} {
+		if _, err := ring.Open(row.CredentialCiphertext, row.CredentialNonce, row.CredentialKeyID, aad); !errors.Is(err, secretbox.ErrOpen) {
+			t.Errorf("%s: Open = %v", name, err)
+		}
+	}
+}
+
+func TestGetGrantIsPerOrganization(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	anna, ben := e.person(t), e.person(t)
+	id, err := e.Store.CreateGrant(t.Context(), anna.Org, anna.Account, "google", connector.Account{ID: "sub-1", Email: "anna@example.org"}, credential("t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Store.GetGrant(t.Context(), anna.Org, id)
+	if err != nil || got.ID != id || got.Provider != "google" || got.Status != calendar.StatusOK || got.Email != "anna@example.org" {
+		t.Errorf("GetGrant = %+v, %v", got, err)
+	}
+	if _, err := e.Store.GetGrant(t.Context(), ben.Org, id); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("a grant of another organization: error = %v, want ErrNotFound", err)
+	}
+	if _, err := e.Store.GetGrant(t.Context(), anna.Org, uuid.New()); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("an unknown grant: error = %v", err)
+	}
+}
+
+func TestCreateGrantAgainResetsTheGrant(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	acc := connector.Account{ID: "sub-1", Email: "anna@example.org"}
+	id, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "google", acc, credential("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE calendar_grants SET status = 'needs_attention', status_reason = 'reauthorize' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	acc.Email = "anna@new.example.org"
+	again, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "google", acc, credential("new"))
+	if err != nil || again != id {
+		t.Fatalf("CreateGrant again = %v, %v, want the same grant %v", again, err, id)
+	}
+	got, err := e.Store.GetGrant(t.Context(), p.Org, id)
+	if err != nil || got.Status != calendar.StatusOK || got.StatusReason != "" || got.Email != "anna@new.example.org" {
+		t.Errorf("GetGrant = %+v, %v", got, err)
+	}
+	// The new credential opens under the same row.
+	var seen string
+	if _, ok, err := e.Store.Claim(t.Context(), calendar.ClaimOptions{Providers: []string{"google"}, DueBefore: testNow}, func(_ context.Context, w *calendar.Work) error {
+		c, err := w.Credential()
+		seen = c.AccessToken.Reveal()
+		return err
+	}); err != nil || !ok || seen != "new" {
+		t.Errorf("Claim = %v, %v, token %q", ok, err, seen)
+	}
+}
+
+func TestCreateGrantRaces(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	const n = 8
+	ids := make(chan uuid.UUID, n)
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			id, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "google", connector.Account{ID: "sub-1"}, credential("t"))
+			ids <- id
+			errs <- err
+		}()
+	}
+	first := uuid.Nil
+	for range n {
+		if err := <-errs; err != nil {
+			t.Errorf("CreateGrant: %v", err)
+		}
+		if id := <-ids; first == uuid.Nil {
+			first = id
+		} else if id != uuid.Nil && id != first {
+			t.Errorf("two grants for one account: %v and %v", first, id)
+		}
+	}
+	var count int
+	if err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM calendar_grants`).Scan(&count); err != nil || count != 1 {
+		t.Errorf("grants = %d, %v", count, err)
+	}
+}
+
+func TestCreateGrantNeedsAnAccountID(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	if _, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "google", connector.Account{}, credential("t")); err == nil {
+		t.Error("a grant without an account ID was stored")
+	}
+	if _, err := e.Store.CreateGrant(t.Context(), p.Org, p.Account, "apple", connector.Account{ID: "x"}, credential("t")); err == nil {
+		t.Error("a grant of an unknown provider was stored")
+	}
+}
+
+func TestCredentialBoundToItsRow(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	ctx := t.Context()
+	idA, _ := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "a"}, credential("token-a"))
+	idB, _ := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "b"}, credential("token-b"))
+	// Someone copies the ciphertext of A into B.
+	if _, err := e.Pool.Exec(ctx, `UPDATE calendar_grants b SET credential_ciphertext = a.credential_ciphertext, credential_nonce = a.credential_nonce
+		FROM calendar_grants a WHERE a.id = $1 AND b.id = $2`, idA, idB); err != nil {
+		t.Fatal(err)
+	}
+	opened := map[uuid.UUID]error{}
+	var skip []uuid.UUID
+	for {
+		id, ok, err := e.Store.Claim(ctx, calendar.ClaimOptions{Providers: []string{"google"}, Skip: skip, DueBefore: testNow}, func(_ context.Context, w *calendar.Work) error {
+			_, err := w.Credential()
+			opened[w.Grant().ID] = err
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		skip = append(skip, id)
+	}
+	if opened[idA] != nil || !errors.Is(opened[idB], calendar.ErrCredentialUnreadable) {
+		t.Errorf("opened = %v", opened)
+	}
+}
+
+func TestSaveCredentialSealsWithTheCurrentKey(t *testing.T) {
+	old := ring(t, map[string][]byte{"a": bytes.Repeat([]byte{1}, 32)}, "a")
+	e := newEnv(t, old)
+	p := e.person(t)
+	ctx := t.Context()
+	id, err := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "s"}, credential("t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.Store.Keys = ring(t, map[string][]byte{"a": bytes.Repeat([]byte{1}, 32), "b": bytes.Repeat([]byte{2}, 32)}, "b")
+	var wasCurrent, nowCurrent bool
+	_, ok, err := e.Store.Claim(ctx, calendar.ClaimOptions{Providers: []string{"google"}, DueBefore: testNow}, func(ctx context.Context, w *calendar.Work) error {
+		wasCurrent = w.KeyIsCurrent()
+		c, err := w.Credential()
+		if err != nil {
+			return err
+		}
+		if err := w.SaveCredential(ctx, c); err != nil {
+			return err
+		}
+		nowCurrent = w.KeyIsCurrent()
+		return nil
+	})
+	if err != nil || !ok || wasCurrent || !nowCurrent {
+		t.Fatalf("Claim = %v, %v, was current %t, now current %t", ok, err, wasCurrent, nowCurrent)
+	}
+	g, err := e.Store.GetGrant(ctx, p.Org, id)
+	if err != nil || g.CredentialKeyID != "b" {
+		t.Errorf("grant = %+v, %v", g, err)
+	}
+	if credentials, tokens, err := e.Store.CountByKey(ctx, "a"); err != nil || credentials != 0 || tokens != 0 {
+		t.Errorf("CountByKey(a) = %d, %d, %v", credentials, tokens, err)
+	}
+	if credentials, _, err := e.Store.CountByKey(ctx, "b"); err != nil || credentials != 1 {
+		t.Errorf("CountByKey(b) = %d, %v", credentials, err)
+	}
+}
