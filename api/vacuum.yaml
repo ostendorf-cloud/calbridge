@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Elastic-2.0
+#
+# Rules for the lint of api/openapi.yaml.
+extends: [[vacuum:oas, recommended]]
+rules:
+  # JSON fields are snake_case.
+  camel-case-properties: off
+  # The frames of the runner connection and the agent result are schemas no path refers to.
+  oas3-unused-component: off
+  # A websocket answers 101 only.
+  operation-success-response: off
+  description-duplication: off
+  # Examples and descriptions live on the schemas that need them, not on every property.
+  oas3-missing-example: off
+  component-description: off
+  oas3-parameter-description: off

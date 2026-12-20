@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: Elastic-2.0
+openapi: 3.0.3
+info:
+  title: calbridge API
+  version: 1.0.0
+  license:
+    name: Elastic License 2.0
+    url: https://www.elastic.co/licensing/elastic-license
+  description: |
+    The API of the calbridge server.
+
+    ## Conventions
+
+    - IDs are UUIDv7. Times are RFC 3339 in UTC.
+    - A list takes `limit` and `cursor` and returns `items` and `next_cursor`.
+      `next_cursor` is `null` on the last page.
+    - An error is `application/problem+json` with a stable `code`.
+    - A request body is at most 1 MiB.
+    - The server refuses a request body with a field the contract does not name.
+    - A client tolerates unknown fields and unknown enum values.
+    - The probes `/healthz` and `/readyz` answer on every host. Every other
+      route is served for the configured hosts only.
+
+    This version holds the probes only. The routes of the product come with
+    the sign-in and the calendars.
+servers:
+  - url: "{origin}"
+    description: The API of an installation.
+    variables:
+      origin:
+        default: https://api.calbridge.de
+        description: The public address of the API.
+tags:
+  - name: Health
+    description: Probes for the platform.
+paths:
+  /healthz:
+    get:
+      operationId: getLiveness
+      tags: [Health]
+      summary: Liveness
+      description: Says the process lives. It checks nothing else.
+      responses:
+        "200":
+          description: The process lives.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+  /readyz:
+    get:
+      operationId: getReadiness
+      tags: [Health]
+      summary: Readiness
+      description: Says the process can serve. The database must answer and the server must not be shutting down.
+      responses:
+        "200":
+          description: The process can serve.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "503":
+          description: The database does not answer, or the server is shutting down.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready]
+          example: ok
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, example: about:blank }
+        title: { type: string, example: The service is not ready }
+        status: { type: integer, example: 503 }
+        detail: { type: string }
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        errors:
+          type: array
+          description: The fields that failed validation.
+          items: { $ref: "#/components/schemas/FieldError" }
+    ErrorCode:
+      type: string
+      description: Stable and machine readable.
+      enum:
+        - unauthenticated
+        - origin_not_allowed
+        - forbidden
+        - not_found
+        - validation_failed
+        - conflict
+        - invalid_state
+        - payload_too_large
+        - rate_limited
+        - internal
+      example: validation_failed
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string, example: email }
+        code: { $ref: "#/components/schemas/FieldErrorCode" }
+        detail: { type: string }
+    FieldErrorCode:
+      type: string
+      enum:
+        - required
+        - invalid_format
+        - too_long
+        - too_short
+        - out_of_range
+        - not_unique
+      example: required

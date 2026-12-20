@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Command calbridge-server is the calbridge server: `serve` (the default), `migrate`,
+// `invite`, `healthcheck` and `version`.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/ostendorf-cloud/calbridge/internal/app"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
+	"github.com/ostendorf-cloud/calbridge/internal/dbwait"
+	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+)
+
+// Set by the linker: -X main.version=... -X main.revision=...
+var (
+	version  = "dev"
+	revision = "unknown"
+)
+
+const usage = `usage: calbridge-server [command]
+
+commands:
+  serve                                   run the API (the default)
+  migrate                                 apply the database migrations
+  invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
+  invite list
+  invite revoke ID
+  healthcheck                             call /healthz of the running server
+  version`
+
+// versionLine is what `version` and `--version` print.
+func versionLine() string { return fmt.Sprintf("calbridge %s (%s)", version, revision) }
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	command := "serve"
+	if len(args) > 0 {
+		command, args = args[0], args[1:]
+	}
+	switch command {
+	case "--version":
+		command = "version"
+	case "-h", "--help", "help":
+		_, _ = fmt.Fprintln(stdout, usage)
+		return 0
+	}
+
+	switch command {
+	case "version":
+		_, _ = fmt.Fprintln(stdout, versionLine())
+		return 0
+	case "serve", "migrate", "healthcheck", "invite":
+	default:
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if command != "invite" && len(args) > 0 {
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+
+	// The first signal starts a clean shutdown. After it the default action is
+	// back, so a second signal ends the process at once.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+
+	logger := slog.New(slog.NewJSONHandler(stdout, nil))
+	if command == "invite" {
+		// The output of this command is for a person, so the log goes to stderr.
+		logger = slog.New(slog.NewJSONHandler(stderr, nil))
+	}
+	err := execute(ctx, command, args, logger, stdout)
+	var usageErr usageError
+	switch {
+	case errors.As(err, &usageErr):
+		_, _ = fmt.Fprintf(stderr, "calbridge-server: %v\n\n%s\n", err, usage)
+		return 2
+	case err != nil:
+		logger.ErrorContext(ctx, "command failed", "command", command, "error", err)
+		return 1
+	}
+	return 0
+}
+
+func execute(ctx context.Context, command string, args []string, logger *slog.Logger, stdout io.Writer) error {
+	if command == "healthcheck" {
+		addr, err := config.LoadListenAddr(os.LookupEnv)
+		if err != nil {
+			return err
+		}
+		return httpserver.Healthcheck(ctx, addr)
+	}
+
+	cfg, err := config.Load(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	if command != "invite" {
+		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+		logger.InfoContext(ctx, "starting", "command", command, "version", version, "revision", revision)
+	}
+	wait := db.WithWait(dbwait.Default(cfg.DatabaseWait, logger))
+
+	switch command {
+	case "migrate":
+		return db.Migrate(ctx, cfg.DatabaseURL.Reveal(), logger, wait)
+	case "invite":
+		pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
+		if err != nil {
+			return fmt.Errorf("connect to database: %w", err)
+		}
+		defer pool.Close()
+		return runInvite(ctx, &invitation.Service{Pool: pool}, cfg.AppURL, args, stdout)
+	default:
+		return serve(ctx, logger, cfg, wait)
+	}
+}
+
+func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.Option) error {
+	if err := cfg.ValidateServe(); err != nil {
+		return err
+	}
+	pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	defer pool.Close()
+
+	server, err := app.New(app.Options{
+		Config: cfg, Pool: pool, Logger: logger, Version: version, Revision: revision,
+	})
+	if err != nil {
+		return err
+	}
+
+	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, server.Handler))
+	if err != nil {
+		return err
+	}
+	metricsServer, err := httpserver.Listen(ctx, httpserver.NewMetricsServer(cfg.MetricsAddr, server.Metrics))
+	if err != nil {
+		_ = api.Listener.Close()
+		return err
+	}
+
+	err = httpserver.Run(ctx, logger, httpserver.ShutdownTimeout, cfg.ShutdownDrainDelay, server.Lifecycle, api, metricsServer)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return fmt.Errorf("run servers: %w", err)
+	}
+	return nil
+}
