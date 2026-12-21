@@ -1039,3 +1039,76 @@ func TestValidateServeNeedsURLsForSigninMicrosoft(t *testing.T) {
 		t.Errorf("ValidateServe = %v", err)
 	}
 }
+
+func TestGooglePush(t *testing.T) {
+	t.Parallel()
+
+	connector := map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s"}
+	keys := map[string]string{
+		"CALBRIDGE_ENCRYPTION_KEYS":   "k:" + "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=",
+		"CALBRIDGE_ENCRYPTION_KEY_ID": "k",
+	}
+	merge := func(ms ...map[string]string) map[string]string {
+		out := map[string]string{}
+		for _, m := range ms {
+			maps.Copy(out, m)
+		}
+		return out
+	}
+	tests := []struct {
+		name     string
+		env      map[string]string
+		want     bool
+		loadErr  string
+		serveErr string
+	}{
+		{name: "default is off", env: nil, want: false},
+		{name: "false", env: map[string]string{"CALBRIDGE_GOOGLE_PUSH": "false"}, want: false},
+		{name: "invalid value", env: map[string]string{"CALBRIDGE_GOOGLE_PUSH": "yes"}, loadErr: "GOOGLE_PUSH"},
+		{
+			name: "true without the connector",
+			env:  merge(keys, map[string]string{"CALBRIDGE_GOOGLE_PUSH": "true", "CALBRIDGE_API_URL": "https://api.example.com"}),
+			want: true, serveErr: "GOOGLE_CALENDAR_CLIENT_ID",
+		},
+		{
+			name: "true with an http API URL",
+			env:  merge(connector, keys, map[string]string{"CALBRIDGE_GOOGLE_PUSH": "true", "CALBRIDGE_API_URL": "http://api.example.com"}),
+			want: true, serveErr: "API_URL",
+		},
+		{
+			name: "true valid",
+			env:  merge(connector, keys, map[string]string{"CALBRIDGE_GOOGLE_PUSH": "true", "CALBRIDGE_API_URL": "https://api.example.com"}),
+			want: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := validEnv()
+			env["CALBRIDGE_ALLOWED_ORIGINS"] = "http://localhost:3000"
+			env["CALBRIDGE_ALLOWED_HOSTS"] = "localhost"
+			maps.Copy(env, tt.env)
+			cfg, err := config.Load(lookup(env))
+			if tt.loadErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.loadErr) {
+					t.Fatalf("Load = %v, want %q", err, tt.loadErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.GooglePush != tt.want {
+				t.Errorf("GooglePush = %v, want %v", cfg.GooglePush, tt.want)
+			}
+			err = cfg.ValidateServe()
+			switch {
+			case tt.serveErr == "" && err != nil:
+				t.Errorf("ValidateServe = %v", err)
+			case tt.serveErr != "" && (err == nil || !strings.Contains(err.Error(), tt.serveErr)):
+				t.Errorf("ValidateServe = %v, want %q", err, tt.serveErr)
+			}
+		})
+	}
+}

@@ -114,6 +114,9 @@ type Config struct {
 	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
 	// only signs in needs no encryption keys.
 	GoogleCalendar GoogleCalendar
+	// GooglePush turns on the push notifications of Google Calendar on top of polling. Off by
+	// default. It needs the Google calendar connector and an https APIURL.
+	GooglePush bool
 	// Encryption holds the keys that seal credentials and sync tokens.
 	Encryption Encryption
 	// SyncInterval is how often the poller reads every tracked calendar, and how often the sync
@@ -298,6 +301,7 @@ func Load(lookup Lookup) (Config, error) {
 		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("must differ from MICROSOFT_CLIENT_ID: the sign-in and the calendar connector are separate app registrations"))
 	}
 	cfg.GoogleCalendar = r.googleCalendar()
+	cfg.GooglePush = r.boolean("GOOGLE_PUSH")
 	cfg.Encryption = r.encryption()
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
 	cfg.SyncRatePerGrant = r.syncRate("SYNC_RATE_PER_GRANT", DefaultSyncRatePerGrant)
@@ -409,6 +413,14 @@ func (c Config) ValidateServe() error {
 			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Microsoft is on", Prefix))
 		}
 	}
+	if c.GooglePush {
+		if !c.GoogleCalendar.Enabled() {
+			errs = append(errs, fmt.Errorf("%sGOOGLE_PUSH: needs the Google calendar connector, set %sGOOGLE_CALENDAR_CLIENT_ID", Prefix, Prefix))
+		}
+		if !strings.HasPrefix(c.APIURL, "https://") {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: must be an https address when %sGOOGLE_PUSH is on, because Google calls it", Prefix, Prefix))
+		}
+	}
 	// A connector stores credentials, so it needs keys. Keys that are set have to be usable even
 	// when no connector is on, so a wrong ID shows at the start and not with the first grant.
 	if c.GoogleCalendar.Enabled() || c.Microsoft.Enabled() || len(c.Encryption.Keys) > 0 || c.Encryption.KeyID != "" {
@@ -483,6 +495,18 @@ func (r *reader) encryption() Encryption {
 		e.Keys = Keys(keys)
 	}
 	return e
+}
+
+// boolean reads true or false. An empty value is false.
+func (r *reader) boolean(name string) bool {
+	switch r.value(name, "") {
+	case "", "false":
+		return false
+	case "true":
+		return true
+	}
+	r.fail(name, errors.New("must be true or false"))
+	return false
 }
 
 // syncInterval reads a duration between MinSyncInterval and MaxSyncInterval.
