@@ -103,18 +103,18 @@ An address that an account owns already is never joined to a second identity at 
 ### Register the Google calendar app and check the connector
 
 1. In the Google Cloud console, create a project and enable the Google Calendar API.
-2. Set up the OAuth consent screen. Add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events.owned`. calbridge writes only the copies it made, and `calendar.events.owned` reaches only calendars the person owns, so a calendar shared with the role writer cannot be a target. Adding a scope to a published consent screen may need a new verification by Google.
+2. Set up the OAuth consent screen. Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events.owned`. calbridge writes only the copies it made, and `calendar.events.owned` reaches only calendars the person owns, so a calendar shared with the role writer cannot be a target. Adding a scope to a published consent screen may need a new verification by Google.
 3. Create an OAuth client of the type "Web application". It can be the client of the sign-in or another one, but the settings are separate, so a server that only signs in needs no encryption keys. Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
 4. Set `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID` and `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`. A connector also needs the encryption keys below.
 5. Run the check. It prints an address, you sign in, and it prints the account, whether the grant can write, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
-
-A grant connected before the connect flows asked for writing, or one where the person unticked writing, stays a reader. It reads and syncs but is never written to, and a pass that would write ends with `write_not_granted`. Connecting the same account again replaces the grant.
 
 ```sh
 go run ./cmd/server connector-check google --calendar <id>
 ```
 
 `--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the primary calendar.
+
+A grant connected before the connect flows asked for writing, or one where the person unticked writing, stays a reader. It reads and syncs but is never written to, and a pass that would write ends with `write_not_granted`. Connecting the same account again replaces the grant.
 
 While the app has the publishing status **Testing**, Google expires every refresh token after 7 days. The poller then finds the grant dead, sets it to `needs_attention` with the reason `reauthorize` and skips it until the person connects again. An app in production status does not have this limit. A token that the person revoked ends the same way.
 

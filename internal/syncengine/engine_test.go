@@ -404,7 +404,7 @@ func TestReadOnlyTargetNeedsAttention(t *testing.T) {
 
 	_, err := h.e.Pass(context.Background(), conn)
 	if got := syncengine.CodeOf(err); got != syncengine.CodeWriteNotGranted {
-		t.Fatalf("code = %q (%v), not %q", got, err, syncengine.CodeTargetNotOwned)
+		t.Fatalf("code = %q (%v), not %q", got, err, syncengine.CodeWriteNotGranted)
 	}
 	if h.store.states(conn)[syncengine.StateNeedsAttention] != 2 {
 		t.Errorf("states = %v", h.store.states(conn))
