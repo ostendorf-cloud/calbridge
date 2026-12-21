@@ -24,6 +24,10 @@ const (
 
 // Credential is what a provider needs to act for an account.
 type Credential struct {
+	// Username is the account name for a provider that signs in with a name and a secret
+	// (iCloud: the Apple ID, with the app-specific password in AccessToken). It is empty for
+	// a provider with OAuth.
+	Username     string
 	AccessToken  config.Secret
 	RefreshToken config.Secret
 	Expiry       time.Time

@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
+	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/google/go-cmp v0.7.0
@@ -12,6 +13,7 @@ require (
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
+	github.com/teambition/rrule-go v1.8.2
 )
 
 require (
