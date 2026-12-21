@@ -110,6 +110,12 @@ func New(o Options) (*App, error) {
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
+		// Passkeys need the address of the web app: its host name is the relying party ID.
+		if o.Config.AppURL != "" {
+			if signIn.WebAuthn, err = signin.NewWebAuthn(o.Config.AppURL, o.Config.AllowedOrigins); err != nil {
+				return nil, fmt.Errorf("%sAPP_URL or %sALLOWED_ORIGINS: passkeys: %w", config.Prefix, config.Prefix, err)
+			}
+		}
 		shares = newShares(o)
 		if parts.store != nil {
 			grants = &httpserver.Grants{Store: parts.store, Organizations: signIn}

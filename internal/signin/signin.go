@@ -3,8 +3,9 @@
 // Package signin decides who may sign in and keeps the sessions. It follows
 // decisions/0003-accounts-identities-organizations.md: an identity belongs to one account, and
 // identities are never merged by e-mail address. ResolveSignIn is the one place that decides
-// registration, and ResolveSignIn and LinkIdentity are the only writers of identities. Removing
-// the last identity of an account is refused (decisions/0006).
+// registration, and ResolveSignIn, LinkIdentity and AddPasskey are the only writers of identities.
+// Removing the last identity of an account is refused (decisions/0006). A passkey is an identity
+// too and never registers an account (decisions/0011-passkeys.md).
 //
 // Tokens (the browser token of a sign-in, the state, the nonce and the session token) are 32
 // random bytes in base64url, made and checked like the token of an invitation. Only the SHA-256
@@ -19,6 +20,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -96,6 +98,8 @@ type Service struct {
 	Now func() time.Time
 	// Random is the source of tokens and IDs. The default is crypto/rand.
 	Random io.Reader
+	// WebAuthn is the relying party of the passkeys. Nil means passkeys are off.
+	WebAuthn *webauthn.WebAuthn
 }
 
 func (s *Service) now() time.Time {
