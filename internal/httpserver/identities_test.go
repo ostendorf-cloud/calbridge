@@ -129,7 +129,7 @@ func TestMicrosoftOff(t *testing.T) {
 			t.Errorf("%s: status = %d, want 404", target, rec.Code)
 			continue
 		}
-		if p := readProblem(t, rec); p.Code != gen.NotFound {
+		if p := readProblem(t, rec); p.Code != gen.ErrorCodeNotFound {
 			t.Errorf("%s: code = %q", target, p.Code)
 		}
 	}
@@ -313,7 +313,7 @@ func TestDeleteIdentity(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("the last identity: status = %d, want 409", rec.Code)
 	}
-	if p := readProblem(t, rec); p.Code != gen.LastIdentity {
+	if p := readProblem(t, rec); p.Code != gen.ErrorCodeLastIdentity {
 		t.Errorf("code = %q, want last_identity", p.Code)
 	}
 

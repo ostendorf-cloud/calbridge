@@ -13,23 +13,25 @@ import (
 // StatusByCode is the one table of HTTP statuses for the error codes of the
 // contract. a test keeps it in step with the contract.
 var StatusByCode = map[gen.ErrorCode]int{
-	gen.Unauthenticated:   http.StatusUnauthorized,
-	gen.OriginNotAllowed:  http.StatusForbidden,
-	gen.Forbidden:         http.StatusForbidden,
-	gen.NotFound:          http.StatusNotFound,
-	gen.ValidationFailed:  http.StatusBadRequest,
-	gen.Conflict:          http.StatusConflict,
-	gen.InvalidState:      http.StatusConflict,
-	gen.LastIdentity:      http.StatusConflict,
-	gen.PayloadTooLarge:   http.StatusRequestEntityTooLarge,
-	gen.RateLimited:       http.StatusTooManyRequests,
-	gen.ShareTokenInvalid: http.StatusBadRequest,
-	gen.ShareLimitReached: http.StatusTooManyRequests,
+	gen.ErrorCodeUnauthenticated:   http.StatusUnauthorized,
+	gen.ErrorCodeOriginNotAllowed:  http.StatusForbidden,
+	gen.ErrorCodeForbidden:         http.StatusForbidden,
+	gen.ErrorCodeNotFound:          http.StatusNotFound,
+	gen.ErrorCodeValidationFailed:  http.StatusBadRequest,
+	gen.ErrorCodeConflict:          http.StatusConflict,
+	gen.ErrorCodeInvalidState:      http.StatusConflict,
+	gen.ErrorCodeGrantInUse:        http.StatusConflict,
+	gen.ErrorCodeCalendarInUse:     http.StatusConflict,
+	gen.ErrorCodeLastIdentity:      http.StatusConflict,
+	gen.ErrorCodePayloadTooLarge:   http.StatusRequestEntityTooLarge,
+	gen.ErrorCodeRateLimited:       http.StatusTooManyRequests,
+	gen.ErrorCodeShareTokenInvalid: http.StatusBadRequest,
+	gen.ErrorCodeShareLimitReached: http.StatusTooManyRequests,
 
-	gen.IcloudCredentialRejected: http.StatusUnprocessableEntity,
-	gen.IcloudAccountMismatch:    http.StatusConflict,
-	gen.ProviderUnavailable:      http.StatusBadGateway,
-	gen.Internal:                 http.StatusInternalServerError,
+	gen.ErrorCodeIcloudCredentialRejected: http.StatusUnprocessableEntity,
+	gen.ErrorCodeIcloudAccountMismatch:    http.StatusConflict,
+	gen.ErrorCodeProviderUnavailable:      http.StatusBadGateway,
+	gen.ErrorCodeInternal:                 http.StatusInternalServerError,
 }
 
 // Error is an error with a stable code. A handler returns it, and the edge
@@ -73,23 +75,23 @@ func (e *Error) WithCause(err error) *Error {
 
 // The errors the edge and the handlers answer with.
 var (
-	ErrNotImplemented   = &Error{Code: gen.Internal, Status: http.StatusNotImplemented, Title: "This operation is not implemented yet"}
-	ErrUnauthenticated  = &Error{Code: gen.Unauthenticated, Title: "A sign-in is required"}
-	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many requests"}
-	ErrForbidden        = &Error{Code: gen.Forbidden, Title: "This action is not allowed"}
-	ErrNotFound         = &Error{Code: gen.NotFound, Title: "The resource does not exist"}
-	ErrMethodNotAllowed = &Error{Code: gen.NotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
-	ErrOriginNotAllowed = &Error{Code: gen.OriginNotAllowed, Title: "The origin is not allowed"}
-	ErrHostNotAllowed   = &Error{Code: gen.ValidationFailed, Status: http.StatusMisdirectedRequest, Title: "The host is not allowed"}
-	ErrPayloadTooLarge  = &Error{Code: gen.PayloadTooLarge, Title: "The request body is too large"}
-	ErrServiceNotReady  = &Error{Code: gen.Internal, Status: http.StatusServiceUnavailable, Title: "The service is not ready"}
-	ErrInternal         = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
-	ErrValidation       = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
-	ErrConflict         = &Error{Code: gen.Conflict, Title: "The resource changed in the meantime"}
-	ErrLastIdentity     = &Error{Code: gen.LastIdentity, Title: "The last identity of an account cannot be removed"}
-	ErrInvalidState     = &Error{Code: gen.InvalidState, Title: "The action is not valid in the current state"}
-	ErrShareTokenBad    = &Error{Code: gen.ShareTokenInvalid, Title: "The link of the share does not work"}
-	ErrShareLimit       = &Error{Code: gen.ShareLimitReached, Title: "A limit of sharing is reached"}
+	ErrNotImplemented   = &Error{Code: gen.ErrorCodeInternal, Status: http.StatusNotImplemented, Title: "This operation is not implemented yet"}
+	ErrUnauthenticated  = &Error{Code: gen.ErrorCodeUnauthenticated, Title: "A sign-in is required"}
+	ErrRateLimited      = &Error{Code: gen.ErrorCodeRateLimited, Title: "Too many requests"}
+	ErrForbidden        = &Error{Code: gen.ErrorCodeForbidden, Title: "This action is not allowed"}
+	ErrNotFound         = &Error{Code: gen.ErrorCodeNotFound, Title: "The resource does not exist"}
+	ErrMethodNotAllowed = &Error{Code: gen.ErrorCodeNotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
+	ErrOriginNotAllowed = &Error{Code: gen.ErrorCodeOriginNotAllowed, Title: "The origin is not allowed"}
+	ErrHostNotAllowed   = &Error{Code: gen.ErrorCodeValidationFailed, Status: http.StatusMisdirectedRequest, Title: "The host is not allowed"}
+	ErrPayloadTooLarge  = &Error{Code: gen.ErrorCodePayloadTooLarge, Title: "The request body is too large"}
+	ErrServiceNotReady  = &Error{Code: gen.ErrorCodeInternal, Status: http.StatusServiceUnavailable, Title: "The service is not ready"}
+	ErrInternal         = &Error{Code: gen.ErrorCodeInternal, Title: "The server failed to handle the request"}
+	ErrValidation       = &Error{Code: gen.ErrorCodeValidationFailed, Title: "The request is not valid"}
+	ErrConflict         = &Error{Code: gen.ErrorCodeConflict, Title: "The resource changed in the meantime"}
+	ErrLastIdentity     = &Error{Code: gen.ErrorCodeLastIdentity, Title: "The last identity of an account cannot be removed"}
+	ErrInvalidState     = &Error{Code: gen.ErrorCodeInvalidState, Title: "The action is not valid in the current state"}
+	ErrShareTokenBad    = &Error{Code: gen.ErrorCodeShareTokenInvalid, Title: "The link of the share does not work"}
+	ErrShareLimit       = &Error{Code: gen.ErrorCodeShareLimitReached, Title: "A limit of sharing is reached"}
 )
 
 // Invalid builds a validation error that names fields.

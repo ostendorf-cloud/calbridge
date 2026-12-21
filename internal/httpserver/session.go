@@ -25,6 +25,7 @@ type Authenticator interface {
 type credentials struct {
 	session string
 	attempt string
+	connect string
 }
 
 type (
@@ -80,6 +81,9 @@ func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(
 			}
 			if cookie, err := r.Cookie(AttemptCookie); err == nil {
 				c.attempt = cookie.Value
+			}
+			if cookie, err := r.Cookie(ConnectCookie); err == nil {
+				c.connect = cookie.Value
 			}
 			ctx := context.WithValue(r.Context(), credentialsKey{}, c)
 

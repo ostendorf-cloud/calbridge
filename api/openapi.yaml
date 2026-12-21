@@ -49,6 +49,18 @@ info:
     The token is in the fragment, so no server log holds it. The app removes it from
     the address and starts the sign-in with it.
 
+    ## Connecting calendars
+
+    A person connects a Google or Microsoft 365 account to the personal organization of the
+    session. `GET /v1/connect/providers` lists the providers the server has a client for.
+    The browser opens `GET /v1/connect/{provider}/start` and ends, after the consent at the
+    provider, on the `callback` route, which sends it back to the app with a result in the
+    query. The server keeps the `state` and the PKCE verifier for 10 minutes and binds the
+    connect to the browser with the cookie `__Host-calbridge_connect`. `PATCH
+    /v1/grants/{grant_id}/calendars/{calendar_id}` chooses the calendars that are read and
+    `DELETE /v1/grants/{grant_id}` removes an account. A calendar that a connection uses
+    cannot be untracked, and its account cannot be removed, until the connection ends.
+
     ## Sharing
 
     An account offers a share to an e-mail address, and the person behind it accepts
@@ -537,6 +549,128 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connect/providers:
+    get:
+      operationId: listConnectProviders
+      tags: [Grants]
+      summary: List the providers a calendar account can be connected at
+      description: |
+        Returns the providers the server has a client for, so the app shows a button for
+        each. A provider the operator did not configure is not listed.
+      responses:
+        "200":
+          description: The providers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectProviderList" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connect/{provider}/start:
+    get:
+      operationId: startConnect
+      tags: [Grants]
+      summary: Connect a calendar account
+      description: |
+        Starts the connect of a calendar account at the provider for the personal
+        organization of the session. It sets the cookie `__Host-calbridge_connect`
+        and redirects to the provider, which returns to the `callback` route. The
+        browser opens this route itself: it is a redirect, not a call of a script.
+
+        The route answers `404` when the server has no client for the provider.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/ConnectProvider" }
+      responses:
+        "302":
+          description: Go to the provider.
+          headers:
+            Location:
+              description: The address of the provider.
+              schema: { type: string }
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_connect`, with `Max-Age=600`.
+              schema: { type: string }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The server has no client for this provider.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connect/{provider}/callback:
+    get:
+      operationId: finishConnect
+      tags: [Grants]
+      security: []
+      summary: Finish the connect of a calendar account
+      description: |
+        The provider sends the browser here. The route always answers with a redirect to
+        the app and never shows an error page of its own. It needs the connect cookie
+        and the session of the account that started the connect.
+
+        On success it stores the account with its calendars and the browser goes to
+        `<app>/calendars?connected=<provider>`. The first calendar of a new account is
+        tracked. An account that is connected already keeps its grant and gets the new
+        credential.
+
+        On a failure the browser goes to `<app>/calendars?connect_error=<code>` with a
+        code of `ConnectError`, and nothing is stored. The text of the provider never
+        reaches the app. In both cases the cookie `__Host-calbridge_connect` is cleared.
+
+        The route answers `404` when the server has no client for the provider.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/ConnectProvider" }
+        - name: code
+          in: query
+          required: false
+          description: The authorization code of the provider.
+          schema: { type: string, maxLength: 2048 }
+        - name: state
+          in: query
+          required: false
+          description: The `state` of the start.
+          schema: { type: string, maxLength: 256 }
+        - name: error
+          in: query
+          required: false
+          description: The error code the provider sends when the person refuses.
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "302":
+          description: Go to the app, with a result.
+          headers:
+            Location:
+              description: "`<app>/calendars?connected=<provider>` on success, `<app>/calendars?connect_error=<code>` on failure."
+              schema: { type: string }
+            Set-Cookie:
+              description: The cleared cookie `__Host-calbridge_connect`.
+              schema: { type: string }
+        "404":
+          description: The server has no client for this provider.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /v1/grants:
     get:
       operationId: listGrants
@@ -692,6 +826,84 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: There is no grant with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      operationId: deleteGrant
+      tags: [Grants]
+      summary: Remove a connected account
+      description: |
+        Removes the grant with its calendars and its read state. The token is not revoked
+        at the provider: the person does that in the account settings of the provider.
+
+        The answer is `409 grant_in_use` while a connection uses a calendar of the grant.
+      parameters:
+        - $ref: "#/components/parameters/GrantId"
+      responses:
+        "204":
+          description: The grant is removed.
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no grant with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: A connection uses a calendar of the grant. The code is `grant_in_use`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/grants/{grant_id}/calendars/{calendar_id}:
+    patch:
+      operationId: updateGrantCalendar
+      tags: [Grants]
+      summary: Choose whether a calendar is read
+      description: |
+        Sets `tracked` of one calendar of a grant. Only a tracked calendar is read.
+
+        The answer is `409 calendar_in_use` when the request untracks a calendar a
+        connection uses.
+      parameters:
+        - $ref: "#/components/parameters/GrantId"
+        - name: calendar_id
+          in: path
+          required: true
+          description: The ID of the calendar.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        description: The new value.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrantCalendarUpdate" }
+      responses:
+        "200":
+          description: The grant with its calendars.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no such calendar in a grant of the organization.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: A connection uses the calendar. The code is `calendar_in_use`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1053,6 +1265,36 @@ components:
           nullable: true
           description: The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
           example: forbidden
+    ConnectProvider:
+      type: string
+      enum: [google, microsoft]
+    ConnectProviderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ConnectProvider" }
+    ConnectError:
+      type: string
+      description: |
+        The code of a failed connect, in the query `connect_error` of `<app>/calendars`.
+
+        - `connect_failed`: the provider refused or the person cancelled, the connect is
+          over or does not match this browser or this session, or the provider did not
+          give a credential.
+        - `provider_unavailable`: the provider did not list the calendars of the account.
+          Nothing is stored.
+      enum:
+        - connect_failed
+        - provider_unavailable
+      example: connect_failed
+    GrantCalendarUpdate:
+      type: object
+      required: [tracked]
+      additionalProperties: false
+      properties:
+        tracked: { type: boolean }
     IdentityProvider:
       type: string
       enum: [google, microsoft]
@@ -1143,6 +1385,8 @@ components:
         - icloud_credential_rejected
         - icloud_account_mismatch
         - provider_unavailable
+        - grant_in_use
+        - calendar_in_use
         - share_token_invalid
         - share_limit_reached
         - internal

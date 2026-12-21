@@ -435,7 +435,7 @@ func TestMeNeedsASession(t *testing.T) {
 			t.Errorf("%s: status = %d, want 401", name, rec.Code)
 			continue
 		}
-		if p := readProblem(t, rec); p.Code != gen.Unauthenticated {
+		if p := readProblem(t, rec); p.Code != gen.ErrorCodeUnauthenticated {
 			t.Errorf("%s: code = %q", name, p.Code)
 		}
 	}
@@ -519,6 +519,8 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 		// The webhook of Google: the channel token is its secret. See push_test.go.
 		"POST /v1/push/google": true,
+		// The callback of a connect needs the session too, but answers a redirect without one.
+		"GET /v1/connect/{provider}/callback": true,
 	}
 	if len(public) != len(want) {
 		t.Errorf("public operations = %v, want %v", public, want)
@@ -554,7 +556,7 @@ func TestRateLimitOnTheSignInRoutes(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", rec.Code)
 	}
-	if p := readProblem(t, rec); p.Code != gen.RateLimited {
+	if p := readProblem(t, rec); p.Code != gen.ErrorCodeRateLimited {
 		t.Errorf("code = %q", p.Code)
 	}
 	// The callback shares the limit of the address, and another address has its own.
@@ -585,7 +587,7 @@ func TestGoogleOff(t *testing.T) {
 			t.Errorf("%s: status = %d, want 404", target, rec.Code)
 			continue
 		}
-		if p := readProblem(t, rec); p.Code != gen.NotFound {
+		if p := readProblem(t, rec); p.Code != gen.ErrorCodeNotFound {
 			t.Errorf("%s: code = %q", target, p.Code)
 		}
 	}

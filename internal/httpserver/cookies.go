@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
@@ -16,6 +17,8 @@ const (
 	SessionCookie = "__Host-calbridge_session"
 	// AttemptCookie binds a sign-in to the browser that started it.
 	AttemptCookie = "__Host-calbridge_signin"
+	// ConnectCookie binds the connect of a calendar account to the browser that started it.
+	ConnectCookie = "__Host-calbridge_connect"
 )
 
 // newCookie is the one place that sets the flags of a cookie. A maxAge below zero clears it.
@@ -41,6 +44,10 @@ func sessionCookie(token string) *http.Cookie {
 
 func attemptCookie(token string) *http.Cookie {
 	return newCookie(AttemptCookie, token, signin.AttemptLifetime)
+}
+
+func connectCookie(token string) *http.Cookie {
+	return newCookie(ConnectCookie, token, calendar.ConnectAttemptLifetime)
 }
 
 func clearedCookie(name string) *http.Cookie { return newCookie(name, "", -1) }

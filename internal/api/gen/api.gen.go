@@ -23,60 +23,102 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ConnectError.
+const (
+	ConnectErrorConnectFailed       ConnectError = "connect_failed"
+	ConnectErrorProviderUnavailable ConnectError = "provider_unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ConnectError enum.
+func (e ConnectError) Valid() bool {
+	switch e {
+	case ConnectErrorConnectFailed:
+		return true
+	case ConnectErrorProviderUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConnectProvider.
+const (
+	ConnectProviderGoogle    ConnectProvider = "google"
+	ConnectProviderMicrosoft ConnectProvider = "microsoft"
+)
+
+// Valid indicates whether the value is a known member of the ConnectProvider enum.
+func (e ConnectProvider) Valid() bool {
+	switch e {
+	case ConnectProviderGoogle:
+		return true
+	case ConnectProviderMicrosoft:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorCode.
 const (
-	Conflict                 ErrorCode = "conflict"
-	Forbidden                ErrorCode = "forbidden"
-	IcloudAccountMismatch    ErrorCode = "icloud_account_mismatch"
-	IcloudCredentialRejected ErrorCode = "icloud_credential_rejected"
-	Internal                 ErrorCode = "internal"
-	InvalidState             ErrorCode = "invalid_state"
-	LastIdentity             ErrorCode = "last_identity"
-	NotFound                 ErrorCode = "not_found"
-	OriginNotAllowed         ErrorCode = "origin_not_allowed"
-	PayloadTooLarge          ErrorCode = "payload_too_large"
-	ProviderUnavailable      ErrorCode = "provider_unavailable"
-	RateLimited              ErrorCode = "rate_limited"
-	ShareLimitReached        ErrorCode = "share_limit_reached"
-	ShareTokenInvalid        ErrorCode = "share_token_invalid"
-	Unauthenticated          ErrorCode = "unauthenticated"
-	ValidationFailed         ErrorCode = "validation_failed"
+	ErrorCodeCalendarInUse            ErrorCode = "calendar_in_use"
+	ErrorCodeConflict                 ErrorCode = "conflict"
+	ErrorCodeForbidden                ErrorCode = "forbidden"
+	ErrorCodeGrantInUse               ErrorCode = "grant_in_use"
+	ErrorCodeIcloudAccountMismatch    ErrorCode = "icloud_account_mismatch"
+	ErrorCodeIcloudCredentialRejected ErrorCode = "icloud_credential_rejected"
+	ErrorCodeInternal                 ErrorCode = "internal"
+	ErrorCodeInvalidState             ErrorCode = "invalid_state"
+	ErrorCodeLastIdentity             ErrorCode = "last_identity"
+	ErrorCodeNotFound                 ErrorCode = "not_found"
+	ErrorCodeOriginNotAllowed         ErrorCode = "origin_not_allowed"
+	ErrorCodePayloadTooLarge          ErrorCode = "payload_too_large"
+	ErrorCodeProviderUnavailable      ErrorCode = "provider_unavailable"
+	ErrorCodeRateLimited              ErrorCode = "rate_limited"
+	ErrorCodeShareLimitReached        ErrorCode = "share_limit_reached"
+	ErrorCodeShareTokenInvalid        ErrorCode = "share_token_invalid"
+	ErrorCodeUnauthenticated          ErrorCode = "unauthenticated"
+	ErrorCodeValidationFailed         ErrorCode = "validation_failed"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
-	case Conflict:
+	case ErrorCodeCalendarInUse:
 		return true
-	case Forbidden:
+	case ErrorCodeConflict:
 		return true
-	case IcloudAccountMismatch:
+	case ErrorCodeForbidden:
 		return true
-	case IcloudCredentialRejected:
+	case ErrorCodeGrantInUse:
 		return true
-	case Internal:
+	case ErrorCodeIcloudAccountMismatch:
 		return true
-	case InvalidState:
+	case ErrorCodeIcloudCredentialRejected:
 		return true
-	case LastIdentity:
+	case ErrorCodeInternal:
 		return true
-	case NotFound:
+	case ErrorCodeInvalidState:
 		return true
-	case OriginNotAllowed:
+	case ErrorCodeLastIdentity:
 		return true
-	case PayloadTooLarge:
+	case ErrorCodeNotFound:
 		return true
-	case ProviderUnavailable:
+	case ErrorCodeOriginNotAllowed:
 		return true
-	case RateLimited:
+	case ErrorCodePayloadTooLarge:
 		return true
-	case ShareLimitReached:
+	case ErrorCodeProviderUnavailable:
 		return true
-	case ShareTokenInvalid:
+	case ErrorCodeRateLimited:
 		return true
-	case Unauthenticated:
+	case ErrorCodeShareLimitReached:
 		return true
-	case ValidationFailed:
+	case ErrorCodeShareTokenInvalid:
+		return true
+	case ErrorCodeUnauthenticated:
+		return true
+	case ErrorCodeValidationFailed:
 		return true
 	default:
 		return false
@@ -362,6 +404,25 @@ type AcceptShareRequest struct {
 	Token string `json:"token"`
 }
 
+// ConnectError The code of a failed connect, in the query `connect_error` of `<app>/calendars`.
+//
+//   - `connect_failed`: the provider refused or the person cancelled, the connect is
+//     over or does not match this browser or this session, or the provider did not
+//     give a credential.
+//   - `provider_unavailable`: the provider did not list the calendars of the account.
+//     Nothing is stored.
+//
+// Example: connect_failed
+type ConnectError string
+
+// ConnectProvider defines model for ConnectProvider.
+type ConnectProvider string
+
+// ConnectProviderList defines model for ConnectProviderList.
+type ConnectProviderList struct {
+	Items []ConnectProvider `json:"items"`
+}
+
 // CreateShareRequest defines model for CreateShareRequest.
 type CreateShareRequest struct {
 	// Email Example: ben@example.org
@@ -446,6 +507,11 @@ type GrantCalendar struct {
 
 // GrantCalendarAccessRole defines model for GrantCalendar.AccessRole.
 type GrantCalendarAccessRole string
+
+// GrantCalendarUpdate defines model for GrantCalendarUpdate.
+type GrantCalendarUpdate struct {
+	Tracked bool `json:"tracked"`
+}
 
 // GrantList defines model for GrantList.
 type GrantList struct {
@@ -698,6 +764,18 @@ type StartMicrosoftSignInParams struct {
 	Invitation *string `form:"invitation,omitempty" json:"invitation,omitempty"`
 }
 
+// FinishConnectParams defines parameters for FinishConnect.
+type FinishConnectParams struct {
+	// Code The authorization code of the provider.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State The `state` of the start.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error The error code the provider sends when the person refuses.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
 // ListIdentitiesParams defines parameters for ListIdentities.
 type ListIdentitiesParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
@@ -737,6 +815,9 @@ type ReplaceICloudCredentialJSONRequestBody = ICloudCredentials
 // UpdateGrantJSONRequestBody defines body for UpdateGrant for application/json ContentType.
 type UpdateGrantJSONRequestBody = GrantUpdate
 
+// UpdateGrantCalendarJSONRequestBody defines body for UpdateGrantCalendar for application/json ContentType.
+type UpdateGrantCalendarJSONRequestBody = GrantCalendarUpdate
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -775,6 +856,15 @@ type ServerInterface interface {
 	// StartIdentityLink Link an identity to the account
 	// (GET /v1/auth/{provider}/link)
 	StartIdentityLink(w http.ResponseWriter, r *http.Request, provider IdentityProvider)
+	// ListConnectProviders List the providers a calendar account can be connected at
+	// (GET /v1/connect/providers)
+	ListConnectProviders(w http.ResponseWriter, r *http.Request)
+	// FinishConnect Finish the connect of a calendar account
+	// (GET /v1/connect/{provider}/callback)
+	FinishConnect(w http.ResponseWriter, r *http.Request, provider ConnectProvider, params FinishConnectParams)
+	// StartConnect Connect a calendar account
+	// (GET /v1/connect/{provider}/start)
+	StartConnect(w http.ResponseWriter, r *http.Request, provider ConnectProvider)
 	// ListGrants List the connected calendar accounts
 	// (GET /v1/grants)
 	ListGrants(w http.ResponseWriter, r *http.Request)
@@ -784,9 +874,15 @@ type ServerInterface interface {
 	// ReplaceICloudCredential Replace the password of an iCloud account
 	// (PUT /v1/grants/icloud/{grant_id}/credential)
 	ReplaceICloudCredential(w http.ResponseWriter, r *http.Request, grantId GrantId)
+	// DeleteGrant Remove a connected account
+	// (DELETE /v1/grants/{grant_id})
+	DeleteGrant(w http.ResponseWriter, r *http.Request, grantId GrantId)
 	// UpdateGrant Change the settings of a grant
 	// (PATCH /v1/grants/{grant_id})
 	UpdateGrant(w http.ResponseWriter, r *http.Request, grantId GrantId)
+	// UpdateGrantCalendar Choose whether a calendar is read
+	// (PATCH /v1/grants/{grant_id}/calendars/{calendar_id})
+	UpdateGrantCalendar(w http.ResponseWriter, r *http.Request, grantId GrantId, calendarId openapi_types.UUID)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -1080,6 +1176,114 @@ func (siw *ServerInterfaceWrapper) StartIdentityLink(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListConnectProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListConnectProviders(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConnectProviders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishConnect operation middleware
+func (siw *ServerInterfaceWrapper) FinishConnect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ConnectProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishConnectParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishConnect(w, r, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartConnect operation middleware
+func (siw *ServerInterfaceWrapper) StartConnect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider ConnectProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartConnect(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -1134,6 +1338,32 @@ func (siw *ServerInterfaceWrapper) ReplaceICloudCredential(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteGrant operation middleware
+func (siw *ServerInterfaceWrapper) DeleteGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grant_id" -------------
+	var grantId GrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant_id", r.PathValue("grant_id"), &grantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteGrant(w, r, grantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateGrant operation middleware
 func (siw *ServerInterfaceWrapper) UpdateGrant(w http.ResponseWriter, r *http.Request) {
 
@@ -1151,6 +1381,41 @@ func (siw *ServerInterfaceWrapper) UpdateGrant(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateGrant(w, r, grantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateGrantCalendar operation middleware
+func (siw *ServerInterfaceWrapper) UpdateGrantCalendar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grant_id" -------------
+	var grantId GrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant_id", r.PathValue("grant_id"), &grantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "calendar_id" -------------
+	var calendarId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "calendar_id", r.PathValue("calendar_id"), &calendarId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "calendar_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateGrantCalendar(w, r, grantId, calendarId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1617,10 +1882,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/identities", wrapper.ListIdentities)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/identities/{identity_id}", wrapper.DeleteIdentity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connect/providers", wrapper.ListConnectProviders)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connect/{provider}/start", wrapper.StartConnect)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/connect/{provider}/callback", wrapper.FinishConnect)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/grants", wrapper.ListGrants)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/grants/icloud", wrapper.CreateICloudGrant)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/grants/icloud/{grant_id}/credential", wrapper.ReplaceICloudCredential)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/grants/{grant_id}", wrapper.DeleteGrant)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/grants/{grant_id}", wrapper.UpdateGrant)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/grants/{grant_id}/calendars/{calendar_id}", wrapper.UpdateGrantCalendar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shares", wrapper.ListShares)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shares", wrapper.CreateShare)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shares/accept", wrapper.AcceptShare)
@@ -2083,6 +2353,192 @@ func (response StartIdentityLink429ApplicationProblemPlusJSONResponse) VisitStar
 	return err
 }
 
+type ListConnectProvidersRequestObject struct {
+}
+
+type ListConnectProvidersResponseObject interface {
+	VisitListConnectProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListConnectProviders200JSONResponse ConnectProviderList
+
+func (response ListConnectProviders200JSONResponse) VisitListConnectProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConnectProviders401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListConnectProviders401ApplicationProblemPlusJSONResponse) VisitListConnectProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishConnectRequestObject struct {
+	Provider ConnectProvider `json:"provider"`
+	Params   FinishConnectParams
+}
+
+type FinishConnectResponseObject interface {
+	VisitFinishConnectResponse(w http.ResponseWriter) error
+}
+
+type FinishConnect302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type FinishConnect302Response struct {
+	Headers FinishConnect302ResponseHeaders
+}
+
+func (response FinishConnect302Response) VisitFinishConnectResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishConnect404ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishConnect404ApplicationProblemPlusJSONResponse) VisitFinishConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishConnect429ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishConnect429ApplicationProblemPlusJSONResponse) VisitFinishConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartConnectRequestObject struct {
+	Provider ConnectProvider `json:"provider"`
+}
+
+type StartConnectResponseObject interface {
+	VisitStartConnectResponse(w http.ResponseWriter) error
+}
+
+type StartConnect302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartConnect302Response struct {
+	Headers StartConnect302ResponseHeaders
+}
+
+func (response StartConnect302Response) VisitStartConnectResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartConnect401ApplicationProblemPlusJSONResponse Problem
+
+func (response StartConnect401ApplicationProblemPlusJSONResponse) VisitStartConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartConnect404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartConnect404ApplicationProblemPlusJSONResponse) VisitStartConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartConnect429ApplicationProblemPlusJSONResponse Problem
+
+func (response StartConnect429ApplicationProblemPlusJSONResponse) VisitStartConnectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListGrantsRequestObject struct {
 }
 
@@ -2303,6 +2759,64 @@ func (response ReplaceICloudCredential502ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type DeleteGrantRequestObject struct {
+	GrantId GrantId `json:"grant_id"`
+}
+
+type DeleteGrantResponseObject interface {
+	VisitDeleteGrantResponse(w http.ResponseWriter) error
+}
+
+type DeleteGrant204Response struct {
+}
+
+func (response DeleteGrant204Response) VisitDeleteGrantResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteGrant401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteGrant401ApplicationProblemPlusJSONResponse) VisitDeleteGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGrant404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteGrant404ApplicationProblemPlusJSONResponse) VisitDeleteGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteGrant409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteGrant409ApplicationProblemPlusJSONResponse) VisitDeleteGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateGrantRequestObject struct {
 	GrantId GrantId `json:"grant_id"`
 	Body    *UpdateGrantJSONRequestBody
@@ -2364,6 +2878,86 @@ func (response UpdateGrant404ApplicationProblemPlusJSONResponse) VisitUpdateGran
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantCalendarRequestObject struct {
+	GrantId    GrantId            `json:"grant_id"`
+	CalendarId openapi_types.UUID `json:"calendar_id"`
+	Body       *UpdateGrantCalendarJSONRequestBody
+}
+
+type UpdateGrantCalendarResponseObject interface {
+	VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error
+}
+
+type UpdateGrantCalendar200JSONResponse Grant
+
+func (response UpdateGrantCalendar200JSONResponse) VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantCalendar400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrantCalendar400ApplicationProblemPlusJSONResponse) VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantCalendar401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrantCalendar401ApplicationProblemPlusJSONResponse) VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantCalendar404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrantCalendar404ApplicationProblemPlusJSONResponse) VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantCalendar409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrantCalendar409ApplicationProblemPlusJSONResponse) VisitUpdateGrantCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2946,6 +3540,15 @@ type StrictServerInterface interface {
 	// StartIdentityLink Link an identity to the account
 	// (GET /v1/auth/{provider}/link)
 	StartIdentityLink(ctx context.Context, request StartIdentityLinkRequestObject) (StartIdentityLinkResponseObject, error)
+	// ListConnectProviders List the providers a calendar account can be connected at
+	// (GET /v1/connect/providers)
+	ListConnectProviders(ctx context.Context, request ListConnectProvidersRequestObject) (ListConnectProvidersResponseObject, error)
+	// FinishConnect Finish the connect of a calendar account
+	// (GET /v1/connect/{provider}/callback)
+	FinishConnect(ctx context.Context, request FinishConnectRequestObject) (FinishConnectResponseObject, error)
+	// StartConnect Connect a calendar account
+	// (GET /v1/connect/{provider}/start)
+	StartConnect(ctx context.Context, request StartConnectRequestObject) (StartConnectResponseObject, error)
 	// ListGrants List the connected calendar accounts
 	// (GET /v1/grants)
 	ListGrants(ctx context.Context, request ListGrantsRequestObject) (ListGrantsResponseObject, error)
@@ -2955,9 +3558,15 @@ type StrictServerInterface interface {
 	// ReplaceICloudCredential Replace the password of an iCloud account
 	// (PUT /v1/grants/icloud/{grant_id}/credential)
 	ReplaceICloudCredential(ctx context.Context, request ReplaceICloudCredentialRequestObject) (ReplaceICloudCredentialResponseObject, error)
+	// DeleteGrant Remove a connected account
+	// (DELETE /v1/grants/{grant_id})
+	DeleteGrant(ctx context.Context, request DeleteGrantRequestObject) (DeleteGrantResponseObject, error)
 	// UpdateGrant Change the settings of a grant
 	// (PATCH /v1/grants/{grant_id})
 	UpdateGrant(ctx context.Context, request UpdateGrantRequestObject) (UpdateGrantResponseObject, error)
+	// UpdateGrantCalendar Choose whether a calendar is read
+	// (PATCH /v1/grants/{grant_id}/calendars/{calendar_id})
+	UpdateGrantCalendar(ctx context.Context, request UpdateGrantCalendarRequestObject) (UpdateGrantCalendarResponseObject, error)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -3234,6 +3843,83 @@ func (sh *strictHandler) StartIdentityLink(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListConnectProviders operation middleware
+func (sh *strictHandler) ListConnectProviders(w http.ResponseWriter, r *http.Request) {
+	var request ListConnectProvidersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListConnectProviders(ctx, request.(ListConnectProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListConnectProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListConnectProvidersResponseObject); ok {
+		if err := validResponse.VisitListConnectProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishConnect operation middleware
+func (sh *strictHandler) FinishConnect(w http.ResponseWriter, r *http.Request, provider ConnectProvider, params FinishConnectParams) {
+	var request FinishConnectRequestObject
+
+	request.Provider = provider
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishConnect(ctx, request.(FinishConnectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishConnect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishConnectResponseObject); ok {
+		if err := validResponse.VisitFinishConnectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartConnect operation middleware
+func (sh *strictHandler) StartConnect(w http.ResponseWriter, r *http.Request, provider ConnectProvider) {
+	var request StartConnectRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartConnect(ctx, request.(StartConnectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartConnect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartConnectResponseObject); ok {
+		if err := validResponse.VisitStartConnectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListGrants operation middleware
 func (sh *strictHandler) ListGrants(w http.ResponseWriter, r *http.Request) {
 	var request ListGrantsRequestObject
@@ -3322,6 +4008,32 @@ func (sh *strictHandler) ReplaceICloudCredential(w http.ResponseWriter, r *http.
 	}
 }
 
+// DeleteGrant operation middleware
+func (sh *strictHandler) DeleteGrant(w http.ResponseWriter, r *http.Request, grantId GrantId) {
+	var request DeleteGrantRequestObject
+
+	request.GrantId = grantId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteGrant(ctx, request.(DeleteGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteGrantResponseObject); ok {
+		if err := validResponse.VisitDeleteGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateGrant operation middleware
 func (sh *strictHandler) UpdateGrant(w http.ResponseWriter, r *http.Request, grantId GrantId) {
 	var request UpdateGrantRequestObject
@@ -3348,6 +4060,40 @@ func (sh *strictHandler) UpdateGrant(w http.ResponseWriter, r *http.Request, gra
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateGrantResponseObject); ok {
 		if err := validResponse.VisitUpdateGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateGrantCalendar operation middleware
+func (sh *strictHandler) UpdateGrantCalendar(w http.ResponseWriter, r *http.Request, grantId GrantId, calendarId openapi_types.UUID) {
+	var request UpdateGrantCalendarRequestObject
+
+	request.GrantId = grantId
+	request.CalendarId = calendarId
+
+	var body UpdateGrantCalendarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateGrantCalendar(ctx, request.(UpdateGrantCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateGrantCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateGrantCalendarResponseObject); ok {
+		if err := validResponse.VisitUpdateGrantCalendarResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3640,128 +4386,145 @@ func (sh *strictHandler) EndShare(w http.ResponseWriter, r *http.Request, id Sha
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

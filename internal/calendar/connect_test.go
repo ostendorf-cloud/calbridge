@@ -44,7 +44,9 @@ func TestConnectAttemptMismatches(t *testing.T) {
 		take func(st calendar.Started) (provider, browser, state string)
 		wait time.Duration
 	}{
-		{"wrong state", func(st calendar.Started) (string, string, string) { return "microsoft", st.BrowserToken, st.BrowserToken }, 0},
+		{"wrong state", func(st calendar.Started) (string, string, string) {
+			return "microsoft", st.BrowserToken, st.BrowserToken
+		}, 0},
 		{"garbled state", func(st calendar.Started) (string, string, string) { return "microsoft", st.BrowserToken, "x" }, 0},
 		{"other provider", func(st calendar.Started) (string, string, string) { return "google", st.BrowserToken, st.State }, 0},
 		{"other browser", func(st calendar.Started) (string, string, string) { return "microsoft", st.State, st.State }, 0},
@@ -174,7 +176,7 @@ func TestSetTrackedInUse(t *testing.T) {
 	for name, c := range map[string]uuid.UUID{"source": a[0].ID, "target": b[0].ID} {
 		grant := grantA
 		if name == "target" {
-			grant = mustGrantOf(t, e, p, b[0].ID)
+			grant = mustGrantOf(t, e, b[0].ID)
 		}
 		if err := e.Store.SetTracked(t.Context(), p.Org, grant, c, false); !errors.Is(err, calendar.ErrInUse) {
 			t.Errorf("%s: untrack = %v, want ErrInUse", name, err)
@@ -189,7 +191,7 @@ func TestSetTrackedInUse(t *testing.T) {
 	}
 }
 
-func mustGrantOf(t *testing.T, e *env, p person, calendarID uuid.UUID) uuid.UUID {
+func mustGrantOf(t *testing.T, e *env, calendarID uuid.UUID) uuid.UUID {
 	t.Helper()
 	var g uuid.UUID
 	if err := e.Pool.QueryRow(t.Context(), `SELECT grant_id FROM calendars WHERE id = $1`, calendarID).Scan(&g); err != nil {

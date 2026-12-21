@@ -105,12 +105,20 @@ func New(o Options) (*App, error) {
 	var signIn *signin.Service
 	var shares *share.Service
 	var grants *httpserver.Grants
+	var connect *httpserver.Connect
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
 		shares = newShares(o)
-		if parts.store != nil && o.Config.ICloudEnabled() {
-			grants = &httpserver.Grants{Store: parts.store, ICloud: icloudProvider, Organizations: signIn}
+		if parts.store != nil {
+			grants = &httpserver.Grants{Store: parts.store, Organizations: signIn}
+			// A nil pointer in the interface would be a connector that is not there.
+			if o.Config.ICloudEnabled() {
+				grants.ICloud = icloudProvider
+			}
+			connect = &httpserver.Connect{
+				Store: parts.store, Organizations: signIn, Sessions: signIn, Providers: connectProviders(o.Config), AppURL: o.Config.AppURL,
+			}
 		}
 	}
 	// A nil pointer in the interface would be a client that is not there, so set it only when on.
@@ -143,6 +151,7 @@ func New(o Options) (*App, error) {
 		Microsoft:      microsoftClient,
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
+		Connect:        connect,
 		AuthRateLimit:  o.Config.AuthRateLimit,
 		Push:           pushReceiver,
 		PushMetrics:    pushMetrics,
@@ -178,6 +187,17 @@ func connectors(cfg config.Config, icloudProvider *icloud.Provider) map[string]s
 	}
 	if cfg.ICloudEnabled() {
 		out["icloud"] = icloudProvider
+	}
+	return out
+}
+
+// connectProviders are the connectors of the providers a person connects in the browser.
+func connectProviders(cfg config.Config) map[string]httpserver.ConnectProvider {
+	out := map[string]httpserver.ConnectProvider{}
+	for name, c := range connectors(cfg, nil) {
+		if name != "icloud" {
+			out[name] = c
+		}
 	}
 	return out
 }

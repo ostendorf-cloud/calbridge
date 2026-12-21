@@ -108,7 +108,7 @@ func TestReadiness(t *testing.T) {
 				return
 			}
 			p := readProblem(t, rec)
-			if p.Code != gen.Internal || p.Status != http.StatusServiceUnavailable {
+			if p.Code != gen.ErrorCodeInternal || p.Status != http.StatusServiceUnavailable {
 				t.Errorf("problem = %+v", p)
 			}
 			// The cause stays in the log and never reaches the answer.
@@ -127,7 +127,7 @@ func TestUnknownPathIsAProblem(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
-	if p := readProblem(t, rec); p.Code != gen.NotFound {
+	if p := readProblem(t, rec); p.Code != gen.ErrorCodeNotFound {
 		t.Errorf("code = %q, want not_found", p.Code)
 	}
 }
@@ -167,7 +167,7 @@ func TestWritingRequestNeedsOrigin(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
-	if p := readProblem(t, rec); p.Code != gen.OriginNotAllowed {
+	if p := readProblem(t, rec); p.Code != gen.ErrorCodeOriginNotAllowed {
 		t.Errorf("code = %q, want origin_not_allowed", p.Code)
 	}
 }
@@ -251,7 +251,7 @@ func TestRecoversFromPanic(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
-	if p := readProblem(t, rec); p.Code != gen.Internal {
+	if p := readProblem(t, rec); p.Code != gen.ErrorCodeInternal {
 		t.Errorf("code = %q", p.Code)
 	}
 }
@@ -280,7 +280,7 @@ func TestProblemFromHidesUnknownErrors(t *testing.T) {
 	t.Parallel()
 
 	p := httpserver.ProblemFrom(errors.New("pq: password for user calbridge failed"))
-	if p.Code != gen.Internal || p.Status != http.StatusInternalServerError {
+	if p.Code != gen.ErrorCodeInternal || p.Status != http.StatusInternalServerError {
 		t.Errorf("problem = %+v", p)
 	}
 	if strings.Contains(p.Title, "password") || (p.Detail != nil && strings.Contains(*p.Detail, "password")) {
@@ -292,16 +292,16 @@ func TestStatusTableCoversEveryCode(t *testing.T) {
 	t.Parallel()
 
 	for _, code := range []gen.ErrorCode{
-		gen.Unauthenticated, gen.OriginNotAllowed, gen.Forbidden, gen.NotFound, gen.ValidationFailed,
-		gen.Conflict, gen.InvalidState, gen.LastIdentity, gen.PayloadTooLarge, gen.RateLimited, gen.Internal,
-		gen.IcloudCredentialRejected, gen.IcloudAccountMismatch, gen.ProviderUnavailable,
-		gen.ShareTokenInvalid, gen.ShareLimitReached,
+		gen.ErrorCodeUnauthenticated, gen.ErrorCodeOriginNotAllowed, gen.ErrorCodeForbidden, gen.ErrorCodeNotFound, gen.ErrorCodeValidationFailed,
+		gen.ErrorCodeConflict, gen.ErrorCodeInvalidState, gen.ErrorCodeLastIdentity, gen.ErrorCodePayloadTooLarge, gen.ErrorCodeRateLimited, gen.ErrorCodeInternal,
+		gen.ErrorCodeIcloudCredentialRejected, gen.ErrorCodeIcloudAccountMismatch, gen.ErrorCodeProviderUnavailable,
+		gen.ErrorCodeShareTokenInvalid, gen.ErrorCodeShareLimitReached, gen.ErrorCodeGrantInUse, gen.ErrorCodeCalendarInUse,
 	} {
 		if httpserver.StatusByCode[code] == 0 {
 			t.Errorf("no status for the code %q", code)
 		}
 	}
-	if len(httpserver.StatusByCode) != 16 {
-		t.Errorf("the table has %d codes, the contract has 16", len(httpserver.StatusByCode))
+	if len(httpserver.StatusByCode) != 18 {
+		t.Errorf("the table has %d codes, the contract has 18", len(httpserver.StatusByCode))
 	}
 }
