@@ -3,6 +3,11 @@
 package config_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -49,7 +54,7 @@ func TestLoadDefaults(t *testing.T) {
 		SyncInterval:     5 * time.Minute,
 		SyncRatePerGrant: 5, SyncBurstPerGrant: 10,
 	}
-	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty(), cmp.Comparer(func(a, b config.SigningKey) bool { return a.Key() == b.Key() })); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -89,7 +94,7 @@ func TestLoadValues(t *testing.T) {
 		SyncInterval:       5 * time.Minute,
 		SyncRatePerGrant:   5, SyncBurstPerGrant: 10,
 	}
-	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty(), cmp.Comparer(func(a, b config.SigningKey) bool { return a.Key() == b.Key() })); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -1174,5 +1179,142 @@ func TestMicrosoftPush(t *testing.T) {
 				t.Errorf("ValidateServe = %v, want %q", err, tt.serveErr)
 			}
 		})
+	}
+}
+
+func pkcs8PEM(t *testing.T, curve elliptic.Curve) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+}
+
+func TestApple(t *testing.T) {
+	t.Parallel()
+
+	good := pkcs8PEM(t, elliptic.P256())
+	keyFile := t.TempDir() + "/key.p8"
+	if err := writeFile(keyFile, good); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{
+		"CALBRIDGE_APPLE_SERVICE_ID": "de.calbridge.signin",
+		"CALBRIDGE_APPLE_TEAM_ID":    "TEAM123456",
+		"CALBRIDGE_APPLE_KEY_ID":     "KEY1234567",
+	}
+	with := func(extra map[string]string) map[string]string {
+		env := map[string]string{}
+		maps.Copy(env, ids)
+		maps.Copy(env, extra)
+		return env
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		on      bool
+		wantErr string
+	}{
+		{"none", nil, false, ""},
+		{"all set", with(map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY": good}), true, ""},
+		{"key from a file", with(map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY_FILE": keyFile}), true, ""},
+		{"no key", with(nil), false, "must be set together"},
+		{"only the key", map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY": good}, false, "must be set together"},
+		{
+			"no team",
+			map[string]string{"CALBRIDGE_APPLE_SERVICE_ID": "s", "CALBRIDGE_APPLE_KEY_ID": "k", "CALBRIDGE_APPLE_PRIVATE_KEY": good},
+			false, "must be set together",
+		},
+		{"not a PEM", with(map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY": "hunter2-not-a-key"}), false, "PKCS#8"},
+		{"not P-256", with(map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY": pkcs8PEM(t, elliptic.P384())}), false, "P-256"},
+		{"key and file", with(map[string]string{"CALBRIDGE_APPLE_PRIVATE_KEY": good, "CALBRIDGE_APPLE_PRIVATE_KEY_FILE": keyFile}), false, "not both"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			maps.Copy(env, tt.env)
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				if strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "PRIVATE KEY-----") {
+					t.Errorf("the error quotes the key: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.Apple.Enabled() != tt.on {
+				t.Fatalf("Enabled = %v, want %v", got.Apple.Enabled(), tt.on)
+			}
+			if tt.on && (got.Apple.PrivateKey.Key() == nil || got.Apple.TeamID != "TEAM123456" || got.Apple.KeyID != "KEY1234567") {
+				t.Errorf("Apple = %+v", got.Apple)
+			}
+		})
+	}
+}
+
+func TestAppleKeyStaysHidden(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_APPLE_SERVICE_ID"] = "s"
+	env["CALBRIDGE_APPLE_TEAM_ID"] = "t"
+	env["CALBRIDGE_APPLE_KEY_ID"] = "k"
+	env["CALBRIDGE_APPLE_PRIVATE_KEY"] = pkcs8PEM(t, elliptic.P256())
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := cfg.Apple.PrivateKey.Key()
+	if key == nil {
+		t.Fatal("no key")
+	}
+	d, err := key.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secretBytes := fmt.Sprintf("%x", d)
+	for _, text := range []string{
+		fmt.Sprintf("%v", cfg.Apple), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg.Apple), fmt.Sprint(cfg.Apple.PrivateKey),
+	} {
+		if strings.Contains(text, secretBytes) || strings.Contains(text, "PRIVATE KEY") {
+			t.Errorf("the key shows in %q", text)
+		}
+	}
+	if !strings.Contains(fmt.Sprint(cfg.Apple.PrivateKey), "[redacted]") {
+		t.Error("the key does not print [redacted]")
+	}
+}
+
+func TestValidateServeNeedsURLsForApple(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_ALLOWED_ORIGINS"] = "http://localhost:3000"
+	env["CALBRIDGE_ALLOWED_HOSTS"] = "localhost"
+	env["CALBRIDGE_APPLE_SERVICE_ID"] = "s"
+	env["CALBRIDGE_APPLE_TEAM_ID"] = "t"
+	env["CALBRIDGE_APPLE_KEY_ID"] = "k"
+	env["CALBRIDGE_APPLE_PRIVATE_KEY"] = pkcs8PEM(t, elliptic.P256())
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.ValidateServe()
+	if err == nil || !strings.Contains(err.Error(), "APP_URL") || !strings.Contains(err.Error(), "API_URL") {
+		t.Fatalf("ValidateServe = %v, want both URLs named", err)
+	}
+	cfg.AppURL, cfg.APIURL = "http://localhost:3000", "http://localhost:8080"
+	if err := cfg.ValidateServe(); err != nil {
+		t.Errorf("ValidateServe = %v", err)
 	}
 }
