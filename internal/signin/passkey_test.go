@@ -551,3 +551,23 @@ func TestExpiredCeremoniesAreDeletedOnTheNextStart(t *testing.T) {
 		t.Errorf("ceremonies = %d, want 1", got)
 	}
 }
+
+// A failure of the database is an error of the server, not a refusal of the passkey.
+func TestLoginDatabaseErrorIsNotARefusal(t *testing.T) {
+	t.Parallel()
+
+	e := passkeyEnv(t)
+	account := e.register(t, signin.ProviderGoogle, "g-1", "anna@example.org")
+	a := addPasskey(t, e, account)
+	options, token, err := e.svc.BeginLogin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.owner.Exec(t.Context(), "DROP TABLE passkey_credentials"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = e.svc.FinishLogin(t.Context(), token, a.Assert(options, 1, handleOf(account)))
+	if err == nil || errors.Is(err, signin.ErrAttempt) {
+		t.Errorf("error = %v, want a database error", err)
+	}
+}

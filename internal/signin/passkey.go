@@ -362,10 +362,15 @@ func (s *Service) FinishLogin(ctx context.Context, browserToken string, body []b
 	}
 	q := sqlcgen.New(s.Pool)
 	var row sqlcgen.GetPasskeyCredentialBySubjectRow
+	// A database error is no refusal: it ends as an error of the server, not as ErrAttempt.
+	var lookupErr error
 	lookup := func(rawID, userHandle []byte) (webauthn.User, error) {
 		var err error
 		row, err = q.GetPasskeyCredentialBySubject(ctx, base64.RawURLEncoding.EncodeToString(rawID))
 		if err != nil {
+			if !db.IsNoRows(err) {
+				lookupErr = err
+			}
 			return nil, err
 		}
 		if string(userHandle) != string(row.AccountID[:]) {
@@ -382,6 +387,9 @@ func (s *Service) FinishLogin(ctx context.Context, browserToken string, body []b
 		return passkeyUser{id: row.AccountID, credentials: []webauthn.Credential{c}}, nil
 	}
 	_, credential, err := s.WebAuthn.ValidatePasskeyLogin(lookup, session, parsed)
+	if lookupErr != nil {
+		return uuid.Nil, "", fmt.Errorf("read passkey: %w", lookupErr)
+	}
 	if err != nil {
 		return uuid.Nil, "", ErrAttempt
 	}

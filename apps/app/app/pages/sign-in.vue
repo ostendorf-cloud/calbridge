@@ -44,7 +44,7 @@ async function startPasskey() {
       await navigateTo(localePath('/'))
       return
     }
-    problem.value = t('signIn.passkeyCanceled')
+    // A canceled prompt changes nothing and shows nothing.
   } catch (error) {
     problem.value = failure(error)
   }
