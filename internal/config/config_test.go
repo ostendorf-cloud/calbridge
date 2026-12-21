@@ -875,7 +875,8 @@ func TestSigninMicrosoft(t *testing.T) {
 				"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "same", "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s",
 				"CALBRIDGE_MICROSOFT_CLIENT_ID": "same", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "t",
 			},
-			config.SigninMicrosoft{}, "must differ from MICROSOFT_CLIENT_ID",
+			config.SigninMicrosoft{},
+			"must differ from MICROSOFT_CLIENT_ID",
 		},
 		{
 			"another id than the connector",
@@ -883,7 +884,8 @@ func TestSigninMicrosoft(t *testing.T) {
 				"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "one", "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s",
 				"CALBRIDGE_MICROSOFT_CLIENT_ID": "two", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "t",
 			},
-			config.SigninMicrosoft{ClientID: "one", ClientSecret: "s"}, "",
+			config.SigninMicrosoft{ClientID: "one", ClientSecret: "s"},
+			"",
 		},
 	}
 	for _, tt := range tests {
