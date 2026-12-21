@@ -33,3 +33,7 @@ SELECT count(*) FROM accounts;
 SELECT id, name
 FROM organizations
 WHERE owner_account_id = @account_id::uuid AND kind = 'personal';
+
+-- Takes the row lock that serializes the changes of the identities of one account.
+-- name: LockAccount :one
+SELECT id FROM accounts WHERE id = @id FOR UPDATE;
