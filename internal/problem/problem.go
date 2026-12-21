@@ -20,6 +20,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.ValidationFailed: http.StatusBadRequest,
 	gen.Conflict:         http.StatusConflict,
 	gen.InvalidState:     http.StatusConflict,
+	gen.LastIdentity:     http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
 
@@ -81,6 +82,7 @@ var (
 	ErrInternal         = &Error{Code: gen.Internal, Title: "The server failed to handle the request"}
 	ErrValidation       = &Error{Code: gen.ValidationFailed, Title: "The request is not valid"}
 	ErrConflict         = &Error{Code: gen.Conflict, Title: "The resource changed in the meantime"}
+	ErrLastIdentity     = &Error{Code: gen.LastIdentity, Title: "The last identity of an account cannot be removed"}
 	ErrInvalidState     = &Error{Code: gen.InvalidState, Title: "The action is not valid in the current state"}
 )
 

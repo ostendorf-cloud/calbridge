@@ -94,6 +94,9 @@ type Config struct {
 	// Google holds the settings of the sign-in with Google. The zero value means the
 	// sign-in is off.
 	Google Google
+	// SigninMicrosoft holds the settings of the sign-in with Microsoft. The zero value means
+	// the sign-in is off.
+	SigninMicrosoft SigninMicrosoft
 	// GoogleCalendar holds the settings of the Google calendar connector. The zero value means
 	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
 	// only signs in needs no encryption keys.
@@ -196,6 +199,17 @@ type Encryption struct {
 	Keys Keys
 }
 
+// SigninMicrosoft holds the settings of the sign-in with Microsoft. It is its own app
+// registration and not the one of the calendar connector (decisions/0006). The redirect address
+// is APIURL plus /v1/auth/microsoft/callback.
+type SigninMicrosoft struct {
+	ClientID     string
+	ClientSecret Secret
+}
+
+// Enabled reports whether the sign-in with Microsoft is configured.
+func (m SigninMicrosoft) Enabled() bool { return m.ClientID != "" }
+
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
 
@@ -247,6 +261,10 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.Microsoft = r.microsoft()
 	cfg.Google = r.google()
+	cfg.SigninMicrosoft = r.signinMicrosoft()
+	if cfg.SigninMicrosoft.Enabled() && cfg.SigninMicrosoft.ClientID == cfg.Microsoft.ClientID {
+		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("must differ from MICROSOFT_CLIENT_ID: the sign-in and the calendar connector are separate app registrations"))
+	}
 	cfg.GoogleCalendar = r.googleCalendar()
 	cfg.Encryption = r.encryption()
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
@@ -348,6 +366,14 @@ func (c Config) ValidateServe() error {
 			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Google is on", Prefix))
 		}
 	}
+	if c.SigninMicrosoft.Enabled() {
+		if c.AppURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPP_URL: is required when the sign-in with Microsoft is on", Prefix))
+		}
+		if c.APIURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Microsoft is on", Prefix))
+		}
+	}
 	// A connector stores credentials, so it needs keys. Keys that are set have to be usable even
 	// when no connector is on, so a wrong ID shows at the start and not with the first grant.
 	if c.GoogleCalendar.Enabled() || c.Microsoft.Enabled() || len(c.Encryption.Keys) > 0 || c.Encryption.KeyID != "" {
@@ -366,6 +392,19 @@ func (c Config) ValidateServe() error {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
 	return nil
+}
+
+// signinMicrosoft reads the two settings of the sign-in with Microsoft. They are optional
+// together.
+func (r *reader) signinMicrosoft() SigninMicrosoft {
+	m := SigninMicrosoft{
+		ClientID:     r.value("SIGNIN_MICROSOFT_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("SIGNIN_MICROSOFT_CLIENT_SECRET")),
+	}
+	if (m.ClientID == "") != (m.ClientSecret == "") {
+		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("and SIGNIN_MICROSOFT_CLIENT_SECRET must be set together"))
+	}
+	return m
 }
 
 // google reads the two settings of the sign-in with Google. They are optional together.

@@ -23,8 +23,8 @@ func (q *Queries) DeleteExpiredSigninAttempts(ctx context.Context, now time.Time
 
 const insertSigninAttempt = `-- name: InsertSigninAttempt :exec
 
-INSERT INTO signin_attempts (id, browser_hash, state_hash, nonce, code_verifier, invitation_token, provider, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO signin_attempts (id, browser_hash, state_hash, nonce, code_verifier, invitation_token, provider, link_account_id, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertSigninAttemptParams struct {
@@ -35,6 +35,7 @@ type InsertSigninAttemptParams struct {
 	CodeVerifier    string
 	InvitationToken *string
 	Provider        string
+	LinkAccountID   *uuid.UUID
 	Now             time.Time
 	ExpiresAt       time.Time
 }
@@ -49,6 +50,7 @@ func (q *Queries) InsertSigninAttempt(ctx context.Context, arg InsertSigninAttem
 		arg.CodeVerifier,
 		arg.InvitationToken,
 		arg.Provider,
+		arg.LinkAccountID,
 		arg.Now,
 		arg.ExpiresAt,
 	)
@@ -58,7 +60,7 @@ func (q *Queries) InsertSigninAttempt(ctx context.Context, arg InsertSigninAttem
 const takeSigninAttempt = `-- name: TakeSigninAttempt :one
 DELETE FROM signin_attempts
 WHERE browser_hash = $1
-RETURNING id, state_hash, nonce, code_verifier, invitation_token, provider, created_at, expires_at
+RETURNING id, state_hash, nonce, code_verifier, invitation_token, provider, link_account_id, created_at, expires_at
 `
 
 type TakeSigninAttemptRow struct {
@@ -68,6 +70,7 @@ type TakeSigninAttemptRow struct {
 	CodeVerifier    string
 	InvitationToken *string
 	Provider        string
+	LinkAccountID   *uuid.UUID
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
 }
@@ -83,6 +86,7 @@ func (q *Queries) TakeSigninAttempt(ctx context.Context, browserHash []byte) (Ta
 		&i.CodeVerifier,
 		&i.InvitationToken,
 		&i.Provider,
+		&i.LinkAccountID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
 	)

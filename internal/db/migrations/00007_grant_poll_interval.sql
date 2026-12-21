@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- +goose Up
--- The iCloud provider, and a read interval for each grant. See decisions/0006-poll-interval.md.
+-- The iCloud provider, and a read interval for each grant. See decisions/0007-poll-interval.md.
 -- A null interval means the interval of the server, which is how the grants of Google and
 -- Microsoft keep reading as before.
 

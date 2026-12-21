@@ -188,3 +188,15 @@ func (q *Queries) ListOrganizationsOfAccount(ctx context.Context, accountID uuid
 	}
 	return items, nil
 }
+
+const lockAccount = `-- name: LockAccount :one
+SELECT id FROM accounts WHERE id = $1 FOR UPDATE
+`
+
+// Takes the row lock that serializes the changes of the identities of one account.
+func (q *Queries) LockAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockAccount, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}

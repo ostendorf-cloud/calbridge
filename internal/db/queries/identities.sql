@@ -20,3 +20,23 @@ WHERE id = @id;
 -- name: ExistsAccountWithEmail :one
 SELECT (EXISTS (SELECT 1 FROM invitations WHERE email = @email::text AND used_by_account_id IS NOT NULL)
     OR EXISTS (SELECT 1 FROM identities WHERE email = @email::text))::boolean AS found;
+
+-- name: ListIdentitiesOfAccount :many
+SELECT id, provider, email, created_at, last_used_at
+FROM identities
+WHERE account_id = @account_id
+  AND (sqlc.narg('cursor_at')::timestamptz IS NULL
+       OR (created_at, id) > (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
+ORDER BY created_at, id
+LIMIT @row_limit;
+
+-- name: GetIdentityOfAccount :one
+SELECT id, account_id, provider, subject, email, created_at, last_used_at
+FROM identities
+WHERE id = @id AND account_id = @account_id;
+
+-- name: CountIdentitiesOfAccount :one
+SELECT count(*) FROM identities WHERE account_id = @account_id;
+
+-- name: DeleteIdentity :exec
+DELETE FROM identities WHERE id = @id AND account_id = @account_id;

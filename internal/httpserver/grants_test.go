@@ -188,7 +188,7 @@ func TestCreateICloudGrant(t *testing.T) {
 		t.Errorf("the answer holds the password: %s", rec.Body.String())
 	}
 	grant := decodeGrant(t, rec)
-	if grant.Provider != gen.Icloud || grant.Email != "anna@icloud.example" || grant.Status != gen.GrantStatusOk ||
+	if grant.Provider != gen.GrantProviderIcloud || grant.Email != "anna@icloud.example" || grant.Status != gen.GrantStatusOk ||
 		grant.StatusReason != nil || grant.PollIntervalSeconds == nil || *grant.PollIntervalSeconds != 900 {
 		t.Errorf("grant = %+v", grant)
 	}

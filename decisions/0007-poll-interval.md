@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-21
 ---
 
-# 0006 Poll interval of a grant, and the iCloud provider
+# 0007 Poll interval of a grant, and the iCloud provider
 
 ## Context
 
