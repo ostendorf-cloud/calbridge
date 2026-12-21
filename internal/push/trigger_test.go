@@ -134,7 +134,9 @@ func TestTriggerSkipsAConnectionThatIsBeingPassed(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	cancel()
-	<-done
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 	if n := e.prov.count("t1"); n != 0 {
 		t.Errorf("the locked connection was passed: %d copies", n)
 	}

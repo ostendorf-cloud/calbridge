@@ -250,10 +250,10 @@ func (k *Keeper) work(ctx context.Context, w *calendar.Work) (created, stopped i
 // other code leaves the grant ok. An error without a code is returned and rolls back.
 func (k *Keeper) fail(ctx context.Context, w *calendar.Work, op string, err error) error {
 	code := connector.CodeOf(err)
-	switch code {
-	case "":
+	if code == "" {
 		return err
-	case connector.CodeReauthorize:
+	}
+	if code == connector.CodeReauthorize {
 		k.logger().WarnContext(ctx, "push channels need the person to connect again", "grant", w.Grant().ID, "op", op)
 		return w.NeedsAttention(ctx, string(code))
 	}
