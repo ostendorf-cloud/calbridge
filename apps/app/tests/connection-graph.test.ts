@@ -277,7 +277,7 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
     if (!edge) throw new Error(`no edge ${source} to ${target}`)
     return edge
   }
-  const labelCentre = (edge: Graph['edges'][number]) => curvePoint(curveOf(edge), edge.labelT)
+  const labelCenter = (edge: Graph['edges'][number]) => curvePoint(curveOf(edge), edge.labelT)
 
   it('starts at the source and ends at the target', () => {
     const curve = edgeCurve({ x: 10, y: 20 }, { x: 300, y: 90 }, 'right', 'left')
@@ -304,8 +304,8 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
   it('puts no two label boxes on each other', () => {
     for (const [i, a] of graph.edges.entries()) {
       for (const b of graph.edges.slice(i + 1)) {
-        const ca = labelCentre(a)
-        const cb = labelCentre(b)
+        const ca = labelCenter(a)
+        const cb = labelCenter(b)
         const apart =
           Math.abs(ca.x - cb.x) >= (widthOf(a) + widthOf(b)) / 2 ||
           Math.abs(ca.y - cb.y) >= layout.labelHeight
@@ -316,7 +316,7 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
 
   it('puts no label box on a calendar box', () => {
     for (const edge of graph.edges) {
-      const c = labelCentre(edge)
+      const c = labelCenter(edge)
       for (const node of graph.calendars) {
         const group = groups.get(node.groupId)
         if (!group) throw new Error('no group')
@@ -333,19 +333,19 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
   })
 
   it('gives the two opposite connections of a pair different places', () => {
-    const forward = labelCentre(edgeOf(102, 111))
-    const back = labelCentre(edgeOf(111, 102))
+    const forward = labelCenter(edgeOf(102, 111))
+    const back = labelCenter(edgeOf(111, 102))
     expect(Math.hypot(forward.x - back.x, forward.y - back.y)).toBeGreaterThan(layout.labelHeight)
   })
 
   it('does not put a label across another curve where its own curve has a free place', () => {
     const label = edgeOf(122, 101)
-    const centre = labelCentre(label)
+    const center = labelCenter(label)
     const other = curveOf(edgeOf(102, 111))
     for (let i = 0; i <= 24; i++) {
       const p = curvePoint(other, i / 24)
       const across =
-        Math.abs(p.x - centre.x) <= widthOf(label) / 2 && Math.abs(p.y - centre.y) <= layout.labelHeight / 2
+        Math.abs(p.x - center.x) <= widthOf(label) / 2 && Math.abs(p.y - center.y) <= layout.labelHeight / 2
       expect(across).toBe(false)
     }
   })

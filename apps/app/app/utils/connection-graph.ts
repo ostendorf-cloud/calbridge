@@ -274,14 +274,14 @@ const curveSamples = 24
 
 type Box = { left: number; right: number; top: number; bottom: number }
 
-function labelBox(centre: Point, width: number): Box {
+function labelBox(center: Point, width: number): Box {
   const halfWidth = width / 2 + layout.labelMargin
   const halfHeight = layout.labelHeight / 2 + layout.labelMargin
   return {
-    left: centre.x - halfWidth,
-    right: centre.x + halfWidth,
-    top: centre.y - halfHeight,
-    bottom: centre.y + halfHeight,
+    left: center.x - halfWidth,
+    right: center.x + halfWidth,
+    top: center.y - halfHeight,
+    bottom: center.y + halfHeight,
   }
 }
 
