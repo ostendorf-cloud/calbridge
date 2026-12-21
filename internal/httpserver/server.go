@@ -59,6 +59,9 @@ type Options struct {
 	// AuthRateLimit is how many requests a client address may make to a route of the
 	// sign-in in one minute. The default is DefaultAuthRateLimit.
 	AuthRateLimit int
+	// ConnectRateLimit is how many requests one account may make in one minute to a route that
+	// checks a credential at a provider. The default is DefaultConnectRateLimit.
+	ConnectRateLimit int
 	// Push handles the notifications of the webhook /v1/push/google. Nil means push notifications
 	// are off: the route answers 404, and it needs no Origin only when it is on.
 	Push PushReceiver
@@ -97,6 +100,9 @@ func New(opts Options) (http.Handler, error) {
 	}
 	if opts.AuthRateLimit == 0 {
 		opts.AuthRateLimit = DefaultAuthRateLimit
+	}
+	if opts.ConnectRateLimit == 0 {
+		opts.ConnectRateLimit = DefaultConnectRateLimit
 	}
 	if opts.PushRateLimit == 0 {
 		opts.PushRateLimit = DefaultPushRateLimit
@@ -163,6 +169,7 @@ func New(opts Options) (http.Handler, error) {
 		return p
 	}
 	authLimit := newLimiter(opts.AuthRateLimit, time.Minute, opts.Now)
+	connectLimit := newLimiter(opts.ConnectRateLimit, time.Minute, opts.Now)
 	pushLimit := newLimiter(opts.PushRateLimit, time.Minute, opts.Now)
 	// Google sends no Origin, so the webhook is exempt from the check, and only while it is on:
 	// with push off the path is as unknown as any other.
@@ -183,6 +190,10 @@ func New(opts Options) (http.Handler, error) {
 		corsMiddleware(opts.AllowedOrigins),
 		originMiddleware(opts.AllowedOrigins, originExempt...),
 		sessionMiddleware(sessions, publicPatterns(spec), pattern),
+		// Every route that checks a credential at a provider belongs in this list. They share one
+		// counter for each account.
+		accountRateLimitMiddleware(connectLimit, pattern,
+			"POST /v1/grants/icloud", "PUT /v1/grants/icloud/{grant_id}/credential"),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
 			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept",

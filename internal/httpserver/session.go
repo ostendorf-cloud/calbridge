@@ -113,9 +113,13 @@ func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(
 // in one minute.
 const DefaultAuthRateLimit = 20
 
-// limiter is a fixed window counter for each client address. It is in memory and for one
-// process. A server behind a proxy sees the address of the proxy for every request, so all
-// requests share one counter there.
+// DefaultConnectRateLimit is how many credential checks at a provider one account may start in
+// one minute.
+const DefaultConnectRateLimit = 10
+
+// limiter is a fixed window counter for each key: a client address or an account. It is in
+// memory and for one process. A server behind a proxy sees the address of the proxy for every
+// request, so all requests keyed by address share one counter there.
 type limiter struct {
 	limit  int
 	window time.Duration
@@ -174,14 +178,48 @@ func rateLimitMiddlewareFunc(l *limiter, onLimited func(), paths ...string) Midd
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if limited[r.URL.Path] {
-				host, _, err := net.SplitHostPort(r.RemoteAddr)
-				if err != nil {
-					host = r.RemoteAddr
-				}
-				if !l.allow(host) {
+				if !l.allow(clientAddress(r)) {
 					if onLimited != nil {
 						onLimited()
 					}
+					e := *ErrRateLimited
+					e.Header = http.Header{"Retry-After": {"60"}}
+					WriteProblem(w, r, &e)
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// clientAddress is the address of the connection of a request.
+func clientAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// accountRateLimitMiddleware limits the requests to the given route patterns for each account,
+// all patterns sharing one counter. It matches the pattern of the router, not the path, so a
+// route with a path parameter matches. It belongs after the session middleware; a request
+// without an account is counted by its client address. Like every limiter here it is in memory
+// and for one process: with several replicas the limit applies for each replica.
+func accountRateLimitMiddleware(l *limiter, pattern func(*http.Request) string, patterns ...string) Middleware {
+	limited := map[string]bool{}
+	for _, p := range patterns {
+		limited[p] = true
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if limited[pattern(r)] {
+				key := clientAddress(r)
+				if account, ok := AccountFrom(r.Context()); ok {
+					key = account.ID.String()
+				}
+				if !l.allow(key) {
 					e := *ErrRateLimited
 					e.Header = http.Header{"Retry-After": {"60"}}
 					WriteProblem(w, r, &e)

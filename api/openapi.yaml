@@ -743,6 +743,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many credential checks for this account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "502":
           description: iCloud is not available (`provider_unavailable`).
           content:
@@ -795,6 +800,11 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "422":
           description: iCloud refuses the Apple ID or the password (`icloud_credential_rejected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many credential checks for this account.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
