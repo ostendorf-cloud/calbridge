@@ -103,6 +103,38 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (CalendarGra
 	return i, err
 }
 
+const getGrantForUpdate = `-- name: GetGrantForUpdate :one
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at FROM calendar_grants WHERE id = $1 AND organization_id = $2 FOR UPDATE
+`
+
+type GetGrantForUpdateParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// The same, locked until the transaction ends. It waits while the poller holds the grant.
+func (q *Queries) GetGrantForUpdate(ctx context.Context, arg GetGrantForUpdateParams) (CalendarGrant, error) {
+	row := q.db.QueryRow(ctx, getGrantForUpdate, arg.ID, arg.OrganizationID)
+	var i CalendarGrant
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.ConnectedByAccountID,
+		&i.Provider,
+		&i.ProviderAccountID,
+		&i.ProviderEmail,
+		&i.Scopes,
+		&i.CredentialCiphertext,
+		&i.CredentialNonce,
+		&i.CredentialKeyID,
+		&i.Status,
+		&i.StatusReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getSyncState = `-- name: GetSyncState :one
 SELECT calendar_id, organization_id, sync_token_ciphertext, sync_token_nonce, sync_token_key_id, last_synced_at, last_error_code, events_in_window FROM calendar_sync_state WHERE calendar_id = $1 AND organization_id = $2
 `

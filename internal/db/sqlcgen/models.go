@@ -70,6 +70,18 @@ type CalendarSyncState struct {
 	EventsInWindow      int32
 }
 
+type Connection struct {
+	ID                 uuid.UUID
+	OrganizationID     uuid.UUID
+	SourceCalendarID   uuid.UUID
+	TargetCalendarID   uuid.UUID
+	Level              string
+	State              string
+	CreatedByAccountID *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
 type Copy struct {
 	ID                  uuid.UUID
 	OrganizationID      uuid.UUID

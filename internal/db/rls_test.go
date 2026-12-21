@@ -122,6 +122,8 @@ type world struct {
 	acceptedShare      uuid.UUID
 	openOffer          uuid.UUID
 	openToken          []byte
+	// connA and connB are one connection of each organization.
+	connA, connB uuid.UUID
 }
 
 func newWorld(t *testing.T, owner *pgx.Conn) world {
@@ -129,7 +131,9 @@ func newWorld(t *testing.T, owner *pgx.Conn) world {
 	w := world{
 		orgA: uuid.New(), orgB: uuid.New(), accountA: uuid.New(), accountB: uuid.New(),
 		acceptedShare: uuid.New(), openOffer: uuid.New(), openToken: bytes.Repeat([]byte{7}, 32),
+		connA: uuid.New(), connB: uuid.New(),
 	}
+	calA1, calA2, calB1, calB2, grantA, grantB := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	now := time.Now().UTC()
 	later := now.Add(time.Hour)
 	statements := []struct {
@@ -154,6 +158,24 @@ func newWorld(t *testing.T, owner *pgx.Conn) world {
 			`INSERT INTO audit_events (id, organization_id, actor_account_id, action, subject_type, subject_id, other_organization_id, at)
 			VALUES ($1, $2, $3, 'share.accepted', 'share', $4, $5, $6), ($7, $5, $8, 'share.accepted', 'share', $4, $2, $6)`,
 			[]any{uuid.New(), w.orgA, w.accountA, w.acceptedShare, w.orgB, now, uuid.New(), w.accountB},
+		},
+		{
+			`INSERT INTO calendar_grants (id, organization_id, provider, provider_account_id, provider_email, scopes,
+			credential_ciphertext, credential_nonce, credential_key_id, status, created_at, updated_at)
+			VALUES ($1, $2, 'google', 'a', 'a@example.org', '{}', '\x01', $5, 'k', 'ok', $6, $6),
+			       ($3, $4, 'google', 'b', 'b@example.org', '{}', '\x01', $5, 'k', 'ok', $6, $6)`,
+			[]any{grantA, w.orgA, grantB, w.orgB, bytes.Repeat([]byte{1}, 12), now},
+		},
+		{
+			`INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
+			VALUES ($1, $5, $6, 'one', 'A1', '', 'owner', true, $9), ($2, $5, $6, 'two', 'A2', '', 'owner', false, $9),
+			       ($3, $7, $8, 'one', 'B1', '', 'owner', true, $9), ($4, $7, $8, 'two', 'B2', '', 'owner', false, $9)`,
+			[]any{calA1, calA2, calB1, calB2, w.orgA, grantA, w.orgB, grantB, now},
+		},
+		{
+			`INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, 'busy', 'active', $9, $9), ($5, $6, $7, $8, 'busy', 'active', $9, $9)`,
+			[]any{w.connA, w.orgA, calA1, calA2, w.connB, w.orgB, calB1, calB2, now},
 		},
 	}
 	for _, s := range statements {
@@ -287,8 +309,53 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 			_, err := tx.Exec(t.Context(), `DELETE FROM audit_events`)
 			wantCode(t, err, "42501", "permission denied")
 		}},
+		{"A sees its own connection only", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			if n := countRows(t, tx, `SELECT count(*) FROM connections`); n != 1 {
+				t.Errorf("connections = %d, want 1", n)
+			}
+			if n := countRows(t, tx, `SELECT count(*) FROM connections WHERE id = $1`, w.connB); n != 0 {
+				t.Errorf("the connection of B is visible to A")
+			}
+		}},
+		{"A cannot change or delete the connection of B", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			// The update reaches the one connection of A and not the one of B.
+			tag, err := tx.Exec(t.Context(), `UPDATE connections SET state = 'paused'`)
+			if err != nil || tag.RowsAffected() != 1 {
+				t.Errorf("update: %v rows, %v", tag.RowsAffected(), err)
+			}
+			tag, err = tx.Exec(t.Context(), `DELETE FROM connections WHERE id = $1`, w.connB)
+			if err != nil || tag.RowsAffected() != 0 {
+				t.Errorf("delete: %v rows, %v", tag.RowsAffected(), err)
+			}
+		}},
+		{"A cannot insert a connection of B", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			_, err := tx.Exec(t.Context(), `INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at)
+				SELECT $1, organization_id, target_calendar_id, source_calendar_id, 'busy', 'active', $2, $2 FROM connections WHERE id = $3`,
+				uuid.New(), now, w.connA)
+			if err != nil {
+				t.Fatalf("a connection of A for A: %v", err)
+			}
+			_, err = tx.Exec(t.Context(), `INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at)
+				SELECT $1, $4, source_calendar_id, target_calendar_id, 'busy', 'active', $2, $2 FROM connections WHERE id = $3`,
+				uuid.New(), now, w.connA, w.orgB)
+			wantCode(t, err, "42501", "row-level security")
+		}},
+		{"the API role looks a connection up and claims one without a setting", nil, func(t *testing.T, tx pgx.Tx) {
+			var org uuid.UUID
+			var grant uuid.UUID
+			if err := tx.QueryRow(t.Context(), `SELECT organization_id, source_grant_id FROM sync_connection($1)`, w.connA).Scan(&org, &grant); err != nil || org != w.orgA {
+				t.Errorf("sync_connection = %v, %v", org, err)
+			}
+			var id uuid.UUID
+			if err := tx.QueryRow(t.Context(), `SELECT id FROM claim_connection($1::uuid[])`, []uuid.UUID{w.connA}).Scan(&id); err != nil || id != w.connB {
+				t.Errorf("claim_connection with A skipped = %v, %v, want B", id, err)
+			}
+			if err := tx.QueryRow(t.Context(), `SELECT id FROM claim_connection($1::uuid[])`, []uuid.UUID{w.connA, w.connB}).Scan(&id); !errors.Is(err, pgx.ErrNoRows) {
+				t.Errorf("claim_connection with both skipped = %v, want no row", err)
+			}
+		}},
 		{"without a setting no table shows a row", nil, func(t *testing.T, tx pgx.Tx) {
-			for _, table := range []string{"organization_members", "shares", "audit_events"} {
+			for _, table := range []string{"organization_members", "shares", "audit_events", "connections"} {
 				if n := countRows(t, tx, `SELECT count(*) FROM `+table); n != 0 { //nolint:gosec // The names are the constants above.
 					t.Errorf("%s shows %d rows without a setting", table, n)
 				}
@@ -345,7 +412,7 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		for _, table := range []string{"organization_members", "shares", "audit_events"} {
+		for _, table := range []string{"organization_members", "shares", "audit_events", "connections"} {
 			var n int
 			if err := api.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 { //nolint:gosec // The names are the constants above.
 				t.Errorf("%s shows %d rows after a committed transaction, %v", table, n, err)

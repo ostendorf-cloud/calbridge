@@ -5,6 +5,7 @@ package db_test
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
@@ -58,13 +60,13 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	want := []string{
-		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "copies", "identities", "invitations",
+		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connections", "copies", "identities", "invitations",
 		"organization_members", "organizations", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=7") {
+	if !strings.Contains(logs.String(), "applied=8") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -107,8 +109,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 13 {
-		t.Errorf("tables after up again = %v, want 13", got)
+	if got := tables(t, url); len(got) != 14 {
+		t.Errorf("tables after up again = %v, want 14", got)
 	}
 }
 
@@ -505,5 +507,119 @@ func TestCalendarConstraints(t *testing.T) {
 	var left int
 	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM calendar_grants) + (SELECT count(*) FROM calendars) + (SELECT count(*) FROM calendar_sync_state)`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("rows left after the organization was deleted: %d, %v", left, err)
+	}
+}
+
+func TestConnectionConstraints(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	nonce := bytes.Repeat([]byte{1}, 12)
+	orgs := []uuid.UUID{uuid.New(), uuid.New()}
+	cals := map[string]uuid.UUID{}
+	for i, org := range orgs {
+		account, grant := uuid.New(), uuid.New()
+		for _, stmt := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, []any{account, now}},
+			{`INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'A', 'personal', $2, $3, $3)`, []any{org, account, now}},
+			{`INSERT INTO calendar_grants (id, organization_id, provider, provider_account_id, provider_email, scopes,
+				credential_ciphertext, credential_nonce, credential_key_id, status, created_at, updated_at)
+				VALUES ($1, $2, 'google', 'sub', 'a@example.org', '{}', '\x01', $3, 'k', 'ok', $4, $4)`, []any{grant, org, nonce, now}},
+		} {
+			if err := exec(t, conn, stmt.sql, stmt.args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range []string{"source", "target", "spare"} {
+			id := uuid.New()
+			cals[name+string(rune('A'+i))] = id
+			if err := exec(t, conn, `INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
+				VALUES ($1, $2, $3, $4, 'C', '', 'owner', true, $5)`, id, org, grant, name, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	const insert = `INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`
+	good := uuid.New()
+	for _, tt := range []struct {
+		name string
+		args []any
+		ok   bool
+	}{
+		{"a connection", []any{good, orgs[0], cals["sourceA"], cals["targetA"], "title", "active", now}, true},
+		{"the other direction", []any{uuid.New(), orgs[0], cals["targetA"], cals["sourceA"], "busy", "paused", now}, true},
+		{"the same direction twice", []any{uuid.New(), orgs[0], cals["sourceA"], cals["targetA"], "busy", "active", now}, false},
+		{"a source of another organization", []any{uuid.New(), orgs[0], cals["sourceB"], cals["spareA"], "busy", "active", now}, false},
+		{"a target of another organization", []any{uuid.New(), orgs[0], cals["spareA"], cals["targetB"], "busy", "active", now}, false},
+		{"one calendar as source and target", []any{uuid.New(), orgs[0], cals["spareA"], cals["spareA"], "busy", "active", now}, false},
+		{"an unknown level", []any{uuid.New(), orgs[0], cals["spareA"], cals["sourceA"], "everything", "active", now}, false},
+		{"an unknown state", []any{uuid.New(), orgs[0], cals["spareA"], cals["sourceA"], "busy", "gone", now}, false},
+		{"a calendar that does not exist", []any{uuid.New(), orgs[0], cals["spareA"], uuid.New(), "busy", "active", now}, false},
+	} {
+		err := exec(t, conn, insert, tt.args...)
+		if tt.ok && err != nil {
+			t.Errorf("%s: refused: %v", tt.name, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	// A calendar cannot go while a connection uses it.
+	if err := exec(t, conn, `DELETE FROM calendars WHERE id = $1`, cals["sourceA"]); err == nil {
+		t.Error("a calendar of a connection was deleted")
+	}
+	if err := exec(t, conn, `DELETE FROM calendar_grants WHERE organization_id = $1`, orgs[0]); err == nil {
+		t.Error("a grant of a connection was deleted")
+	}
+
+	// A connection with a copy cannot go. Without copies it can.
+	if err := exec(t, conn, `INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, created_at, updated_at)
+		VALUES ($1, $2, $3, 'e1', 'synced', $4, $4)`, uuid.New(), orgs[0], good, now); err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if err := exec(t, conn, `DELETE FROM connections WHERE id = $1`, good); !errors.As(err, &pgErr) || pgErr.Code != "23001" {
+		t.Errorf("delete of a connection with a copy = %v, want 23001 (restrict_violation)", err)
+	}
+	if err := exec(t, conn, `INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, created_at, updated_at)
+		VALUES ($1, $2, $3, 'e1', 'synced', $4, $4)`, uuid.New(), orgs[0], uuid.New(), now); err == nil {
+		t.Error("a copy of a connection that does not exist was inserted")
+	}
+	if err := exec(t, conn, `DELETE FROM copies WHERE connection_id = $1`, good); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec(t, conn, `DELETE FROM connections WHERE id = $1`, good); err != nil {
+		t.Errorf("delete of a connection without copies: %v", err)
+	}
+
+	// Deleting the organization removes its connections, copies and calendars in one go.
+	other := uuid.New()
+	if err := exec(t, conn, insert, other, orgs[1], cals["sourceB"], cals["targetB"], "busy", "active", now); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec(t, conn, `INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, created_at, updated_at)
+		VALUES ($1, $2, $3, 'e1', 'synced', $4, $4)`, uuid.New(), orgs[1], other, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, org := range orgs {
+		if err := exec(t, conn, `DELETE FROM organizations WHERE id = $1`, org); err != nil {
+			t.Fatalf("delete organization: %v", err)
+		}
+	}
+	var left int
+	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM connections) + (SELECT count(*) FROM copies) + (SELECT count(*) FROM calendars)`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("rows left after the organizations were deleted: %d, %v", left, err)
 	}
 }
