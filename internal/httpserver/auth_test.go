@@ -27,6 +27,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 )
@@ -63,12 +64,37 @@ func (f *fakeGoogle) Exchange(_ context.Context, code, verifier, nonce string) (
 	return f.claims, nil
 }
 
+// fakeApple stands in for the Apple client. It checks that the server hands back the nonce it
+// made at the start.
+type fakeApple struct {
+	mu     sync.Mutex
+	claims apple.Claims
+	nonce  string
+}
+
+func (f *fakeApple) AuthCodeURL(state, nonce string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nonce = nonce
+	return "https://appleid.example.net/authorize?" + url.Values{"state": {state}, "nonce": {nonce}}.Encode()
+}
+
+func (f *fakeApple) Exchange(_ context.Context, code, nonce string) (apple.Claims, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if code != goodCode || nonce != f.nonce {
+		return apple.Claims{}, errors.New("fake: exchange refused")
+	}
+	return f.claims, nil
+}
+
 type authEnv struct {
 	h         http.Handler
 	pool      *pgxpool.Pool
 	inv       *invitation.Service
 	google    *fakeGoogle
 	microsoft *fakeMicrosoft
+	apple     *fakeApple
 	logs      *bytes.Buffer
 	now       *time.Time
 	mail      *mailtest.Recorder
@@ -100,6 +126,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	inv := &invitation.Service{Pool: pool}
 	fg := &fakeGoogle{t: t, claims: google.Claims{Subject: "sub-1", Email: "anna@example.org", Name: "Anna Muster", Locale: "en"}}
 	fm := &fakeMicrosoft{claims: microsoft.Claims{Subject: "m-1", Email: "anna@work.example", Name: "Anna Muster"}}
+	fa := &fakeApple{claims: apple.Claims{Subject: "apple-1", Email: "anna@example.org"}}
 	logs := &bytes.Buffer{}
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	recorder := &mailtest.Recorder{}
@@ -115,6 +142,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 		},
 		Google:    fg,
 		Microsoft: fm,
+		Apple:     fa,
 		AppURL:    appURL,
 		Now:       func() time.Time { return now },
 	}
@@ -125,7 +153,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now, mail: recorder, url: url}
+	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, apple: fa, logs: logs, now: &now, mail: recorder, url: url}
 }
 
 // syncWriter makes a buffer safe for the log lines of concurrent requests.
@@ -530,6 +558,7 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 	want := map[string]bool{
 		"GET /healthz": true, "GET /readyz": true,
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
+		"GET /v1/auth/apple/start": true, "GET /v1/auth/apple/callback": true, "POST /v1/auth/apple/callback": true,
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 		// The webhook of Google: the channel token is its secret. See push_test.go.
 		"POST /v1/push/google":    true,
@@ -623,6 +652,215 @@ func TestSignInRoutesRefuseUnboundedInput(t *testing.T) {
 	} {
 		if got := e.req(http.MethodGet, target, nil).Code; got != http.StatusBadRequest {
 			t.Errorf("%.40s...: status = %d, want 400", target, got)
+		}
+	}
+}
+
+// startApple begins a sign-in with Apple and returns the cookie of the browser and the state.
+func (e *authEnv) startApple(t *testing.T, invitationToken string) (*http.Cookie, string) {
+	t.Helper()
+	target := "/v1/auth/apple/start"
+	if invitationToken != "" {
+		target += "?invitation=" + invitationToken
+	}
+	rec := e.req(http.MethodGet, target, nil)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("start: status = %d: %s", rec.Code, rec.Body)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || loc.Host != "appleid.example.net" {
+		t.Fatalf("Location = %q, %v", rec.Header().Get("Location"), err)
+	}
+	return cookieNamed(rec, httpserver.AttemptCookie), loc.Query().Get("state")
+}
+
+// returnFromApple does what the browser does after Apple: a cross-site POST, which carries no
+// cookie, and then the GET it is sent to, which carries the cookies of the browser.
+func (e *authEnv) returnFromApple(t *testing.T, form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	post := postForm(e.h, "/v1/auth/apple/callback", form, http.Header{"Origin": {"https://appleid.apple.com"}})
+	if post.Code != http.StatusSeeOther {
+		t.Fatalf("POST: status = %d: %s", post.Code, post.Body)
+	}
+	if got := post.Header().Values("Set-Cookie"); len(got) != 0 {
+		t.Fatalf("the POST set cookies: %v", got)
+	}
+	return e.req(http.MethodGet, post.Header().Get("Location"), nil, cookies...)
+}
+
+func TestAppleStartSetsTheAttemptCookieAndRedirects(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	rec := e.req(http.MethodGet, "/v1/auth/apple/start", nil)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || loc.Host != "appleid.example.net" || loc.Query().Get("state") == "" || loc.Query().Get("nonce") == "" {
+		t.Errorf("Location = %q, %v", rec.Header().Get("Location"), err)
+	}
+	c := cookieNamed(rec, httpserver.AttemptCookie)
+	if c == nil {
+		t.Fatal("no attempt cookie")
+	}
+	wantFlags(t, c, 600)
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+}
+
+func TestAppleSignInFlow(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	token := e.invite(t, "anna@example.org")
+	browser, state := e.startApple(t, token)
+
+	rec := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != appURL+"/" {
+		t.Fatalf("finish = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	session := cookieNamed(rec, httpserver.SessionCookie)
+	if session == nil {
+		t.Fatal("no session cookie")
+	}
+	// Both cookies stay SameSite=Lax: the POST of Apple is forwarded, not served.
+	wantFlags(t, session, int(signin.SessionLifetime.Seconds()))
+	if me := e.req(http.MethodGet, "/v1/me", nil, session); me.Code != http.StatusOK {
+		t.Fatalf("/v1/me = %d: %s", me.Code, me.Body)
+	}
+
+	// A second sign-in needs no invitation. The e-mail address may have changed.
+	e.apple.claims = apple.Claims{Subject: "apple-1", Email: "abc@privaterelay.appleid.com", Relay: true}
+	browser, state = e.startApple(t, "")
+	again := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	if again.Header().Get("Location") != appURL+"/" {
+		t.Fatalf("second sign-in: Location = %q", again.Header().Get("Location"))
+	}
+
+	for _, secret := range []string{goodCode, state, session.Value, browser.Value, token, "anna@example.org", "privaterelay"} {
+		if strings.Contains(e.logs.String(), secret) {
+			t.Errorf("the log shows %q", secret)
+		}
+	}
+	if !strings.Contains(e.logs.String(), `"provider":"apple"`) {
+		t.Error("the log lines carry no provider")
+	}
+}
+
+func TestAppleCallbackFailures(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		run  func(t *testing.T, e *authEnv) *httptest.ResponseRecorder
+	}{
+		{"no attempt cookie", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			_, state := e.startApple(t, "")
+			return e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}})
+		}},
+		{"foreign attempt cookie", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			_, state := e.startApple(t, "")
+			other, _ := e.startApple(t, "")
+			return e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, other)
+		}},
+		{"foreign state", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			browser, _ := e.startApple(t, "")
+			_, other := e.startApple(t, "")
+			return e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {other}}, browser)
+		}},
+		{"the person cancels", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			browser, state := e.startApple(t, "")
+			return e.returnFromApple(t, url.Values{"error": {appleCancel}, "state": {state}}, browser)
+		}},
+		{"refused exchange", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			browser, state := e.startApple(t, "")
+			return e.returnFromApple(t, url.Values{"code": {"other-code"}, "state": {state}}, browser)
+		}},
+		{"a sign-in of Google is no sign-in of Apple", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			browser, state := e.start(t, "")
+			return e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+		}},
+		{"nothing at all", func(t *testing.T, e *authEnv) *httptest.ResponseRecorder {
+			return e.returnFromApple(t, url.Values{})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newAuthEnv(t)
+			wantError(t, tt.run(t, e), gen.SigninErrorSigninFailed)
+		})
+	}
+}
+
+func TestAppleRelayAddressWithoutAnAccountIsNotRegistered(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	// An account owns the relay address, through an invitation made for exactly that address.
+	e.google.claims = google.Claims{Subject: "g-1", Email: "x@privaterelay.appleid.com"}
+	e.signIn(t, e.invite(t, "x@privaterelay.appleid.com"))
+
+	e.apple.claims = apple.Claims{Subject: "apple-2", Email: "x@privaterelay.appleid.com", Relay: true}
+	browser, state := e.startApple(t, "")
+	rec := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	wantError(t, rec, gen.SigninErrorNotRegistered)
+
+	// With an invitation for another address the relay address does not fit.
+	browser, state = e.startApple(t, e.invite(t, "anna@example.org"))
+	rec = e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	wantError(t, rec, gen.SigninErrorInvitationEmailMismatch)
+}
+
+func TestAppleRegistersWithTheInvitedAddress(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	browser, state := e.startApple(t, e.invite(t, "anna@example.org"))
+	rec := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	if rec.Header().Get("Location") != appURL+"/" || cookieNamed(rec, httpserver.SessionCookie) == nil {
+		t.Fatalf("finish = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	// Apple sends no name with the scope email: the name is the part before the @.
+	me := e.req(http.MethodGet, "/v1/me", nil, cookieNamed(rec, httpserver.SessionCookie))
+	var got gen.Me
+	if err := json.Unmarshal(me.Body.Bytes(), &got); err != nil || got.DisplayName != "anna" {
+		t.Errorf("me = %+v, %v, want the display name anna", got, err)
+	}
+}
+
+func TestAppleOffWithTheDatabase(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t, func(o *httpserver.Options) { o.Apple = nil })
+	for _, target := range []string{"/v1/auth/apple/start", "/v1/auth/apple/callback?code=x&state=y"} {
+		if rec := e.req(http.MethodGet, target, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", target, rec.Code)
+		}
+	}
+	if rec := postForm(e.h, "/v1/auth/apple/callback", url.Values{"code": {"x"}}, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("POST: status = %d, want 404", rec.Code)
+	}
+}
+
+func TestAppleRoutesShareTheRateLimit(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	for i := range httpserver.DefaultAuthRateLimit {
+		if got := e.req(http.MethodGet, "/v1/auth/apple/start", nil).Code; got != http.StatusFound {
+			t.Fatalf("request %d: status = %d", i+1, got)
+		}
+	}
+	for _, rec := range []*httptest.ResponseRecorder{
+		e.req(http.MethodGet, "/v1/auth/apple/start", nil),
+		postForm(e.h, "/v1/auth/apple/callback", url.Values{"code": {"x"}}, nil),
+		e.req(http.MethodGet, "/v1/auth/apple/callback?code=x", nil),
+	} {
+		if rec.Code != http.StatusTooManyRequests {
+			t.Errorf("status = %d, want 429", rec.Code)
 		}
 	}
 }

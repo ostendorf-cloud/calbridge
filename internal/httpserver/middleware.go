@@ -342,7 +342,8 @@ func isWebsocketUpgrade(r *http.Request) bool {
 // an allowed Origin. A writing request with an Authorization header, which
 // is how an API token comes, needs none. A request to one of the exempt paths
 // needs none either: they are called by a server of another service, which
-// sends no Origin, and authenticate the request by a secret of their own.
+// sends no Origin, and authenticate the request by a secret of their own. The
+// return of Apple is one more exception, see applePost.
 func originMiddleware(origins []string, exempt ...string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +356,17 @@ func originMiddleware(origins []string, exempt ...string) Middleware {
 	}
 }
 
+// applePost is the POST of Apple at the end of a sign-in or a link (response_mode form_post).
+// It comes from https://appleid.apple.com, which no configuration can list as an origin of the
+// web app. The handler reads no cookie, sets none, writes nothing and only forwards the browser
+// to a GET route of this server, so a forged POST can do nothing a forged GET to that route
+// cannot. The pattern is exact: the method and the path, with no prefix and no other route.
+const applePost = "POST /v1/auth/apple/callback"
+
 func needsOrigin(r *http.Request) bool {
+	if r.Method+" "+r.URL.Path == applePost && !isWebsocketUpgrade(r) {
+		return false
+	}
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 		// A request with an Authorization header is not one a browser sends by

@@ -49,6 +49,8 @@ type Options struct {
 	Google GoogleClient
 	// Microsoft is the client of the sign-in with Microsoft. Nil means the sign-in is off.
 	Microsoft MicrosoftClient
+	// Apple is the client of the sign-in with Apple. Nil means the sign-in is off.
+	Apple AppleClient
 	// AppURL is the address of the web app, where every sign-in ends.
 	AppURL string
 	// Grants answers the routes of the connected calendar accounts. Without it they answer 404.
@@ -126,7 +128,7 @@ func New(opts Options) (http.Handler, error) {
 	if opts.API == nil {
 		opts.API = &API{
 			Server:  &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
-			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
+			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, Apple: opts.Apple, AppURL: opts.AppURL},
 			Grants:  opts.Grants,
 			Connect: opts.Connect,
 			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
@@ -204,6 +206,7 @@ func New(opts Options) (http.Handler, error) {
 			"POST /v1/grants/icloud", "PUT /v1/grants/icloud/{grant_id}/credential"),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
+			"/v1/auth/apple/start", "/v1/auth/apple/callback",
 			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept",
 			"/v1/connect/google/start", "/v1/connect/google/callback",
 			"/v1/connect/microsoft/start", "/v1/connect/microsoft/callback",
