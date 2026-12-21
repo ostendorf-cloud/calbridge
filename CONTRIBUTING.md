@@ -15,7 +15,7 @@ The commit hook needs `python3` on the path.
 You need a container engine and `git`. The API needs PostgreSQL 18 or newer. Compose runs it. Set `COMPOSE="docker compose"` when you use Docker.
 
 ```sh
-task dev     # PostgreSQL, the Google stub and the migrations through Compose, the API and the web app on the host with reload
+task dev     # PostgreSQL, the Google and Microsoft stubs and the migrations through Compose, the API and the web app on the host with reload
 task up      # build the image and run the API with PostgreSQL
 task down    # stop
 ```

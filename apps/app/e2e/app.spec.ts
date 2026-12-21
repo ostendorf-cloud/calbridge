@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { expect, test, type Page } from '@playwright/test'
-import { approveAtGoogle, expectAccessible, signUp, uniqueEmail } from './fixtures'
+import { approveAtGoogle, approveAtMicrosoft, expectAccessible, signUp, uniqueEmail } from './fixtures'
 import { createInvitation, setShareToken } from './stack'
 
 test('the root and the unprefixed paths go to the language of the person', async ({ page }) => {
@@ -283,16 +283,15 @@ test('the end of an identity link shows its message on the settings page', async
   await expectAccessible(page)
 })
 
-test('a new account sees the empty state of the connected calendars, without a connect button', async ({
+test('a new account sees the empty state of the connected calendars, with a connect link', async ({
   page,
 }) => {
   const email = uniqueEmail('grants')
   await signUp(page, createInvitation(email), email)
-  // The stack has no calendar provider, so the page says that and offers no button.
+  // The stack has the Microsoft stub as its only calendar provider, so the page offers its link.
   const section = page.getByRole('region', { name: 'Connected calendars' })
   await expect(section.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
-  await expect(section.getByText('no calendar provider switched on')).toBeVisible()
-  await expect(section.getByRole('link')).toHaveCount(0)
+  await expect(section.getByRole('link')).toHaveText(['Connect Microsoft 365'])
   await expectAccessible(page)
 
   await page.goto('/de-DE/calendars')
@@ -314,6 +313,45 @@ test('the end of a connect shows its result once and leaves the address clean', 
   await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
   await page.reload()
   await expect(page.getByText('The Microsoft 365 account is connected.')).toHaveCount(0)
+})
+
+test('a Microsoft 365 account is connected, a calendar is turned on and the account is removed', async ({
+  page,
+}) => {
+  const owner = uniqueEmail('owner')
+  const email = uniqueEmail('microsoft')
+  await signUp(page, createInvitation(owner), owner)
+  await page.getByRole('link', { name: 'Connect Microsoft 365' }).click()
+  await approveAtMicrosoft(page, email)
+
+  // The API ends the connect on the calendars page and the page takes the result out of the address.
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
+  const section = page.getByRole('region', { name: 'Connected calendars' })
+  await expect(section.getByText(email, { exact: true })).toBeVisible()
+  const calendars = section.getByRole('list', { name: `Calendars of ${email}` })
+  await expect(calendars.getByText('Calendar', { exact: true })).toBeVisible()
+  await expect(calendars.getByText('Holidays', { exact: true })).toBeVisible()
+  await expectAccessible(page)
+
+  const read = section.getByRole('switch', { name: 'Read Calendar' })
+  await expect(read).not.toBeChecked()
+  await read.click()
+  await expect(read).toBeChecked()
+  await page.reload()
+  await expect(
+    page.getByRole('region', { name: 'Connected calendars' }).getByRole('switch', { name: 'Read Calendar' }),
+  ).toBeChecked()
+
+  await page.getByRole('button', { name: `Remove ${email}` }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove account' }).click()
+  await expect(page.getByText('The account is removed.')).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Connected calendars' })
+      .getByRole('heading', { name: 'No calendar account connected' }),
+  ).toBeVisible()
+  await expectAccessible(page)
 })
 
 test('an old path says the page does not exist for a signed-in person', async ({ page }) => {

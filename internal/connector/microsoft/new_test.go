@@ -21,7 +21,8 @@ func TestNewAddresses(t *testing.T) {
 		wantAuthority string
 	}{
 		{
-			"defaults", config.Microsoft{ClientID: "id", Tenant: "common"},
+			"defaults",
+			config.Microsoft{ClientID: "id", Tenant: "common"},
 			microsoft.DefaultLoginURL, microsoft.DefaultGraphURL,
 			"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?",
 		},
@@ -36,7 +37,8 @@ func TestNewAddresses(t *testing.T) {
 			"http://localhost:8091/common/oauth2/v2.0/authorize?",
 		},
 		{
-			"login address only", config.Microsoft{ClientID: "id", Tenant: "contoso", LoginURL: "http://stub:8091/"},
+			"login address only",
+			config.Microsoft{ClientID: "id", Tenant: "contoso", LoginURL: "http://stub:8091/"},
 			"http://stub:8091/", microsoft.DefaultGraphURL,
 			"http://stub:8091/contoso/oauth2/v2.0/authorize?",
 		},

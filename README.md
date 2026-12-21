@@ -28,6 +28,7 @@ Base only, with the two public sites. This version holds:
 - the invitation model and the operator command that creates, lists and revokes invitations,
 - the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page with the shares you offered and received, and settings. It speaks English and German and has a light, a dark and a system color mode. The calendars page lists shares only, the connections come later.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
+- the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 - account deletion and export as an operator command, not yet for an account with connected calendars (decision [0008](decisions/0008-account-deletion.md)).
 
@@ -53,7 +54,7 @@ You need [mise](https://mise.jdx.dev), which brings Go, Node and pnpm, and a con
 ```sh
 mise install
 pnpm install
-task dev      # PostgreSQL, the Google stub and the migrations through Compose, the API and the web app on the host with reload
+task dev      # PostgreSQL, the Google and Microsoft stubs and the migrations through Compose, the API and the web app on the host with reload
 task up       # the built images through Compose, the web app included
 task check    # every check
 ```
@@ -68,7 +69,7 @@ task dev:docs      # the documentation with reload, http://127.0.0.1:3100
 
 `task up` builds the sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
 
-Use `localhost` for the web app, the API and the stub, and no other host name: the session cookie is bound to the host. The web app listens on `http://localhost:3000`, the Google stub on `http://localhost:8090` and PostgreSQL on 5432. The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
+Use `localhost` for the web app, the API and the stub, and no other host name: the session cookie is bound to the host. The web app listens on `http://localhost:3000`, the Google stub on `http://localhost:8090`, the Microsoft stub on `http://localhost:8091` and PostgreSQL on 5432. The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
 
 ### Create an invitation
 
@@ -87,7 +88,7 @@ The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so
 
 ### Sign in locally
 
-With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only.
+With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only. With the same commands, "Connect Microsoft 365" on the calendars page opens the Microsoft stub, which accepts any e-mail address and lists two calendars, `Calendar` and `Holidays`.
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
 

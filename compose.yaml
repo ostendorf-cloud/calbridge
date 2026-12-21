@@ -2,8 +2,8 @@
 #
 # The local environment. The credentials below are for local use only.
 # Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, web app 3000, landing page 3200,
-# docs 3100, Google stub 8090. The Google stub stands in for Google sign-in. It is for local runs and
-# tests only.
+# docs 3100, Google stub 8090, Microsoft stub 8091. The Google stub stands in for Google sign-in. The
+# Microsoft stub stands in for Microsoft 365. Both are for local runs and tests only.
 
 x-api-environment: &api-environment
   CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@postgres:5432/calbridge?sslmode=disable
@@ -24,6 +24,13 @@ x-api-environment: &api-environment
   CALBRIDGE_GOOGLE_TOKEN_URL: http://google-stub:8090/token
   CALBRIDGE_GOOGLE_JWKS_URL: http://google-stub:8090/jwks
   CALBRIDGE_GOOGLE_ISSUER: http://localhost:${GOOGLE_STUB_PORT:-8090}
+  # The Microsoft stub stands in for Microsoft 365. The browser reaches it as localhost, the API
+  # reaches it by its service name.
+  CALBRIDGE_MICROSOFT_CLIENT_ID: calbridge-local-microsoft
+  CALBRIDGE_MICROSOFT_CLIENT_SECRET: calbridge-local-microsoft-secret
+  CALBRIDGE_MICROSOFT_AUTH_URL: http://localhost:${MICROSOFT_STUB_PORT:-8091}/common/oauth2/v2.0/authorize
+  CALBRIDGE_MICROSOFT_LOGIN_URL: http://microsoft-stub:8091
+  CALBRIDGE_MICROSOFT_GRAPH_URL: http://microsoft-stub:8091/v1.0
   # A key for local use only, so the server starts with a connector. Never use it anywhere else.
   CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
   CALBRIDGE_ENCRYPTION_KEY_ID: development
@@ -74,6 +81,30 @@ services:
       timeout: 3s
       retries: 30
 
+  # A fake Microsoft 365. It signs in anyone who types an e-mail address, so it is never a production
+  # service.
+  microsoft-stub:
+    image: calbridge-microsoft-stub:local
+    build:
+      context: .
+      dockerfile: build/microsoft-stub/Containerfile
+    environment:
+      STUB_LISTEN_ADDR: ":8091"
+      STUB_CLIENT_ID: calbridge-local-microsoft
+      STUB_CLIENT_SECRET: calbridge-local-microsoft-secret
+      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/connect/microsoft/callback
+      # The Graph base as the API sees it. Links in answers start with it. `task dev` runs the API
+      # on the host and sets it to the address of the host.
+      STUB_GRAPH_URL: ${MICROSOFT_STUB_GRAPH_URL:-http://microsoft-stub:8091/v1.0}
+    read_only: true
+    ports:
+      - "127.0.0.1:${MICROSOFT_STUB_PORT:-8091}:8091"
+    healthcheck:
+      test: ["CMD", "/microsoft-stub", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   migrate:
     image: calbridge-api:local
     build: *api-build
@@ -109,6 +140,8 @@ services:
       migrate:
         condition: service_completed_successfully
       google-stub:
+        condition: service_healthy
+      microsoft-stub:
         condition: service_healthy
 
   app:

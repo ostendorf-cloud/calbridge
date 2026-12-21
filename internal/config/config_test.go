@@ -470,7 +470,7 @@ func TestMicrosoft(t *testing.T) {
 		},
 		{"bad auth address", map[string]string{"CALBRIDGE_MICROSOFT_AUTH_URL": "localhost:8091/authorize"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_AUTH_URL"},
 		{"bad login address", map[string]string{"CALBRIDGE_MICROSOFT_LOGIN_URL": "ftp://stub"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_LOGIN_URL"},
-		{"bad graph address", map[string]string{"CALBRIDGE_MICROSOFT_GRAPH_URL": "http://u:p@stub/v1.0"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_GRAPH_URL"},
+		{"bad graph address", map[string]string{"CALBRIDGE_MICROSOFT_GRAPH_URL": "stub/v1.0"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_GRAPH_URL"},
 		{"only id", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "id"}, config.Microsoft{}, "must be set together"},
 		{"only secret", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"}, config.Microsoft{}, "must be set together"},
 		{
