@@ -173,8 +173,6 @@ func (e *Engine) Pass(ctx context.Context, connectionID uuid.UUID) (Result, erro
 	if err != nil {
 		return res, e.fail(ctx, conn, err)
 	}
-	e.logger().InfoContext(ctx, "copies passed", "connection", conn.ID,
-		"created", res.Created, "updated", res.Updated, "deleted", res.Deleted)
 	return res, nil
 }
 

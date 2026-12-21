@@ -228,17 +228,18 @@ func (e *env) rows(t *testing.T, table string) int {
 }
 
 func (e *env) worker(interval time.Duration) *syncworker.Worker {
+	logger := slog.New(slog.NewJSONHandler(e.logs, nil))
 	engine := &syncengine.Engine{
 		Connections: &syncengine.PgConnections{Pool: e.api},
 		Providers: &syncengine.GrantProviders{
 			Credentials: e.store, Connectors: map[string]syncengine.Connector{"google": e.fake},
 		},
 		Store:  &syncengine.PgStore{Pool: e.api},
-		Logger: slog.New(slog.DiscardHandler),
+		Logger: logger,
 	}
 	return &syncworker.Worker{
 		Pool: e.api, Engine: engine, Interval: interval,
-		Logger: slog.New(slog.NewJSONHandler(e.logs, nil)),
+		Logger: logger,
 	}
 }
 
@@ -267,7 +268,8 @@ func TestTickPassesActiveConnectionsOnly(t *testing.T) {
 		t.Errorf("copies = %d, want 1", n)
 	}
 	logs := e.logs.String()
-	if !strings.Contains(logs, `"msg":"copies passed"`) || !strings.Contains(logs, `"created":1`) {
+	// The engine and the worker share the logger: one line for the pass, from the worker.
+	if n := strings.Count(logs, `"msg":"copies passed"`); n != 1 || !strings.Contains(logs, `"created":1`) {
 		t.Errorf("the log has no line of the pass:\n%s", logs)
 	}
 	if strings.Contains(logs, "Dinner with X") {
