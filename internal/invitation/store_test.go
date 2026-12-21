@@ -39,9 +39,20 @@ func (c *clock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
+// newService returns a service that runs as the API role, a pool of the owner of the tables for
+// fixtures and raw reads, which row-level security does not bind, and a clock.
 func newService(t *testing.T) (*invitation.Service, *pgxpool.Pool, *clock) {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	url := dbtest.NewMigrated(t)
+	owner := openPool(t, url)
+	api := openPool(t, dbtest.APIURL(url))
+	c := &clock{now: start}
+	return &invitation.Service{Pool: api, Now: c.Now}, owner, c
+}
+
+func openPool(t *testing.T, url string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatalf("parse URL: %v", err)
 	}
@@ -53,13 +64,12 @@ func newService(t *testing.T) (*invitation.Service, *pgxpool.Pool, *clock) {
 		t.Fatalf("open pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	c := &clock{now: start}
-	return &invitation.Service{Pool: pool, Now: c.Now}, pool, c
+	return pool
 }
 
 // redeem runs Redeem in a transaction, which it commits only on success.
-func redeem(ctx context.Context, svc *invitation.Service, pool *pgxpool.Pool, token, email string) (invitation.Redeemed, error) {
-	tx, err := pool.Begin(ctx)
+func redeem(ctx context.Context, svc *invitation.Service, token, email string) (invitation.Redeemed, error) {
+	tx, err := svc.Pool.Begin(ctx)
 	if err != nil {
 		return invitation.Redeemed{}, err
 	}
@@ -171,7 +181,7 @@ func TestRedeemSuccessCreatesAccountOrganizationAndMembership(t *testing.T) {
 	created := mustCreate(t, svc, "anna@example.org")
 	clk.Advance(time.Hour)
 
-	res, err := redeem(t.Context(), svc, pool, created.Token, "Anna@Example.org")
+	res, err := redeem(t.Context(), svc, created.Token, "Anna@Example.org")
 	if err != nil {
 		t.Fatalf("Redeem: %v", err)
 	}
@@ -212,7 +222,7 @@ func TestRedeemSuccessCreatesAccountOrganizationAndMembership(t *testing.T) {
 func TestRedeemFallsBackToTheEmailForTheName(t *testing.T) {
 	svc, pool, _ := newService(t)
 	created := mustCreate(t, svc, "anna@example.org")
-	tx, err := pool.Begin(t.Context())
+	tx, err := svc.Pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,9 +269,9 @@ func TestRedeemRefusals(t *testing.T) {
 			}
 			return c.Token, "a@example.org"
 		}, invitation.ErrInvalid},
-		{"used", func(t *testing.T, svc *invitation.Service, pool *pgxpool.Pool, _ *clock) (string, string) {
+		{"used", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
-			if _, err := redeem(t.Context(), svc, pool, c.Token, "a@example.org"); err != nil {
+			if _, err := redeem(t.Context(), svc, c.Token, "a@example.org"); err != nil {
 				t.Fatal(err)
 			}
 			return c.Token, "a@example.org"
@@ -285,7 +295,7 @@ func TestRedeemRefusals(t *testing.T) {
 			token, email := tt.setup(t, svc, pool, clk)
 			accountsBefore := count(t, pool, "accounts")
 
-			_, err := redeem(t.Context(), svc, pool, token, email)
+			_, err := redeem(t.Context(), svc, token, email)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("Redeem error = %v, want %v", err, tt.want)
 			}
@@ -307,7 +317,7 @@ func TestRedeemRefusals(t *testing.T) {
 func TestRedeemInARolledBackTransactionLeavesTheInvitationUnused(t *testing.T) {
 	svc, pool, _ := newService(t)
 	created := mustCreate(t, svc, "a@example.org")
-	tx, err := pool.Begin(t.Context())
+	tx, err := svc.Pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,15 +330,15 @@ func TestRedeemInARolledBackTransactionLeavesTheInvitationUnused(t *testing.T) {
 	if got := count(t, pool, "accounts"); got != 0 {
 		t.Errorf("accounts = %d after the rollback", got)
 	}
-	if _, err := redeem(t.Context(), svc, pool, created.Token, "a@example.org"); err != nil {
+	if _, err := redeem(t.Context(), svc, created.Token, "a@example.org"); err != nil {
 		t.Errorf("the invitation was not usable after the rollback: %v", err)
 	}
 }
 
 func TestRevokeOfAUsedInvitationIsRefused(t *testing.T) {
-	svc, pool, _ := newService(t)
+	svc, _, _ := newService(t)
 	created := mustCreate(t, svc, "a@example.org")
-	if _, err := redeem(t.Context(), svc, pool, created.Token, "a@example.org"); err != nil {
+	if _, err := redeem(t.Context(), svc, created.Token, "a@example.org"); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.Revoke(t.Context(), created.ID); !errors.Is(err, invitation.ErrUsed) {
@@ -349,7 +359,7 @@ func TestConcurrentRedeemCreatesOneAccount(t *testing.T) {
 		done.Add(1)
 		go func() {
 			defer done.Done()
-			tx, err := pool.Begin(t.Context())
+			tx, err := svc.Pool.Begin(t.Context())
 			if err != nil {
 				results <- err
 				ready.Done()
@@ -396,7 +406,7 @@ func TestConcurrentRedeemCreatesOneAccount(t *testing.T) {
 func TestOnePersonalOrganizationForEachAccount(t *testing.T) {
 	svc, pool, _ := newService(t)
 	created := mustCreate(t, svc, "a@example.org")
-	res, err := redeem(t.Context(), svc, pool, created.Token, "a@example.org")
+	res, err := redeem(t.Context(), svc, created.Token, "a@example.org")
 	if err != nil {
 		t.Fatal(err)
 	}

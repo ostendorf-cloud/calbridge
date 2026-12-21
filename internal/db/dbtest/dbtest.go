@@ -45,6 +45,9 @@ const (
 	// URLVariable names the PostgreSQL the tests use instead of Compose.
 	URLVariable = "CALBRIDGE_TEST_DATABASE_URL"
 
+	// APIRole is the role the API connects as. Its password is its name, for tests only.
+	APIRole = "calbridge_api"
+
 	skipMessage = "PostgreSQL needs Docker or Podman; CI runs this test"
 )
 
@@ -136,6 +139,17 @@ func New(t *testing.T) string {
 	return inst.url("")
 }
 
+// APIURL returns the URL of the same database for the role of the API: no owner, no BYPASSRLS.
+// New and NewMigrated return the URL of the owner.
+func APIURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		panic("dbtest: bad URL: " + err.Error())
+	}
+	u.User = url.UserPassword(APIRole, APIRole)
+	return u.String()
+}
+
 // NewMigrated returns the URL of a database with every migration applied. It
 // needs Run in TestMain.
 func NewMigrated(t *testing.T) string {
@@ -183,6 +197,10 @@ func start(ctx context.Context) (*instance, error) {
 		inst.stop(ctx)
 		return nil, err
 	}
+	if err := inst.createAPIRole(ctx); err != nil {
+		inst.stop(ctx)
+		return nil, err
+	}
 	return inst, nil
 }
 
@@ -202,7 +220,34 @@ func startExternal(ctx context.Context, raw string) (*instance, error) {
 	if err := waitReady(ctx, inst.url("")); err != nil {
 		return nil, err
 	}
+	if err := inst.createAPIRole(ctx); err != nil {
+		return nil, err
+	}
 	return inst, nil
+}
+
+// createAPIRole creates the role of the API if it is missing. Roles belong to the cluster, so
+// the migrations do not create it. The Compose instance has it from its init script already.
+// On an external server the role of the URL needs CREATEROLE.
+func (i *instance) createAPIRole(ctx context.Context) error {
+	conn, err := pgx.Connect(ctx, i.url(""))
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	const stmt = `DO $$
+BEGIN
+    -- Test binaries of several packages can start at once on one server.
+    PERFORM pg_advisory_xact_lock(hashtext('` + APIRole + `'));
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '` + APIRole + `') THEN
+        CREATE ROLE ` + APIRole + ` LOGIN PASSWORD '` + APIRole + `';
+    END IF;
+END
+$$`
+	if _, err := conn.Exec(ctx, stmt); err != nil {
+		return fmt.Errorf("create the role %s (an external server needs CREATEROLE for the role of %s): %w", APIRole, URLVariable, err)
+	}
+	return nil
 }
 
 func (i *instance) run(ctx context.Context, args ...string) ([]byte, error) {

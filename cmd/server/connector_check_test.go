@@ -28,9 +28,9 @@ func TestConnectorCheckNeedsTheSettings(t *testing.T) {
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_ID", "")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET", "")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET_FILE", "")
-	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_ID", "")
-	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET", "")
-	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET_FILE", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET", "")
+	t.Setenv("CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET_FILE", "")
 	tests := []struct {
 		name string
 		args []string
@@ -38,7 +38,7 @@ func TestConnectorCheckNeedsTheSettings(t *testing.T) {
 	}{
 		{"no settings", []string{"connector-check", "microsoft"}, "MICROSOFT_CLIENT_ID"},
 		{"no provider", []string{"connector-check"}, "needs a provider"},
-		{"google, no settings", []string{"connector-check", "google"}, "GOOGLE_CLIENT_ID"},
+		{"google, no settings", []string{"connector-check", "google"}, "GOOGLE_CALENDAR_CLIENT_ID"},
 		{"unknown provider", []string{"connector-check", "apple"}, "needs a provider: microsoft or google"},
 		{"google, bad flag", []string{"connector-check", "google", "--nope"}, "connector-check google takes --port"},
 		{"google, bad port", []string{"connector-check", "google", "--port", "70000"}, "--port"},
@@ -216,8 +216,8 @@ func listenLoopback(t *testing.T) (net.Listener, error) {
 }
 
 func TestNewCheckProviderUsesTheSettingsOfItsProvider(t *testing.T) {
-	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_ID", "gid")
-	t.Setenv("CALBRIDGE_GOOGLE_CLIENT_SECRET", "gsecret")
+	t.Setenv("CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID", "gid")
+	t.Setenv("CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET", "gsecret")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_ID", "mid")
 	t.Setenv("CALBRIDGE_MICROSOFT_CLIENT_SECRET", "msecret")
 

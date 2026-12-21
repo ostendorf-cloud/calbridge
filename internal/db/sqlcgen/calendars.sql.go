@@ -13,25 +13,7 @@ import (
 )
 
 const claimDueGrant = `-- name: ClaimDueGrant :one
-SELECT g.id, g.organization_id, g.connected_by_account_id, g.provider, g.provider_account_id, g.provider_email, g.scopes, g.credential_ciphertext, g.credential_nonce, g.credential_key_id, g.status, g.status_reason, g.created_at, g.updated_at FROM calendar_grants g
-WHERE g.status = 'ok'
-  AND g.provider = ANY($1::text[])
-  AND g.id <> ALL($2::uuid[])
-  AND (
-      NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
-      OR EXISTS (
-          SELECT 1 FROM calendars c
-          LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-          WHERE c.grant_id = g.id AND c.tracked AND (s.last_synced_at IS NULL OR s.last_synced_at <= $3::timestamptz)
-      )
-  )
-ORDER BY COALESCE((
-    SELECT min(s.last_synced_at) FROM calendars c
-    JOIN calendar_sync_state s ON s.calendar_id = c.id
-    WHERE c.grant_id = g.id AND c.tracked
-), '-infinity'::timestamptz), g.id
-LIMIT 1
-FOR UPDATE OF g SKIP LOCKED
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz)
 `
 
 type ClaimDueGrantParams struct {
@@ -41,8 +23,9 @@ type ClaimDueGrantParams struct {
 }
 
 // The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
-// or with a tracked calendar that was never read or last read before @due_before. The lock keeps
-// another replica away from it until the transaction ends.
+// or with a tracked calendar that was never read or last read before @due_before. The function
+// runs as the owner of the tables and locks the grant until the transaction ends. See the
+// migration.
 func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (CalendarGrant, error) {
 	row := q.db.QueryRow(ctx, claimDueGrant, arg.Providers, arg.Skip, arg.DueBefore)
 	var i CalendarGrant
@@ -65,28 +48,6 @@ func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (C
 	return i, err
 }
 
-const countCredentialsByKey = `-- name: CountCredentialsByKey :one
-SELECT count(*) FROM calendar_grants WHERE credential_key_id = $1::text
-`
-
-func (q *Queries) CountCredentialsByKey(ctx context.Context, keyID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countCredentialsByKey, keyID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countSyncTokensByKey = `-- name: CountSyncTokensByKey :one
-SELECT count(*) FROM calendar_sync_state WHERE sync_token_key_id = $1::text
-`
-
-func (q *Queries) CountSyncTokensByKey(ctx context.Context, keyID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countSyncTokensByKey, keyID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const findGrantByAccount = `-- name: FindGrantByAccount :one
 
 
@@ -102,10 +63,8 @@ type FindGrantByAccountParams struct {
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-// Every query here names an organization in its WHERE clause, except three: ClaimDueGrant, which
-// picks the next grant of any organization and returns its organization, and the two counts
-// of the operator, CountCredentialsByKey and CountSyncTokensByKey, which look across
-// organizations to tell whether a key is still in use.
+// Every query here names an organization in its WHERE clause, except ClaimDueGrant, which picks
+// the next grant of any organization and returns its organization.
 func (q *Queries) FindGrantByAccount(ctx context.Context, arg FindGrantByAccountParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, findGrantByAccount, arg.OrganizationID, arg.Provider, arg.ProviderAccountID)
 	var id uuid.UUID
@@ -188,8 +147,8 @@ type GrantIsDueParams struct {
 	OrganizationID uuid.UUID
 }
 
-// The same test as ClaimDueGrant, after the lock. Another replica may have read the grant between the
-// claim and the lock.
+// The same test as ClaimDueGrant, after the lock and with the organization set. Another replica may
+// have read the grant between the claim and the lock.
 func (q *Queries) GrantIsDue(ctx context.Context, arg GrantIsDueParams) (bool, error) {
 	row := q.db.QueryRow(ctx, grantIsDue, arg.DueBefore, arg.ID, arg.OrganizationID)
 	var due bool

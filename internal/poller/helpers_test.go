@@ -76,7 +76,10 @@ func ring(t *testing.T, current string, ids ...string) *secretbox.Keyring {
 }
 
 type env struct {
+	// Pool is the owner of the tables, for fixtures and checks. API is the restricted role the
+	// Store uses, so row-level security applies.
 	Pool  *pgxpool.Pool
+	API   *pgxpool.Pool
 	Store *calendar.Store
 	Clock *clock
 	Logs  *logBuffer
@@ -84,9 +87,9 @@ type env struct {
 	Acct  uuid.UUID
 }
 
-func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
+func openPool(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,9 +99,27 @@ func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	return pool
+}
+
+// sealedBy counts the credentials and the sync tokens a key seals, as the owner.
+func (e *env) sealedBy(t *testing.T, keyID string) (credentials, tokens int64) {
+	t.Helper()
+	if err := e.Pool.QueryRow(t.Context(),
+		`SELECT (SELECT count(*) FROM calendar_grants WHERE credential_key_id = $1),
+		        (SELECT count(*) FROM calendar_sync_state WHERE sync_token_key_id = $1)`, keyID).Scan(&credentials, &tokens); err != nil {
+		t.Fatal(err)
+	}
+	return credentials, tokens
+}
+
+func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
+	t.Helper()
+	url := dbtest.NewMigrated(t)
+	pool, api := openPool(t, url), openPool(t, dbtest.APIURL(url))
 	c := &clock{now: start}
-	e := &env{Pool: pool, Clock: c, Logs: &logBuffer{}, Org: uuid.New(), Acct: uuid.New()}
-	e.Store = &calendar.Store{Pool: pool, Keys: keys, Now: c.Now}
+	e := &env{Pool: pool, API: api, Clock: c, Logs: &logBuffer{}, Org: uuid.New(), Acct: uuid.New()}
+	e.Store = &calendar.Store{Pool: api, Keys: keys, Now: c.Now}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, e.Acct, start); err != nil {
 		t.Fatal(err)
 	}

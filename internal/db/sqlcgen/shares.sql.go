@@ -13,26 +13,19 @@ import (
 )
 
 const acceptShare = `-- name: AcceptShare :exec
-UPDATE shares
-SET state = 'accepted', to_organization_id = $1, accepted_by_account_id = $2,
-    accepted_at = $3::timestamptz, updated_at = $3::timestamptz
-WHERE id = $4 AND state = 'proposed'
+SELECT accept_share($1::uuid, $2::uuid, $3::timestamptz)
 `
 
 type AcceptShareParams struct {
-	OrganizationID *uuid.UUID
-	AccountID      *uuid.UUID
-	Now            time.Time
-	ID             uuid.UUID
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	Now       time.Time
 }
 
+// Accepts the offer for the organization of the transaction (app.organization_id), which the
+// function of migration 00004 reads itself. It changes the row only while it is an open offer.
 func (q *Queries) AcceptShare(ctx context.Context, arg AcceptShareParams) error {
-	_, err := q.db.Exec(ctx, acceptShare,
-		arg.OrganizationID,
-		arg.AccountID,
-		arg.Now,
-		arg.ID,
-	)
+	_, err := q.db.Exec(ctx, acceptShare, arg.ID, arg.AccountID, arg.Now)
 	return err
 }
 
@@ -210,8 +203,9 @@ type IsActiveMemberParams struct {
 
 // SPDX-License-Identifier: Elastic-2.0
 // Every query here names an organization in its WHERE clause, except the two of the accept path:
-// LockShareByTokenHash and AcceptShare. The token is the proof there, and AcceptShare changes the
-// row that the lock by token returned. The test TestEveryQueryNamesAnOrganization in
+// LockShareByTokenHash and AcceptShare. They go through the narrow security definer functions of
+// migration 00004, because row-level security hides the offer from the receiving side until it
+// accepts. The token is the proof there. The test TestEveryQueryNamesAnOrganization in
 // internal/share enforces it.
 // True when the account is an active member of the organization.
 func (q *Queries) IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error) {
@@ -293,9 +287,7 @@ func (q *Queries) LockOrganization(ctx context.Context, organizationID uuid.UUID
 
 const lockShareByTokenHash = `-- name: LockShareByTokenHash :one
 SELECT id, from_organization_id, to_organization_id, state, expires_at
-FROM shares
-WHERE token_hash = $1
-FOR UPDATE
+FROM lock_share_by_token_hash($1)
 `
 
 type LockShareByTokenHashRow struct {
@@ -306,8 +298,8 @@ type LockShareByTokenHashRow struct {
 	ExpiresAt          time.Time
 }
 
-// The one query without an organization. Accept reads an offer by its token, and the token is
-// the proof. It locks the row, so two acceptances of one token take turns.
+// Accept reads an offer by its token, and the token is the proof. The function of migration 00004
+// locks the row, so two acceptances of one token take turns.
 func (q *Queries) LockShareByTokenHash(ctx context.Context, tokenHash []byte) (LockShareByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, lockShareByTokenHash, tokenHash)
 	var i LockShareByTokenHashRow

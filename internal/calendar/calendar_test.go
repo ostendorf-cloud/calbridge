@@ -39,14 +39,17 @@ func oneKey(t *testing.T) *secretbox.Keyring {
 
 type person struct{ Account, Org uuid.UUID }
 
+// env has two pools: Pool is the owner of the tables, for fixtures and checks, and API is the
+// restricted role of the server, which the Store uses so that row-level security applies.
 type env struct {
 	Store *calendar.Store
 	Pool  *pgxpool.Pool
+	API   *pgxpool.Pool
 }
 
-func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
+func openPool(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +59,26 @@ func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return &env{Pool: pool, Store: &calendar.Store{Pool: pool, Keys: keys, Now: func() time.Time { return testNow }}}
+	return pool
+}
+
+// sealedBy counts the credentials and the sync tokens a key seals. It runs as the owner: the
+// restricted role sees one organization only.
+func (e *env) sealedBy(t *testing.T, keyID string) (credentials, tokens int64) {
+	t.Helper()
+	if err := e.Pool.QueryRow(t.Context(),
+		`SELECT (SELECT count(*) FROM calendar_grants WHERE credential_key_id = $1),
+		        (SELECT count(*) FROM calendar_sync_state WHERE sync_token_key_id = $1)`, keyID).Scan(&credentials, &tokens); err != nil {
+		t.Fatal(err)
+	}
+	return credentials, tokens
+}
+
+func newEnv(t *testing.T, keys *secretbox.Keyring) *env {
+	t.Helper()
+	url := dbtest.NewMigrated(t)
+	api := openPool(t, dbtest.APIURL(url))
+	return &env{Pool: openPool(t, url), API: api, Store: &calendar.Store{Pool: api, Keys: keys, Now: func() time.Time { return testNow }}}
 }
 
 func (e *env) person(t *testing.T) person {
@@ -274,10 +296,10 @@ func TestSaveCredentialSealsWithTheCurrentKey(t *testing.T) {
 	if err != nil || g.CredentialKeyID != "b" {
 		t.Errorf("grant = %+v, %v", g, err)
 	}
-	if credentials, tokens, err := e.Store.CountByKey(ctx, "a"); err != nil || credentials != 0 || tokens != 0 {
-		t.Errorf("CountByKey(a) = %d, %d, %v", credentials, tokens, err)
+	if credentials, tokens := e.sealedBy(t, "a"); credentials != 0 || tokens != 0 {
+		t.Errorf("key a seals %d, %d", credentials, tokens)
 	}
-	if credentials, _, err := e.Store.CountByKey(ctx, "b"); err != nil || credentials != 1 {
-		t.Errorf("CountByKey(b) = %d, %v", credentials, err)
+	if credentials, _ := e.sealedBy(t, "b"); credentials != 1 {
+		t.Errorf("key b seals %d credentials", credentials)
 	}
 }

@@ -164,7 +164,7 @@ func (s *Store) CreateGrant(ctx context.Context, org, account uuid.UUID, provide
 
 func (s *Store) createGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential) (uuid.UUID, error) {
 	var id uuid.UUID
-	err := db.InTx(ctx, s.Pool, func(q *sqlcgen.Queries) error {
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
 		now := s.now()
 		by := &account
 		existing, err := q.FindGrantByAccount(ctx, sqlcgen.FindGrantByAccountParams{
@@ -237,7 +237,12 @@ func grantOf(row sqlcgen.CalendarGrant) Grant {
 
 // GetGrant returns a grant of the organization. A grant of another organization is ErrNotFound.
 func (s *Store) GetGrant(ctx context.Context, org, id uuid.UUID) (Grant, error) {
-	row, err := sqlcgen.New(s.Pool).GetGrant(ctx, sqlcgen.GetGrantParams{ID: id, OrganizationID: org})
+	var row sqlcgen.CalendarGrant
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		var err error
+		row, err = q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: id, OrganizationID: org})
+		return err
+	})
 	if db.IsNoRows(err) {
 		return Grant{}, ErrNotFound
 	}
@@ -281,6 +286,11 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 			rollback()
 			return uuid.Nil, false, fmt.Errorf("claim a grant: %w", err)
 		}
+		// From here on the policies bind every statement to the organization of the grant.
+		if err := db.SetOrganization(ctx, tx, row.OrganizationID); err != nil {
+			rollback()
+			return row.ID, false, err
+		}
 		// Another replica may have read the grant between the claim and the lock.
 		due, err := q.GrantIsDue(ctx, sqlcgen.GrantIsDueParams{
 			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore,
@@ -302,19 +312,6 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 		}
 		return row.ID, true, nil
 	}
-}
-
-// CountByKey returns how many credentials and sync tokens a key still seals. A key can leave
-// the keyring when both are zero.
-func (s *Store) CountByKey(ctx context.Context, keyID string) (credentials, syncTokens int64, err error) {
-	q := sqlcgen.New(s.Pool)
-	if credentials, err = q.CountCredentialsByKey(ctx, keyID); err != nil {
-		return 0, 0, fmt.Errorf("count credentials: %w", err)
-	}
-	if syncTokens, err = q.CountSyncTokensByKey(ctx, keyID); err != nil {
-		return 0, 0, fmt.Errorf("count sync tokens: %w", err)
-	}
-	return credentials, syncTokens, nil
 }
 
 // Work is one claimed grant inside its transaction. It is the only way to read a credential.

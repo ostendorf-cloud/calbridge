@@ -4,8 +4,9 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits until the health
 check of the API image succeeds inside its container, until `/readyz` answers on the host,
 until the answers carry the security headers and until an invitation can be made with the
-command of the image. Then it stops everything and removes the volumes. It runs next to
-`task dev` and `task up`.
+command of the image, until the landing page and the docs site are healthy and until both of their
+languages answer 200 with a Content-Security-Policy header. Then it stops everything and removes
+the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -101,6 +102,38 @@ def api_problems(fetch: Fetch) -> list[str]:
     return problems
 
 
+# The pages of the two sites that must answer 200 with a policy. The landing page has a path for
+# each language. The docs site has no page below /en-US, because English is its default language
+# without a prefix, so its pages are the first page of Getting started in each language.
+SITE_PAGES = {
+    "landing": ("/en-US", "/de-DE"),
+    "docs": (
+        "/getting-started/what-calbridge-does",
+        "/de-DE/getting-started/what-calbridge-does",
+    ),
+}
+
+FetchSite = Callable[[str, str], tuple[int, dict[str, str], str]]
+
+
+def site_problems(fetch: FetchSite) -> list[str]:
+    """Loads the pages of both sites and returns what is wrong, empty when all is well."""
+    problems: list[str] = []
+    for site, paths in SITE_PAGES.items():
+        for path in paths:
+            try:
+                status, headers, _ = fetch(site, path)
+            except OSError as error:
+                problems.append(f"{site} {path}: {error}")
+                continue
+            lowered = {key.lower(): value for key, value in headers.items()}
+            if status != 200:
+                problems.append(f"{site} {path}: status {status}, want 200")
+            if "default-src" not in lowered.get("content-security-policy", ""):
+                problems.append(f"{site} {path}: no Content-Security-Policy header")
+    return problems
+
+
 def invite_problems(output: str) -> list[str]:
     """Checks what `invite create` printed: one line, the link, and nothing else."""
     lines = output.strip().splitlines()
@@ -117,6 +150,8 @@ class Steps:
     healthy: Callable[[], bool]
     ready: Callable[[], bool]
     invite: Callable[[], bool]
+    sites_healthy: Callable[[], bool]
+    sites: Callable[[], bool]
     logs: Callable[[], object]
     down: Callable[[], object]
 
@@ -143,7 +178,14 @@ def check_image(
             print("image_run: the invite command did not work", file=sys.stderr)
             steps.logs()
             return 1
-        print("image_run: the image is healthy and ready")
+        if (
+            not wait_until(steps.sites_healthy, timeout, interval, clock, sleep)
+            or not steps.sites()
+        ):
+            print("image_run: the landing page or the docs site did not work", file=sys.stderr)
+            steps.logs()
+            return 1
+        print("image_run: the images are healthy and ready")
         return 0
     finally:
         steps.down()
@@ -153,12 +195,17 @@ def real_steps(compose: str) -> Steps:
     """The steps against a real container engine, on free ports."""
     base = compose_command(compose, f"calbridge-image-run-{os.getpid()}")
     api_port = free_port()
+    landing_port = free_port()
+    docs_port = free_port()
+    site_ports = {"landing": landing_port, "docs": docs_port}
     env = {
         **os.environ,
         "API_PORT": str(api_port),
         "METRICS_PORT": str(free_port()),
         "POSTGRES_PORT": str(free_port()),
         "APP_PORT": "3000",
+        "LANDING_PORT": str(landing_port),
+        "DOCS_PORT": str(docs_port),
     }
 
     def run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
@@ -172,6 +219,27 @@ def real_steps(compose: str) -> Steps:
                 return r.status, dict(r.headers), r.read().decode()
         except urllib.error.HTTPError as error:
             return error.code, dict(error.headers), error.read().decode()
+
+    def fetch_site(site: str, path: str) -> tuple[int, dict[str, str], str]:
+        try:
+            with urllib.request.urlopen(  # noqa: S310
+                f"http://127.0.0.1:{site_ports[site]}{path}", timeout=3
+            ) as r:
+                return r.status, dict(r.headers), r.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, dict(error.headers), error.read().decode()
+
+    def sites_healthy() -> bool:
+        return all(
+            run(["exec", "-T", site, "/static-server", "healthcheck"]).returncode == 0
+            for site in site_ports
+        )
+
+    def sites() -> bool:
+        problems = site_problems(fetch_site)
+        for problem in problems:
+            print(f"image_run: {problem}", file=sys.stderr)
+        return not problems
 
     def ready() -> bool:
         problems = api_problems(fetch)
@@ -213,6 +281,8 @@ def real_steps(compose: str) -> Steps:
         ),
         ready=ready,
         invite=invite,
+        sites_healthy=sites_healthy,
+        sites=sites,
         logs=lambda: subprocess.run([*base, "logs"], check=False, env=env),
         down=lambda: subprocess.run([*base, "down", "--volumes"], check=False, env=env),
     )

@@ -62,8 +62,12 @@ type Config struct {
 	ListenAddr string
 	// MetricsAddr is the address of the metrics endpoint.
 	MetricsAddr string
-	// DatabaseURL is the connection string of PostgreSQL.
+	// DatabaseURL is the connection string of PostgreSQL for the API. Its role has no
+	// BYPASSRLS and owns no table, so row-level security binds it.
 	DatabaseURL Secret
+	// MigrationDatabaseURL is the connection string of the owner of the tables. Only `migrate`
+	// uses it. It is optional for every other command.
+	MigrationDatabaseURL Secret
 	// DatabaseWait is how long a command waits for the database at start.
 	DatabaseWait time.Duration
 	// AllowedOrigins are the origins of the web app, for example https://app.example.com.
@@ -87,9 +91,13 @@ type Config struct {
 	// Microsoft holds the settings of the Microsoft 365 connector. The zero value means
 	// the connector is off.
 	Microsoft Microsoft
-	// Google holds the settings of the Google calendar connector. The zero value means
-	// the connector is off.
+	// Google holds the settings of the sign-in with Google. The zero value means the
+	// sign-in is off.
 	Google Google
+	// GoogleCalendar holds the settings of the Google calendar connector. The zero value means
+	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
+	// only signs in needs no encryption keys.
+	GoogleCalendar GoogleCalendar
 	// Encryption holds the keys that seal credentials and sync tokens.
 	Encryption Encryption
 	// SyncInterval is how often the poller reads every tracked calendar.
@@ -143,14 +151,25 @@ type Microsoft struct {
 // Enabled reports whether the connector is configured.
 func (m Microsoft) Enabled() bool { return m.ClientID != "" }
 
-// Google holds the settings of the Google calendar connector.
+// Google holds the settings of the sign-in with Google. The redirect address is not a
+// setting: it is APIURL plus /v1/auth/google/callback.
 type Google struct {
 	ClientID     string
 	ClientSecret Secret
 }
 
-// Enabled reports whether the connector is configured.
+// Enabled reports whether the sign-in with Google is configured.
 func (g Google) Enabled() bool { return g.ClientID != "" }
+
+// GoogleCalendar holds the settings of the Google calendar connector. The redirect address is
+// APIURL plus /v1/connect/google/callback.
+type GoogleCalendar struct {
+	ClientID     string
+	ClientSecret Secret
+}
+
+// Enabled reports whether the connector is configured.
+func (g GoogleCalendar) Enabled() bool { return g.ClientID != "" }
 
 // Keys are encryption keys by ID. They never show themselves in a log line or a printed value.
 type Keys map[string][]byte
@@ -183,6 +202,8 @@ func Load(lookup Lookup) (Config, error) {
 		ListenAddr:  r.value("LISTEN_ADDR", ":8080"),
 		MetricsAddr: r.value("METRICS_ADDR", ":9090"),
 		DatabaseURL: Secret(r.secret("DATABASE_URL")),
+
+		MigrationDatabaseURL: Secret(r.secret("MIGRATION_DATABASE_URL")),
 	}
 
 	r.checkAddr("LISTEN_ADDR", cfg.ListenAddr)
@@ -196,6 +217,12 @@ func Load(lookup Lookup) (Config, error) {
 	} else if _, err := pgx.ParseConfig(dsn); err != nil {
 		// The error of the parser is dropped: it can quote the string.
 		r.fail("DATABASE_URL", errors.New("is not a valid PostgreSQL connection string"))
+	}
+
+	if dsn := cfg.MigrationDatabaseURL.Reveal(); dsn != "" {
+		if _, err := pgx.ParseConfig(dsn); err != nil {
+			r.fail("MIGRATION_DATABASE_URL", errors.New("is not a valid PostgreSQL connection string"))
+		}
 	}
 
 	origins, err := parseOrigins(splitList(r.value("ALLOWED_ORIGINS", "")))
@@ -215,6 +242,7 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.Microsoft = r.microsoft()
 	cfg.Google = r.google()
+	cfg.GoogleCalendar = r.googleCalendar()
 	cfg.Encryption = r.encryption()
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
 
@@ -275,19 +303,27 @@ func LoadMicrosoft(lookup Lookup) (Microsoft, error) {
 	return m, nil
 }
 
-// LoadGoogle reads the settings of the Google connector alone, for commands that need no
-// database. Unlike Load it fails when the connector is not configured.
-func LoadGoogle(lookup Lookup) (Google, error) {
+// LoadGoogleCalendar reads the settings of the Google calendar connector alone, for commands
+// that need no database. Unlike Load it fails when the connector is not configured.
+func LoadGoogleCalendar(lookup Lookup) (GoogleCalendar, error) {
 	r := reader{lookup: lookup}
-	g := r.google()
+	g := r.googleCalendar()
 	if !g.Enabled() && len(r.errs) == 0 {
-		r.fail("GOOGLE_CLIENT_ID", errors.New("is required"))
-		r.fail("GOOGLE_CLIENT_SECRET", errors.New("is required"))
+		r.fail("GOOGLE_CALENDAR_CLIENT_ID", errors.New("is required"))
+		r.fail("GOOGLE_CALENDAR_CLIENT_SECRET", errors.New("is required"))
 	}
 	if err := errors.Join(r.errs...); err != nil {
-		return Google{}, fmt.Errorf("invalid configuration: %w", err)
+		return GoogleCalendar{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return g, nil
+}
+
+// ValidateMigrate checks the setting only `migrate` needs: the URL of the owner of the tables.
+func (c Config) ValidateMigrate() error {
+	if c.MigrationDatabaseURL.Reveal() == "" {
+		return fmt.Errorf("invalid configuration: %sMIGRATION_DATABASE_URL: is required", Prefix)
+	}
+	return nil
 }
 
 // ValidateServe checks the settings only the API needs.
@@ -299,9 +335,17 @@ func (c Config) ValidateServe() error {
 	if len(c.AllowedHosts) == 0 {
 		errs = append(errs, fmt.Errorf("%sALLOWED_HOSTS: at least one host is required", Prefix))
 	}
+	if c.Google.Enabled() {
+		if c.AppURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPP_URL: is required when the sign-in with Google is on", Prefix))
+		}
+		if c.APIURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Google is on", Prefix))
+		}
+	}
 	// A connector stores credentials, so it needs keys. Keys that are set have to be usable even
 	// when no connector is on, so a wrong ID shows at the start and not with the first grant.
-	if c.Google.Enabled() || c.Microsoft.Enabled() || len(c.Encryption.Keys) > 0 || c.Encryption.KeyID != "" {
+	if c.GoogleCalendar.Enabled() || c.Microsoft.Enabled() || len(c.Encryption.Keys) > 0 || c.Encryption.KeyID != "" {
 		switch {
 		case len(c.Encryption.Keys) == 0:
 			errs = append(errs, fmt.Errorf("%sENCRYPTION_KEYS: is required when a calendar connector is configured", Prefix))
@@ -319,7 +363,7 @@ func (c Config) ValidateServe() error {
 	return nil
 }
 
-// google reads the two settings of the connector. They are optional together.
+// google reads the two settings of the sign-in with Google. They are optional together.
 func (r *reader) google() Google {
 	g := Google{
 		ClientID:     r.value("GOOGLE_CLIENT_ID", ""),
@@ -331,12 +375,23 @@ func (r *reader) google() Google {
 	return g
 }
 
+// googleCalendar reads the two settings of the connector. They are optional together.
+func (r *reader) googleCalendar() GoogleCalendar {
+	g := GoogleCalendar{
+		ClientID:     r.value("GOOGLE_CALENDAR_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("GOOGLE_CALENDAR_CLIENT_SECRET")),
+	}
+	if (g.ClientID == "") != (g.ClientSecret == "") {
+		r.fail("GOOGLE_CALENDAR_CLIENT_ID", errors.New("and GOOGLE_CALENDAR_CLIENT_SECRET must be set together"))
+	}
+	return g
+}
+
 // encryption reads the keys and the current key ID. Whether they are needed is a question of
 // ValidateServe. The error of the parser names the entry and never a key.
 func (r *reader) encryption() Encryption {
 	e := Encryption{KeyID: r.value("ENCRYPTION_KEY_ID", "")}
-	text := r.secret("ENCRYPTION_KEYS")
-	keys, err := secretbox.ParseKeys(text)
+	keys, err := secretbox.ParseKeys(r.secret("ENCRYPTION_KEYS"))
 	if err != nil {
 		r.fail("ENCRYPTION_KEYS", err)
 		return e

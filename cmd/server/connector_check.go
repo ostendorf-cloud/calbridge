@@ -65,7 +65,7 @@ func runConnectorCheck(ctx context.Context, stdout io.Writer, args []string) err
 // command checks a connector, so one that is off is an error.
 func newCheckProvider(name, redirect string) (checkProvider, error) {
 	if name == "google" {
-		cfg, err := config.LoadGoogle(os.LookupEnv)
+		cfg, err := config.LoadGoogleCalendar(os.LookupEnv)
 		if err != nil {
 			return nil, err
 		}

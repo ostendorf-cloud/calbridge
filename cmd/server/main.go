@@ -126,7 +126,10 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 
 	switch command {
 	case "migrate":
-		return db.Migrate(ctx, cfg.DatabaseURL.Reveal(), logger, wait)
+		if err := cfg.ValidateMigrate(); err != nil {
+			return err
+		}
+		return db.Migrate(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
 	case "invite":
 		pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
 		if err != nil {

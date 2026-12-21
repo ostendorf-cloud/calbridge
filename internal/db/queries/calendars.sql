@@ -1,9 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
--- Every query here names an organization in its WHERE clause, except three: ClaimDueGrant, which
--- picks the next grant of any organization and returns its organization, and the two counts
--- of the operator, CountCredentialsByKey and CountSyncTokensByKey, which look across
--- organizations to tell whether a key is still in use.
+-- Every query here names an organization in its WHERE clause, except ClaimDueGrant, which picks
+-- the next grant of any organization and returns its organization.
 
 -- name: FindGrantByAccount :one
 SELECT id FROM calendar_grants
@@ -32,31 +30,14 @@ WHERE id = @id AND organization_id = @organization_id;
 SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization_id;
 
 -- The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
--- or with a tracked calendar that was never read or last read before @due_before. The lock keeps
--- another replica away from it until the transaction ends.
+-- or with a tracked calendar that was never read or last read before @due_before. The function
+-- runs as the owner of the tables and locks the grant until the transaction ends. See the
+-- migration.
 -- name: ClaimDueGrant :one
-SELECT g.* FROM calendar_grants g
-WHERE g.status = 'ok'
-  AND g.provider = ANY(@providers::text[])
-  AND g.id <> ALL(@skip::uuid[])
-  AND (
-      NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
-      OR EXISTS (
-          SELECT 1 FROM calendars c
-          LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-          WHERE c.grant_id = g.id AND c.tracked AND (s.last_synced_at IS NULL OR s.last_synced_at <= @due_before::timestamptz)
-      )
-  )
-ORDER BY COALESCE((
-    SELECT min(s.last_synced_at) FROM calendars c
-    JOIN calendar_sync_state s ON s.calendar_id = c.id
-    WHERE c.grant_id = g.id AND c.tracked
-), '-infinity'::timestamptz), g.id
-LIMIT 1
-FOR UPDATE OF g SKIP LOCKED;
+SELECT * FROM claim_due_grant(@providers::text[], @skip::uuid[], @due_before::timestamptz);
 
--- The same test as ClaimDueGrant, after the lock. Another replica may have read the grant between the
--- claim and the lock.
+-- The same test as ClaimDueGrant, after the lock and with the organization set. Another replica may
+-- have read the grant between the claim and the lock.
 -- name: GrantIsDue :one
 SELECT (g.status = 'ok' AND (
     NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
@@ -128,9 +109,3 @@ WHERE calendar_sync_state.organization_id = EXCLUDED.organization_id;
 
 -- name: GetSyncState :one
 SELECT * FROM calendar_sync_state WHERE calendar_id = @calendar_id AND organization_id = @organization_id;
-
--- name: CountCredentialsByKey :one
-SELECT count(*) FROM calendar_grants WHERE credential_key_id = @key_id::text;
-
--- name: CountSyncTokensByKey :one
-SELECT count(*) FROM calendar_sync_state WHERE sync_token_key_id = @key_id::text;

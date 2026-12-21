@@ -213,7 +213,7 @@ func TestReaderReauthorizeTwiceNeedsAttention(t *testing.T) {
 
 func TestUnreadableCredentialDoesNotStopTheRound(t *testing.T) {
 	e := newEnv(t, ring(t, "b", "b"))
-	old := &calendar.Store{Pool: e.Pool, Keys: ring(t, "a", "a"), Now: e.Clock.Now}
+	old := &calendar.Store{Pool: e.API, Keys: ring(t, "a", "a"), Now: e.Clock.Now}
 	lost := e.grant(t, old, "google", "lost", "token-lost")
 	kept := e.grant(t, e.Store, "google", "kept", "token-kept")
 	f := newFake()
@@ -241,14 +241,14 @@ func TestUnreadableCredentialDoesNotStopTheRound(t *testing.T) {
 func TestRotationMovesTheCredentialAndTheToken(t *testing.T) {
 	both := ring(t, "b", "a", "b")
 	e := newEnv(t, both)
-	oldStore := &calendar.Store{Pool: e.Pool, Keys: ring(t, "a", "a"), Now: e.Clock.Now}
+	oldStore := &calendar.Store{Pool: e.API, Keys: ring(t, "a", "a"), Now: e.Clock.Now}
 	// The old ring has key a as its first key, like the new ring: same bytes.
 	if k := both.Current(); k != "b" {
 		t.Fatalf("current = %q", k)
 	}
 	grant := e.grant(t, oldStore, "google", "sub-1", "access-1")
-	if c, s, err := e.Store.CountByKey(t.Context(), "a"); err != nil || c != 1 || s != 0 {
-		t.Fatalf("before: credentials %d, tokens %d, %v", c, s, err)
+	if c, s := e.sealedBy(t, "a"); c != 1 || s != 0 {
+		t.Fatalf("before: credentials %d, tokens %d", c, s)
 	}
 
 	e.poller(providers(newFake())).Tick(t.Context())
@@ -257,11 +257,11 @@ func TestRotationMovesTheCredentialAndTheToken(t *testing.T) {
 	if err != nil || got.CredentialKeyID != "b" {
 		t.Fatalf("grant = %+v, %v", got, err)
 	}
-	if c, s, err := e.Store.CountByKey(t.Context(), "a"); err != nil || c != 0 || s != 0 {
-		t.Errorf("key a still seals %d credentials and %d tokens, %v", c, s, err)
+	if c, s := e.sealedBy(t, "a"); c != 0 || s != 0 {
+		t.Errorf("key a still seals %d credentials and %d tokens", c, s)
 	}
-	if c, s, err := e.Store.CountByKey(t.Context(), "b"); err != nil || c != 1 || s != 1 {
-		t.Errorf("key b seals %d credentials and %d tokens, %v", c, s, err)
+	if c, s := e.sealedBy(t, "b"); c != 1 || s != 1 {
+		t.Errorf("key b seals %d credentials and %d tokens", c, s)
 	}
 }
 

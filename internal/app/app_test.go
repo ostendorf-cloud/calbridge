@@ -31,7 +31,7 @@ func keys() config.Encryption {
 func TestPollerFollowsTheConnectors(t *testing.T) {
 	t.Parallel()
 
-	google := config.Google{ClientID: "id", ClientSecret: "s"}
+	google := config.GoogleCalendar{ClientID: "id", ClientSecret: "s"}
 	microsoft := config.Microsoft{ClientID: "id", ClientSecret: "s", Tenant: "common"}
 	tests := []struct {
 		name    string
@@ -41,10 +41,10 @@ func TestPollerFollowsTheConnectors(t *testing.T) {
 		wantErr bool
 	}{
 		{"no connector", config.Config{Encryption: keys()}, true, nil, false},
-		{"google", config.Config{Google: google, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google"}, false},
-		{"both", config.Config{Google: google, Microsoft: microsoft, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google", "microsoft"}, false},
-		{"no database", config.Config{Google: google, Encryption: keys()}, false, nil, false},
-		{"current key missing", config.Config{Google: google, Encryption: config.Encryption{KeyID: "z", Keys: keys().Keys}}, true, nil, true},
+		{"google", config.Config{GoogleCalendar: google, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google"}, false},
+		{"both", config.Config{GoogleCalendar: google, Microsoft: microsoft, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google", "microsoft"}, false},
+		{"no database", config.Config{GoogleCalendar: google, Encryption: keys()}, false, nil, false},
+		{"current key missing", config.Config{GoogleCalendar: google, Encryption: config.Encryption{KeyID: "z", Keys: keys().Keys}}, true, nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -21,19 +21,21 @@ Accounts are by invitation. The data model separates every account's data from t
 
 ## 🚧 Status
 
-Base only. This version holds:
+Base only, with the two public sites. This version holds:
 
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
-- the invitation model and the operator command that creates, lists and revokes invitations.
+- the invitation model and the operator command that creates, lists and revokes invitations,
+- the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
+- the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 
 - the Google calendar connector, which reads with the read-only scope: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
 - the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
 - the poller in `serve`, which reads every tracked calendar on an interval (`CALBRIDGE_SYNC_INTERVAL`, 5 minutes by default) and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
 
-Not there yet: the connect endpoints that create a grant from a browser sign-in, push notifications, writing events, sign-in and the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: the connect endpoints that create a grant from a browser, push notifications, writing events and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -46,6 +48,15 @@ task up       # the built image through Compose
 task check    # every check
 ```
 
+The sites need Node and pnpm, which mise installs too. Run `task install:web` once, then:
+
+```sh
+task dev:landing   # the landing page with reload, http://127.0.0.1:3200/en-US
+task dev:docs      # the documentation with reload, http://127.0.0.1:3100
+```
+
+`task up` builds both sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
+
 The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
 
 ### Create an invitation
@@ -53,11 +64,13 @@ The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, o
 Invitations are links the operator hands over. Only the hash of the token is stored, and the link is printed once.
 
 ```sh
-CALBRIDGE_DATABASE_URL=... CALBRIDGE_APP_URL=http://localhost:3000 \
+CALBRIDGE_DATABASE_URL=postgres://calbridge_api:... CALBRIDGE_APP_URL=http://localhost:3000 \
   go run ./cmd/server invite create --email anna@example.org --note "for Anna"
 docker compose exec api /calbridge-server invite list
 docker compose exec api /calbridge-server invite revoke <id>
 ```
+
+The API and the migrations use two URLs and two roles. `CALBRIDGE_DATABASE_URL` is the URL of the role `calbridge_api`, which owns no table and has no `BYPASSRLS`, so the row-level security policies bind it. `CALBRIDGE_MIGRATION_DATABASE_URL` is the URL of the owner of the tables and only `migrate` reads it. The operator creates `calbridge_api` before the first migration. The migrations grant it its rights.
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
 
@@ -75,12 +88,22 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 
 `--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
 
-### Register the Google app and check the connector
+### Register the Google app
+
+1. In the Google Cloud console, create an OAuth client of type "Web application".
+2. Add the redirect `<CALBRIDGE_API_URL>/v1/auth/google/callback`.
+3. Use the scopes `openid email profile`.
+4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Both or neither. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Google routes answer `404`.
+5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are `invitation_invalid`, `invitation_email_mismatch`, `email_in_use`, `not_registered` and `signin_failed`.
+
+An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
+
+### Register the Google calendar app and check the connector
 
 1. In the Google Cloud console, create a project and enable the Google Calendar API.
 2. Set up the OAuth consent screen. Add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar.readonly`. calbridge asks for nothing else and never writes to a calendar.
-3. Create an OAuth client of the type "Web application". Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
-4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. A connector also needs the encryption keys below.
+3. Create an OAuth client of the type "Web application". It can be the client of the sign-in or another one, but the settings are separate, so a server that only signs in needs no encryption keys. Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
+4. Set `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID` and `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`. A connector also needs the encryption keys below.
 5. Run the check. It prints an address, you sign in, and it prints the account, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
 
 ```sh
@@ -107,7 +130,7 @@ To rotate a key:
 1. Create a new key and add it to `CALBRIDGE_ENCRYPTION_KEYS`. Keep the old one.
 2. Set `CALBRIDGE_ENCRYPTION_KEY_ID` to the new ID and restart the server.
 3. Wait for the poller. It seals each sync token again with every pass and moves a credential to the current key.
-4. Check that the old key seals nothing, and then remove it:
+4. Check that the old key seals nothing, and then remove it. Run the query as the owner of the tables (the migration role): the role of the API sees one organization only, so it counts too few.
 
 ```sql
 SELECT (SELECT count(*) FROM calendar_grants WHERE credential_key_id = 'old') AS credentials,

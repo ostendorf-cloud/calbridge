@@ -74,7 +74,69 @@ CREATE TABLE calendar_sync_state (
 
 CREATE INDEX calendar_sync_state_organization_idx ON calendar_sync_state (organization_id);
 
+-- Row-level security, as for every table with an organization_id (decision 0001). The API sets
+-- app.organization_id for each transaction.
+ALTER TABLE calendar_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE calendars ENABLE ROW LEVEL SECURITY;
+ALTER TABLE calendar_sync_state ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY calendar_grants_isolation ON calendar_grants
+    FOR ALL
+    USING (organization_id = app_organization_id())
+    WITH CHECK (organization_id = app_organization_id());
+CREATE POLICY calendars_isolation ON calendars
+    FOR ALL
+    USING (organization_id = app_organization_id())
+    WITH CHECK (organization_id = app_organization_id());
+CREATE POLICY calendar_sync_state_isolation ON calendar_sync_state
+    FOR ALL
+    USING (organization_id = app_organization_id())
+    WITH CHECK (organization_id = app_organization_id());
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON calendar_grants, calendars, calendar_sync_state TO calbridge_api;
+
+-- The poller picks the next grant of any organization, before it has an acting organization. So
+-- this one narrow function runs as the owner, like the lookup of an offer by its token. It locks
+-- the grant it returns until the end of the caller's transaction, and another replica skips it.
+-- The caller then sets app.organization_id to the organization of the grant, and every later
+-- statement is bound by the policies.
+-- +goose StatementBegin
+CREATE FUNCTION claim_due_grant(p_providers text[], p_skip uuid[], p_due_before timestamptz)
+RETURNS SETOF calendar_grants
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $$
+SELECT g.*
+FROM calendar_grants g
+WHERE g.status = 'ok'
+  AND g.provider = ANY(p_providers)
+  AND g.id <> ALL(p_skip)
+  AND (
+      NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
+      OR EXISTS (
+          SELECT 1 FROM calendars c
+          LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
+          WHERE c.grant_id = g.id AND c.tracked AND (s.last_synced_at IS NULL OR s.last_synced_at <= p_due_before)
+      )
+  )
+ORDER BY COALESCE((
+    SELECT min(s.last_synced_at) FROM calendars c
+    JOIN calendar_sync_state s ON s.calendar_id = c.id
+    WHERE c.grant_id = g.id AND c.tracked
+), '-infinity'::timestamptz), g.id
+LIMIT 1
+FOR UPDATE OF g SKIP LOCKED
+$$;
+-- +goose StatementEnd
+
+REVOKE EXECUTE ON FUNCTION claim_due_grant(text[], uuid[], timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION claim_due_grant(text[], uuid[], timestamptz) TO calbridge_api;
+
 -- +goose Down
+REVOKE EXECUTE ON FUNCTION claim_due_grant(text[], uuid[], timestamptz) FROM calbridge_api;
+DROP FUNCTION claim_due_grant(text[], uuid[], timestamptz);
+REVOKE ALL ON calendar_grants, calendars, calendar_sync_state FROM calbridge_api;
 DROP TABLE calendar_sync_state;
 DROP TABLE calendars;
 DROP TABLE calendar_grants;

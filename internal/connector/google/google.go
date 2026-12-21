@@ -63,7 +63,7 @@ var (
 )
 
 // New returns a Provider for the settings. redirectURL is where Google sends the person back.
-func New(cfg config.Google, redirectURL string) *Provider {
+func New(cfg config.GoogleCalendar, redirectURL string) *Provider {
 	return &Provider{
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
