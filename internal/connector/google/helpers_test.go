@@ -36,6 +36,7 @@ func newFake(t *testing.T, handler http.HandlerFunc) *fake {
 		RedirectURL:  "http://localhost:8765/callback",
 		AuthURL:      f.srv.URL + "/auth",
 		TokenURL:     f.srv.URL + "/token",
+		RevokeURL:    f.srv.URL + "/revoke",
 		UserinfoURL:  f.srv.URL + "/userinfo",
 		CalendarURL:  f.srv.URL + "/calendar/v3",
 		HTTP:         f.srv.Client(),

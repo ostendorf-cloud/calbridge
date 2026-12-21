@@ -26,6 +26,7 @@ import (
 const (
 	DefaultAuthURL     = "https://accounts.google.com/o/oauth2/v2/auth"
 	DefaultTokenURL    = "https://oauth2.googleapis.com/token" //nolint:gosec // An address, not a credential.
+	DefaultRevokeURL   = "https://oauth2.googleapis.com/revoke"
 	DefaultUserinfoURL = "https://openidconnect.googleapis.com/v1/userinfo"
 	DefaultCalendarURL = "https://www.googleapis.com/calendar/v3"
 )
@@ -61,10 +62,11 @@ type Provider struct {
 	ClientSecret config.Secret
 	// RedirectURL is where Google sends the person after the sign-in.
 	RedirectURL string
-	// AuthURL, TokenURL, UserinfoURL and CalendarURL are the addresses of the services. Tests
+	// AuthURL, TokenURL, RevokeURL, UserinfoURL and CalendarURL are the addresses of the services. Tests
 	// point them at a fake server.
 	AuthURL     string
 	TokenURL    string
+	RevokeURL   string
 	UserinfoURL string
 	CalendarURL string
 	// HTTP is the client for every call. It needs a timeout.
@@ -80,6 +82,7 @@ type Provider struct {
 var (
 	_ connector.Authorizer = (*Provider)(nil)
 	_ connector.Reader     = (*Provider)(nil)
+	_ connector.Revoker    = (*Provider)(nil)
 )
 
 // New returns a Provider for the settings. redirectURL is where Google sends the person back.
@@ -90,6 +93,7 @@ func New(cfg config.GoogleCalendar, redirectURL string) *Provider {
 		RedirectURL:  redirectURL,
 		AuthURL:      DefaultAuthURL,
 		TokenURL:     DefaultTokenURL,
+		RevokeURL:    DefaultRevokeURL,
 		UserinfoURL:  DefaultUserinfoURL,
 		CalendarURL:  DefaultCalendarURL,
 		HTTP:         &http.Client{Timeout: 30 * time.Second},
