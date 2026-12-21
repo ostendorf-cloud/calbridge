@@ -18,7 +18,10 @@ export function useMutations() {
   const offerShare = useMutation({
     mutation: async (input: Schemas['CreateShareRequest']) =>
       body(await $api.POST('/v1/shares', { body: input })),
-    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+    onSettled: () => {
+      void cache.invalidateQueries({ key: ['shares'] })
+      void cache.invalidateQueries({ key: ['audit-entries'] })
+    },
   })
 
   const changeLevel = useMutation({
@@ -29,19 +32,28 @@ export function useMutations() {
           body: { level: input.level },
         }),
       ),
-    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+    onSettled: () => {
+      void cache.invalidateQueries({ key: ['shares'] })
+      void cache.invalidateQueries({ key: ['audit-entries'] })
+    },
   })
 
   const endShare = useMutation({
     mutation: async (id: string) => {
       await $api.POST('/v1/shares/{id}/end', { params: { path: { id } } })
     },
-    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+    onSettled: () => {
+      void cache.invalidateQueries({ key: ['shares'] })
+      void cache.invalidateQueries({ key: ['audit-entries'] })
+    },
   })
 
   const acceptShare = useMutation({
     mutation: async (token: string) => body(await $api.POST('/v1/shares/accept', { body: { token } })),
-    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+    onSettled: () => {
+      void cache.invalidateQueries({ key: ['shares'] })
+      void cache.invalidateQueries({ key: ['audit-entries'] })
+    },
   })
 
   const setTracked = useMutation({

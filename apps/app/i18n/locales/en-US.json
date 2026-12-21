@@ -177,7 +177,10 @@
       "identity_in_use": "This identity belongs to another account already.",
       "signin_failed": "The sign-in did not work. Try again.",
       "unknown": "The link did not work. Try again."
-    }
+    },
+    "activity": "Activity",
+    "activityText": "What happened with your shares and sign-in methods, the newest first.",
+    "activityEmpty": "No activity yet."
   },
   "errors": {
     "network": "The server did not answer. Check your connection and try again.",
@@ -379,5 +382,39 @@
     "hint": "From 5 minutes to 24 hours.",
     "changed": "calbridge now reads {email} every {interval}.",
     "seconds": "{n} second | {n} seconds"
+  },
+  "audit": {
+    "someone": "someone",
+    "action": {
+      "share_offered": {
+        "you": "You offered to share calendars with {name}.",
+        "other": "{name} offered to share calendars with you."
+      },
+      "share_accepted": {
+        "you": "You accepted the share with {name}.",
+        "other": "{name} accepted the share."
+      },
+      "share_level_changed": {
+        "you": "You changed how much the share with {name} shows.",
+        "other": "{name} changed how much the share shows."
+      },
+      "share_ended": {
+        "you": "You ended the share with {name}.",
+        "other": "{name} ended the share."
+      },
+      "share_expired": {
+        "you": "The offer to {name} expired.",
+        "other": "The offer from {name} expired."
+      },
+      "identity_added": {
+        "you": "You added a sign-in method.",
+        "other": "A sign-in method was added."
+      },
+      "identity_removed": {
+        "you": "You removed a sign-in method.",
+        "other": "A sign-in method was removed."
+      },
+      "other": "Something else happened."
+    }
   }
 }

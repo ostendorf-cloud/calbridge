@@ -174,3 +174,38 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
     },
   ]
 }
+
+const entry = (
+  n: number,
+  action: string,
+  minutesAgo: number,
+  by_you: boolean,
+  other_name: string,
+  subject_type = 'share',
+): Schemas['AuditEntry'] => ({
+  id: id(500 + n),
+  action,
+  subject_type,
+  subject_id: id(600 + n),
+  at: new Date(Date.UTC(2026, 11, 20, 12, 0) - minutesAgo * 60_000).toISOString(),
+  by_you,
+  other_name,
+})
+
+/** One entry of each known action and one the app does not know, the newest first. 60 entries make a second page. */
+export function makeAuditEntries(): Schemas['AuditEntry'][] {
+  const first = [
+    entry(1, 'share.ended', 1, false, 'Ben Beispiel'),
+    entry(2, 'share.level_changed', 2, true, 'Ben Beispiel'),
+    entry(3, 'share.accepted', 3, false, 'Ben Beispiel'),
+    entry(4, 'share.offered', 4, true, ''),
+    entry(5, 'share.expired', 5, true, 'Carl Dritter'),
+    entry(6, 'identity.removed', 6, true, '', 'identity'),
+    entry(7, 'identity.added', 7, true, '', 'identity'),
+    entry(8, 'share.paused', 8, true, 'Ben Beispiel'),
+  ]
+  const rest = Array.from({ length: 52 }, (_, i) =>
+    entry(9 + i, 'identity.added', 9 + i, true, '', 'identity'),
+  )
+  return [...first, ...rest]
+}

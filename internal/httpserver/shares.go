@@ -80,6 +80,13 @@ func shareOf(s share.Share) gen.Share {
 	return out
 }
 
+func auditEntryOf(e share.AuditEntry, account uuid.UUID) gen.AuditEntry {
+	return gen.AuditEntry{
+		Id: e.ID, Action: string(e.Action), SubjectType: e.SubjectType, SubjectId: e.SubjectID,
+		At: e.At, ByYou: e.ActorAccountID != nil && *e.ActorAccountID == account, OtherName: e.OtherName,
+	}
+}
+
 // shareError maps the errors of sharing to the answers of the contract. A share of another
 // organization is not found, and so is a share the receiving side may not change.
 func shareError(err error) error {
@@ -126,6 +133,31 @@ func (h *Shares) ListShares(ctx context.Context, request gen.ListSharesRequestOb
 		items = append(items, shareOf(s))
 	}
 	return gen.ListShares200JSONResponse{Items: items, NextCursor: encodeCursor(page.Next)}, nil
+}
+
+// ListAuditEntries lists the audit entries of the personal organization, one page.
+func (h *Shares) ListAuditEntries(ctx context.Context, request gen.ListAuditEntriesRequestObject) (gen.ListAuditEntriesResponseObject, error) {
+	account, org, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cursor, err := decodeCursor(request.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if request.Params.Limit != nil {
+		limit = *request.Params.Limit
+	}
+	page, err := h.Service.Audit(ctx, account, org, cursor, limit)
+	if err != nil {
+		return nil, shareError(err)
+	}
+	items := make([]gen.AuditEntry, 0, len(page.Entries))
+	for _, e := range page.Entries {
+		items = append(items, auditEntryOf(e, account))
+	}
+	return gen.ListAuditEntries200JSONResponse{Items: items, NextCursor: encodeCursor(page.Next)}, nil
 }
 
 // CreateShare offers a share.

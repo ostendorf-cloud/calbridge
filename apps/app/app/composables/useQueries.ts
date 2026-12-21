@@ -47,6 +47,21 @@ export function useSharesQuery() {
   return list
 }
 
+/** The audit entries of the account, newest first, a page at a time. */
+export function useAuditEntriesQuery() {
+  const { $api } = useNuxtApp()
+  return useCursorList<Schemas['AuditEntry'], Schemas['AuditEntryPage']>(
+    () => ['audit-entries'],
+    async (cursor, signal) =>
+      body(
+        await $api.GET('/v1/audit-entries', {
+          params: { query: { limit: 50, ...(cursor ? { cursor } : {}) } },
+          signal,
+        }),
+      ),
+  )
+}
+
 /** The sign-in methods of the account. */
 export function useIdentitiesQuery() {
   const { $api } = useNuxtApp()
