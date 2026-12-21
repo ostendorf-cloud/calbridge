@@ -155,3 +155,27 @@ html {
     transparent
   );
 }
+
+/*
+ * The pictures of the hero come in light and dark. The page switches modes through the class dark,
+ * so the pictures follow it and not the media query. A picture of the narrow layout is a phone
+ * screen: it does not fill the whole frame.
+ */
+.hero-shot-dark {
+  display: none;
+}
+
+.dark .hero-shot-light {
+  display: none;
+}
+
+.dark .hero-shot-dark {
+  display: block;
+}
+
+@media (max-width: 639px) {
+  .hero-shot-image {
+    max-width: 20rem;
+    margin-inline: auto;
+  }
+}

@@ -20,7 +20,7 @@ task up      # build the image and run the API with PostgreSQL
 task down    # stop
 ```
 
-The landing page and the documentation need `task install:web` once. `task dev:landing` serves the landing page on `http://127.0.0.1:3200`, `task dev:docs` serves the documentation on `http://127.0.0.1:3100`. `task up` serves both as images on the same ports.
+The landing page and the documentation need `task install:web` once. `task dev:landing` serves the landing page on `http://127.0.0.1:3200`, `task dev:docs` serves the documentation on `http://127.0.0.1:3100`. `task up` serves both as images on the same ports. `task landing:og-images` draws the link preview pictures, and `task landing:hero-screenshots` takes the screenshots of the hero again from the web app on the mock API. Run the second one after a visible change to the connections view.
 
 The API listens on `http://localhost:8080`. The settings are in `.env.example`. `task dev` and `compose.yaml` set the values for local use.
 

@@ -32,7 +32,8 @@
     "docs": "Dokumentation",
     "source": "Repository",
     "note": "In Entwicklung: Anmeldung und Konnektoren gibt es noch nicht. Der Zugang erfolgt künftig auf Einladung.",
-    "pictureAlt": "Das Zeichen von calbridge: zwei Kalenderblätter, verbunden durch einen Pfeil, der vom linken zum rechten Blatt zeigt."
+    "pictureAlt": "Das Zeichen von calbridge: zwei Kalenderblätter, verbunden durch einen Pfeil, der vom linken zum rechten Blatt zeigt.",
+    "screenshot": "Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen"
   },
   "features": {
     "eyebrow": "Funktionen",

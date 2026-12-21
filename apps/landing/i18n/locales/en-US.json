@@ -32,7 +32,8 @@
     "docs": "Documentation",
     "source": "Repository",
     "note": "In development: there is no sign-in and no connector yet. Access will be by invitation.",
-    "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet."
+    "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet.",
+    "screenshot": "The connections view of calbridge with example accounts: calendars of three accounts and the connections between them"
   },
   "features": {
     "eyebrow": "Features",

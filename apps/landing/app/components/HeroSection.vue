@@ -32,5 +32,8 @@ const links = useSiteLinks()
       </div>
       <p class="mt-8 text-sm text-muted-foreground">{{ t('hero.note') }}</p>
     </div>
+    <div class="mx-auto mt-12 max-w-5xl sm:mt-16">
+      <HeroScreenshot />
+    </div>
   </section>
 </template>
