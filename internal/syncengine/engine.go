@@ -179,21 +179,25 @@ func (e *Engine) Pass(ctx context.Context, connectionID uuid.UUID) (Result, erro
 // cannot be used makes the copies need attention.
 func (e *Engine) fail(ctx context.Context, conn Connection, err error) error {
 	code := CodeOf(err)
-	switch code {
-	case connector.CodeReauthorize, connector.CodeNotFound, connector.CodeForbidden, CodeTargetNotOwned:
-		if _, serr := e.Store.SetState(context.WithoutCancel(ctx), conn.OrganizationID, conn.ID,
-			[]State{StateSynced}, StateNeedsAttention, e.now()); serr != nil {
-			return fmt.Errorf("mark the copies: %w", errors.Join(&Error{Code: code}, serr))
-		}
-		e.logger().WarnContext(ctx, "copies need attention", "connection", conn.ID, "code", code)
-		return &Error{Code: code}
-	default:
-		if code != "" {
-			e.logger().WarnContext(ctx, "copies pass stopped", "connection", conn.ID, "code", code)
-			return &Error{Code: code}
-		}
+	if code == "" {
 		return err
 	}
+	if !slices.Contains(attentionCodes, code) {
+		e.logger().WarnContext(ctx, "copies pass stopped", "connection", conn.ID, "code", code)
+		return &Error{Code: code}
+	}
+	if _, serr := e.Store.SetState(context.WithoutCancel(ctx), conn.OrganizationID, conn.ID,
+		[]State{StateSynced}, StateNeedsAttention, e.now()); serr != nil {
+		return fmt.Errorf("mark the copies: %w", errors.Join(&Error{Code: code}, serr))
+	}
+	e.logger().WarnContext(ctx, "copies need attention", "connection", conn.ID, "code", code)
+	return &Error{Code: code}
+}
+
+// attentionCodes are the codes of a calendar or a credential that cannot be used: the copies
+// need attention, and nothing is deleted. The other codes stop the pass and change no state.
+var attentionCodes = []connector.Code{
+	connector.CodeReauthorize, connector.CodeNotFound, connector.CodeForbidden, CodeTargetNotOwned,
 }
 
 // providers returns the providers of the two calendars of the connection.

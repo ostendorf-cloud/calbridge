@@ -378,8 +378,10 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, w: newWorld(), store: newMemStore(), conns: &connections{m: map[uuid.UUID]syncengine.Connection{}},
-		logs: &bytes.Buffer{}, now: epoch}
+	h := &harness{
+		t: t, w: newWorld(), store: newMemStore(), conns: &connections{m: map[uuid.UUID]syncengine.Connection{}},
+		logs: &bytes.Buffer{}, now: epoch,
+	}
 	h.e = &syncengine.Engine{
 		Connections: h.conns,
 		Providers:   h.w,

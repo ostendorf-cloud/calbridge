@@ -4,6 +4,7 @@ package syncengine_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +158,7 @@ func TestRecurringSeries(t *testing.T) {
 	h := newHarness(t)
 	conn := h.connect("A", "B", syncengine.LevelTitle)
 	occurrence := func(series string, day int) connector.Event {
-		ev := timed(series+"_"+string(rune('a'+day)), "Standup", day)
+		ev := timed(fmt.Sprintf("%s_%d", series, day), "Standup", day)
 		ev.SeriesID = series
 		return ev
 	}
@@ -171,7 +172,7 @@ func TestRecurringSeries(t *testing.T) {
 
 	// The series moves: the provider gives new occurrences with new IDs.
 	for day := 1; day <= 3; day++ {
-		h.w.remove("A", "s1_"+string(rune('a'+day)))
+		h.w.remove("A", fmt.Sprintf("s1_%d", day))
 		h.w.put("A", occurrence("s2", day+1))
 	}
 	res := h.pass(conn)
@@ -543,10 +544,16 @@ func TestRateLimit(t *testing.T) {
 		wantCreate int
 	}{
 		{"Retry-After is honored", throttled(2 * time.Second), 2, "", []time.Duration{2 * time.Second, 2 * time.Second}, 3},
-		{"backoff with jitter without Retry-After", throttled(0), 3, "",
-			[]time.Duration{750 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second}, 4},
-		{"the pass stops after five attempts", throttled(time.Second), -1, syncengine.CodeRateLimited,
-			[]time.Duration{time.Second, time.Second, time.Second, time.Second}, 5},
+		{
+			"backoff with jitter without Retry-After", throttled(0), 3, "",
+			[]time.Duration{750 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second},
+			4,
+		},
+		{
+			"the pass stops after five attempts", throttled(time.Second), -1, syncengine.CodeRateLimited,
+			[]time.Duration{time.Second, time.Second, time.Second, time.Second},
+			5,
+		},
 		{"a longer pause than a minute ends the pass at once", throttled(time.Hour), -1, syncengine.CodeRateLimited, nil, 1},
 	}
 	for _, tt := range tests {
