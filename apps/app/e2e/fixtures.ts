@@ -5,8 +5,11 @@ import { expect, type Page } from '@playwright/test'
 
 /** The page has no accessibility violation of the levels WCAG 2.1 A and AA, 2.2 AA included. */
 export async function expectAccessible(page: Page): Promise<void> {
-  // A color in the middle of a transition has no meaning for the contrast check.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  // A color in the middle of a transition has no meaning for the contrast check. An animation that is
+  // cancelled in the meantime, such as a toast that leaves, rejects `finished` and is over as well.
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))),
+  )
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
