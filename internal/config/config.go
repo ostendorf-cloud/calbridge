@@ -34,6 +34,16 @@ const (
 	DefaultSyncInterval = 5 * time.Minute
 )
 
+// Bounds of the token bucket of each grant, for the writes of the sync engine.
+const (
+	MinSyncRatePerGrant      = 0.1
+	MaxSyncRatePerGrant      = 50
+	DefaultSyncRatePerGrant  = 5
+	MinSyncBurstPerGrant     = 1
+	MaxSyncBurstPerGrant     = 100
+	DefaultSyncBurstPerGrant = 10
+)
+
 // Prefix is the prefix of every environment variable of the server.
 const Prefix = "CALBRIDGE_"
 
@@ -105,6 +115,12 @@ type Config struct {
 	Encryption Encryption
 	// SyncInterval is how often the poller reads every tracked calendar.
 	SyncInterval time.Duration
+	// SyncRatePerGrant is how many requests per second the sync engine makes for one connected
+	// account.
+	SyncRatePerGrant float64
+	// SyncBurstPerGrant is how many requests the sync engine makes at once for one connected
+	// account.
+	SyncBurstPerGrant int
 }
 
 // Bounds of the share settings.
@@ -263,6 +279,8 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.GoogleCalendar = r.googleCalendar()
 	cfg.Encryption = r.encryption()
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
+	cfg.SyncRatePerGrant = r.syncRate("SYNC_RATE_PER_GRANT", DefaultSyncRatePerGrant)
+	cfg.SyncBurstPerGrant = r.syncBurst("SYNC_BURST_PER_GRANT", DefaultSyncBurstPerGrant)
 
 	drain, err := time.ParseDuration(r.value("SHUTDOWN_DRAIN_DELAY", "0s"))
 	if err != nil || drain < 0 || drain > MaxDrainDelay {
@@ -453,6 +471,36 @@ func (r *reader) syncInterval(name string, fallback time.Duration) time.Duration
 		return fallback
 	}
 	return d
+}
+
+// syncRate reads a number of requests per second between MinSyncRatePerGrant and
+// MaxSyncRatePerGrant.
+func (r *reader) syncRate(name string, fallback float64) float64 {
+	text := r.value(name, "")
+	if text == "" {
+		return fallback
+	}
+	n, err := strconv.ParseFloat(text, 64)
+	// NaN fails both comparisons, so it is caught by the negation.
+	if err != nil || !(n >= MinSyncRatePerGrant && n <= MaxSyncRatePerGrant) {
+		r.fail(name, fmt.Errorf("must be a number like 5 between %g and %d", MinSyncRatePerGrant, MaxSyncRatePerGrant))
+		return fallback
+	}
+	return n
+}
+
+// syncBurst reads a whole number between MinSyncBurstPerGrant and MaxSyncBurstPerGrant.
+func (r *reader) syncBurst(name string, fallback int) int {
+	text := r.value(name, "")
+	if text == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < MinSyncBurstPerGrant || n > MaxSyncBurstPerGrant {
+		r.fail(name, fmt.Errorf("must be a whole number between %d and %d", MinSyncBurstPerGrant, MaxSyncBurstPerGrant))
+		return fallback
+	}
+	return n
 }
 
 // microsoft reads the three settings of the connector. They are optional together.

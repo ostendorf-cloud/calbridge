@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
+	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 )
 
 // Options are the inputs of the server.
@@ -45,9 +46,13 @@ type App struct {
 	Handler http.Handler
 	// Poller reads the calendars of the connected accounts. It is nil when no connector is
 	// configured. The caller runs it.
-	Poller    *poller.Poller
-	Lifecycle *httpserver.Lifecycle
-	Metrics   *httpserver.Metrics
+	Poller *poller.Poller
+	// SyncLimits and CopyMetrics are the settings of the sync engine that writes copies. Nothing
+	// runs the engine yet: the task that does takes both from here.
+	SyncLimits  syncengine.Limits
+	CopyMetrics *metrics.Copies
+	Lifecycle   *httpserver.Lifecycle
+	Metrics     *httpserver.Metrics
 }
 
 // New builds the server.
@@ -69,6 +74,10 @@ func New(o Options) (*App, error) {
 	syncMetrics, err := metrics.RegisterSync(m.Registry())
 	if err != nil {
 		return nil, fmt.Errorf("register the sync metrics: %w", err)
+	}
+	copyMetrics, err := metrics.RegisterCopies(m.Registry())
+	if err != nil {
+		return nil, fmt.Errorf("register the copy metrics: %w", err)
 	}
 	pl, err := newPoller(o, syncMetrics)
 	if err != nil {
@@ -104,7 +113,10 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
-	return &App{Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m}, nil
+	return &App{
+		Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
+		SyncLimits: syncengine.Limits{PerSecond: o.Config.SyncRatePerGrant, Burst: o.Config.SyncBurstPerGrant},
+	}, nil
 }
 
 // newPoller builds the poller for the connectors that are configured. It returns nil when there

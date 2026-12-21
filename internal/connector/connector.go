@@ -135,6 +135,38 @@ type Reader interface {
 	Changes(ctx context.Context, cred Credential, calendarID string, cursor *Cursor, now time.Time) (Changes, error)
 }
 
+// Copy is the content of one copy as the sync engine maps it. It holds the fields a copy can
+// have and nothing else: never attendees, reminders or attachments. The content lives in
+// memory only.
+type Copy struct {
+	// Start and End are UTC. For an all-day event they are midnight UTC and End is exclusive.
+	Start, End time.Time
+	AllDay     bool
+	// TimeZone is an IANA name for a timed event and may be empty, which means UTC.
+	TimeZone string
+	// Busy is BusyBusy or BusyFree.
+	Busy        Busy
+	Title       string
+	Description string
+	Location    string
+}
+
+// Writer writes the copies of decision 0002 into a calendar. The caller refreshes the
+// credential and repeats a call that answers CodeReauthorize, as for a Reader.
+//
+// copyID is the opaque marker. A provider stores it in a hidden property, and a Reader returns
+// it as Event.Marker. A provider sends no invitation or notification for a write.
+// CodeNotFound means the event or the calendar is gone, CodeForbidden that the credential may
+// not write the calendar.
+type Writer interface {
+	// Create adds the copy and returns the ID of the new event.
+	Create(ctx context.Context, cred Credential, calendarID, copyID string, c Copy) (string, error)
+	// Update replaces the fields of the event. The marker stays.
+	Update(ctx context.Context, cred Credential, calendarID, eventID, copyID string, c Copy) error
+	// Delete removes the event.
+	Delete(ctx context.Context, cred Credential, calendarID, eventID string) error
+}
+
 // NewVerifier returns a PKCE code verifier: 32 random bytes, base64url without padding.
 func NewVerifier() string {
 	b := make([]byte, 32)
