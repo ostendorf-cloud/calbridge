@@ -57,6 +57,7 @@ type CalendarGrant struct {
 	StatusReason         *string
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	PollIntervalSeconds  *int32
 }
 
 type CalendarSyncState struct {

@@ -13,21 +13,30 @@ import (
 )
 
 const claimDueGrant = `-- name: ClaimDueGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz)
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz, $4::timestamptz, $5::integer)
 `
 
 type ClaimDueGrantParams struct {
-	Providers []string
-	Skip      []uuid.UUID
-	DueBefore time.Time
+	Providers    []string
+	Skip         []uuid.UUID
+	DueBefore    time.Time
+	Now          time.Time
+	SlackSeconds int32
 }
 
 // The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
-// or with a tracked calendar that was never read or last read before @due_before. The function
-// runs as the owner of the tables and locks the grant until the transaction ends. See the
-// migration.
+// or with a tracked calendar that was never read or is due. A calendar is due when it was last read
+// before @due_before, or, for a grant with its own interval, that interval before @now plus the
+// slack. The function runs as the owner of the tables and locks the grant until the transaction
+// ends. See the migration.
 func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (CalendarGrant, error) {
-	row := q.db.QueryRow(ctx, claimDueGrant, arg.Providers, arg.Skip, arg.DueBefore)
+	row := q.db.QueryRow(ctx, claimDueGrant,
+		arg.Providers,
+		arg.Skip,
+		arg.DueBefore,
+		arg.Now,
+		arg.SlackSeconds,
+	)
 	var i CalendarGrant
 	err := row.Scan(
 		&i.ID,
@@ -44,6 +53,7 @@ func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (C
 		&i.StatusReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PollIntervalSeconds,
 	)
 	return i, err
 }
@@ -73,7 +83,7 @@ func (q *Queries) FindGrantByAccount(ctx context.Context, arg FindGrantByAccount
 }
 
 const getGrant = `-- name: GetGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at FROM calendar_grants WHERE id = $1 AND organization_id = $2
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants WHERE id = $1 AND organization_id = $2
 `
 
 type GetGrantParams struct {
@@ -99,6 +109,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (CalendarGra
 		&i.StatusReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PollIntervalSeconds,
 	)
 	return i, err
 }
@@ -134,15 +145,23 @@ SELECT (g.status = 'ok' AND (
     OR EXISTS (
         SELECT 1 FROM calendars c
         LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-        WHERE c.grant_id = g.id AND c.tracked AND (s.last_synced_at IS NULL OR s.last_synced_at <= $1::timestamptz)
+        WHERE c.grant_id = g.id AND c.tracked AND (
+            s.last_synced_at IS NULL
+            OR s.last_synced_at <= CASE
+                WHEN g.poll_interval_seconds IS NULL THEN $1::timestamptz
+                ELSE $2::timestamptz + $3::integer * interval '1 second' - g.poll_interval_seconds * interval '1 second'
+            END
+        )
     )
 ))::boolean AS due
 FROM calendar_grants g
-WHERE g.id = $2 AND g.organization_id = $3
+WHERE g.id = $4 AND g.organization_id = $5
 `
 
 type GrantIsDueParams struct {
 	DueBefore      time.Time
+	Now            time.Time
+	SlackSeconds   int32
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
 }
@@ -150,7 +169,13 @@ type GrantIsDueParams struct {
 // The same test as ClaimDueGrant, after the lock and with the organization set. Another replica may
 // have read the grant between the claim and the lock.
 func (q *Queries) GrantIsDue(ctx context.Context, arg GrantIsDueParams) (bool, error) {
-	row := q.db.QueryRow(ctx, grantIsDue, arg.DueBefore, arg.ID, arg.OrganizationID)
+	row := q.db.QueryRow(ctx, grantIsDue,
+		arg.DueBefore,
+		arg.Now,
+		arg.SlackSeconds,
+		arg.ID,
+		arg.OrganizationID,
+	)
 	var due bool
 	err := row.Scan(&due)
 	return due, err
@@ -159,11 +184,13 @@ func (q *Queries) GrantIsDue(ctx context.Context, arg GrantIsDueParams) (bool, e
 const insertGrant = `-- name: InsertGrant :exec
 INSERT INTO calendar_grants (
     id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes,
-    credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at
+    credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at,
+    poll_interval_seconds
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, 'ok', NULL, $11, $11
+    $8, $9, $10, 'ok', NULL, $11, $11,
+    $12::integer
 )
 `
 
@@ -179,6 +206,7 @@ type InsertGrantParams struct {
 	CredentialNonce      []byte
 	CredentialKeyID      string
 	Now                  time.Time
+	PollIntervalSeconds  *int32
 }
 
 func (q *Queries) InsertGrant(ctx context.Context, arg InsertGrantParams) error {
@@ -194,8 +222,67 @@ func (q *Queries) InsertGrant(ctx context.Context, arg InsertGrantParams) error 
 		arg.CredentialNonce,
 		arg.CredentialKeyID,
 		arg.Now,
+		arg.PollIntervalSeconds,
 	)
 	return err
+}
+
+const listCalendarViews = `-- name: ListCalendarViews :many
+SELECT c.grant_id, c.id, c.provider_calendar_id, c.display_name, c.color, c.access_role, c.tracked,
+       s.last_error_code, s.last_synced_at
+FROM calendars c
+LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
+WHERE c.organization_id = $1
+  AND ($2::uuid IS NULL OR c.grant_id = $2::uuid)
+ORDER BY c.created_at, c.id
+`
+
+type ListCalendarViewsParams struct {
+	OrganizationID uuid.UUID
+	GrantID        *uuid.UUID
+}
+
+type ListCalendarViewsRow struct {
+	GrantID            uuid.UUID
+	ID                 uuid.UUID
+	ProviderCalendarID string
+	DisplayName        string
+	Color              string
+	AccessRole         string
+	Tracked            bool
+	LastErrorCode      *string
+	LastSyncedAt       *time.Time
+}
+
+// The calendars of the organization, or of one grant, with the code of the last failed pass.
+func (q *Queries) ListCalendarViews(ctx context.Context, arg ListCalendarViewsParams) ([]ListCalendarViewsRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarViews, arg.OrganizationID, arg.GrantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarViewsRow{}
+	for rows.Next() {
+		var i ListCalendarViewsRow
+		if err := rows.Scan(
+			&i.GrantID,
+			&i.ID,
+			&i.ProviderCalendarID,
+			&i.DisplayName,
+			&i.Color,
+			&i.AccessRole,
+			&i.Tracked,
+			&i.LastErrorCode,
+			&i.LastSyncedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCalendarsOfGrant = `-- name: ListCalendarsOfGrant :many
@@ -235,6 +322,48 @@ func (q *Queries) ListCalendarsOfGrant(ctx context.Context, arg ListCalendarsOfG
 			&i.Color,
 			&i.AccessRole,
 			&i.Tracked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrants = `-- name: ListGrants :many
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants
+WHERE organization_id = $1
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListGrants(ctx context.Context, organizationID uuid.UUID) ([]CalendarGrant, error) {
+	rows, err := q.db.Query(ctx, listGrants, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CalendarGrant{}
+	for rows.Next() {
+		var i CalendarGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.ConnectedByAccountID,
+			&i.Provider,
+			&i.ProviderAccountID,
+			&i.ProviderEmail,
+			&i.Scopes,
+			&i.CredentialCiphertext,
+			&i.CredentialNonce,
+			&i.CredentialKeyID,
+			&i.Status,
+			&i.StatusReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PollIntervalSeconds,
 		); err != nil {
 			return nil, err
 		}
@@ -300,8 +429,9 @@ const reconnectGrant = `-- name: ReconnectGrant :exec
 UPDATE calendar_grants
 SET connected_by_account_id = $1, provider_email = $2, scopes = $3,
     credential_ciphertext = $4, credential_nonce = $5,
-    credential_key_id = $6, status = 'ok', status_reason = NULL, updated_at = $7
-WHERE id = $8 AND organization_id = $9
+    credential_key_id = $6, status = 'ok', status_reason = NULL, updated_at = $7,
+    poll_interval_seconds = COALESCE($8::integer, poll_interval_seconds)
+WHERE id = $9 AND organization_id = $10
 `
 
 type ReconnectGrantParams struct {
@@ -312,6 +442,7 @@ type ReconnectGrantParams struct {
 	CredentialNonce      []byte
 	CredentialKeyID      string
 	Now                  time.Time
+	PollIntervalSeconds  *int32
 	ID                   uuid.UUID
 	OrganizationID       uuid.UUID
 }
@@ -326,6 +457,7 @@ func (q *Queries) ReconnectGrant(ctx context.Context, arg ReconnectGrantParams) 
 		arg.CredentialNonce,
 		arg.CredentialKeyID,
 		arg.Now,
+		arg.PollIntervalSeconds,
 		arg.ID,
 		arg.OrganizationID,
 	)
@@ -389,6 +521,32 @@ func (q *Queries) SaveSyncSuccess(ctx context.Context, arg SaveSyncSuccessParams
 		arg.EventsInWindow,
 	)
 	return err
+}
+
+const setGrantPollInterval = `-- name: SetGrantPollInterval :execrows
+UPDATE calendar_grants
+SET poll_interval_seconds = $1::integer, updated_at = $2
+WHERE id = $3 AND organization_id = $4
+`
+
+type SetGrantPollIntervalParams struct {
+	PollIntervalSeconds int32
+	Now                 time.Time
+	ID                  uuid.UUID
+	OrganizationID      uuid.UUID
+}
+
+func (q *Queries) SetGrantPollInterval(ctx context.Context, arg SetGrantPollIntervalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setGrantPollInterval,
+		arg.PollIntervalSeconds,
+		arg.Now,
+		arg.ID,
+		arg.OrganizationID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setGrantStatus = `-- name: SetGrantStatus :exec

@@ -11,11 +11,13 @@ FOR UPDATE;
 -- name: InsertGrant :exec
 INSERT INTO calendar_grants (
     id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes,
-    credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at
+    credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at,
+    poll_interval_seconds
 )
 VALUES (
     @id, @organization_id, @connected_by_account_id, @provider, @provider_account_id, @provider_email, @scopes,
-    @credential_ciphertext, @credential_nonce, @credential_key_id, 'ok', NULL, @now, @now
+    @credential_ciphertext, @credential_nonce, @credential_key_id, 'ok', NULL, @now, @now,
+    sqlc.narg('poll_interval_seconds')::integer
 );
 
 -- A new connect of a known account: new credential, and the grant is ok again.
@@ -23,18 +25,20 @@ VALUES (
 UPDATE calendar_grants
 SET connected_by_account_id = @connected_by_account_id, provider_email = @provider_email, scopes = @scopes,
     credential_ciphertext = @credential_ciphertext, credential_nonce = @credential_nonce,
-    credential_key_id = @credential_key_id, status = 'ok', status_reason = NULL, updated_at = @now
+    credential_key_id = @credential_key_id, status = 'ok', status_reason = NULL, updated_at = @now,
+    poll_interval_seconds = COALESCE(sqlc.narg('poll_interval_seconds')::integer, poll_interval_seconds)
 WHERE id = @id AND organization_id = @organization_id;
 
 -- name: GetGrant :one
 SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization_id;
 
 -- The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
--- or with a tracked calendar that was never read or last read before @due_before. The function
--- runs as the owner of the tables and locks the grant until the transaction ends. See the
--- migration.
+-- or with a tracked calendar that was never read or is due. A calendar is due when it was last read
+-- before @due_before, or, for a grant with its own interval, that interval before @now plus the
+-- slack. The function runs as the owner of the tables and locks the grant until the transaction
+-- ends. See the migration.
 -- name: ClaimDueGrant :one
-SELECT * FROM claim_due_grant(@providers::text[], @skip::uuid[], @due_before::timestamptz);
+SELECT * FROM claim_due_grant(@providers::text[], @skip::uuid[], @due_before::timestamptz, @now::timestamptz, @slack_seconds::integer);
 
 -- The same test as ClaimDueGrant, after the lock and with the organization set. Another replica may
 -- have read the grant between the claim and the lock.
@@ -44,7 +48,13 @@ SELECT (g.status = 'ok' AND (
     OR EXISTS (
         SELECT 1 FROM calendars c
         LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-        WHERE c.grant_id = g.id AND c.tracked AND (s.last_synced_at IS NULL OR s.last_synced_at <= @due_before::timestamptz)
+        WHERE c.grant_id = g.id AND c.tracked AND (
+            s.last_synced_at IS NULL
+            OR s.last_synced_at <= CASE
+                WHEN g.poll_interval_seconds IS NULL THEN sqlc.arg(due_before)::timestamptz
+                ELSE sqlc.arg(now)::timestamptz + sqlc.arg(slack_seconds)::integer * interval '1 second' - g.poll_interval_seconds * interval '1 second'
+            END
+        )
     )
 ))::boolean AS due
 FROM calendar_grants g
@@ -109,3 +119,23 @@ WHERE calendar_sync_state.organization_id = EXCLUDED.organization_id;
 
 -- name: GetSyncState :one
 SELECT * FROM calendar_sync_state WHERE calendar_id = @calendar_id AND organization_id = @organization_id;
+
+-- name: SetGrantPollInterval :execrows
+UPDATE calendar_grants
+SET poll_interval_seconds = @poll_interval_seconds::integer, updated_at = @now
+WHERE id = @id AND organization_id = @organization_id;
+
+-- name: ListGrants :many
+SELECT * FROM calendar_grants
+WHERE organization_id = @organization_id
+ORDER BY created_at, id;
+
+-- The calendars of the organization, or of one grant, with the code of the last failed pass.
+-- name: ListCalendarViews :many
+SELECT c.grant_id, c.id, c.provider_calendar_id, c.display_name, c.color, c.access_role, c.tracked,
+       s.last_error_code, s.last_synced_at
+FROM calendars c
+LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
+WHERE c.organization_id = @organization_id
+  AND (sqlc.narg('grant_id')::uuid IS NULL OR c.grant_id = sqlc.narg('grant_id')::uuid)
+ORDER BY c.created_at, c.id;
