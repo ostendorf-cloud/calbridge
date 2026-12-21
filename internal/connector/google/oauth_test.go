@@ -244,6 +244,9 @@ func TestCanWrite(t *testing.T) {
 			if got := CanWrite(tt.scopes); got != tt.want {
 				t.Errorf("CanWrite(%v) = %v, want %v", tt.scopes, got, tt.want)
 			}
+			if got := (&Provider{}).CanWrite(tt.scopes); got != tt.want {
+				t.Errorf("Provider.CanWrite(%v) = %v, want %v", tt.scopes, got, tt.want)
+			}
 		})
 	}
 }

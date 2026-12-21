@@ -25,6 +25,12 @@ type Connector interface {
 	connector.Writer
 }
 
+// scopeChecker is what a Connector may implement to say whether the scopes of a grant allow
+// writing. A Connector that does not implement it is treated as able to write.
+type scopeChecker interface {
+	CanWrite(scopes []string) bool
+}
+
 // GrantProviders is the Providers over the credentials of the grants in the calendar store.
 type GrantProviders struct {
 	Credentials *calendar.Store
@@ -44,7 +50,8 @@ func (g *GrantProviders) now() time.Time {
 }
 
 // Provider returns a new Provider for the grant. A provider that is not configured is
-// CodeUnavailable. The credential is read at the first call.
+// CodeUnavailable. The credential is read at the first call. A grant whose scopes do not allow
+// writing, by the CanWrite of its connector, gives a read-only provider.
 func (g *GrantProviders) Provider(ctx context.Context, organizationID, grantID uuid.UUID) (Provider, error) {
 	grant, err := g.Credentials.GetGrant(ctx, organizationID, grantID)
 	if err != nil {
@@ -54,12 +61,16 @@ func (g *GrantProviders) Provider(ctx context.Context, organizationID, grantID u
 	if !ok {
 		return nil, &connector.Error{Code: connector.CodeUnavailable}
 	}
+	readOnly := false
+	if sc, ok := c.(scopeChecker); ok {
+		readOnly = !sc.CanWrite(grant.Scopes)
+	}
 	refresh := func(ctx context.Context, stale connector.Credential) (connector.Credential, error) {
 		fresh, err := g.Credentials.RefreshCredential(ctx, organizationID, grantID, stale, c.Refresh)
 		return fresh, grantError(err)
 	}
 	return &ConnectorProvider{
-		Reader: c, Writer: c, Refresh: refresh,
+		Reader: c, Writer: c, Refresh: refresh, ReadOnly: readOnly,
 		Credential: func(ctx context.Context) (connector.Credential, error) {
 			cred, err := g.Credentials.Credential(ctx, organizationID, grantID)
 			if err != nil {

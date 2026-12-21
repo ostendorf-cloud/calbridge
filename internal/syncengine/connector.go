@@ -22,8 +22,8 @@ type ConnectorProvider struct {
 	Credential func(ctx context.Context) (connector.Credential, error)
 	// Refresh renews the credential and stores it. A nil Refresh never renews.
 	Refresh func(ctx context.Context, cred connector.Credential) (connector.Credential, error)
-	// ReadOnly is set for a grant without the write scope, from !google.CanWrite(scopes) or
-	// !microsoft.CanWrite(scopes). Create, Update and Delete then end in CodeWriteNotGranted
+	// ReadOnly is set for a grant without the write scope. GrantProviders sets it through the
+	// CanWrite of the connector of the grant. Create, Update and Delete then end in CodeWriteNotGranted
 	// without calling the Writer. ListWindow still reads.
 	ReadOnly bool
 
