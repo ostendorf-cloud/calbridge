@@ -112,6 +112,13 @@ func TestAPIRoleIsRestricted(t *testing.T) {
 	if got := granted("audit_events"); !slices.Equal(got, []string{"SELECT", "INSERT"}) {
 		t.Errorf("%s has %v on audit_events, want SELECT and INSERT", dbtest.APIRole, got)
 	}
+	// The tables of the passkeys have no organization column, so only grants guard them.
+	if got := granted("passkey_credentials"); !slices.Equal(got, []string{"SELECT", "INSERT", "UPDATE", "DELETE"}) {
+		t.Errorf("%s has %v on passkey_credentials, want SELECT, INSERT, UPDATE and DELETE", dbtest.APIRole, got)
+	}
+	if got := granted("passkey_ceremonies"); !slices.Equal(got, []string{"SELECT", "INSERT", "DELETE"}) {
+		t.Errorf("%s has %v on passkey_ceremonies, want SELECT, INSERT and DELETE", dbtest.APIRole, got)
+	}
 	// The tombstone is written by a trigger of the owner and purged through a function.
 	if got := granted("deleted_organizations"); len(got) != 0 {
 		t.Errorf("%s has %v on deleted_organizations, want nothing", dbtest.APIRole, got)

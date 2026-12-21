@@ -55,6 +55,18 @@ func (e *env) signIn(t *testing.T, p person) {
 			[]any{uuid.New(), p.Account, "sub-" + p.Name, p.Email, now, uuid.New(), "msub-" + p.Name},
 		},
 		{
+			`WITH passkey AS (
+				INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at)
+				VALUES ($1, $2, 'passkey', $3, '', $4::timestamptz + interval '2 seconds', $4) RETURNING id)
+			INSERT INTO passkey_credentials (identity_id, public_key, sign_count, transports, aaguid, backup_eligible, backup_state, attestation_type, created_at, updated_at)
+			SELECT id, '\x01', 3, '{internal}', $5, false, false, 'none', $4, $4 FROM passkey`,
+			[]any{uuid.New(), p.Account, "pk-" + p.Name, now, make([]byte, 16)},
+		},
+		{
+			`INSERT INTO passkey_ceremonies (id, browser_hash, kind, account_id, session_data, created_at, expires_at) VALUES ($1, $2, 'register', $3, '{}', $4, $5)`,
+			[]any{uuid.New(), bytes.Repeat([]byte{7}, 32), p.Account, now, now.Add(time.Minute)},
+		},
+		{
 			`INSERT INTO sessions (id, account_id, token_hash, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $4, $4, $5)`,
 			[]any{uuid.New(), p.Account, bytes.Repeat([]byte{9}, 32), now, now.Add(time.Hour)},
 		},
@@ -391,7 +403,7 @@ func TestDeleteOfAConnectedAccountIsPending(t *testing.T) {
 		`SELECT count(*) FROM calendar_grants WHERE organization_id = $1`: 1,
 		`SELECT count(*) FROM copies WHERE organization_id = $1`:          1,
 		`SELECT count(*) FROM push_channels WHERE organization_id = $1`:   1,
-		`SELECT count(*) FROM identities WHERE account_id = $1`:           2,
+		`SELECT count(*) FROM identities WHERE account_id = $1`:           3,
 	} {
 		arg := w.A.Org
 		if strings.Contains(query, "identities") {
