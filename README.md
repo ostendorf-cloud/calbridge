@@ -35,6 +35,7 @@ Base only, with the two public sites. This version holds:
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
 - the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 - the sign-in with a passkey (WebAuthn): a signed-in person adds passkeys, and a passkey signs in without a provider. It never registers an account. The relying party ID is the host of `CALBRIDGE_APP_URL`, and the origins are `CALBRIDGE_ALLOWED_ORIGINS`.
+- the sign-in with Apple (OpenID Connect with the scope `email`) on the same sessions.
 
 - the Google calendar connector, which reads with the read-only scope: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
 - the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
@@ -171,6 +172,20 @@ SELECT (SELECT count(*) FROM calendar_grants WHERE credential_key_id = 'old') AS
 ```
 
 A grant that needs attention is not read, so its credential keeps the old key until the person connects again. A credential or a token whose key is missing does not open. The grant then shows `needs_attention` with the reason `credential_unreadable`, and a sync token that does not open is dropped, so the calendar gets a full pass. Losing every key means every person connects again.
+
+### Register the Apple app
+
+Sign in with Apple needs a paid Apple Developer account. Do this in the Apple Developer portal, under Certificates, Identifiers & Profiles. The values below are for `https://api.calbridge.de`: for another API host, use the host of `CALBRIDGE_API_URL`.
+
+1. Add an App ID of type "App" with the description `calbridge` and the explicit bundle ID `de.calbridge.app`. Tick the capability "Sign in with Apple".
+2. Add a Services ID with the description `calbridge sign-in` and the identifier `de.calbridge.signin`. This is `CALBRIDGE_APPLE_SERVICE_ID`. Open it, tick "Sign in with Apple" and choose Configure: the primary App ID is `de.calbridge.app`, the domain is `api.calbridge.de` and the return URL is `https://api.calbridge.de/v1/auth/apple/callback`. No file has to be uploaded to the server.
+3. Add a key named `calbridge sign-in` with "Sign in with Apple" and the primary App ID `de.calbridge.app`. Download the `.p8` file, which Apple allows once. The Key ID is `CALBRIDGE_APPLE_KEY_ID`.
+4. Copy the Team ID from the membership details. It is `CALBRIDGE_APPLE_TEAM_ID`.
+5. Keep the key in OpenBao only: the KV v2 mount `calbridge.de/sign-in-keys`, path `apple`, key `private_key` with the full PEM text, custom metadata `owner=calbridge` and `rotation=manual`. Delete the downloaded file. The mount, its read policy and the delivery of the value as the file `/run/secrets/apple-sign-in-key` belong to the infrastructure repository.
+6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Apple routes answer `404`. calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
+7. Know the flow. It is the flow of Google with the route `<CALBRIDGE_API_URL>/v1/auth/apple/start?invitation=<token>`. Apple sends the browser back with a `POST` from another site, and calbridge answers it with a redirect to the `GET` route of the same path, which finishes the sign-in. The scope is `email`, so Apple sends no name: the display name is the part of the address before the `@`.
+
+A person who chooses "Hide My Email" gets a relay address of Apple (`privaterelay.appleid.com` or `private.icloud.com`). calbridge takes it as verified and keeps it as it comes, but never matches it to an account by e-mail. It registers only with an invitation made for exactly that address. calbridge sends no mail to relay addresses, so no sending domain is registered at Apple. Linking an Apple identity to an existing account comes with the link flow.
 
 ## 📄 License
 
