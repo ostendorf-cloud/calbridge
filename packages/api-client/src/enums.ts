@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import type { components } from './schema'
+
+// The value lists of the contract, one source for the whole app. Each list is built from a
+// `Record<Enum, true>`, so a new value in the contract fails the type check until it is added here.
+
+type Schemas = components['schemas']
+
+function listOf<T extends string>(record: Record<T, true>): T[] {
+  return Object.keys(record) as T[]
+}
+
+export const errorCodes = listOf<Schemas['ErrorCode']>({
+  unauthenticated: true,
+  origin_not_allowed: true,
+  forbidden: true,
+  not_found: true,
+  validation_failed: true,
+  conflict: true,
+  invalid_state: true,
+  payload_too_large: true,
+  rate_limited: true,
+  share_token_invalid: true,
+  share_limit_reached: true,
+  internal: true,
+})
+
+export const fieldErrorCodes = listOf<Schemas['FieldErrorCode']>({
+  required: true,
+  invalid_format: true,
+  too_long: true,
+  too_short: true,
+  out_of_range: true,
+  not_unique: true,
+})
+
+export const shareLevels = listOf<Schemas['ShareLevel']>({ busy: true, title: true, details: true })
+
+export const shareStates = listOf<Schemas['ShareState']>({
+  proposed: true,
+  accepted: true,
+  ended: true,
+  expired: true,
+})
+
+export const shareLimits = listOf<Schemas['ShareLimit']>({
+  open_offers: true,
+  accepted: true,
+  offers_per_day: true,
+})
+
+export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
+
+export const identityProviders = listOf<Schemas['IdentityProvider']>({
+  google: true,
+  microsoft: true,
+  apple: true,
+  passkey: true,
+})
+
+/** The failure codes the callback puts in `?error=` of the sign-in page. They are not API error codes. */
+export const signInFailures = listOf<Schemas['SigninError']>({
+  invitation_invalid: true,
+  invitation_email_mismatch: true,
+  email_in_use: true,
+  not_registered: true,
+  signin_failed: true,
+})

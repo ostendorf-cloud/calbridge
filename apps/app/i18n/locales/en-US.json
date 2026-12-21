@@ -1,0 +1,179 @@
+{
+  "app": {
+    "name": "calbridge"
+  },
+  "a11y": {
+    "skip": "Skip to the content"
+  },
+  "dialog": {
+    "close": "Close",
+    "cancel": "Cancel"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "preferences": {
+    "language": "Language",
+    "theme": "Color mode",
+    "languageNow": "Language: {name}",
+    "colorModeNow": "Color mode: {mode}. Switch to {next}."
+  },
+  "legal": {
+    "label": "Legal",
+    "imprint": "Imprint",
+    "privacy": "Privacy policy",
+    "newTab": "(opens in a new tab)"
+  },
+  "nav": {
+    "sidebar": "Sidebar",
+    "label": "Main",
+    "toggle": "Show or hide the sidebar",
+    "calendars": "Calendars",
+    "settings": "Settings"
+  },
+  "userMenu": {
+    "label": "Account menu",
+    "signOut": "Sign out"
+  },
+  "states": {
+    "loading": "Loading",
+    "error": "This could not be loaded.",
+    "retry": "Try again",
+    "more": "Show more"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "text": "Sign in with your Google account. You need an invitation to create an account.",
+    "button": "Sign in with Google"
+  },
+  "signInError": {
+    "invitation_invalid": "This invitation does not work. It may be used, revoked or expired. Ask for a new one.",
+    "invitation_email_mismatch": "The invitation is for another e-mail address. Sign in with the Google account of the invited address.",
+    "not_registered": "This Google account has no calbridge account yet. Open the link of your invitation to create one.",
+    "email_in_use": "An account with this e-mail address exists already. Sign in the way you did before.",
+    "signin_failed": "The sign-in did not work. Try again.",
+    "unknown": "The sign-in did not work. Try again."
+  },
+  "invite": {
+    "title": "You are invited",
+    "text": "Someone invited you to calbridge. Sign in with the Google account of the invited e-mail address to create your account."
+  },
+  "accept": {
+    "title": "Accept a share",
+    "textSignedIn": "Someone offered to share calendars with you. Accept to see the share on your calendars page.",
+    "textSignedOut": "Someone offered to share calendars with you. Sign in to accept. You need an account for that.",
+    "button": "Accept"
+  },
+  "calendars": {
+    "title": "Calendars",
+    "share": "Share calendars",
+    "emptyTitle": "Nothing shared yet",
+    "emptyText": "Offer to share your calendars with a person by e-mail address. They get a link to accept.",
+    "offered": "Shared by you",
+    "offeredEmpty": "You have offered no share.",
+    "received": "Shared with you",
+    "receivedEmpty": "Nobody has shared calendars with you."
+  },
+  "shares": {
+    "unnamed": "Waiting for an answer",
+    "levelLabel": "Level: {level}",
+    "changeLevel": "Change the level",
+    "end": "End share",
+    "withdraw": "Withdraw offer"
+  },
+  "share": {
+    "level": {
+      "busy": "Busy",
+      "title": "Title",
+      "details": "Details"
+    },
+    "state": {
+      "proposed": "Open",
+      "accepted": "Accepted",
+      "ended": "Ended",
+      "expired": "Expired"
+    }
+  },
+  "offer": {
+    "title": "Share calendars",
+    "text": "The person gets an e-mail with a link. They accept the share after they sign in.",
+    "email": "E-mail address",
+    "emailHint": "The address of the person you share with.",
+    "level": "What they see",
+    "submit": "Send offer",
+    "sent": "The offer is sent."
+  },
+  "end": {
+    "title": "End this share?",
+    "textOffered": "{name} no longer sees your calendars, and the link of an open offer stops working. You can offer again later.",
+    "textReceived": "You no longer see the calendars of {name}. They can offer again later.",
+    "confirm": "End share",
+    "done": "The share is ended."
+  },
+  "settings": {
+    "title": "Settings",
+    "profile": "Profile",
+    "displayName": "Display name",
+    "displayNameHint": "People you share with see this name.",
+    "save": "Save",
+    "saved": "Saved.",
+    "appearance": "Appearance",
+    "methods": "Sign-in methods",
+    "methodsText": "The ways you can sign in to this account.",
+    "lastUsed": "last used {date}",
+    "signOutTitle": "Sign out",
+    "identityProvider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "apple": "Apple",
+      "passkey": "Passkey"
+    }
+  },
+  "errors": {
+    "network": "The server did not answer. Check your connection and try again.",
+    "page": {
+      "title": "Something went wrong",
+      "text": "The page could not be shown.",
+      "home": "Go to the start"
+    },
+    "code": {
+      "unauthenticated": "You are not signed in.",
+      "origin_not_allowed": "This request is not allowed from this page.",
+      "forbidden": "You cannot do this.",
+      "not_found": "This does not exist.",
+      "validation_failed": "Some input is not valid.",
+      "conflict": "This changed in the meantime. Reload and try again.",
+      "invalid_state": "This is not possible in the current state.",
+      "payload_too_large": "The request is too large.",
+      "rate_limited": "Too many requests. Wait a moment and try again.",
+      "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
+      "share_limit_reached": "A limit of sharing is reached.",
+      "internal": "The server failed. Try again later.",
+      "unknown": "Something went wrong. Try again."
+    },
+    "field": {
+      "required": "This is required.",
+      "invalid_format": "This is not valid.",
+      "too_long": "This is too long.",
+      "too_short": "This is too short.",
+      "out_of_range": "This is out of range.",
+      "not_unique": "This exists already.",
+      "unknown": "This is not valid."
+    },
+    "limit": {
+      "open_offers": "You have too many open offers. End one or wait until it is accepted or expires.",
+      "accepted": "You have reached the number of accepted shares.",
+      "offers_per_day": "You sent too many offers today. Try again tomorrow."
+    },
+    "settings": {
+      "title": "The app cannot start",
+      "text": "The settings of this installation are missing or not valid. Tell the operator."
+    },
+    "unreachable": {
+      "title": "The server cannot be reached",
+      "text": "Check your connection and try again."
+    }
+  }
+}

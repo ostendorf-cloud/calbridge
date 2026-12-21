@@ -1,0 +1,179 @@
+{
+  "app": {
+    "name": "calbridge"
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "dialog": {
+    "close": "Schließen",
+    "cancel": "Abbrechen"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "preferences": {
+    "language": "Sprache",
+    "theme": "Farbmodus",
+    "languageNow": "Sprache: {name}",
+    "colorModeNow": "Farbmodus: {mode}. Wechseln zu {next}."
+  },
+  "legal": {
+    "label": "Rechtliches",
+    "imprint": "Impressum",
+    "privacy": "Datenschutzerklärung",
+    "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "nav": {
+    "sidebar": "Seitenleiste",
+    "label": "Hauptnavigation",
+    "toggle": "Seitenleiste ein- oder ausblenden",
+    "calendars": "Kalender",
+    "settings": "Einstellungen"
+  },
+  "userMenu": {
+    "label": "Kontomenü",
+    "signOut": "Abmelden"
+  },
+  "states": {
+    "loading": "Lädt",
+    "error": "Das konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "more": "Mehr anzeigen"
+  },
+  "signIn": {
+    "title": "Anmelden",
+    "text": "Melde dich mit deinem Google-Konto an. Für ein neues Konto brauchst du eine Einladung.",
+    "button": "Mit Google anmelden"
+  },
+  "signInError": {
+    "invitation_invalid": "Diese Einladung funktioniert nicht. Sie ist vielleicht benutzt, zurückgezogen oder abgelaufen. Bitte um eine neue.",
+    "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit dem Google-Konto der eingeladenen Adresse an.",
+    "not_registered": "Zu diesem Google-Konto gibt es noch kein calbridge-Konto. Öffne den Link deiner Einladung, um eines anzulegen.",
+    "email_in_use": "Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich so an, wie du es bisher getan hast.",
+    "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
+    "unknown": "Die Anmeldung hat nicht geklappt. Versuche es erneut."
+  },
+  "invite": {
+    "title": "Du bist eingeladen",
+    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit dem Google-Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen."
+  },
+  "accept": {
+    "title": "Freigabe annehmen",
+    "textSignedIn": "Jemand möchte Kalender mit dir teilen. Nimm an, um die Freigabe auf deiner Kalenderseite zu sehen.",
+    "textSignedOut": "Jemand möchte Kalender mit dir teilen. Melde dich an, um anzunehmen. Dafür brauchst du ein Konto.",
+    "button": "Annehmen"
+  },
+  "calendars": {
+    "title": "Kalender",
+    "share": "Kalender teilen",
+    "emptyTitle": "Noch nichts geteilt",
+    "emptyText": "Biete einer Person per E-Mail-Adresse an, deine Kalender zu teilen. Sie bekommt einen Link zum Annehmen.",
+    "offered": "Von dir geteilt",
+    "offeredEmpty": "Du hast keine Freigabe angeboten.",
+    "received": "Mit dir geteilt",
+    "receivedEmpty": "Niemand hat Kalender mit dir geteilt."
+  },
+  "shares": {
+    "unnamed": "Wartet auf eine Antwort",
+    "levelLabel": "Stufe: {level}",
+    "changeLevel": "Stufe ändern",
+    "end": "Freigabe beenden",
+    "withdraw": "Angebot zurückziehen"
+  },
+  "share": {
+    "level": {
+      "busy": "Belegt",
+      "title": "Titel",
+      "details": "Details"
+    },
+    "state": {
+      "proposed": "Offen",
+      "accepted": "Angenommen",
+      "ended": "Beendet",
+      "expired": "Abgelaufen"
+    }
+  },
+  "offer": {
+    "title": "Kalender teilen",
+    "text": "Die Person bekommt eine E-Mail mit einem Link. Sie nimmt die Freigabe an, nachdem sie sich angemeldet hat.",
+    "email": "E-Mail-Adresse",
+    "emailHint": "Die Adresse der Person, mit der du teilst.",
+    "level": "Das sieht sie",
+    "submit": "Angebot senden",
+    "sent": "Das Angebot ist gesendet."
+  },
+  "end": {
+    "title": "Diese Freigabe beenden?",
+    "textOffered": "{name} sieht deine Kalender nicht mehr, und der Link eines offenen Angebots funktioniert nicht mehr. Du kannst später erneut anbieten.",
+    "textReceived": "Du siehst die Kalender von {name} nicht mehr. Die Person kann später erneut anbieten.",
+    "confirm": "Freigabe beenden",
+    "done": "Die Freigabe ist beendet."
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "profile": "Profil",
+    "displayName": "Anzeigename",
+    "displayNameHint": "Personen, mit denen du teilst, sehen diesen Namen.",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "appearance": "Darstellung",
+    "methods": "Anmeldearten",
+    "methodsText": "Die Wege, auf denen du dich an diesem Konto anmelden kannst.",
+    "lastUsed": "zuletzt benutzt {date}",
+    "signOutTitle": "Abmelden",
+    "identityProvider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "apple": "Apple",
+      "passkey": "Passkey"
+    }
+  },
+  "errors": {
+    "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
+    "page": {
+      "title": "Etwas ist schiefgelaufen",
+      "text": "Die Seite konnte nicht angezeigt werden.",
+      "home": "Zum Start"
+    },
+    "code": {
+      "unauthenticated": "Du bist nicht angemeldet.",
+      "origin_not_allowed": "Diese Anfrage ist von dieser Seite aus nicht erlaubt.",
+      "forbidden": "Das darfst du nicht.",
+      "not_found": "Das gibt es nicht.",
+      "validation_failed": "Eine Eingabe ist nicht gültig.",
+      "conflict": "Das hat sich zwischenzeitlich geändert. Lade neu und versuche es erneut.",
+      "invalid_state": "Das ist im aktuellen Zustand nicht möglich.",
+      "payload_too_large": "Die Anfrage ist zu groß.",
+      "rate_limited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
+      "share_token_invalid": "Dieser Freigabelink funktioniert nicht. Er ist vielleicht benutzt, beendet oder abgelaufen.",
+      "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
+      "internal": "Der Server ist ausgefallen. Versuche es später erneut.",
+      "unknown": "Etwas ist schiefgelaufen. Versuche es erneut."
+    },
+    "field": {
+      "required": "Das ist erforderlich.",
+      "invalid_format": "Das ist nicht gültig.",
+      "too_long": "Das ist zu lang.",
+      "too_short": "Das ist zu kurz.",
+      "out_of_range": "Das liegt außerhalb des erlaubten Bereichs.",
+      "not_unique": "Das gibt es schon.",
+      "unknown": "Das ist nicht gültig."
+    },
+    "limit": {
+      "open_offers": "Du hast zu viele offene Angebote. Beende eines oder warte, bis es angenommen wird oder abläuft.",
+      "accepted": "Du hast die Zahl der angenommenen Freigaben erreicht.",
+      "offers_per_day": "Du hast heute zu viele Angebote gesendet. Versuche es morgen wieder."
+    },
+    "settings": {
+      "title": "Die App kann nicht starten",
+      "text": "Die Einstellungen dieser Installation fehlen oder sind ungültig. Sag dem Betreiber Bescheid."
+    },
+    "unreachable": {
+      "title": "Der Server ist nicht erreichbar",
+      "text": "Prüfe deine Verbindung und versuche es erneut."
+    }
+  }
+}

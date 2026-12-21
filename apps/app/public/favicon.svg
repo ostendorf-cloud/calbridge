@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>
+    .rotor { fill: oklch(0.46 0.085 205); }
+    @media (prefers-color-scheme: dark) { .rotor { fill: oklch(0.78 0.1 195); } }
+  </style>
+  <g class="rotor">
+    <path d="M12 12 L10.6 3.2 Q12 1.8 13.4 3.2 Z" />
+    <path d="M12 12 L10.6 3.2 Q12 1.8 13.4 3.2 Z" transform="rotate(120 12 12)" />
+    <path d="M12 12 L10.6 3.2 Q12 1.8 13.4 3.2 Z" transform="rotate(240 12 12)" />
+    <circle cx="12" cy="12" r="2" />
+  </g>
+</svg>

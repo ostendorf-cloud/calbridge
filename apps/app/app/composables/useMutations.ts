@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import { useMutation, useQueryCache } from '@pinia/colada'
+import type { Schemas } from '@calbridge/api-client'
+
+/** The body of a successful answer. The client throws for every failure. */
+function body<T>(result: { data?: T }): T {
+  if (result.data === undefined) throw new Error('The API answered without a body')
+  return result.data
+}
+
+/** The changes of shares and of the account. Each one refreshes the lists it touches. */
+export function useMutations() {
+  const { $api } = useNuxtApp()
+  const cache = useQueryCache()
+  const session = useSessionStore()
+
+  const offerShare = useMutation({
+    mutation: async (input: Schemas['CreateShareRequest']) =>
+      body(await $api.POST('/v1/shares', { body: input })),
+    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+  })
+
+  const changeLevel = useMutation({
+    mutation: async (input: { id: string; level: Schemas['ShareLevel'] }) =>
+      body(
+        await $api.PATCH('/v1/shares/{id}', {
+          params: { path: { id: input.id } },
+          body: { level: input.level },
+        }),
+      ),
+    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+  })
+
+  const endShare = useMutation({
+    mutation: async (id: string) => {
+      await $api.POST('/v1/shares/{id}/end', { params: { path: { id } } })
+    },
+    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+  })
+
+  const acceptShare = useMutation({
+    mutation: async (token: string) => body(await $api.POST('/v1/shares/accept', { body: { token } })),
+    onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
+  })
+
+  const updateAccount = useMutation({
+    mutation: async (changes: Schemas['UpdateMeRequest']) =>
+      body(await $api.PATCH('/v1/me', { body: changes })),
+    onSuccess: (account) => {
+      session.user = account
+    },
+  })
+
+  return { offerShare, changeLevel, endShare, acceptShare, updateAccount }
+}
+
+/**
+ * Leaves for the sign-in at the API, which sends the browser to Google and back. The API ends the
+ * sign-in at the app, on `/` or on `/sign-in?error=`. A token of an invitation goes along as a
+ * query of this one request, and the API keeps it on the server.
+ */
+export function useGoogleSignIn() {
+  const { $settings } = useNuxtApp()
+  return (options: { invitationToken?: string } = {}) => {
+    try {
+      sessionStorage.setItem(signedInMarker, '1')
+    } catch {
+      // Without storage the app keeps the language of the page.
+    }
+    const query = options.invitationToken ? `?invitation=${encodeURIComponent(options.invitationToken)}` : ''
+    window.location.assign(`${$settings.api_url}/v1/auth/google/start${query}`)
+    return Promise.resolve()
+  }
+}

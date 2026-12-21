@@ -146,3 +146,6 @@ mise.*.local.lock
 *.pem
 *.key
 .tmp/
+
+# The local runtime settings of the app, copied from apps/app/config.dev.json by task dev.
+apps/app/public/config.json

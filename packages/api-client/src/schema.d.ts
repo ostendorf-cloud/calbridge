@@ -1,0 +1,967 @@
+// Generated from api/openapi.yaml by `task generate`. Do not edit.
+
+export interface paths {
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liveness
+         * @description Says the process lives. It checks nothing else.
+         */
+        get: operations["getLiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Readiness
+         * @description Says the process can serve. The database must answer and the server must not be shutting down.
+         */
+        get: operations["getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the sign-in with Google
+         * @description Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+         *     cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+         *     for 10 minutes, and redirects to Google.
+         *
+         *     `invitation` is the token of an invitation. It is kept on the server and
+         *     never put into an address. Whether it is valid is decided at the callback.
+         *     A token that is not a token ends in the app with `invitation_invalid`.
+         *
+         *     The route answers `404` when the server has no Google client configured.
+         */
+        get: operations["startGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the sign-in with Google
+         * @description Google sends the browser here. The route always answers with a redirect to
+         *     the app and never shows an error page of its own.
+         *
+         *     On success the browser goes to `<app>/`. The route sets the session cookie
+         *     `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+         *     cookie of an earlier sign-in is revoked first.
+         *
+         *     On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+         *     session is set. The codes are the values of `SigninError`.
+         *
+         *     The route answers `404` when the server has no Google client configured.
+         */
+        get: operations["finishGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out
+         * @description Revokes the session and clears the session cookie.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in account
+         * @description Returns the account of the session.
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the account
+         * @description Changes the display name and the language of the account. A field left out stays as it is.
+         */
+        patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/v1/me/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sign-in methods of the account
+         * @description Lists the identities of the account. There are at most four providers, so the list has one page and `next_cursor` is always `null`.
+         */
+        get: operations["listIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The shares of the account
+         * @description Lists the shares the account offered and received, the newest first. An ended
+         *     share stays in the list, so the list takes a cursor.
+         */
+        get: operations["listShares"];
+        put?: never;
+        /**
+         * Offer a share
+         * @description Offers to share calendars with the person behind an e-mail address, and mails
+         *     them a link. A limit stops the offer with `share_limit_reached`, and `limit`
+         *     names it.
+         */
+        post: operations["createShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a share
+         * @description Accepts an offer with the token of its link. An unknown, used, ended and
+         *     expired token answer alike with `share_token_invalid`. A client address can try
+         *     a limited number of tokens a minute.
+         */
+        post: operations["acceptShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the level of a share
+         * @description Only the offering side changes the level. For the other side the share is not found.
+         */
+        patch: operations["updateShare"];
+        trace?: never;
+    };
+    "/v1/shares/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a share
+         * @description Ends the share for both sides. Repeating the call succeeds.
+         */
+        post: operations["endShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /**
+         * @description The language of an account.
+         * @example en
+         * @enum {string}
+         */
+        Locale: "en" | "de";
+        Me: {
+            /** Format: uuid */
+            id: string;
+            /** @example Anna Muster */
+            display_name: string;
+            /** @example de */
+            locale: string;
+            /** Format: uuid */
+            personal_organization_id: string;
+        };
+        UpdateMeRequest: {
+            /** @example Anna Example */
+            display_name?: string;
+            locale?: components["schemas"]["Locale"];
+        };
+        /**
+         * @example google
+         * @enum {string}
+         */
+        IdentityProvider: "google" | "microsoft" | "apple" | "passkey";
+        Identity: {
+            provider: components["schemas"]["IdentityProvider"];
+            /** @example anna@example.org */
+            email: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-20T12:00:00Z
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-20T12:00:00Z
+             */
+            last_used_at: string;
+        };
+        IdentityPage: {
+            items: components["schemas"]["Identity"][];
+            /** @example null */
+            next_cursor: string | null;
+        };
+        /**
+         * @description What the other side sees of a calendar.
+         * @example busy
+         * @enum {string}
+         */
+        ShareLevel: "busy" | "title" | "details";
+        /**
+         * @description Whether the account offered the share or received it.
+         * @example offered
+         * @enum {string}
+         */
+        ShareSide: "offered" | "received";
+        /**
+         * @example proposed
+         * @enum {string}
+         */
+        ShareState: "proposed" | "accepted" | "ended" | "expired";
+        Share: {
+            /**
+             * Format: uuid
+             * @example 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61
+             */
+            id: string;
+            side: components["schemas"]["ShareSide"];
+            /**
+             * @description The name of the other side. It is empty until the offer is accepted.
+             * @example Ben Example
+             */
+            other_name: string;
+            /**
+             * @description The address of the offer. Only the offering side sees it.
+             * @example ben@example.org
+             */
+            to_email?: string;
+            level: components["schemas"]["ShareLevel"];
+            state: components["schemas"]["ShareState"];
+            /**
+             * Format: date-time
+             * @example 2027-01-03T12:00:00Z
+             */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-20T12:00:00Z
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @example null
+             */
+            accepted_at: string | null;
+            /**
+             * Format: date-time
+             * @example null
+             */
+            ended_at: string | null;
+        };
+        SharePage: {
+            items: components["schemas"]["Share"][];
+            /** @example null */
+            next_cursor: string | null;
+        };
+        CreateShareRequest: {
+            /** @example ben@example.org */
+            email: string;
+            level: components["schemas"]["ShareLevel"];
+        };
+        UpdateShareRequest: {
+            level: components["schemas"]["ShareLevel"];
+        };
+        AcceptShareRequest: {
+            /** @example k3Hq0vQ1xXn4Yt5Lw2m9Rz8uVb7Cd6Ef1Gh0Ij3Kl4M */
+            token: string;
+        };
+        /**
+         * @description The limit of sharing that stopped the action.
+         * @example open_offers
+         * @enum {string}
+         */
+        ShareLimit: "open_offers" | "accepted" | "offers_per_day";
+        /**
+         * @description The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
+         *
+         *     - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
+         *     - `invitation_email_mismatch`: the Google address is not the invited one.
+         *     - `email_in_use`: an account has this address already. The person signs in
+         *       the known way and links Google there.
+         *     - `not_registered`: the identity is unknown and there is no invitation.
+         *     - `signin_failed`: Google refused, the sign-in is over or does not match
+         *       this browser, the address is not verified, or the account is disabled.
+         * @example not_registered
+         * @enum {string}
+         */
+        SigninError: "invitation_invalid" | "invitation_email_mismatch" | "email_in_use" | "not_registered" | "signin_failed";
+        Status: {
+            /**
+             * @example ok
+             * @enum {string}
+             */
+            status: "ok" | "ready";
+        };
+        Problem: {
+            /** @example about:blank */
+            type: string;
+            /** @example The service is not ready */
+            title: string;
+            /** @example 503 */
+            status: number;
+            detail?: string;
+            code: components["schemas"]["ErrorCode"];
+            limit?: components["schemas"]["ShareLimit"];
+            /** @description The fields that failed validation. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        /**
+         * @description Stable and machine readable.
+         * @example validation_failed
+         * @enum {string}
+         */
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "share_token_invalid" | "share_limit_reached" | "internal";
+        FieldError: {
+            /** @example email */
+            field: string;
+            code: components["schemas"]["FieldErrorCode"];
+            detail?: string;
+        };
+        /**
+         * @example required
+         * @enum {string}
+         */
+        FieldErrorCode: "required" | "invalid_format" | "too_long" | "too_short" | "out_of_range" | "not_unique";
+    };
+    responses: never;
+    parameters: {
+        /** @description The ID of the share. */
+        ShareId: string;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    getLiveness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The process lives. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+        };
+    };
+    getReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The process can serve. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            /** @description The database does not answer, or the server is shutting down. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startGoogleSignIn: {
+        parameters: {
+            query?: {
+                /** @description The token of an invitation, for a person who registers. */
+                invitation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to Google, or to the app with an error. */
+            302: {
+                headers: {
+                    /** @description The address of Google, or `<app>/sign-in?error=<code>`. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_signin`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Google is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishGoogleSignIn: {
+        parameters: {
+            query?: {
+                /** @description The authorization code of Google. */
+                code?: string;
+                /** @description The `state` of the start. */
+                state?: string;
+                /** @description The error code Google sends when the person refuses. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the app, with or without an error code. */
+            302: {
+                headers: {
+                    /** @description `<app>/` on success, `<app>/sign-in?error=<code>` on failure. */
+                    Location?: string;
+                    /** @description The session cookie on success, and a cleared `__Host-calbridge_signin`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Google is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is over. */
+            204: {
+                headers: {
+                    /** @description The cleared session cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The fields to change. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description The account after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityPage"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listShares: {
+        parameters: {
+            query?: {
+                /** @description How many shares a page holds. */
+                limit?: number;
+                /** @description The `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of shares. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePage"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The address and the level of the offer. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateShareRequest"];
+            };
+        };
+        responses: {
+            /** @description The share, in the state `proposed`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A limit of sharing is reached. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    acceptShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The token of the share link. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptShareRequest"];
+            };
+        };
+        responses: {
+            /** @description The share, in the state `accepted`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description The token is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The client tried too many tokens, or a limit of sharing is reached. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the share. */
+                id: components["parameters"]["ShareId"];
+            };
+            cookie?: never;
+        };
+        /** @description The new level. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateShareRequest"];
+            };
+        };
+        responses: {
+            /** @description The share after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The share does not exist for the account. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The share is ended or the offer expired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    endShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the share. */
+                id: components["parameters"]["ShareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The share is ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The share does not exist for the account. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+}
