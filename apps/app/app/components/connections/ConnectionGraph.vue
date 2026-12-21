@@ -148,6 +148,10 @@ const edges = computed<Edge[]>(() =>
 .vue-flow__attribution a {
   color: var(--muted-foreground);
 }
+/* The library raises every edge of a node with a parent above the label layer. The labels stay on top, so no curve crosses their text. */
+.vue-flow__edgelabel-renderer {
+  z-index: 1000;
+}
 /* Moving arrows tell nothing a person cannot read, and some people cannot bear them. */
 @media (prefers-reduced-motion: reduce) {
   .vue-flow__edge.animated path {

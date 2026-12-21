@@ -37,6 +37,33 @@ test('the graph shows the accounts, the calendars and the connections', async ({
   await expect(page.getByRole('link', { name: 'Connections' })).toHaveAttribute('aria-current', 'page')
 })
 
+test('a label of a connection covers the curves behind it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(page_)
+  // The curves take no pointer events, so elementFromPoint would skip them. They take them for this test.
+  await page.addStyleTag({ content: '.vue-flow__edge path { pointer-events: stroke !important; }' })
+  const labels = page
+    .getByRole('group', { name: /Graph of your calendars/ })
+    .getByRole('button', { name: /Open the connection/ })
+  await expect(labels).toHaveCount(6)
+  for (const label of await labels.all()) {
+    const box = await label.boundingBox()
+    expect(box).not.toBeNull()
+    // A curve or a node on top of any point fails. Another label on top is allowed: two labels can share a place.
+    const topmost = await label.evaluate((_element, rect) => {
+      for (let column = 0; column <= 8; column++) {
+        for (let row = 0; row <= 2; row++) {
+          const x = rect.x + 2 + ((rect.width - 4) * column) / 8
+          const y = rect.y + 2 + ((rect.height - 4) * row) / 2
+          if (document.elementFromPoint(x, y)?.closest('button[data-connection]') == null) return false
+        }
+      }
+      return true
+    }, box!)
+    expect(topmost, await label.innerText()).toBe(true)
+  }
+})
+
 test('a connection from the graph changes its level and a rule, and the arrow shows it', async ({ page }) => {
   await page.goto(page_)
   await edge(page, /^Home to Work: Busy only/).click()
