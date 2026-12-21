@@ -37,11 +37,18 @@ const view = computed<'graph' | 'list'>(() => {
 
 const status = computed<'loading' | 'error' | 'empty-accounts' | 'empty-connections' | 'content'>(() => {
   if (grants.status.value === 'pending' || connections.status.value === 'pending') return 'loading'
-  if (grants.status.value === 'error' || connections.status.value === 'error') return 'error'
+  // A failed refresh keeps what is on the screen: the error shows only while there is no data.
+  if (grants.data.value === undefined || connections.data.value === undefined) return 'error'
   if (grantItems.value.length === 0) return 'empty-accounts'
   if (rows.value.length === 0) return 'empty-connections'
   return 'content'
 })
+
+// A refresh that failed while the view has data: the view stays, a line says the status may be old.
+const refreshFailed = computed(
+  () =>
+    status.value === 'content' && (grants.status.value === 'error' || connections.status.value === 'error'),
+)
 
 const chosen = computed(() => rows.value.find((row) => row.id === selected.value))
 
@@ -96,6 +103,13 @@ function retry() {
     </section>
 
     <template v-else>
+      <UiAlert v-if="refreshFailed" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-wrap items-center gap-3">
+          {{ t('connections.refreshFailed') }}
+          <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
+        </UiAlertDescription>
+      </UiAlert>
       <div>
         <UiButton v-if="view === 'graph'" variant="outline" @click="viewParam = 'list'">
           <LayoutList />{{ t('connections.view.showList') }}

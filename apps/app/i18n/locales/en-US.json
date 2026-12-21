@@ -308,7 +308,7 @@
       "maxLevel": "Highest level",
       "maxLevelHint": "A rule with a word of the title can raise a copy up to this level, and never above it.",
       "rules": "Rules",
-      "rulesHint": "The first answer that lowers a copy wins. A rule that says do not copy always wins.",
+      "rulesHint": "Do not copy always wins. Otherwise the lowest level of the rules that match wins, and a rule with a word of the title may raise a copy up to the highest level.",
       "rulesEmpty": "No rules. Every event is copied at the level of the connection.",
       "rule": "Rule {number}",
       "titleWord": "Word in the title",
@@ -340,6 +340,7 @@
       "raiseNeedsWord": "Only a rule with a word of the title can raise a copy above the level.",
       "raiseAboveMax": "This is above the highest level of the connection.",
       "maxBelowLevel": "The highest level cannot be below the level."
-    }
+    },
+    "refreshFailed": "The status could not be refreshed. What you see may be out of date."
   }
 }

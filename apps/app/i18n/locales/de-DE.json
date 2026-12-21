@@ -308,7 +308,7 @@
       "maxLevel": "Höchste Stufe",
       "maxLevelHint": "Eine Regel mit einem Wort im Titel kann eine Kopie bis zu dieser Stufe anheben, aber nie darüber.",
       "rules": "Regeln",
-      "rulesHint": "Die erste Antwort, die eine Kopie senkt, gilt. Eine Regel mit „Nicht kopieren“ gilt immer.",
+      "rulesHint": "„Nicht kopieren“ gilt immer. Sonst gilt die niedrigste Stufe der passenden Regeln, und eine Regel mit einem Wort im Titel darf eine Kopie bis zur höchsten Stufe anheben.",
       "rulesEmpty": "Keine Regeln. Jeder Termin wird in der Stufe der Verbindung kopiert.",
       "rule": "Regel {number}",
       "titleWord": "Wort im Titel",
@@ -340,6 +340,7 @@
       "raiseNeedsWord": "Nur eine Regel mit einem Wort im Titel kann eine Kopie über die Stufe anheben.",
       "raiseAboveMax": "Das liegt über der höchsten Stufe der Verbindung.",
       "maxBelowLevel": "Die höchste Stufe darf nicht unter der Stufe liegen."
-    }
+    },
+    "refreshFailed": "Der Status konnte nicht neu gelesen werden. Was du siehst, kann veraltet sein."
   }
 }

@@ -242,3 +242,20 @@ test('a failed load shows the error and loads again on retry', async ({ page }) 
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(edge(page, /^Home to Work/)).toBeVisible()
 })
+
+test('a failed refresh keeps the graph and says the status may be old', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(page_)
+  await expect(edge(page, /^Home to Work/)).toBeVisible()
+  await page.route('**/v1/connections?*', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'x', status: 500, code: 'internal' },
+    }),
+  )
+  await page.clock.runFor(31_000)
+  await expect(page.getByRole('alert')).toContainText('could not be refreshed')
+  await expect(edge(page, /^Home to Work/)).toBeVisible()
+  await expect(page.getByText('This could not be loaded.')).toHaveCount(0)
+})
