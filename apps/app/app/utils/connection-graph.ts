@@ -22,11 +22,20 @@ export const layout = {
   nodeHeight: 64,
   nodeGap: 8,
   groupGap: 24,
-  /** An estimate of the box of a label, so labels are kept apart: it covers the widest German label. The e2e test checks the real boxes. */
-  labelWidth: 230,
+  /** The width of a label that has no estimate of its own. The e2e test checks the real boxes. */
+  labelWidth: 180,
   labelHeight: 28,
   labelMargin: 6,
 } as const
+
+/**
+ * An estimate of the width of a label from its two words: padding, border, icon and gaps, and
+ * about 5.6 px for each character. A little more than the real width, never less for the languages
+ * of the app, so the label pass keeps labels apart without one width for all.
+ */
+export function labelWidthFor(level: string, health: string): number {
+  return Math.ceil(46 + 5.6 * (level.length + health.length))
+}
 
 export type Point = { x: number; y: number }
 /** The four points of a cubic bezier curve: start, two controls, end. */
@@ -164,7 +173,11 @@ export function connectionStatus(connection: Connection, grants: readonly Grant[
  * the other. The positions only depend on the data, in a fixed order, so a refresh does not move
  * a box. A connection to a calendar that is not in the grants is left out.
  */
-export function buildGraph(grants: readonly Grant[], connections: readonly Connection[]): Graph {
+export function buildGraph(
+  grants: readonly Grant[],
+  connections: readonly Connection[],
+  labelWidths: ReadonlyMap<string, number> = new Map(),
+): Graph {
   const groups: GraphGroup[] = []
   const calendars: GraphCalendar[] = []
   const known = new Map<string, GraphCalendar>()
@@ -250,17 +263,19 @@ export function buildGraph(grants: readonly Grant[], connections: readonly Conne
       labelT: 0.5,
     })
   }
-  placeLabels(edges, calendars, groups)
+  placeLabels(edges, calendars, groups, labelWidths)
   return { groups, calendars, edges }
 }
 
-const labelCandidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8] as const
+const labelCandidates = [
+  0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9,
+] as const
 const curveSamples = 24
 
 type Box = { left: number; right: number; top: number; bottom: number }
 
-function labelBox(centre: Point): Box {
-  const halfWidth = layout.labelWidth / 2 + layout.labelMargin
+function labelBox(centre: Point, width: number): Box {
+  const halfWidth = width / 2 + layout.labelMargin
   const halfHeight = layout.labelHeight / 2 + layout.labelMargin
   return {
     left: centre.x - halfWidth,
@@ -287,6 +302,7 @@ function placeLabels(
   edges: GraphEdge[],
   calendars: readonly GraphCalendar[],
   groups: readonly GraphGroup[],
+  labelWidths: ReadonlyMap<string, number>,
 ): void {
   const groupById = new Map(groups.map((g) => [g.id, g]))
   const nodeById = new Map(calendars.map((c) => [c.id, c]))
@@ -319,22 +335,50 @@ function placeLabels(
     nodeBoxes.push({ left, right: left + node.width, top, bottom: top + node.height })
   }
 
-  const placed: Box[] = []
-  for (const item of items) {
-    let best = { score: Infinity, t: 0.5, box: labelBox(curvePoint(item.curve, 0.5)) }
-    for (const t of labelCandidates) {
-      const box = labelBox(curvePoint(item.curve, t))
-      let score = Math.abs(t - 0.5)
-      for (const other of placed) if (boxesIntersect(box, other)) score += 1000
-      for (const other of nodeBoxes) if (boxesIntersect(box, other)) score += 1000
-      for (const other of items) {
-        if (other !== item) for (const point of other.samples) if (inside(box, point)) score += 1
+  // Every candidate of every label, best first: its own score is the cover of a calendar box,
+  // the points of other curves in it, and the distance from the middle.
+  type Option = { t: number; box: Box; score: number; onNode: boolean }
+  const options = items.map((item): Option[] => {
+    const width = labelWidths.get(item.edge.connectionId) ?? layout.labelWidth
+    return labelCandidates
+      .map((t) => {
+        const box = labelBox(curvePoint(item.curve, t), width)
+        const onNode = nodeBoxes.some((other) => boxesIntersect(box, other))
+        let score = Math.abs(t - 0.5) + (onNode ? 1000 : 0)
+        for (const other of items) {
+          if (other !== item) for (const point of other.samples) if (inside(box, point)) score += 1
+        }
+        return { t, box, score, onNode }
+      })
+      .sort((a, b) => a.score - b.score)
+  })
+
+  // Search for labels that lie on no other label, first with none on a calendar box, then
+  // without that demand. The first free choice wins, in the order of the edges. The search is
+  // cut off after a number of steps, so a crowded graph cannot stall the view.
+  const search = (allowOnNode: boolean): Option[] | null => {
+    let steps = 0
+    const chosen: Option[] = []
+    const place = (index: number): boolean => {
+      if (index === options.length) return true
+      for (const option of options[index] ?? []) {
+        if (steps++ > 20000) return false
+        if (option.onNode && !allowOnNode) continue
+        if (chosen.some((other) => boxesIntersect(option.box, other.box))) continue
+        chosen.push(option)
+        if (place(index + 1)) return true
+        chosen.pop()
       }
-      if (score < best.score) best = { score, t, box }
+      return false
     }
-    item.edge.labelT = best.t
-    placed.push(best.box)
+    return place(0) ? chosen : null
   }
+  const found = search(false) ?? search(true)
+
+  // Without a free choice every label takes its best place and the rest is left as it falls.
+  items.forEach((item, index) => {
+    item.edge.labelT = found?.[index]?.t ?? options[index]?.[0]?.t ?? 0.5
+  })
 }
 
 export interface ConnectionRow {

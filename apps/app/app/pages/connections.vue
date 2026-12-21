@@ -16,7 +16,20 @@ usePolling(() => {
 
 const grantItems = computed(() => grants.data.value ?? [])
 const connectionItems = computed(() => connections.data.value ?? [])
-const graph = computed(() => buildGraph(grantItems.value, connectionItems.value))
+// The label of an arrow shows the level and the status in words, so its width follows the language.
+const labelWidths = computed(
+  () =>
+    new Map(
+      connectionItems.value.map((connection) => [
+        connection.id,
+        labelWidthFor(
+          t(`connections.level.${connection.level}`),
+          t(`connections.health.${connectionStatus(connection, grantItems.value)}`),
+        ),
+      ]),
+    ),
+)
+const graph = computed(() => buildGraph(grantItems.value, connectionItems.value, labelWidths.value))
 const rows = computed(() => connectionRows(grantItems.value, connectionItems.value))
 
 // The state of the page lives in the address: `?view=graph|list` and `?connection=<id>`.

@@ -308,6 +308,30 @@ for (const locale of ['en-US', 'de-DE']) {
         expect(apart, `labels ${i} and ${boxes.indexOf(b)}`).toBe(true)
       }
     }
+    // The label of Private to Home does not lie across the dashed arrow of Family to Work.
+    const label = await page.locator(`[data-connection="${connectionIds.privateToHome}"]`).boundingBox()
+    if (!label) throw new Error('the label has no box')
+    const crossed = await page.evaluate(
+      ({ id, box }) => {
+        const path = document.getElementById(`connection-${id}`) as SVGPathElement | null
+        const matrix = path?.getScreenCTM()
+        if (!path || !matrix) throw new Error('the arrow has no path')
+        const length = path.getTotalLength()
+        for (let i = 0; i <= 200; i++) {
+          const point = path.getPointAtLength((length * i) / 200).matrixTransform(matrix)
+          if (
+            point.x >= box.x &&
+            point.x <= box.x + box.width &&
+            point.y >= box.y &&
+            point.y <= box.y + box.height
+          )
+            return true
+        }
+        return false
+      },
+      { id: connectionIds.familyToWork, box: label },
+    )
+    expect(crossed).toBe(false)
     // A label does not cover a calendar box.
     const nodes = page.locator('.vue-flow__node-calendar')
     await expect(nodes.first()).toBeVisible()

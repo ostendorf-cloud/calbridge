@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
+import en from '../i18n/locales/en-US.json'
+import de from '../i18n/locales/de-DE.json'
 import { makeConnections, makeGrants } from '../mock-api/fixtures'
 import {
   buildGraph,
   connectionRows,
   connectionStatus,
   curvePoint,
+  labelWidthFor,
   edgeCurve,
   layout,
   type Graph,
@@ -231,10 +234,25 @@ describe('connectionRows', () => {
   })
 })
 
-describe('curves and labels', () => {
-  const graph = buildGraph(makeGrants(), makeConnections())
+const words = {
+  'en-US': en,
+  'de-DE': de,
+} as const
+
+describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) => {
+  const { level, health } = words[locale].connections
+  const connections = makeConnections()
+  const grants = makeGrants()
+  const widths = new Map(
+    connections.map((c) => [
+      c.id,
+      labelWidthFor(level[c.level as keyof typeof level], health[connectionStatus(c, grants)]),
+    ]),
+  )
+  const graph = buildGraph(grants, connections, widths)
   const calendars = new Map(graph.calendars.map((c) => [c.id, c]))
   const groups = new Map(graph.groups.map((g) => [g.id, g]))
+  const widthOf = (edge: Graph['edges'][number]) => widths.get(edge.connectionId) ?? layout.labelWidth
 
   function curveOf(edge: Graph['edges'][number]) {
     const anchor = (id: string, side: 'left' | 'right') => {
@@ -259,11 +277,6 @@ describe('curves and labels', () => {
     if (!edge) throw new Error(`no edge ${source} to ${target}`)
     return edge
   }
-  // The estimate of the pass (layout.labelWidth) covers the widest German label. A usual label is
-  // narrower. The e2e test checks the real boxes.
-  const typicalWidth = 140
-  // The width of 'Busy · Paused' on screen, a short label.
-  const pausedWidth = 100
   const labelCentre = (edge: Graph['edges'][number]) => curvePoint(curveOf(edge), edge.labelT)
 
   it('starts at the source and ends at the target', () => {
@@ -294,7 +307,8 @@ describe('curves and labels', () => {
         const ca = labelCentre(a)
         const cb = labelCentre(b)
         const apart =
-          Math.abs(ca.x - cb.x) >= layout.labelWidth || Math.abs(ca.y - cb.y) >= layout.labelHeight
+          Math.abs(ca.x - cb.x) >= (widthOf(a) + widthOf(b)) / 2 ||
+          Math.abs(ca.y - cb.y) >= layout.labelHeight
         expect(apart, `${a.connectionId} and ${b.connectionId}`).toBe(true)
       }
     }
@@ -309,8 +323,8 @@ describe('curves and labels', () => {
         const left = group.x + node.x
         const top = group.y + node.y
         const apart =
-          c.x + typicalWidth / 2 <= left ||
-          left + node.width <= c.x - typicalWidth / 2 ||
+          c.x + widthOf(edge) / 2 <= left ||
+          left + node.width <= c.x - widthOf(edge) / 2 ||
           c.y + layout.labelHeight / 2 <= top ||
           top + node.height <= c.y - layout.labelHeight / 2
         expect(apart, `${edge.connectionId} and ${node.name}`).toBe(true)
@@ -325,19 +339,20 @@ describe('curves and labels', () => {
   })
 
   it('does not put a label across another curve where its own curve has a free place', () => {
-    const centre = labelCentre(edgeOf(122, 101))
+    const label = edgeOf(122, 101)
+    const centre = labelCentre(label)
     const other = curveOf(edgeOf(102, 111))
     for (let i = 0; i <= 24; i++) {
       const p = curvePoint(other, i / 24)
       const across =
-        Math.abs(p.x - centre.x) <= pausedWidth / 2 && Math.abs(p.y - centre.y) <= layout.labelHeight / 2
+        Math.abs(p.x - centre.x) <= widthOf(label) / 2 && Math.abs(p.y - centre.y) <= layout.labelHeight / 2
       expect(across).toBe(false)
     }
   })
 
   it('keeps the middle for a graph with one connection', () => {
-    const [first] = makeConnections()
+    const [first] = connections
     if (!first) throw new Error('no connection')
-    expect(buildGraph(makeGrants(), [first]).edges.map((e) => e.labelT)).toEqual([0.5])
+    expect(buildGraph(grants, [first], widths).edges.map((e) => e.labelT)).toEqual([0.5])
   })
 })
