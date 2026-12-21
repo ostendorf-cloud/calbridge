@@ -171,6 +171,35 @@ type Writer interface {
 	Delete(ctx context.Context, cred Credential, calendarID, eventID string) error
 }
 
+// Channel is a push channel the caller asks a provider to open for a calendar.
+type Channel struct {
+	// ID is chosen by the caller and names the channel in every notification.
+	ID string
+	// Token is the secret the provider sends back with every notification. The caller keeps its
+	// hash only.
+	Token string
+	// Address is the public https address the provider calls.
+	Address string
+}
+
+// WatchResult is what a provider granted for a Channel.
+type WatchResult struct {
+	// ResourceID is the opaque ID of the provider, needed to stop the channel.
+	ResourceID string
+	// Expires is when the channel ends.
+	Expires time.Time
+}
+
+// Watcher opens and stops push channels. The caller refreshes the credential and repeats a call
+// that answers CodeReauthorize, as for a Reader. A notification has no content: the caller reads
+// the calendar when one comes.
+type Watcher interface {
+	// Watch opens a channel for the calendar.
+	Watch(ctx context.Context, cred Credential, calendarID string, ch Channel) (WatchResult, error)
+	// StopChannel ends a channel. A channel that is gone counts as stopped.
+	StopChannel(ctx context.Context, cred Credential, channelID, resourceID string) error
+}
+
 // NewVerifier returns a PKCE code verifier: 32 random bytes, base64url without padding.
 func NewVerifier() string {
 	b := make([]byte, 32)
