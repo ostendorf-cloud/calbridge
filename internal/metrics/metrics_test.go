@@ -95,3 +95,35 @@ calbridge_provider_rate_limited_total{provider="google"} 1
 		t.Error("a second RegisterCopies on the same registry succeeded")
 	}
 }
+
+func TestPushMetrics(t *testing.T) {
+	t.Parallel()
+
+	reg := prometheus.NewRegistry()
+	push, err := metrics.RegisterPush(reg)
+	if err != nil {
+		t.Fatalf("RegisterPush: %v", err)
+	}
+	push.ObserveNotification(metrics.PushIgnored)
+	push.ObserveNotification(metrics.PushIgnored)
+	push.ObserveNotification(metrics.PushAccepted)
+	push.ObserveChannelOperation("create", "ok")
+	push.ObserveChannelOperation("stop", "reauthorize")
+	want := `
+# HELP calbridge_push_notifications_total Push notifications by result: accepted, ignored, dropped or rate_limited.
+# TYPE calbridge_push_notifications_total counter
+calbridge_push_notifications_total{result="accepted"} 1
+calbridge_push_notifications_total{result="dropped"} 0
+calbridge_push_notifications_total{result="ignored"} 2
+calbridge_push_notifications_total{result="rate_limited"} 0
+`
+	if err := testutil.GatherAndCompare(reg, strings.NewReader(want), "calbridge_push_notifications_total"); err != nil {
+		t.Error(err)
+	}
+	if n, err := testutil.GatherAndCount(reg, "calbridge_push_channel_operations_total"); err != nil || n != 2 {
+		t.Errorf("operation series = %d, %v", n, err)
+	}
+	var none *metrics.Push
+	none.ObserveNotification(metrics.PushDropped) // does not panic
+	none.ObserveChannelOperation("create", "ok")  // does not panic
+}
