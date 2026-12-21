@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-21
 ---
 
-# 0007 The web app
+# 0008 The web app
 
 ## Context
 
