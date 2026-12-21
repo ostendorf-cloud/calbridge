@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
@@ -37,6 +38,9 @@ type Options struct {
 	// API answers the operations of the contract. The default answers the
 	// probes and the sign-in.
 	API gen.StrictServerInterface
+	// Shares offers, accepts, changes and ends shares. Without it the operations of sharing
+	// answer 500.
+	Shares *share.Service
 	// SignIn keeps sign-ins and sessions. Without it no route has a session, so every
 	// route that needs one answers 401.
 	SignIn *signin.Service
@@ -100,6 +104,7 @@ func New(opts Options) (http.Handler, error) {
 			Server: &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
 			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
 			Grants: opts.Grants,
+			Shares: &Shares{Service: opts.Shares, SignIn: opts.SignIn},
 		}
 	}
 	var sessions Authenticator
@@ -153,16 +158,18 @@ func New(opts Options) (http.Handler, error) {
 		sessionMiddleware(sessions, publicPatterns(spec), pattern),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
-			"/v1/auth/google/link", "/v1/auth/microsoft/link"),
+			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept"),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
 	), nil
 }
 
-// API implements every operation of the contract: the probes, the sign-in and the grants.
+// API implements every operation of the contract: the probes, the sign-in, the account, the
+// grants and sharing.
 type API struct {
 	*Server
 	*Auth
 	*Grants
+	*Shares
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)

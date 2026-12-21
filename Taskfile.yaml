@@ -21,6 +21,11 @@ tasks:
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
+      - check:app-build
+      - check:app-i18n
+      - check:app-lint
+      - check:app-test
+      - check:app-typecheck
       - check:docs-build
       - check:docs-links
       - check:docs-lint
@@ -83,6 +88,7 @@ tasks:
       - oapi-codegen -config api/oapi-codegen.yaml -o "{{.TMP}}/api.gen.go" api/openapi.yaml
       - git diff --no-index --exit-code -- internal/api/gen/api.gen.go "{{.TMP}}/api.gen.go"
       - sqlc diff
+      - pnpm --filter @calbridge/api-client exec node scripts/generate.ts --check
 
   check:gitignore:
     desc: The .gitignore matches the stacks of its managed region
@@ -137,6 +143,43 @@ tasks:
     desc: Starts the built images as they ship, waits until they are healthy, makes an invitation with the command of the image, loads both languages of the landing page and the docs site, then stops them. Uses free ports and its own project, so it runs next to task dev.
     cmds:
       - python scripts/image_run.py "{{.COMPOSE}}"
+
+  check:app-build:
+    desc: The web app builds as static files in apps/app/.output/public
+    cmds:
+      - task: build:app
+
+  check:app-e2e:
+    desc: Browser tests of the web app against the built images, through Compose. Runs in CI, it needs a container engine and Chromium, and is not part of check
+    deps: [install:web-browsers]
+    cmds:
+      - python scripts/e2e.py "{{.COMPOSE}}"
+
+  check:app-i18n:
+    desc: Both languages of the web app have the same keys, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/app exec node scripts/check-i18n.ts
+
+  check:app-lint:
+    desc: ESLint and Prettier of the web app and the API client
+    deps: [prepare:app]
+    cmds:
+      - pnpm --filter @calbridge/app exec eslint .
+      - pnpm --filter @calbridge/app exec prettier --check . ../../packages --ignore-path ../../.prettierignore
+
+  check:app-test:
+    desc: Vitest tests of the web app
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/app exec vitest run
+
+  check:app-typecheck:
+    desc: Type check of the web app and the API client
+    deps: [prepare:app]
+    cmds:
+      - pnpm --filter @calbridge/api-client exec tsc -p .
+      - pnpm --filter @calbridge/app exec vue-tsc --noEmit
 
   check:docs-build:
     desc: The documentation site exports as static files in apps/docs/.output/public
@@ -249,6 +292,13 @@ tasks:
     cmds:
       - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
       - sqlc generate
+      - task: generate:api-client
+
+  generate:api-client:
+    desc: Generate the TypeScript API types from api/openapi.yaml
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/api-client exec node scripts/generate.ts
 
   generate:windows-zones:
     desc: Render the table of Windows to IANA time zones from the pinned CLDR release. Needs network, so check:generate does not run it
@@ -258,6 +308,7 @@ tasks:
   build:
     desc: Build every component
     deps:
+      - build:app
       - build:docs
       - build:landing
       - build:server
@@ -271,7 +322,9 @@ tasks:
     desc: Build every container image through Compose
     deps:
       - image:api
+      - image:app
       - image:docs
+      - image:google-stub
       - image:landing
 
   image:api:
@@ -284,6 +337,13 @@ tasks:
     run: once
     cmds:
       - pnpm install --frozen-lockfile
+
+  prepare:app:
+    desc: Generate the types and the ESLint config of the web app
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/app exec nuxt prepare
 
   prepare:docs:
     desc: Generate the types and the ESLint config of the documentation site
@@ -306,6 +366,13 @@ tasks:
     cmds:
       - pnpm --filter @calbridge/landing exec playwright install {{if .CI}}--with-deps {{end}}chromium
 
+  dev:app:
+    desc: Start the web app with reload on localhost:3000, against the server of task dev:api
+    deps: [prepare:app]
+    cmds:
+      - cp apps/app/config.dev.json apps/app/public/config.json
+      - pnpm --filter @calbridge/app exec nuxt dev --host localhost --port 3000
+
   dev:docs:
     desc: Start the documentation site with reload on 127.0.0.1, port 3100 unless DOCS_PORT says otherwise. The pages of Guides that are drafts show up here and in no build
     deps: [install:web]
@@ -321,6 +388,13 @@ tasks:
       LANDING_PORT: '{{.LANDING_PORT | default "3200"}}'
     cmds:
       - pnpm --filter @calbridge/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
+  build:app:
+    desc: Build the web app as static files in apps/app/.output/public
+    run: once
+    deps: [prepare:app]
+    cmds:
+      - pnpm --filter @calbridge/app exec nuxt generate
 
   build:docs:
     desc: Build the documentation site as static files in apps/docs/.output/public
@@ -344,15 +418,21 @@ tasks:
 
   fmt:web:
     desc: Format the web workspace with Prettier and fix what ESLint can fix
-    deps: [prepare:docs, prepare:landing]
+    deps: [prepare:app, prepare:docs, prepare:landing]
     cmds:
+      - pnpm --filter @calbridge/app exec prettier --write . --ignore-path ../../.prettierignore
       - pnpm --filter @calbridge/landing exec prettier --write . --ignore-path ../../.prettierignore
       - pnpm --filter @calbridge/docs exec prettier --write . --ignore-path ../../.prettierignore
+      - pnpm --filter @calbridge/app exec eslint --fix .
       - pnpm --filter @calbridge/landing exec eslint --fix .
       - pnpm --filter @calbridge/docs exec eslint --fix .
 
   dev:
-    desc: PostgreSQL and the migrations through Compose, the server on the host with reload
+    desc: The server and the web app on the host with reload, PostgreSQL, the Google stub and the migrations through Compose
+    deps: [dev:api, dev:app]
+
+  dev:api:
+    desc: PostgreSQL, the Google stub and the migrations through Compose, the server on the host with reload
     env:
       CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@127.0.0.1:5432/calbridge?sslmode=disable
       CALBRIDGE_LISTEN_ADDR: 127.0.0.1:8080
@@ -365,10 +445,27 @@ tasks:
       # A key for local use only, so the server starts with a connector. Never use it anywhere else.
       CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
       CALBRIDGE_ENCRYPTION_KEY_ID: development
+      # The Google stub of Compose stands in for Google. The browser and the host reach it as localhost.
+      CALBRIDGE_GOOGLE_CLIENT_ID: calbridge-local
+      CALBRIDGE_GOOGLE_CLIENT_SECRET: calbridge-local-secret
+      CALBRIDGE_GOOGLE_AUTH_URL: http://localhost:8090/authorize
+      CALBRIDGE_GOOGLE_TOKEN_URL: http://localhost:8090/token
+      CALBRIDGE_GOOGLE_JWKS_URL: http://localhost:8090/jwks
+      CALBRIDGE_GOOGLE_ISSUER: http://localhost:8090
     cmds:
-      - "{{.COMPOSE}} up --detach --build postgres"
+      - "{{.COMPOSE}} up --detach --build postgres google-stub"
       - "{{.COMPOSE}} run --rm --build migrate"
       - air
+
+  image:app:
+    desc: Build the image of the web app
+    cmds:
+      - "{{.COMPOSE}} --profile app build app"
+
+  image:google-stub:
+    desc: Build the image of the Google stub, a test tool
+    cmds:
+      - "{{.COMPOSE}} build google-stub"
 
   image:docs:
     desc: Build the image of the documentation site
@@ -398,7 +495,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf bin tmp .tmp apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report
+      - rm -rf bin tmp .tmp apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report
 
   release:next:
     desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.

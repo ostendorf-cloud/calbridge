@@ -58,8 +58,8 @@ func ParseToken(text string) ([]byte, error) {
 	return sum[:], nil
 }
 
-// Link returns the address an invitation is handed over as: the address of the app, the
-// path /invite/ and the token.
+// Link returns the address an invitation is handed over as: the address of the app, the path
+// /invite and the token as the fragment. A fragment never reaches a server, so no log holds it.
 func Link(appURL, token string) string {
-	return strings.TrimRight(appURL, "/") + "/invite/" + token
+	return strings.TrimRight(appURL, "/") + "/invite#" + token
 }

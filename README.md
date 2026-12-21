@@ -26,6 +26,8 @@ Base only, with the two public sites. This version holds:
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
 - the invitation model and the operator command that creates, lists and revokes invitations,
+- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page with the shares you offered and received, and settings. It speaks English and German and has a light, a dark and a system color mode. The calendars page lists shares only, the connections come later.
+- the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
@@ -39,29 +41,31 @@ Base only, with the two public sites. This version holds:
 - the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. Connections are made by SQL until the API exists. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
 - the detail levels and per-event rules as a tested Go package (`internal/projection`), not yet wired to a connection.
 
-Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications and the pages of the web app that connect calendars. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
-You need [mise](https://mise.jdx.dev) and a container engine (Podman by default, `COMPOSE="docker compose"` for Docker).
+You need [mise](https://mise.jdx.dev), which brings Go, Node and pnpm, and a container engine (Podman by default, `COMPOSE="docker compose"` for Docker).
 
 ```sh
 mise install
-task dev      # PostgreSQL and the migrations through Compose, the API on the host with reload
-task up       # the built image through Compose
+pnpm install
+task dev      # PostgreSQL, the Google stub and the migrations through Compose, the API and the web app on the host with reload
+task up       # the built images through Compose, the web app included
 task check    # every check
 ```
 
-The sites need Node and pnpm, which mise installs too. Run `task install:web` once, then:
+The web app, the landing page and the documentation are Nuxt apps in one pnpm workspace. Run `task install:web` once, then:
 
 ```sh
+task dev:app       # the web app with reload, http://localhost:3000 (task dev runs it)
 task dev:landing   # the landing page with reload, http://127.0.0.1:3200/en-US
 task dev:docs      # the documentation with reload, http://127.0.0.1:3100
 ```
 
-`task up` builds both sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
+`task up` builds the sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
 
-The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
+Use `localhost` for the web app, the API and the stub, and no other host name: the session cookie is bound to the host. The web app listens on `http://localhost:3000`, the Google stub on `http://localhost:8090` and PostgreSQL on 5432. The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
 
 ### Create an invitation
 
@@ -75,6 +79,12 @@ docker compose exec api /calbridge-server invite revoke <id>
 ```
 
 The API and the migrations use two URLs and two roles. `CALBRIDGE_DATABASE_URL` is the URL of the role `calbridge_api`, which owns no table and has no `BYPASSRLS`, so the row-level security policies bind it. `CALBRIDGE_MIGRATION_DATABASE_URL` is the URL of the owner of the tables and only `migrate` reads it. The operator creates `calbridge_api` before the first migration. The migrations grant it its rights.
+
+The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so no server log sees it.
+
+### Sign in locally
+
+With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only.
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
 

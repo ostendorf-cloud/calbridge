@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-12-01',
+  ssr: false,
+  devtools: { enabled: false },
+  telemetry: false,
+
+  // The shared UI library.
+  extends: ['@ostendorf-cloud/ui'],
+
+  modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
+
+  // The tokens of the app, loaded after the layer. They override the defaults of the library.
+  // The stylesheet of the toasts. The library should bring it with its toaster.
+  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+
+  typescript: {
+    strict: true,
+    typeCheck: false,
+  },
+
+  devServer: {
+    host: 'localhost',
+    port: 3000,
+  },
+
+  // static-server compresses nothing when a request arrives. The build writes .gz and .br files
+  // next to its text files, and the server serves them to a client that accepts them.
+  nitro: { compressPublicAssets: true },
+
+  // The API address is not part of the build. The app loads /config.json at start.
+  app: {
+    head: {
+      htmlAttrs: { lang: 'en-US' },
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        // The app is behind a sign-in. Every page tells search engines to leave it out. The
+        // server (static-server) sends the same as a header.
+        { name: 'robots', content: 'noindex, nofollow' },
+      ],
+    },
+  },
+
+  i18n: {
+    strategy: 'prefix',
+    defaultLocale: 'en-US',
+    locales: [
+      { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
+    ],
+    // The app sets no cookie. The choice lives in localStorage: see plugins/02.locale.client.ts.
+    detectBrowserLanguage: false,
+  },
+})

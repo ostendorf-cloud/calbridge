@@ -109,7 +109,7 @@ func TestInviteCreatePrintsTheLinkOnce(t *testing.T) {
 	if err := runInvite(t.Context(), svc, "https://app.example.com/", args, &out); err != nil {
 		t.Fatalf("runInvite: %v", err)
 	}
-	if want := "https://app.example.com/invite/" + strings.Repeat("A", 43) + "\n"; out.String() != want {
+	if want := "https://app.example.com/invite#" + strings.Repeat("A", 43) + "\n"; out.String() != want {
 		t.Errorf("output = %q, want %q", out.String(), want)
 	}
 	if len(svc.created) != 1 || svc.created[0] != "a@example.org|for Anna|336h0m0s" {
@@ -190,7 +190,7 @@ func TestInviteListNeverPrintsATokenOrAHash(t *testing.T) {
 			t.Errorf("the list does not contain %q:\n%s", want, out.String())
 		}
 	}
-	if strings.Contains(out.String(), "/invite/") {
+	if strings.Contains(out.String(), "/invite#") {
 		t.Errorf("the list prints a link:\n%s", out.String())
 	}
 }

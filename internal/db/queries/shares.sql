@@ -39,9 +39,9 @@ INSERT INTO shares (
 VALUES (@id, @organization_id, @to_email, @level, 'proposed', @token_hash, @expires_at, @account_id, @now, @now)
 RETURNING id;
 
--- The projection one side sees. The other side's name, never its data. The address of the offer
--- is shown to the offering side only.
--- name: ListSharesForOrganization :many
+-- The projection one side sees, the newest first, one page after the keyset cursor (created_at, id). The
+-- other side's name, never its data. The address of the offer is shown to the offering side only.
+-- name: ListSharesForOrganizationPage :many
 SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = @organization_id)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = @organization_id THEN s.to_email ELSE '' END::text AS to_email,
@@ -49,8 +49,10 @@ SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ende
 FROM shares s
 LEFT JOIN organizations o ON o.id = CASE WHEN s.from_organization_id = @organization_id
                                          THEN s.to_organization_id ELSE s.from_organization_id END
-WHERE s.from_organization_id = @organization_id OR s.to_organization_id = @organization_id
-ORDER BY s.created_at DESC, s.id DESC;
+WHERE (s.from_organization_id = @organization_id OR s.to_organization_id = @organization_id)
+  AND (sqlc.narg('cursor_at')::timestamptz IS NULL OR (s.created_at, s.id) < (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
+ORDER BY s.created_at DESC, s.id DESC
+LIMIT @row_limit;
 
 -- name: GetShareForOrganization :one
 SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,

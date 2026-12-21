@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Elastic-2.0
+
+# A fake Google sign-in for local runs and tests. It never runs in production.
+# The Go version matches mise.toml.
+FROM golang:1.27.5-alpine3.25@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+
+COPY cmd/google-stub ./cmd/google-stub
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/google-stub ./cmd/google-stub
+
+FROM scratch
+
+LABEL org.opencontainers.image.title="calbridge google stub" \
+      org.opencontainers.image.description="A fake Google sign-in for local runs and tests. Never run it in production." \
+      org.opencontainers.image.source="https://github.com/ostendorf-cloud/calbridge" \
+      org.opencontainers.image.licenses="Elastic-2.0"
+
+COPY --from=build /out/google-stub /google-stub
+USER 65532:65532
+EXPOSE 8090
+ENTRYPOINT ["/google-stub"]

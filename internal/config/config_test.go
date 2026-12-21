@@ -43,6 +43,7 @@ func TestLoadDefaults(t *testing.T) {
 		DatabaseWait:     time.Minute,
 		LogLevel:         slog.LevelInfo,
 		Share:            defaultShare,
+		AuthRateLimit:    20,
 		SMTP:             config.SMTP{Port: 587},
 		Microsoft:        config.Microsoft{Tenant: "common"},
 		SyncInterval:     5 * time.Minute,
@@ -82,6 +83,7 @@ func TestLoadValues(t *testing.T) {
 		APIURL:             "https://api.example.com",
 		ShutdownDrainDelay: 5 * time.Second,
 		Share:              defaultShare,
+		AuthRateLimit:      20,
 		SMTP:               config.SMTP{Port: 587},
 		Microsoft:          config.Microsoft{Tenant: "common"},
 		SyncInterval:       5 * time.Minute,
@@ -267,6 +269,24 @@ func TestLoadShareLimits(t *testing.T) {
 	want := config.ShareLimits{MaxOpenOffers: 3, MaxAccepted: 4, MaxOffersPerDay: 2, OfferTTL: 48 * time.Hour}
 	if got.Share != want {
 		t.Errorf("Share = %+v, want %+v", got.Share, want)
+	}
+}
+
+func TestLoadAuthRateLimit(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.Load(lookup(validEnv()))
+	if err != nil || got.AuthRateLimit != 20 {
+		t.Errorf("default = %d, %v, want 20", got.AuthRateLimit, err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_AUTH_RATE_LIMIT"] = "200"
+	if got, err := config.Load(lookup(env)); err != nil || got.AuthRateLimit != 200 {
+		t.Errorf("set = %d, %v, want 200", got.AuthRateLimit, err)
+	}
+	env["CALBRIDGE_AUTH_RATE_LIMIT"] = "0"
+	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "CALBRIDGE_AUTH_RATE_LIMIT") {
+		t.Errorf("zero: error = %v", err)
 	}
 }
 
@@ -537,6 +557,40 @@ func TestGoogle(t *testing.T) {
 				t.Errorf("Enabled = %v", got.Google.Enabled())
 			}
 		})
+	}
+}
+
+func TestGoogleStandInAddresses(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_GOOGLE_CLIENT_ID"] = "id"
+	env["CALBRIDGE_GOOGLE_CLIENT_SECRET"] = "s"
+	env["CALBRIDGE_GOOGLE_AUTH_URL"] = "http://localhost:8090/authorize"
+	env["CALBRIDGE_GOOGLE_TOKEN_URL"] = "http://stub:8090/token"
+	env["CALBRIDGE_GOOGLE_JWKS_URL"] = "http://stub:8090/jwks"
+	env["CALBRIDGE_GOOGLE_ISSUER"] = "http://localhost:8090"
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	g := got.Google
+	if g.AuthURL != "http://localhost:8090/authorize" || g.TokenURL != "http://stub:8090/token" ||
+		g.JWKSURL != "http://stub:8090/jwks" || g.Issuer != "http://localhost:8090" {
+		t.Errorf("Google = %+v", g)
+	}
+
+	for name, bad := range map[string]string{ //nolint:gosec // G101: addresses of a test, not credentials.
+		"CALBRIDGE_GOOGLE_AUTH_URL":  "localhost:8090/authorize",
+		"CALBRIDGE_GOOGLE_TOKEN_URL": "ftp://stub/token",
+		"CALBRIDGE_GOOGLE_JWKS_URL":  "http://stub/jwks#keys",
+		"CALBRIDGE_GOOGLE_ISSUER":    "http://user:pass@stub",
+	} {
+		env := validEnv()
+		env[name] = bad
+		if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), strings.TrimPrefix(name, "CALBRIDGE_")) {
+			t.Errorf("%s = %q: error = %v", name, bad, err)
+		}
 	}
 }
 

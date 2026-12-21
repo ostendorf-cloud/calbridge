@@ -20,9 +20,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
@@ -68,6 +71,7 @@ type authEnv struct {
 	microsoft *fakeMicrosoft
 	logs      *bytes.Buffer
 	now       *time.Time
+	mail      *mailtest.Recorder
 }
 
 type authOption func(*httpserver.Options)
@@ -84,16 +88,21 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	fm := &fakeMicrosoft{claims: microsoft.Claims{Subject: "m-1", Email: "anna@work.example", Name: "Anna Muster"}}
 	logs := &bytes.Buffer{}
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	recorder := &mailtest.Recorder{}
 	o := httpserver.Options{
 		Logger:         slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Database:       pool,
 		AllowedOrigins: []string{appURL},
 		AllowedHosts:   []string{apiHost},
 		SignIn:         &signin.Service{Pool: pool, Invitations: inv},
-		Google:         fg,
-		Microsoft:      fm,
-		AppURL:         appURL,
-		Now:            func() time.Time { return now },
+		Shares: &share.Service{
+			Pool: pool, Limits: config.ShareLimits{MaxOpenOffers: 2, MaxAccepted: 20, MaxOffersPerDay: 50, OfferTTL: 14 * 24 * time.Hour},
+			Mail: recorder, AppURL: appURL,
+		},
+		Google:    fg,
+		Microsoft: fm,
+		AppURL:    appURL,
+		Now:       func() time.Time { return now },
 	}
 	for _, opt := range opts {
 		opt(&o)
@@ -102,7 +111,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now}
+	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now, mail: recorder}
 }
 
 // syncWriter makes a buffer safe for the log lines of concurrent requests.

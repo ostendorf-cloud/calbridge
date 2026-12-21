@@ -18,9 +18,11 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/mail"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 	"github.com/ostendorf-cloud/calbridge/internal/poller"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
@@ -88,10 +90,12 @@ func New(o Options) (*App, error) {
 	}
 	var database httpserver.Pinger
 	var signIn *signin.Service
+	var shares *share.Service
 	var grants *httpserver.Grants
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
+		shares = newShares(o)
 		if store != nil && o.Config.ICloudEnabled() {
 			grants = &httpserver.Grants{Store: store, ICloud: icloudProvider, Organizations: signIn}
 		}
@@ -99,7 +103,10 @@ func New(o Options) (*App, error) {
 	// A nil pointer in the interface would be a client that is not there, so set it only when on.
 	var googleClient httpserver.GoogleClient
 	if o.Config.Google.Enabled() {
-		googleClient = google.New(o.Config.Google, o.Config.APIURL+"/v1/auth/google/callback", google.Endpoints{}, nil)
+		g := o.Config.Google
+		googleClient = google.New(g, o.Config.APIURL+"/v1/auth/google/callback", google.Endpoints{
+			Issuer: g.Issuer, AuthURL: g.AuthURL, TokenURL: g.TokenURL, JWKSURL: g.JWKSURL,
+		}, nil)
 	}
 	var microsoftClient httpserver.MicrosoftClient
 	if o.Config.SigninMicrosoft.Enabled() {
@@ -113,10 +120,12 @@ func New(o Options) (*App, error) {
 		AllowedHosts:   o.Config.AllowedHosts,
 		Lifecycle:      lifecycle,
 		SignIn:         signIn,
+		Shares:         shares,
 		Google:         googleClient,
 		Microsoft:      microsoftClient,
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
+		AuthRateLimit:  o.Config.AuthRateLimit,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
@@ -124,6 +133,16 @@ func New(o Options) (*App, error) {
 	return &App{
 		Handler: handler, Poller: pl, Worker: worker, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
+}
+
+// newShares builds the service of sharing. Without a mail server it sends no mail: the offer
+// still exists, and the person who offered it can end it.
+func newShares(o Options) *share.Service {
+	s := &share.Service{Pool: o.Pool, Limits: o.Config.Share, AppURL: o.Config.AppURL, Logger: o.Logger}
+	if o.Config.SMTP.Enabled() {
+		s.Mail = mail.NewSMTP(o.Config.SMTP)
+	}
+	return s
 }
 
 // connectors are the provider connectors that are configured, by the name stored in a grant. Each

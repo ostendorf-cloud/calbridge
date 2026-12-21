@@ -57,7 +57,7 @@ func TestAStrangerReachesNothing(t *testing.T) {
 			}
 		}
 		if org.id != c.Org {
-			if _, err := e.Svc.List(t.Context(), c.Account, org.id); !errors.Is(err, share.ErrNotFound) {
+			if _, err := listAll(t, e.Svc, c.Account, org.id); !errors.Is(err, share.ErrNotFound) {
 				t.Errorf("List(%s org) by C = %v, want ErrNotFound", org.name, err)
 			}
 			if _, err := e.Svc.Audit(t.Context(), c.Account, org.id, nil, 10); !errors.Is(err, share.ErrNotFound) {
@@ -73,14 +73,14 @@ func TestAStrangerReachesNothing(t *testing.T) {
 		t.Error("a stranger gets ErrForbidden, which tells it the ID exists")
 	}
 	// C sees nothing of its own.
-	if list, err := e.Svc.List(t.Context(), c.Account, c.Org); err != nil || len(list) != 0 {
+	if list, err := listAll(t, e.Svc, c.Account, c.Org); err != nil || len(list) != 0 {
 		t.Errorf("C sees %+v, %v", list, err)
 	}
 	if page, err := e.Svc.Audit(t.Context(), c.Account, c.Org, nil, 10); err != nil || len(page.Entries) != 0 {
 		t.Errorf("C sees the audit entries %+v, %v", page.Entries, err)
 	}
 	// A call by A with the organization of B, and the other way around, is not found as well.
-	if _, err := e.Svc.List(t.Context(), a.Account, b.Org); !errors.Is(err, share.ErrNotFound) {
+	if _, err := listAll(t, e.Svc, a.Account, b.Org); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("A lists the shares of B: %v", err)
 	}
 	if err := e.Svc.End(t.Context(), b.Account, a.Org, s.ID); !errors.Is(err, share.ErrNotFound) {
@@ -145,7 +145,7 @@ func TestEachSideReadsOnlyItsOwnAuditRows(t *testing.T) {
 		p    person
 		want int
 	}{{a, 2}, {b, 1}, {c, 1}} {
-		list, err := e.Svc.List(t.Context(), tt.p.Account, tt.p.Org)
+		list, err := listAll(t, e.Svc, tt.p.Account, tt.p.Org)
 		if err != nil || len(list) != tt.want {
 			t.Errorf("%s lists %d shares, want %d (%v)", tt.p.Name, len(list), tt.want, err)
 		}
@@ -157,8 +157,8 @@ func TestTheProjectionShowsWhatItShould(t *testing.T) {
 	a := e.person(t, "Anna", "en")
 	b := e.person(t, "Ben", "en")
 	e.shared(t, a, b, share.LevelBusy)
-	la, _ := e.Svc.List(t.Context(), a.Account, a.Org)
-	lb, _ := e.Svc.List(t.Context(), b.Account, b.Org)
+	la, _ := listAll(t, e.Svc, a.Account, a.Org)
+	lb, _ := listAll(t, e.Svc, b.Account, b.Org)
 	if la[0].OtherName != "Ben" || la[0].ToEmail != "ben@example.org" || !la[0].OfferedByMe {
 		t.Errorf("the offering side sees %+v", la[0])
 	}

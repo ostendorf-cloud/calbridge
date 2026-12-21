@@ -13,16 +13,18 @@ import (
 // StatusByCode is the one table of HTTP statuses for the error codes of the
 // contract. a test keeps it in step with the contract.
 var StatusByCode = map[gen.ErrorCode]int{
-	gen.Unauthenticated:  http.StatusUnauthorized,
-	gen.OriginNotAllowed: http.StatusForbidden,
-	gen.Forbidden:        http.StatusForbidden,
-	gen.NotFound:         http.StatusNotFound,
-	gen.ValidationFailed: http.StatusBadRequest,
-	gen.Conflict:         http.StatusConflict,
-	gen.InvalidState:     http.StatusConflict,
-	gen.LastIdentity:     http.StatusConflict,
-	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
-	gen.RateLimited:      http.StatusTooManyRequests,
+	gen.Unauthenticated:   http.StatusUnauthorized,
+	gen.OriginNotAllowed:  http.StatusForbidden,
+	gen.Forbidden:         http.StatusForbidden,
+	gen.NotFound:          http.StatusNotFound,
+	gen.ValidationFailed:  http.StatusBadRequest,
+	gen.Conflict:          http.StatusConflict,
+	gen.InvalidState:      http.StatusConflict,
+	gen.LastIdentity:      http.StatusConflict,
+	gen.PayloadTooLarge:   http.StatusRequestEntityTooLarge,
+	gen.RateLimited:       http.StatusTooManyRequests,
+	gen.ShareTokenInvalid: http.StatusBadRequest,
+	gen.ShareLimitReached: http.StatusTooManyRequests,
 
 	gen.IcloudCredentialRejected: http.StatusUnprocessableEntity,
 	gen.IcloudAccountMismatch:    http.StatusConflict,
@@ -43,6 +45,8 @@ type Error struct {
 	Detail string
 	// Fields lists the fields that failed validation.
 	Fields []gen.FieldError
+	// Limit names the limit of sharing that stopped the action, for share_limit_reached.
+	Limit gen.ShareLimit
 	// Header holds extra response headers, for example Allow.
 	Header http.Header
 	// Err is the cause. It is logged and never sent.
@@ -84,6 +88,8 @@ var (
 	ErrConflict         = &Error{Code: gen.Conflict, Title: "The resource changed in the meantime"}
 	ErrLastIdentity     = &Error{Code: gen.LastIdentity, Title: "The last identity of an account cannot be removed"}
 	ErrInvalidState     = &Error{Code: gen.InvalidState, Title: "The action is not valid in the current state"}
+	ErrShareTokenBad    = &Error{Code: gen.ShareTokenInvalid, Title: "The link of the share does not work"}
+	ErrShareLimit       = &Error{Code: gen.ShareLimitReached, Title: "A limit of sharing is reached"}
 )
 
 // Invalid builds a validation error that names fields.

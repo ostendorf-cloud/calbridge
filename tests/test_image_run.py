@@ -248,18 +248,23 @@ class ApiProblemsTest(unittest.TestCase):
 
 class InviteProblemsTest(unittest.TestCase):
     def test_one_link_is_fine(self) -> None:
-        self.assertEqual(image_run.invite_problems(f"http://localhost:3000/invite/{TOKEN}\n"), [])
+        self.assertEqual(
+            image_run.invite_problems(
+                f"http://localhost:3000/invite#{TOKEN}\n", "http://localhost:3000"
+            ),
+            [],
+        )
 
     def test_other_output_is_reported(self) -> None:
         for output in (
             "",
             "created\n",
-            f"http://localhost:3000/invite/{TOKEN}\nextra\n",
+            f"http://localhost:3000/invite#{TOKEN}\nextra\n",
             f"https://app.example.com/invite/{TOKEN}\n",
-            "http://localhost:3000/invite/short\n",
+            "http://localhost:3000/invite#short\n",
         ):
             with self.subTest(output=output):
-                self.assertEqual(len(image_run.invite_problems(output)), 1)
+                self.assertEqual(len(image_run.invite_problems(output, "http://localhost:3000")), 1)
 
 
 class ComposeCommandTest(unittest.TestCase):

@@ -30,7 +30,7 @@ func TestInviteAgainstTheStore(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	link := strings.TrimSpace(out.String())
-	match := regexp.MustCompile(`^https://app\.example\.com/invite/([A-Za-z0-9_-]{43})$`).FindStringSubmatch(link)
+	match := regexp.MustCompile(`^https://app\.example\.com/invite#([A-Za-z0-9_-]{43})$`).FindStringSubmatch(link)
 	if match == nil {
 		t.Fatalf("the link %q has the wrong form", link)
 	}

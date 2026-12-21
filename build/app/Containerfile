@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Elastic-2.0
+
+# The Node and pnpm versions match mise.toml. The site is plain files, so it is built once on the
+# build platform and copied into the image of every target platform.
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
+
+RUN npm install --global pnpm@12.29.0
+
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/app/package.json apps/app/package.json
+COPY apps/docs/package.json apps/docs/package.json
+COPY apps/landing/package.json apps/landing/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @calbridge/app...
+
+COPY apps/app ./apps/app
+COPY packages ./packages
+# The app is built once. The base path is a placeholder of static-server, which writes the real
+# path into the pages when the container starts (STATIC_SERVER_PUBLIC_URL). The address of the API
+# is not part of the build: static-server generates /config.json from its settings.
+ENV NUXT_APP_BASE_URL=/__ss_base__/
+# The result is in apps/app/.output/public.
+RUN pnpm --filter @calbridge/app exec nuxt generate
+
+# The base image of the sibling project static-server, pinned by its digest.
+FROM ghcr.io/ostendorf-cloud/static-server:0.2.0@sha256:69f3a0e6c6db4a06445c52e0c62b2e328491bbfd7e4af2a6fedc4cf519808a26
+
+ARG VERSION=dev
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="calbridge app" \
+      org.opencontainers.image.description="The calbridge web app, served by static-server" \
+      org.opencontainers.image.source="https://github.com/ostendorf-cloud/calbridge" \
+      org.opencontainers.image.licenses="Elastic-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+COPY --from=web /src/apps/app/.output/public /public
+COPY build/app/static-server.yaml /static-server.yaml
+
+# Set STATIC_SERVER_VAR_API_URL when you start the container. The server refuses to start without
+# it. Set STATIC_SERVER_PUBLIC_URL to serve the app below a path.
+# Fail the build when the manifest or a file is wrong, or when the site ships a source map.
+RUN ["/static-server", "check", "--deny-source-maps"]

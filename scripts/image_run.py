@@ -4,9 +4,9 @@
 Runs the Compose profile `app` in a project of its own on free ports, waits until the health
 check of the API image succeeds inside its container, until `/readyz` answers on the host,
 until the answers carry the security headers and until an invitation can be made with the
-command of the image, until the landing page and the docs site are healthy and until both of their
-languages answer 200 with a Content-Security-Policy header. Then it stops everything and removes
-the volumes. It runs next to `task dev` and `task up`.
+command of the image, until the web app, the landing page and the docs site are healthy and
+until their pages answer 200 with a Content-Security-Policy header. Then it stops everything and
+removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -28,7 +28,6 @@ from dataclasses import dataclass
 
 TIMEOUT_SECONDS = 180.0
 INTERVAL_SECONDS = 2.0
-APP_URL = "http://localhost:3000"
 
 
 def compose_command(compose: str, project: str) -> list[str]:
@@ -77,8 +76,6 @@ API_PAGES = (
 
 Fetch = Callable[[str], tuple[int, dict[str, str], str]]
 
-LINK = re.compile(r"^" + re.escape(APP_URL) + r"/invite/[A-Za-z0-9_-]{43}$")
-
 
 def api_problems(fetch: Fetch) -> list[str]:
     """Calls the API and returns what is wrong with its answers, empty when all is well."""
@@ -102,10 +99,12 @@ def api_problems(fetch: Fetch) -> list[str]:
     return problems
 
 
-# The pages of the two sites that must answer 200 with a policy. The landing page has a path for
+# The pages of the sites that must answer 200 with a policy. The landing page has a path for
 # each language. The docs site has no page below /en-US, because English is its default language
 # without a prefix, so its pages are the first page of Getting started in each language.
 SITE_PAGES = {
+    # The web app is a single page app: a page of each language, and its settings.
+    "app": ("/en-US/sign-in", "/de-DE/sign-in", "/config.json"),
     "landing": ("/en-US", "/de-DE"),
     "docs": (
         "/getting-started/what-calbridge-does",
@@ -134,10 +133,11 @@ def site_problems(fetch: FetchSite) -> list[str]:
     return problems
 
 
-def invite_problems(output: str) -> list[str]:
+def invite_problems(output: str, app_url: str) -> list[str]:
     """Checks what `invite create` printed: one line, the link, and nothing else."""
     lines = output.strip().splitlines()
-    if len(lines) != 1 or not LINK.fullmatch(lines[0]):
+    link = re.compile(r"^" + re.escape(app_url) + r"/invite#[A-Za-z0-9_-]{43}$")
+    if len(lines) != 1 or not link.fullmatch(lines[0]):
         return [f"invite create printed {output.strip()!r}, not one link of the app"]
     return []
 
@@ -197,13 +197,16 @@ def real_steps(compose: str) -> Steps:
     api_port = free_port()
     landing_port = free_port()
     docs_port = free_port()
-    site_ports = {"landing": landing_port, "docs": docs_port}
+    app_port = free_port()
+    app_url = f"http://localhost:{app_port}"
+    site_ports = {"app": app_port, "landing": landing_port, "docs": docs_port}
     env = {
         **os.environ,
         "API_PORT": str(api_port),
         "METRICS_PORT": str(free_port()),
         "POSTGRES_PORT": str(free_port()),
-        "APP_PORT": "3000",
+        "APP_PORT": str(app_port),
+        "GOOGLE_STUB_PORT": str(free_port()),
         "LANDING_PORT": str(landing_port),
         "DOCS_PORT": str(docs_port),
     }
@@ -260,11 +263,15 @@ def real_steps(compose: str) -> Steps:
                 "a@example.org",
             ]
         )
-        problems = invite_problems(created.stdout) if created.returncode == 0 else [created.stderr]
+        problems = (
+            invite_problems(created.stdout, app_url)
+            if created.returncode == 0
+            else [created.stderr]
+        )
         listed = run(["exec", "-T", "api", "/calbridge-server", "invite", "list"])
         if listed.returncode != 0 or "a@example.org" not in listed.stdout:
             problems.append(f"invite list printed {listed.stdout!r}")
-        token = created.stdout.strip().rsplit("/", 1)[-1]
+        token = created.stdout.strip().rsplit("#", 1)[-1]
         if token and token in listed.stdout:
             problems.append("invite list printed a token")
         for problem in problems:

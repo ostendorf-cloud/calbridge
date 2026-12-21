@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: Elastic-2.0 */
+/*
+ * The brand of the app: calm neutral grays and one restrained accent in a deep blue.
+ * It overrides the tokens of the UI library. The accent is the role `primary`: it marks the
+ * main action and the focus ring, and nothing else.
+ * This is the only place of the app with color values.
+ */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.005 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.005 260);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.005 260);
+
+  --primary: oklch(0.47 0.14 262);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.968 0.003 260);
+  --secondary-foreground: oklch(0.27 0.005 260);
+  --muted: oklch(0.968 0.003 260);
+  --muted-foreground: oklch(0.49 0.01 260);
+  --accent: oklch(0.955 0.004 260);
+  --accent-foreground: oklch(0.21 0.005 260);
+  --destructive: oklch(0.5 0.19 27);
+
+  --border: oklch(0.92 0.003 260);
+  --input: oklch(0.62 0.01 260);
+  --ring: oklch(0.47 0.14 262);
+
+  --sidebar: oklch(0.985 0.002 260);
+  --sidebar-foreground: oklch(0.27 0.005 260);
+  --sidebar-primary: oklch(0.47 0.14 262);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.955 0.004 260);
+  --sidebar-accent-foreground: oklch(0.21 0.005 260);
+  --sidebar-border: oklch(0.92 0.003 260);
+  --sidebar-ring: oklch(0.47 0.14 262);
+}
+
+.dark {
+  --background: oklch(0.17 0.005 260);
+  --foreground: oklch(0.96 0.003 260);
+  --card: oklch(0.2 0.005 260);
+  --card-foreground: oklch(0.96 0.003 260);
+  --popover: oklch(0.22 0.005 260);
+  --popover-foreground: oklch(0.96 0.003 260);
+
+  --primary: oklch(0.76 0.12 255);
+  --primary-foreground: oklch(0.17 0.01 260);
+  --secondary: oklch(0.26 0.005 260);
+  --secondary-foreground: oklch(0.96 0.003 260);
+  --muted: oklch(0.26 0.005 260);
+  --muted-foreground: oklch(0.72 0.01 260);
+  --accent: oklch(0.3 0.006 260);
+  --accent-foreground: oklch(0.96 0.003 260);
+  --destructive: oklch(0.7 0.16 25);
+
+  --border: oklch(0.3 0.005 260);
+  --input: oklch(0.56 0.01 260);
+  --ring: oklch(0.76 0.12 255);
+
+  --sidebar: oklch(0.2 0.005 260);
+  --sidebar-foreground: oklch(0.96 0.003 260);
+  --sidebar-primary: oklch(0.76 0.12 255);
+  --sidebar-primary-foreground: oklch(0.17 0.01 260);
+  --sidebar-accent: oklch(0.3 0.006 260);
+  --sidebar-accent-foreground: oklch(0.96 0.003 260);
+  --sidebar-border: oklch(0.3 0.005 260);
+  --sidebar-ring: oklch(0.76 0.12 255);
+}
