@@ -792,11 +792,11 @@ export interface components {
         /**
          * @description The code of a failed connect, in the query `connect_error` of `<app>/calendars`.
          *
-         *     - `connect_failed`: the provider refused or the person cancelled, the connect is
+         *     - `connect_failed`: the provider refused or the person canceled, the connect is
          *       over or does not match this browser or this session, or the provider did not
          *       give a credential.
-         *     - `provider_unavailable`: the account is connected, but the provider did not list
-         *       its calendars. Nothing is stored.
+         *     - `provider_unavailable`: the provider did not list the calendars of the account.
+         *       Nothing is stored.
          * @example connect_failed
          * @enum {string}
          */
