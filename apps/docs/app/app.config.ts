@@ -41,6 +41,11 @@ export default defineAppConfig({
         to: '/reference',
         icon: 'lucide:book-marked',
       },
+      {
+        label: { 'en-US': 'Operations', 'de-DE': 'Betrieb' },
+        to: '/operations',
+        icon: 'lucide:server-cog',
+      },
       // The Guides section joins this list with its first published page. Until then its pages are drafts.
     ],
     navigation: [
