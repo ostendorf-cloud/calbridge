@@ -62,6 +62,50 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
   })
 
+  // The two requests with a password are no `useMutation`: Pinia Colada keeps the variables of a
+  // mutation in its store until the page is left, and the password must not be there. They are plain
+  // functions, and the password is only an argument of the request.
+  const connecting = ref(false)
+  const replacing = ref(false)
+
+  async function connectICloud(input: Schemas['ICloudCredentials']) {
+    connecting.value = true
+    try {
+      return body(await $api.POST('/v1/grants/icloud', { body: input }))
+    } finally {
+      connecting.value = false
+      void cache.invalidateQueries({ key: ['grants'] })
+    }
+  }
+
+  async function replaceICloudCredential(grant: string, credentials: Schemas['ICloudCredentials']) {
+    replacing.value = true
+    try {
+      return body(
+        await $api.PUT('/v1/grants/icloud/{grant_id}/credential', {
+          params: { path: { grant_id: grant } },
+          body: credentials,
+        }),
+      )
+    } finally {
+      replacing.value = false
+      void cache.invalidateQueries({ key: ['grants'] })
+    }
+  }
+
+  const iCloudBusy = computed(() => connecting.value || replacing.value)
+
+  const updateGrant = useMutation({
+    mutation: async (input: { grant: string; poll_interval_seconds: number }) =>
+      body(
+        await $api.PATCH('/v1/grants/{grant_id}', {
+          params: { path: { grant_id: input.grant } },
+          body: { poll_interval_seconds: input.poll_interval_seconds },
+        }),
+      ),
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
   const updateAccount = useMutation({
     mutation: async (changes: Schemas['UpdateMeRequest']) =>
       body(await $api.PATCH('/v1/me', { body: changes })),
@@ -94,6 +138,10 @@ export function useMutations() {
     updateAccount,
     setTracked,
     removeGrant,
+    connectICloud,
+    replaceICloudCredential,
+    iCloudBusy,
+    updateGrant,
     updateConnection,
   }
 }

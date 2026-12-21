@@ -35,8 +35,9 @@ describe('buildGraph', () => {
       ['google', 'anna@example.org'],
       ['google', 'anna@work.example'],
       ['microsoft', 'anna@outlook.example'],
+      ['icloud', 'anna@icloud.example'],
     ])
-    expect(graph.calendars).toHaveLength(8)
+    expect(graph.calendars).toHaveLength(9)
     for (const calendar of graph.calendars) {
       expect(graph.groups.some((g) => g.id === calendar.groupId)).toBe(true)
     }
@@ -90,6 +91,7 @@ describe('buildGraph', () => {
       'google',
       'google',
       'microsoft',
+      'icloud',
       'zimbra',
     ])
   })

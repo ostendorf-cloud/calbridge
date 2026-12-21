@@ -62,6 +62,16 @@ export function makeGrants(): Schemas['Grant'][] {
         cal(123, 'Birthdays', '#c239b3', 'reader'),
       ],
     },
+    {
+      id: id(13),
+      provider: 'icloud',
+      email: 'anna@icloud.example',
+      status: 'needs_attention',
+      status_reason: 'reauthorize',
+      poll_interval_seconds: 900,
+      created_at: '2026-12-04T09:00:00Z',
+      calendars: [cal(131, 'Garden', '#34c759', 'owner')],
+    },
   ]
 }
 

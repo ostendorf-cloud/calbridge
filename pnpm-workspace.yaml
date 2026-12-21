@@ -18,10 +18,13 @@ minimumReleaseAgeExclude:
 # minimatch comes from archiver through readdir-glob (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249).
 # zod comes from @nuxt/content 3.17.0, the latest release, which asks for ^3.25.76 (GHSA-mrhx-c7xc-m3w5,
 # fixed in 4.6.6).
+# glob comes from @vue/test-utils through js-beautify 2.0.3, the latest release (GHSA-qxr8-q827-836c,
+# GHSA-c6wh-w8c3-cv3g, fixed in 14.0.6).
 overrides:
   zod@<4: ^4.6.6
   tar@<8: ^8.0.2
   minimatch@>=10 <11: ^11.0.8
+  glob@>=13.0.5 <14.0.6: ^14.0.6
 allowBuilds:
   esbuild: true
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,

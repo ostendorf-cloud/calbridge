@@ -81,7 +81,7 @@
     "title": "Verbundene Kalender",
     "emptyTitle": "Kein Kalenderkonto verbunden",
     "emptyText": "Verbinde ein Konto deines Kalenderanbieters. Danach wählst du, welche Kalender calbridge liest.",
-    "noProviders": "Auf diesem Server ist kein Kalenderanbieter eingerichtet. Das richtet der Betreiber in den Servereinstellungen ein.",
+    "noProviders": "Google und Microsoft 365 sind auf diesem Server nicht eingerichtet. Du kannst ein iCloud-Konto verbinden.",
     "connect": "{provider} verbinden",
     "connectAgain": "Erneut verbinden",
     "connected": "Das {provider}-Konto ist verbunden.",
@@ -97,7 +97,11 @@
     "reason": {
       "reauthorize": "{provider} akzeptiert den Zugriff nicht mehr. Verbinde das Konto erneut.",
       "credential_unreadable": "Der Server kann den gespeicherten Zugriff nicht lesen. Verbinde das Konto erneut.",
-      "unknown": "Etwas hindert calbridge daran, dieses Konto zu lesen. Verbinde das Konto erneut."
+      "unknown": "Etwas hindert calbridge daran, dieses Konto zu lesen. Verbinde das Konto erneut.",
+      "icloud": {
+        "reauthorize": "iCloud akzeptiert das app-spezifische Passwort nicht mehr. Erstelle auf appleid.apple.com ein neues und ersetze es.",
+        "credential_unreadable": "Der Server kann das gespeicherte app-spezifische Passwort nicht lesen. Erstelle auf appleid.apple.com ein neues und ersetze es."
+      }
     },
     "connectError": {
       "connect_failed": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal.",
@@ -114,7 +118,8 @@
     "removeTitle": "{email} entfernen?",
     "removeText": "calbridge liest die Kalender nicht mehr und vergisst den Zugriff. Bei {provider} ändert sich nichts. Um den Zugriff dort zu widerrufen, nutze die Kontoeinstellungen von {provider}.",
     "removeConfirm": "Konto entfernen",
-    "removed": "Das Konto ist entfernt."
+    "removed": "Das Konto ist entfernt.",
+    "replacePassword": "Passwort ersetzen"
   },
   "shares": {
     "unnamed": "Wartet auf eine Antwort",
@@ -342,5 +347,37 @@
       "maxBelowLevel": "Die höchste Stufe darf nicht unter der Stufe liegen."
     },
     "refreshFailed": "Der Status konnte nicht neu gelesen werden. Was du siehst, kann veraltet sein."
+  },
+  "icloud": {
+    "connectTitle": "iCloud verbinden",
+    "connectText": "calbridge liest und schreibt deine iCloud-Kalender mit einem app-spezifischen Passwort.",
+    "replaceTitle": "Passwort ersetzen",
+    "replaceText": "Gib ein neues app-spezifisches Passwort für dieses iCloud-Konto ein.",
+    "connectSubmit": "Verbinden",
+    "replaceSubmit": "Passwort ersetzen",
+    "twoFactor": "Für deinen Apple Account muss die Zwei-Faktor-Authentifizierung eingeschaltet sein.",
+    "create": "Erstelle das Passwort auf appleid.apple.com unter „Anmeldung und Sicherheit“, „App-spezifische Passwörter“.",
+    "revoked": "Änderst du das Passwort deines Apple Accounts, widerruft Apple es. calbridge braucht dann ein neues.",
+    "help": "So erklärt Apple app-spezifische Passwörter",
+    "helpUrl": "https://support.apple.com/de-de/102654",
+    "appleId": "Apple-ID",
+    "appleIdFixed": "Das ist das verbundene Konto. Es lässt sich nicht ändern.",
+    "password": "App-spezifisches Passwort",
+    "passwordHint": "Vier Gruppen mit je vier Buchstaben, zum Beispiel abcd-efgh-ijkl-mnop.",
+    "interval": "Abrufintervall",
+    "replaced": "Das Passwort ist ersetzt. calbridge liest das Konto in der nächsten Runde wieder.",
+    "errors": {
+      "provider_unavailable": "iCloud hat nicht geantwortet. Versuche es in ein paar Minuten noch einmal.",
+      "rate_limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."
+    }
+  },
+  "pollInterval": {
+    "minutes": "{n} Minute | {n} Minuten",
+    "hours": "{n} Stunde | {n} Stunden",
+    "server": "Intervall des Servers",
+    "label": "Abrufintervall",
+    "hint": "Von 5 Minuten bis 24 Stunden.",
+    "changed": "calbridge liest {email} jetzt im Abstand von {interval}.",
+    "seconds": "{n} Sekunde | {n} Sekunden"
   }
 }

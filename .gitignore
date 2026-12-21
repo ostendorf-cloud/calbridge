@@ -149,3 +149,6 @@ mise.*.local.lock
 
 # The local runtime settings of the app, copied from apps/app/config.dev.json by task dev.
 apps/app/public/config.json
+
+# Written by @nuxt/test-utils when vitest starts.
+apps/app/.nuxtrc

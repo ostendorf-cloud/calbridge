@@ -6,10 +6,11 @@ import { extname, join, normalize, resolve } from 'node:path'
 import type { Schemas } from '@calbridge/api-client'
 import { changingConnectionId, failingConnectionId, makeConnections, makeGrants, me } from './fixtures.ts'
 
-// A small stand-in for the API while the routes of the connections answer 501. It serves the
-// fixtures with the types of the contract, so the app uses the generated client unchanged and
-// moves to the real API by the address in /config.json. Never ships: it only runs in `task dev:mock`
-// and in the browser tests.
+// A small stand-in for the API while the routes of the connections answer 501. It also answers the
+// routes of the iCloud connect, the replace of its password and the read interval of a grant, so the
+// browser tests need no iCloud. It serves the fixtures with the types of the contract, so the app
+// uses the generated client unchanged and moves to the real API by the address in /config.json.
+// Never ships: it only runs in `task dev:mock` and in the browser tests.
 
 const port = Number(process.env.MOCK_API_PORT ?? 8081)
 // With a directory, the server also serves the built app from it, with the shell for every path that
@@ -117,13 +118,32 @@ function validUpdate(body: unknown): body is Schemas['ConnectionUpdate'] {
 }
 
 let nextRule = 900
+let nextGrant = 500
+const id = (n: number): string => `0197f2a0-0000-7000-8000-${String(n).padStart(12, '0')}`
+// The password the mock refuses the way iCloud refuses a wrong one.
+const rejectedPassword = 'wrong-password'
+
+function validationProblem(field: string): { status: number; body: Schemas['Problem'] } {
+  const p = problem(400, 'validation_failed', 'The request is not valid')
+  p.body.errors = [{ field, code: 'invalid_format' }]
+  return p
+}
+
+function validCredentials(body: unknown): body is Schemas['ICloudCredentials'] {
+  if (typeof body !== 'object' || body === null) return false
+  const b = body as Record<string, unknown>
+  if (typeof b.apple_id !== 'string' || b.apple_id === '' || b.apple_id.length > 254) return false
+  if (typeof b.app_password !== 'string' || b.app_password === '' || b.app_password.length > 128) return false
+  const s = b.poll_interval_seconds
+  return s === undefined || (typeof s === 'number' && Number.isInteger(s) && s >= 300 && s <= 86400)
+}
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const origin = req.headers.origin
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Credentials', 'true')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
     res.setHeader('Vary', 'Origin')
   }
@@ -159,6 +179,100 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'GET' && path === '/v1/grants') {
     send(res, 200, { items: grants })
+    return
+  }
+  if (req.method === 'POST' && path === '/v1/grants/icloud') {
+    const body = await readJson(req)
+    if (!validCredentials(body)) {
+      sendProblem(res, validationProblem('apple_id'))
+      return
+    }
+    if (body.app_password === rejectedPassword) {
+      sendProblem(
+        res,
+        problem(422, 'icloud_credential_rejected', 'iCloud refuses the Apple ID or the password'),
+      )
+      return
+    }
+    // An Apple ID that is connected already gets the new password.
+    const known = grants.find((g) => g.provider === 'icloud' && g.email === body.apple_id)
+    if (known) {
+      known.status = 'ok'
+      known.status_reason = null
+      if (body.poll_interval_seconds !== undefined) known.poll_interval_seconds = body.poll_interval_seconds
+      send(res, 201, known)
+      return
+    }
+    nextGrant += 1
+    const grant: Schemas['Grant'] = {
+      id: id(nextGrant),
+      provider: 'icloud',
+      email: body.apple_id,
+      status: 'ok',
+      status_reason: null,
+      poll_interval_seconds: body.poll_interval_seconds ?? 900,
+      created_at: new Date().toISOString(),
+      calendars: [
+        {
+          id: id(nextGrant + 1000),
+          name: 'Home',
+          color: '#34c759',
+          access_role: 'owner',
+          tracked: true,
+          last_error_code: null,
+        },
+      ],
+    }
+    grants.push(grant)
+    send(res, 201, grant)
+    return
+  }
+  const credential = /^\/v1\/grants\/icloud\/([^/]+)\/credential$/.exec(path)
+  if (req.method === 'PUT' && credential) {
+    const grant = grants.find((g) => g.id === credential[1] && g.provider === 'icloud')
+    if (!grant) {
+      sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+      return
+    }
+    const body = await readJson(req)
+    if (!validCredentials(body)) {
+      sendProblem(res, validationProblem('apple_id'))
+      return
+    }
+    if (body.apple_id !== grant.email) {
+      sendProblem(
+        res,
+        problem(409, 'icloud_account_mismatch', 'The credential belongs to another iCloud account'),
+      )
+      return
+    }
+    if (body.app_password === rejectedPassword) {
+      sendProblem(
+        res,
+        problem(422, 'icloud_credential_rejected', 'iCloud refuses the Apple ID or the password'),
+      )
+      return
+    }
+    grant.status = 'ok'
+    grant.status_reason = null
+    send(res, 200, grant)
+    return
+  }
+  const grantMatch = /^\/v1\/grants\/([^/]+)$/.exec(path)
+  if (req.method === 'PATCH' && grantMatch) {
+    const grant = grants.find((g) => g.id === grantMatch[1])
+    if (!grant) {
+      sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+      return
+    }
+    const body = (await readJson(req)) as { poll_interval_seconds?: unknown } | undefined
+    const seconds = body?.poll_interval_seconds
+    if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 300 || seconds > 86400) {
+      sendProblem(res, validationProblem('poll_interval_seconds'))
+      return
+    }
+    grant.poll_interval_seconds = seconds
+    send(res, 200, grant)
     return
   }
   if (req.method === 'GET' && path === '/v1/connections') {

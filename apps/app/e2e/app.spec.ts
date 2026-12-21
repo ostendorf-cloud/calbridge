@@ -283,15 +283,17 @@ test('the end of an identity link shows its message on the settings page', async
   await expectAccessible(page)
 })
 
-test('a new account sees the empty state of the connected calendars, with a connect link', async ({
+test('a new account sees the empty state of the connected calendars, with a connect link and a button for iCloud', async ({
   page,
 }) => {
   const email = uniqueEmail('grants')
   await signUp(page, createInvitation(email), email)
-  // The stack has the Microsoft stub as its only calendar provider, so the page offers its link.
+  // The stack has the Microsoft stub as its only OAuth provider, so the page offers its link, and
+  // iCloud has a button because it needs no setup on the server.
   const section = page.getByRole('region', { name: 'Connected calendars' })
   await expect(section.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
   await expect(section.getByRole('link')).toHaveText(['Connect Microsoft 365'])
+  await expect(section.getByRole('button', { name: 'Connect iCloud' })).toBeVisible()
   await expectAccessible(page)
 
   await page.goto('/de-DE/calendars')
