@@ -24,6 +24,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
+	"github.com/ostendorf-cloud/calbridge/internal/syncworker"
 )
 
 // Options are the inputs of the server.
@@ -47,9 +48,9 @@ type App struct {
 	// Poller reads the calendars of the connected accounts. It is nil when no connector is
 	// configured. The caller runs it.
 	Poller *poller.Poller
-	// SyncLimits and CopyMetrics are the settings of the sync engine that writes copies. Nothing
-	// runs the engine yet: the task that does takes both from here.
-	SyncLimits  syncengine.Limits
+	// Worker runs the sync engine that writes copies. It is nil when no connector is configured
+	// or there is no database. The caller runs it.
+	Worker      *syncworker.Worker
 	CopyMetrics *metrics.Copies
 	Lifecycle   *httpserver.Lifecycle
 	Metrics     *httpserver.Metrics
@@ -79,7 +80,7 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register the copy metrics: %w", err)
 	}
-	pl, err := newPoller(o, syncMetrics)
+	pl, worker, err := newSync(o, syncMetrics, copyMetrics)
 	if err != nil {
 		return nil, err
 	}
@@ -114,34 +115,55 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
 	return &App{
-		Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
-		SyncLimits: syncengine.Limits{PerSecond: o.Config.SyncRatePerGrant, Burst: o.Config.SyncBurstPerGrant},
+		Handler: handler, Poller: pl, Worker: worker, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
 }
 
-// newPoller builds the poller for the connectors that are configured. It returns nil when there
-// is none, or no database.
-func newPoller(o Options, syncMetrics *metrics.Sync) (*poller.Poller, error) {
-	cfg := o.Config
-	providers := map[string]poller.Provider{}
+// connectors are the provider connectors that are configured, by the name stored in a grant. Each
+// one reads and writes, so the poller and the sync engine share them.
+func connectors(cfg config.Config) map[string]syncengine.Connector {
+	out := map[string]syncengine.Connector{}
 	if cfg.GoogleCalendar.Enabled() {
-		providers["google"] = calendargoogle.New(cfg.GoogleCalendar, cfg.APIURL+calendargoogle.CallbackPath)
+		out["google"] = calendargoogle.New(cfg.GoogleCalendar, cfg.APIURL+calendargoogle.CallbackPath)
 	}
 	if cfg.Microsoft.Enabled() {
-		providers["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
+		out["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
 	}
-	if len(providers) == 0 || o.Pool == nil {
-		return nil, nil //nolint:nilnil // No poller is a valid answer.
+	return out
+}
+
+// newSync builds the poller and the sync worker for the connectors that are configured, over one
+// keyring and one calendar store. Both are nil when there is no connector, or no database.
+func newSync(o Options, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) (*poller.Poller, *syncworker.Worker, error) {
+	cfg := o.Config
+	conns := connectors(cfg)
+	if len(conns) == 0 || o.Pool == nil {
+		return nil, nil, nil
 	}
 	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
 	if err != nil {
-		return nil, fmt.Errorf("build the keyring: %w", err)
+		return nil, nil, fmt.Errorf("build the keyring: %w", err)
 	}
-	return &poller.Poller{
-		Store:     &calendar.Store{Pool: o.Pool, Keys: keys},
+	store := &calendar.Store{Pool: o.Pool, Keys: keys}
+	providers := make(map[string]poller.Provider, len(conns))
+	for name, c := range conns {
+		providers[name] = c
+	}
+	pl := &poller.Poller{
+		Store:     store,
 		Providers: providers,
 		Interval:  cfg.SyncInterval,
 		Logger:    o.Logger,
 		Metrics:   syncMetrics,
-	}, nil
+	}
+	engine := &syncengine.Engine{
+		Connections: &syncengine.PgConnections{Pool: o.Pool},
+		Providers:   &syncengine.GrantProviders{Credentials: store, Connectors: conns},
+		Store:       &syncengine.PgStore{Pool: o.Pool},
+		Limits:      syncengine.Limits{PerSecond: cfg.SyncRatePerGrant, Burst: cfg.SyncBurstPerGrant},
+		Logger:      o.Logger,
+		Metrics:     copyMetrics,
+	}
+	worker := &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger}
+	return pl, worker, nil
 }

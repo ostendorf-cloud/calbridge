@@ -5,8 +5,10 @@
 // before they reach the database, with the organization, the row and the purpose as
 // associated data, so a ciphertext does not open in another row.
 //
-// No function hands a decrypted credential to a caller except through Work, the view of one
-// claimed grant that the poller gets inside a transaction. Nothing here stores event content.
+// A decrypted credential reaches a caller in two ways: through Work, the view of one claimed
+// grant that the poller gets inside a transaction, and through Credential and RefreshCredential,
+// which the sync engine uses outside a claim. RefreshCredential locks the grant, so the poller
+// and the engine never renew one credential at the same time. Nothing here stores event content.
 package calendar
 
 import (
@@ -43,6 +45,8 @@ var (
 	ErrNotFound = errors.New("calendar: not found")
 	// ErrCredentialUnreadable means the credential of a grant does not open.
 	ErrCredentialUnreadable = errors.New("calendar: the credential cannot be read")
+	// ErrGrantNeedsAttention means the person has to connect the grant again.
+	ErrGrantNeedsAttention = errors.New("calendar: the grant needs attention")
 )
 
 // Store is the database side of the connected accounts.
@@ -252,6 +256,90 @@ func (s *Store) GetGrant(ctx context.Context, org, id uuid.UUID) (Grant, error) 
 	return grantOf(row), nil
 }
 
+// Credential opens the credential of a grant of the organization, outside a claim. The sync
+// engine reads it for each pass. It returns ErrNotFound for a grant that does not exist for the
+// organization, ErrGrantNeedsAttention for a grant the person has to connect again and
+// ErrCredentialUnreadable when the credential does not open.
+func (s *Store) Credential(ctx context.Context, org, grantID uuid.UUID) (connector.Credential, error) {
+	var row sqlcgen.CalendarGrant
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		var err error
+		row, err = q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: grantID, OrganizationID: org})
+		return err
+	})
+	if db.IsNoRows(err) {
+		return connector.Credential{}, ErrNotFound
+	}
+	if err != nil {
+		return connector.Credential{}, fmt.Errorf("read the grant: %w", err)
+	}
+	if row.Status == StatusNeedsAttention {
+		return connector.Credential{}, ErrGrantNeedsAttention
+	}
+	return s.openCredential(row)
+}
+
+// RefreshCredential renews the credential of a grant with refresh, and stores the result sealed
+// with the current key. It reads the grant FOR UPDATE, so it waits while the poller holds the
+// grant, and then both never renew at once: a provider may rotate the refresh token, and the
+// second renewal would use one that is gone. When the stored access token is not the one of
+// stale, someone renewed already: the stored credential is returned and refresh is not called.
+// A CodeReauthorize from refresh sets the grant to needs_attention and is returned.
+func (s *Store) RefreshCredential(ctx context.Context, org, grantID uuid.UUID, stale connector.Credential,
+	refresh func(context.Context, connector.Credential) (connector.Credential, error),
+) (connector.Credential, error) {
+	var out connector.Credential
+	// A failed refresh with CodeReauthorize still has to store the status, so the transaction
+	// commits and the error is returned after it.
+	var refreshErr error
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		row, err := q.GetGrantForUpdate(ctx, sqlcgen.GetGrantForUpdateParams{ID: grantID, OrganizationID: org})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read the grant: %w", err)
+		}
+		if row.Status == StatusNeedsAttention {
+			return ErrGrantNeedsAttention
+		}
+		stored, err := s.openCredential(row)
+		if err != nil {
+			return err
+		}
+		if stored.AccessToken.Reveal() != stale.AccessToken.Reveal() {
+			out = stored
+			return nil
+		}
+		fresh, err := refresh(ctx, stored)
+		if err != nil {
+			if connector.CodeOf(err) != connector.CodeReauthorize {
+				return err
+			}
+			reason := string(connector.CodeReauthorize)
+			if err := q.SetGrantStatus(ctx, sqlcgen.SetGrantStatusParams{
+				ID: grantID, OrganizationID: org, Status: StatusNeedsAttention, StatusReason: &reason, Now: s.now(),
+			}); err != nil {
+				return fmt.Errorf("set the status of the grant: %w", err)
+			}
+			refreshErr = err
+			return nil
+		}
+		if _, err := s.saveCredential(ctx, q, row, fresh); err != nil {
+			return err
+		}
+		out = fresh
+		return nil
+	})
+	if err != nil {
+		return connector.Credential{}, err
+	}
+	if refreshErr != nil {
+		return connector.Credential{}, refreshErr
+	}
+	return out, nil
+}
+
 // ClaimOptions say which grant is next.
 type ClaimOptions struct {
 	// Providers are the providers that are on. A grant of another provider is not claimed.
@@ -332,22 +420,32 @@ func (w *Work) KeyIsCurrent() bool { return w.row.CredentialKeyID == w.store.Key
 
 // SaveCredential seals the credential with the current key and stores it.
 func (w *Work) SaveCredential(ctx context.Context, cred connector.Credential) error {
-	ciphertext, nonce, keyID, err := w.store.sealCredential(w.row.OrganizationID, w.row.ID, cred)
+	updated, err := w.store.saveCredential(ctx, w.q, w.row, cred)
 	if err != nil {
 		return err
 	}
-	if cred.Scopes == nil {
-		cred.Scopes = w.row.Scopes
-	}
-	now := w.store.now()
-	if err := w.q.UpdateGrantCredential(ctx, sqlcgen.UpdateGrantCredentialParams{
-		ID: w.row.ID, OrganizationID: w.row.OrganizationID, CredentialCiphertext: ciphertext,
-		CredentialNonce: nonce, CredentialKeyID: keyID, Scopes: scopesOrEmpty(cred.Scopes), Now: now,
-	}); err != nil {
-		return fmt.Errorf("store the credential: %w", err)
-	}
-	w.row.CredentialCiphertext, w.row.CredentialNonce, w.row.CredentialKeyID = ciphertext, nonce, keyID
+	w.row = updated
 	return nil
+}
+
+// saveCredential seals the credential for the grant of row and stores it. A credential without
+// scopes keeps the scopes of the grant. It returns the row as stored.
+func (s *Store) saveCredential(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.CalendarGrant, cred connector.Credential) (sqlcgen.CalendarGrant, error) {
+	ciphertext, nonce, keyID, err := s.sealCredential(row.OrganizationID, row.ID, cred)
+	if err != nil {
+		return row, err
+	}
+	if cred.Scopes == nil {
+		cred.Scopes = row.Scopes
+	}
+	if err := q.UpdateGrantCredential(ctx, sqlcgen.UpdateGrantCredentialParams{
+		ID: row.ID, OrganizationID: row.OrganizationID, CredentialCiphertext: ciphertext,
+		CredentialNonce: nonce, CredentialKeyID: keyID, Scopes: scopesOrEmpty(cred.Scopes), Now: s.now(),
+	}); err != nil {
+		return row, fmt.Errorf("store the credential: %w", err)
+	}
+	row.CredentialCiphertext, row.CredentialNonce, row.CredentialKeyID = ciphertext, nonce, keyID
+	return row, nil
 }
 
 // NeedsAttention sets the grant to needs_attention with a reason code. The poller skips it
