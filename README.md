@@ -36,6 +36,7 @@ Base only, with the two public sites. This version holds:
 - the poller in `serve`, which reads every tracked calendar on an interval (`CALBRIDGE_SYNC_INTERVAL`, 5 minutes by default) and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
 
 - the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. Connections are made by SQL until the API exists. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
+- the detail levels and per-event rules as a tested Go package (`internal/projection`), not yet wired to a connection.
 
 Not there yet: the connect endpoints that create a grant from a browser, push notifications and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
