@@ -286,3 +286,63 @@ test('a failed refresh keeps the graph and says the status may be old', async ({
   await expect(edge(page, /^Home to Work/)).toBeVisible()
   await expect(page.getByText('This could not be loaded.')).toHaveCount(0)
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  test(`no two labels of the graph keep clear of each other and of the calendars in ${locale}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`/${locale}/connections`)
+    const buttons = page.getByRole('group').locator('[data-connection]')
+    await expect(buttons).toHaveCount(6)
+    const boxes = []
+    for (const button of await buttons.all()) {
+      const box = await button.boundingBox()
+      if (!box) throw new Error('a label has no box')
+      boxes.push(box)
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const apart =
+          a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+        expect(apart, `labels ${i} and ${boxes.indexOf(b)}`).toBe(true)
+      }
+    }
+    // The label of Private to Home does not lie across the dashed arrow of Family to Work.
+    const label = await page.locator(`[data-connection="${connectionIds.privateToHome}"]`).boundingBox()
+    if (!label) throw new Error('the label has no box')
+    const crossed = await page.evaluate(
+      ({ id, box }) => {
+        const path = document.getElementById(`connection-${id}`) as SVGPathElement | null
+        const matrix = path?.getScreenCTM()
+        if (!path || !matrix) throw new Error('the arrow has no path')
+        const length = path.getTotalLength()
+        for (let i = 0; i <= 200; i++) {
+          const point = path.getPointAtLength((length * i) / 200).matrixTransform(matrix)
+          if (
+            point.x >= box.x &&
+            point.x <= box.x + box.width &&
+            point.y >= box.y &&
+            point.y <= box.y + box.height
+          )
+            return true
+        }
+        return false
+      },
+      { id: connectionIds.familyToWork, box: label },
+    )
+    expect(crossed).toBe(false)
+    // A label does not cover a calendar box.
+    const nodes = page.locator('.vue-flow__node-calendar')
+    await expect(nodes.first()).toBeVisible()
+    for (const node of await nodes.all()) {
+      const n = await node.boundingBox()
+      if (!n) throw new Error('a calendar has no box')
+      for (const [i, a] of boxes.entries()) {
+        const apart =
+          a.x + a.width <= n.x || n.x + n.width <= a.x || a.y + a.height <= n.y || n.y + n.height <= a.y
+        expect(apart, `label ${i} and a calendar`).toBe(true)
+      }
+    }
+  })
+}
