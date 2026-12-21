@@ -159,8 +159,8 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return err
 	}
 
-	// The poller and the sync worker stop with the server, and the pool closes only after both
-	// have returned.
+	// The poller, the sync worker and the push parts stop with the server, and the pool closes only
+	// after all of them have returned.
 	stopPoller, waitPoller := background(ctx, "poller", logger, func(ctx context.Context) error {
 		if server.Poller == nil {
 			return nil
@@ -175,6 +175,20 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return server.Worker.Run(ctx)
 	})
 	defer func() { stopWorker(); waitWorker() }()
+	stopKeeper, waitKeeper := background(ctx, "push keeper", logger, func(ctx context.Context) error {
+		if server.Keeper == nil {
+			return nil
+		}
+		return server.Keeper.Run(ctx)
+	})
+	defer func() { stopKeeper(); waitKeeper() }()
+	stopTrigger, waitTrigger := background(ctx, "push trigger", logger, func(ctx context.Context) error {
+		if server.Trigger == nil {
+			return nil
+		}
+		return server.Trigger.Run(ctx)
+	})
+	defer func() { stopTrigger(); waitTrigger() }()
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, server.Handler))
 	if err != nil {

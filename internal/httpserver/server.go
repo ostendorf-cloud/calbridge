@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
-	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 

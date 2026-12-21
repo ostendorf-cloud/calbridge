@@ -5,6 +5,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/mail"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 	"github.com/ostendorf-cloud/calbridge/internal/poller"
+	"github.com/ostendorf-cloud/calbridge/internal/push"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
@@ -53,7 +55,12 @@ type App struct {
 	Poller *poller.Poller
 	// Worker runs the sync engine that writes copies. It is nil when no connector is configured
 	// or there is no database. The caller runs it.
-	Worker      *syncworker.Worker
+	Worker *syncworker.Worker
+	// Keeper opens and renews the push channels of Google, and Trigger passes the connections of a
+	// calendar that a notification names. Both are nil unless CALBRIDGE_GOOGLE_PUSH is on. The
+	// caller runs them.
+	Keeper      *push.Keeper
+	Trigger     *push.Trigger
 	CopyMetrics *metrics.Copies
 	Lifecycle   *httpserver.Lifecycle
 	Metrics     *httpserver.Metrics
@@ -84,7 +91,13 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("register the copy metrics: %w", err)
 	}
 	icloudProvider := icloud.New()
-	pl, worker, store, err := newSync(o, icloudProvider, syncMetrics, copyMetrics)
+	var pushMetrics *metrics.Push
+	if o.Config.GooglePush {
+		if pushMetrics, err = metrics.RegisterPush(m.Registry()); err != nil {
+			return nil, fmt.Errorf("register the push metrics: %w", err)
+		}
+	}
+	parts, err := newSync(o, icloudProvider, syncMetrics, copyMetrics, pushMetrics)
 	if err != nil {
 		return nil, err
 	}
@@ -96,8 +109,8 @@ func New(o Options) (*App, error) {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
 		shares = newShares(o)
-		if store != nil && o.Config.ICloudEnabled() {
-			grants = &httpserver.Grants{Store: store, ICloud: icloudProvider, Organizations: signIn}
+		if parts.store != nil && o.Config.ICloudEnabled() {
+			grants = &httpserver.Grants{Store: parts.store, ICloud: icloudProvider, Organizations: signIn}
 		}
 	}
 	// A nil pointer in the interface would be a client that is not there, so set it only when on.
@@ -111,6 +124,11 @@ func New(o Options) (*App, error) {
 	var microsoftClient httpserver.MicrosoftClient
 	if o.Config.SigninMicrosoft.Enabled() {
 		microsoftClient = signinmicrosoft.New(o.Config.SigninMicrosoft, o.Config.APIURL+"/v1/auth/microsoft/callback", signinmicrosoft.Endpoints{}, nil)
+	}
+	// A nil pointer in the interface would be a receiver that is not there, so set it only when on.
+	var pushReceiver httpserver.PushReceiver
+	if parts.receiver != nil {
+		pushReceiver = parts.receiver
 	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         o.Logger,
@@ -126,12 +144,15 @@ func New(o Options) (*App, error) {
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
 		AuthRateLimit:  o.Config.AuthRateLimit,
+		Push:           pushReceiver,
+		PushMetrics:    pushMetrics,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
 	return &App{
-		Handler: handler, Poller: pl, Worker: worker, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
+		Handler: handler, Poller: parts.poller, Worker: parts.worker, Keeper: parts.keeper, Trigger: parts.trigger,
+		Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
 }
 
@@ -161,29 +182,33 @@ func connectors(cfg config.Config, icloudProvider *icloud.Provider) map[string]s
 	return out
 }
 
+// syncParts are the background parts of the server. Each is nil when it is off.
+type syncParts struct {
+	poller   *poller.Poller
+	worker   *syncworker.Worker
+	keeper   *push.Keeper
+	trigger  *push.Trigger
+	receiver *push.Receiver
+	store    *calendar.Store
+}
+
 // newSync builds the poller and the sync worker for the connectors that are configured, over one
-// keyring and one calendar store. Both are nil when there is no connector, or no database.
-func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) (*poller.Poller, *syncworker.Worker, *calendar.Store, error) {
+// keyring and one calendar store, and the parts of the Google push notifications when they are on.
+// Everything is nil when there is no connector, or no database.
+func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies, pushMetrics *metrics.Push) (syncParts, error) {
 	cfg := o.Config
 	conns := connectors(cfg, icloudProvider)
 	if len(conns) == 0 || o.Pool == nil {
-		return nil, nil, nil, nil
+		return syncParts{}, nil
 	}
 	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("build the keyring: %w", err)
+		return syncParts{}, fmt.Errorf("build the keyring: %w", err)
 	}
 	store := &calendar.Store{Pool: o.Pool, Keys: keys}
 	providers := make(map[string]poller.Provider, len(conns))
 	for name, c := range conns {
 		providers[name] = c
-	}
-	pl := &poller.Poller{
-		Store:     store,
-		Providers: providers,
-		Interval:  cfg.SyncInterval,
-		Logger:    o.Logger,
-		Metrics:   syncMetrics,
 	}
 	engine := &syncengine.Engine{
 		Connections: &syncengine.PgConnections{Pool: o.Pool},
@@ -193,6 +218,32 @@ func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sy
 		Logger:      o.Logger,
 		Metrics:     copyMetrics,
 	}
-	worker := &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger}
-	return pl, worker, store, nil
+	parts := syncParts{
+		store: store,
+		poller: &poller.Poller{
+			Store:     store,
+			Providers: providers,
+			Interval:  cfg.SyncInterval,
+			Logger:    o.Logger,
+			Metrics:   syncMetrics,
+		},
+		worker: &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger},
+	}
+	if !cfg.GooglePush {
+		return parts, nil
+	}
+	google, ok := conns["google"].(*calendargoogle.Provider)
+	if !ok {
+		return syncParts{}, errors.New("push notifications need the Google calendar connector")
+	}
+	passer := &syncworker.Passer{Pool: o.Pool, Engine: engine, Logger: o.Logger}
+	parts.trigger = push.NewTrigger(passer, push.QueueSize, pushMetrics, o.Logger)
+	parts.keeper = &push.Keeper{
+		Store: store, Provider: google, Address: cfg.APIURL + push.Path, Interval: cfg.SyncInterval,
+		Logger: o.Logger, Metrics: pushMetrics,
+	}
+	parts.receiver = &push.Receiver{
+		Channels: &push.Channels{Pool: o.Pool}, Trigger: parts.trigger, Metrics: pushMetrics, Logger: o.Logger,
+	}
+	return parts, nil
 }

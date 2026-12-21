@@ -4,6 +4,9 @@ package app_test
 
 import (
 	"bytes"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -107,5 +110,46 @@ func TestAppHandsTheSyncLimitsOver(t *testing.T) {
 	}
 	if got.CopyMetrics == nil {
 		t.Error("CopyMetrics is nil")
+	}
+}
+
+func TestPushPartsFollowTheSetting(t *testing.T) {
+	t.Parallel()
+
+	base := config.Config{
+		GoogleCalendar: config.GoogleCalendar{ClientID: "id", ClientSecret: "s"}, Encryption: keys(), SyncInterval: time.Minute,
+		APIURL: "https://api.example.com", AllowedHosts: []string{"api.example.com"}, AllowedOrigins: []string{"https://app.example.com"},
+	}
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("push %v", on), func(t *testing.T) {
+			t.Parallel()
+
+			cfg := base
+			cfg.GooglePush = on
+			got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			if (got.Keeper != nil) != on || (got.Trigger != nil) != on {
+				t.Fatalf("Keeper = %v, Trigger = %v, want them set: %v", got.Keeper, got.Trigger, on)
+			}
+			if on && (got.Keeper.Address != "https://api.example.com/v1/push/google" || got.Keeper.Interval != time.Minute) {
+				t.Errorf("Keeper = %+v", got.Keeper)
+			}
+			// The route is there for a sync message only when push is on.
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/push/google", nil)
+			req.Host = "api.example.com"
+			req.Header.Set("Origin", "https://app.example.com")
+			req.Header.Set("X-Goog-Resource-State", "sync")
+			rec := httptest.NewRecorder()
+			got.Handler.ServeHTTP(rec, req)
+			want := http.StatusNotFound
+			if on {
+				want = http.StatusNoContent
+			}
+			if rec.Code != want {
+				t.Errorf("status = %d, want %d", rec.Code, want)
+			}
+		})
 	}
 }
