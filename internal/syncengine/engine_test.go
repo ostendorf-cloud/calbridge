@@ -391,6 +391,29 @@ func TestForbiddenTargetIsNotOwned(t *testing.T) {
 	}
 }
 
+func TestReadOnlyTargetNeedsAttention(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	conn := h.connect("A", "B", syncengine.LevelTitle)
+	h.w.put("A", timed("e1", "One", 1))
+	h.pass(conn)
+	h.w.put("A", timed("e2", "Two", 2))
+	// A grant without the write scope: its provider answers every write like this.
+	h.w.fail("create", "B", &connector.Error{Code: syncengine.CodeWriteNotGranted}, -1)
+
+	_, err := h.e.Pass(context.Background(), conn)
+	if got := syncengine.CodeOf(err); got != syncengine.CodeWriteNotGranted {
+		t.Fatalf("code = %q (%v), not %q", got, err, syncengine.CodeWriteNotGranted)
+	}
+	if h.store.states(conn)[syncengine.StateNeedsAttention] != 2 {
+		t.Errorf("states = %v", h.store.states(conn))
+	}
+	if n := len(h.w.copies("B")); n != 1 {
+		t.Errorf("B holds %d copies, want 1: nothing is deleted", n)
+	}
+}
+
 func TestEndAndRemoveCopies(t *testing.T) {
 	t.Parallel()
 

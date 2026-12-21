@@ -22,6 +22,10 @@ type ConnectorProvider struct {
 	Credential func(ctx context.Context) (connector.Credential, error)
 	// Refresh renews the credential and stores it. A nil Refresh never renews.
 	Refresh func(ctx context.Context, cred connector.Credential) (connector.Credential, error)
+	// ReadOnly is set for a grant without the write scope, from !google.CanWrite(scopes) or
+	// !microsoft.CanWrite(scopes). Create, Update and Delete then end in CodeWriteNotGranted
+	// without calling the Writer. ListWindow still reads.
+	ReadOnly bool
 
 	cred   connector.Credential
 	loaded bool
@@ -62,6 +66,9 @@ func (p *ConnectorProvider) ListWindow(ctx context.Context, calendarID string, n
 
 // Create adds the copy and returns the ID of the event.
 func (p *ConnectorProvider) Create(ctx context.Context, calendarID, copyID string, c connector.Copy) (string, error) {
+	if p.ReadOnly {
+		return "", errWriteNotGranted()
+	}
 	return withCredential(ctx, p, func(cred connector.Credential) (string, error) {
 		return p.Writer.Create(ctx, cred, calendarID, copyID, c)
 	})
@@ -69,6 +76,9 @@ func (p *ConnectorProvider) Create(ctx context.Context, calendarID, copyID strin
 
 // Update replaces the fields of the event.
 func (p *ConnectorProvider) Update(ctx context.Context, calendarID, targetID, copyID string, c connector.Copy) error {
+	if p.ReadOnly {
+		return errWriteNotGranted()
+	}
 	_, err := withCredential(ctx, p, func(cred connector.Credential) (struct{}, error) {
 		return struct{}{}, p.Writer.Update(ctx, cred, calendarID, targetID, copyID, c)
 	})
@@ -77,8 +87,15 @@ func (p *ConnectorProvider) Update(ctx context.Context, calendarID, targetID, co
 
 // Delete removes the event.
 func (p *ConnectorProvider) Delete(ctx context.Context, calendarID, targetID string) error {
+	if p.ReadOnly {
+		return errWriteNotGranted()
+	}
 	_, err := withCredential(ctx, p, func(cred connector.Credential) (struct{}, error) {
 		return struct{}{}, p.Writer.Delete(ctx, cred, calendarID, targetID)
 	})
 	return err
+}
+
+func errWriteNotGranted() error {
+	return &connector.Error{Code: CodeWriteNotGranted}
 }

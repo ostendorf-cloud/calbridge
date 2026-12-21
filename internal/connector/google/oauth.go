@@ -42,8 +42,8 @@ type tokenAnswer struct {
 }
 
 // Exchange trades the code of the redirect for tokens and reads the account. It needs a
-// refresh token and the read-only calendar scope: without them the grant would die in an
-// hour or could not read.
+// refresh token and the read scope: without them the grant would die in an hour or could not
+// read. An answer without WriteScope succeeds: the grant is a reader, see CanWrite.
 func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connector.Credential, connector.Account, error) {
 	cred, err := p.token(ctx, url.Values{
 		"grant_type":    {"authorization_code"},

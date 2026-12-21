@@ -15,8 +15,8 @@ import (
 
 // WriteScope is the scope that lets calbridge create, change and delete the events it made. It
 // limits the writes to calendars the person owns: a target calendar with the role writer
-// answers 403, which the Writer reports as CodeForbidden. The scope of the connect flow is
-// Scopes and stays read-only until the flow asks for this one as well.
+// answers 403, which the Writer reports as CodeForbidden. The connect flow asks for it with
+// the read scope, see Scopes. A grant that lacks it is a reader, see CanWrite.
 const WriteScope = "https://www.googleapis.com/auth/calendar.events.owned"
 
 var _ connector.Writer = (*Provider)(nil)

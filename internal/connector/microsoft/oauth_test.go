@@ -29,7 +29,7 @@ func TestAuthCodeURL(t *testing.T) {
 		"client_id":             "client",
 		"response_type":         "code",
 		"redirect_uri":          "http://localhost:8765/callback",
-		"scope":                 "offline_access User.Read Calendars.Read",
+		"scope":                 "offline_access User.Read Calendars.ReadWrite",
 		"state":                 "state-1",
 		"code_challenge":        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
 		"code_challenge_method": "S256",
@@ -122,6 +122,33 @@ func TestExchange(t *testing.T) {
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 
+	t.Run("asks for the write scope for a writing credential", func(t *testing.T) {
+		t.Parallel()
+		var form url.Values
+		f := newFake(t, tokenServer(t, `{"access_token":"a","expires_in":60}`, http.StatusOK, "", "", &form))
+		old := cred()
+		old.Scopes = []string{"offline_access", "User.Read", "Calendars.ReadWrite"}
+		if _, err := f.p.Refresh(context.Background(), old); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		if got := form.Get("scope"); got != "offline_access User.Read Calendars.ReadWrite" {
+			t.Errorf("scope = %q", got)
+		}
+	})
+	t.Run("asks for the read scopes for a read-only credential", func(t *testing.T) {
+		t.Parallel()
+		var form url.Values
+		f := newFake(t, tokenServer(t, `{"access_token":"a","expires_in":60}`, http.StatusOK, "", "", &form))
+		old := cred()
+		old.Scopes = []string{"Calendars.Read"}
+		if _, err := f.p.Refresh(context.Background(), old); err != nil {
+			t.Fatalf("Refresh: %v", err)
+		}
+		if got := form.Get("scope"); got != "offline_access User.Read Calendars.Read" {
+			t.Errorf("scope = %q", got)
+		}
+	})
+
 	t.Run("keeps the old refresh token", func(t *testing.T) {
 		t.Parallel()
 		var form url.Values
@@ -172,6 +199,46 @@ func TestRefresh(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "AADSTS") || strings.Contains(err.Error(), "secret") {
 				t.Errorf("error holds provider text: %v", err)
+			}
+		})
+	}
+}
+
+func TestExchangeReadOnlyAnswer(t *testing.T) {
+	t.Parallel()
+
+	f := newFake(t, tokenServer(t,
+		`{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600,"scope":"User.Read Calendars.Read offline_access"}`,
+		http.StatusOK, "anna@example.org", "", nil))
+	c, _, err := f.p.Exchange(context.Background(), "the-code", "the-verifier")
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	if CanWrite(c.Scopes) {
+		t.Errorf("CanWrite(%v) = true for a read-only answer", c.Scopes)
+	}
+}
+
+func TestCanWrite(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		scopes []string
+		want   bool
+	}{
+		{"nil", nil, false},
+		{"short name", []string{"User.Read", "Calendars.ReadWrite"}, true},
+		{"URI form", []string{"https://graph.microsoft.com/Calendars.ReadWrite"}, true},
+		{"other case", []string{"calendars.readwrite"}, true},
+		{"read only", []string{"offline_access", "User.Read", "Calendars.Read"}, false},
+		{"other resource", []string{"https://example.org/Calendars.ReadWrite"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := CanWrite(tt.scopes); got != tt.want {
+				t.Errorf("CanWrite(%v) = %v, want %v", tt.scopes, got, tt.want)
 			}
 		})
 	}

@@ -25,9 +25,24 @@ const checkTimeout = 5 * time.Minute
 
 // checkProvider is what the check needs of a provider.
 type checkProvider interface {
+	checkReader
+	// CanWrite reports whether the granted scopes allow writing copies.
+	CanWrite(scopes []string) bool
+}
+
+// withCanWrite adds the CanWrite of a provider package to a provider.
+type withCanWrite struct {
+	checkReader
+	canWrite func(scopes []string) bool
+}
+
+// checkReader is what the check needs of a provider besides CanWrite.
+type checkReader interface {
 	connector.Authorizer
 	connector.Reader
 }
+
+func (w withCanWrite) CanWrite(scopes []string) bool { return w.canWrite(scopes) }
 
 // runConnectorCheck is the operator command `connector-check microsoft|google`. It signs in
 // once in the browser, reads the calendars and two passes of one calendar, and prints
@@ -69,13 +84,13 @@ func newCheckProvider(name, redirect string) (checkProvider, error) {
 		if err != nil {
 			return nil, err
 		}
-		return google.New(cfg, redirect), nil
+		return withCanWrite{google.New(cfg, redirect), google.CanWrite}, nil
 	}
 	cfg, err := config.LoadMicrosoft(os.LookupEnv)
 	if err != nil {
 		return nil, err
 	}
-	return microsoft.New(cfg, redirect), nil
+	return withCanWrite{microsoft.New(cfg, redirect), microsoft.CanWrite}, nil
 }
 
 // checkConnector runs the sign-in on the listener and the reads that follow.
@@ -94,6 +109,11 @@ func checkConnector(ctx context.Context, stdout io.Writer, p checkProvider, ln n
 		return fmt.Errorf("exchange the code: %w", err)
 	}
 	_, _ = fmt.Fprintf(stdout, "account: id=%s address=%s\n", account.ID, account.Email)
+	if p.CanWrite(cred.Scopes) {
+		_, _ = fmt.Fprintln(stdout, "write: granted")
+	} else {
+		_, _ = fmt.Fprintln(stdout, "write: not granted, connect again and allow writing")
+	}
 
 	calendars, err := p.Calendars(ctx, cred)
 	if err != nil {
