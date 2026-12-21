@@ -41,7 +41,9 @@ Base only, with the two public sites. This version holds:
 - the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. Connections are made by SQL until the API exists. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
 - the detail levels and per-event rules as a tested Go package (`internal/projection`), not yet wired to a connection.
 
-Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications and the pages of the web app that connect calendars. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+- Google push channels, off by default (`CALBRIDGE_GOOGLE_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). A watch channel for every Google calendar that is the source of an active connection makes a notification start a sync pass of its connections within seconds. A channel is renewed before it ends. Polling stays the floor and is not changed.
+
+Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications of Microsoft and iCloud, and the pages of the web app that connect calendars. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
