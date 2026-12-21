@@ -307,6 +307,12 @@ func TestPushOffAnswersNotFound(t *testing.T) {
 		t.Errorf("push off = %+v, unknown path = %+v", off, unknown)
 	}
 
+	// A large body gets the 404 of an unknown path, too, and so does a request over the rate limit.
+	big := notify(h, map[string]string{"Origin": "https://app.example.com"}, bytes.NewReader(make([]byte, 10_000)))
+	if big.Code != http.StatusNotFound {
+		t.Errorf("push off with a large body: status = %d, want 404", big.Code)
+	}
+
 	// Without an Origin it is as unknown as any other path, too.
 	if rec := notify(h, nil, nil); rec.Code != http.StatusForbidden {
 		t.Errorf("push off without Origin: status = %d, want 403", rec.Code)

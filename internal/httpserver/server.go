@@ -162,9 +162,12 @@ func New(opts Options) (http.Handler, error) {
 	pushLimit := newLimiter(opts.PushRateLimit, time.Minute, opts.Now)
 	// Google sends no Origin, so the webhook is exempt from the check, and only while it is on:
 	// with push off the path is as unknown as any other.
-	var originExempt []string
+	// The same goes for its body limit and its rate limit: with push off a request is as unknown as
+	// on any other path.
+	var originExempt, pushPaths []string
 	if opts.Push != nil {
 		originExempt = append(originExempt, pushPath)
+		pushPaths = append(pushPaths, pushPath)
 	}
 
 	return chain(router,
@@ -179,9 +182,9 @@ func New(opts Options) (http.Handler, error) {
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
 			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept"),
-		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, pushPath),
+		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, pushPaths...),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
-		pushBodyMiddleware(),
+		pushBodyMiddleware(pushPaths...),
 	), nil
 }
 

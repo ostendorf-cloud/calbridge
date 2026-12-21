@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/push"
@@ -61,11 +62,12 @@ func (p *Push) ReceiveGooglePush(ctx context.Context, request gen.ReceiveGoogleP
 }
 
 // pushBodyMiddleware reads and discards the body of the webhook, at most MaxPushBodyBytes, and
-// answers 413 for a larger one, whatever the channel. Google sends no body.
-func pushBodyMiddleware() Middleware {
+// answers 413 for a larger one, whatever the channel. Google sends no body. It acts on the given
+// paths only.
+func pushBodyMiddleware(paths ...string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != pushPath || r.Method != http.MethodPost {
+			if r.Method != http.MethodPost || !slices.Contains(paths, r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}
