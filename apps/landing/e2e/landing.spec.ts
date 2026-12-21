@@ -179,6 +179,75 @@ for (const { locale, heading } of pages) {
       })
     }
 
+    const alt = (
+      {
+        'en-US':
+          'The connections view of calbridge with example accounts: calendars of three accounts and the connections between them',
+        'de-DE':
+          'Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen',
+      } as Record<string, string>
+    )[locale]!
+
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const [width, height] of [
+        [1440, 900],
+        [360, 780],
+      ] as const) {
+        test(`shows one hero screenshot in ${scheme} at ${width} pixels`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+          await page.setViewportSize({ width, height })
+          await page.goto(`/${locale}`)
+          const image = page.locator('img')
+          await expect(image).toHaveCount(2)
+          const shown = image.locator('visible=true')
+          await expect(shown).toHaveCount(1)
+          await expect(shown).toHaveJSProperty('complete', true)
+          expect(await shown.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+          await expect(shown).toHaveAttribute('alt', alt)
+          const source = await shown.evaluate((img: HTMLImageElement) => img.currentSrc)
+          expect(source.endsWith(`/screens/hero-${locale}-${scheme}-${width}.webp`)).toBe(true)
+        })
+      }
+    }
+
+    test('the hero screenshot reserves its box before it loads', async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.emulateMedia({ colorScheme: 'light' })
+      const held: Route[] = []
+      await page.route('**/screens/*', (route) => {
+        held.push(route)
+        return Promise.resolve()
+      })
+      await page.goto(`/${locale}`, { waitUntil: 'domcontentloaded' })
+      const shown = page.locator('img').locator('visible=true')
+      await expect(shown).toHaveCount(1)
+      const before = await shown.boundingBox()
+      expect(before!.height).toBeGreaterThan(0)
+      await expect.poll(() => held.length).toBeGreaterThan(0)
+      for (const route of held) await route.continue()
+      await expect(shown).toHaveJSProperty('complete', true)
+      const after = await shown.boundingBox()
+      expect(Math.abs(after!.width - before!.width)).toBeLessThanOrEqual(1)
+      expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1)
+    })
+
+    test('the color mode menu switches the hero screenshot', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light' })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`/${locale}`)
+      const shown = page.locator('img').locator('visible=true')
+      await expect(shown).toHaveJSProperty('complete', true)
+      expect(await shown.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain('-light-1440')
+      await page
+        .getByRole('banner')
+        .getByRole('button', { name: /^(Theme|Darstellung)/ })
+        .click()
+      await page.getByRole('menuitemradio', { name: locale === 'en-US' ? 'Dark' : 'Dunkel' }).click()
+      await expect(shown).toHaveCount(1)
+      await expect(shown).toHaveJSProperty('complete', true)
+      expect(await shown.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain('-dark-1440')
+    })
+
     test('has no horizontal scroll at 360 pixels', async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 780 })
       await page.goto(`/${locale}`)
@@ -189,8 +258,13 @@ for (const { locale, heading } of pages) {
 
     test('has no picture that could shift the layout', async ({ page }) => {
       await page.goto(`/${locale}`)
-      // The page has no screenshot and no mock-up. The mark is an inline drawing.
-      await expect(page.locator('img')).toHaveCount(0)
+      // The only images are the hero screenshots, and each reserves its box by width and height.
+      const images = page.locator('img')
+      await expect(images).toHaveCount(2)
+      for (const image of await images.all()) {
+        await expect(image).toHaveAttribute('width', /^\d+$/)
+        await expect(image).toHaveAttribute('height', /^\d+$/)
+      }
     })
   })
 }

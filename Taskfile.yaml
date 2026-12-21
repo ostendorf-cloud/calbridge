@@ -441,6 +441,12 @@ tasks:
     cmds:
       - pnpm --filter @calbridge/landing exec node scripts/og-image.ts
 
+  landing:hero-screenshots:
+    desc: Take the screenshots of the hero from the built web app on the mock API (both languages, light and dark, 1440 and 360 pixels) into apps/landing/public/screens
+    deps: [build:app, install:web-browsers]
+    cmds:
+      - pnpm --filter @calbridge/landing exec node scripts/hero-screenshots.ts
+
   fmt:web:
     desc: Format the web workspace with Prettier and fix what ESLint can fix
     deps: [prepare:app, prepare:docs, prepare:landing]
