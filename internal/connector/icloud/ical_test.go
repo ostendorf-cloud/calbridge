@@ -227,57 +227,51 @@ func TestParseCalendarBadInput(t *testing.T) {
 }
 
 func TestBuildCopy(t *testing.T) {
-	src := connector.Event{
-		ID: "/h/secret.ics", SeriesID: "/h/secret.ics", Start: at("2026-12-22T10:00:00Z"), End: at("2026-12-22T11:00:00Z"),
-		Busy: connector.BusyBusy, Title: "Salary review", Location: "Room 7", Description: "Bring the numbers", Private: true,
+	c := connector.Copy{
+		Start: at("2026-12-22T10:00:00Z"), End: at("2026-12-22T11:00:00Z"), TimeZone: "Europe/Berlin", Busy: connector.BusyBusy,
+		Title: "Planning", Location: "Room 7", Description: "Bring the numbers",
 	}
-	secrets := map[string]string{"title": "Salary review", "location": "Room 7", "description": "Bring the numbers", "series": "secret.ics"}
-	tests := []struct {
-		level   Level
-		holds   []string
-		without []string
-	}{
-		{LevelBusy, []string{"SUMMARY:Busy"}, []string{"title", "location", "description", "series", "CLASS"}},
-		{LevelTitle, []string{"SUMMARY:Salary review"}, []string{"location", "description", "series", "CLASS"}},
-		{LevelDetails, []string{"SUMMARY:Salary review", "LOCATION:Room 7", "DESCRIPTION:Bring the numbers", "CLASS:PRIVATE"}, []string{"series"}},
+	out, err := buildCopy("copy-9", c, now)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range tests {
-		t.Run(string(tc.level), func(t *testing.T) {
-			out, err := BuildCopy("copy-9", src, tc.level, now)
-			if err != nil {
-				t.Fatal(err)
-			}
-			s := string(out)
-			for _, h := range append(tc.holds, "UID:copy-9", "X-CALBRIDGE-COPY-ID:copy-9", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "TRANSP:OPAQUE", "BEGIN:VEVENT") {
-				if !strings.Contains(s, h) {
-					t.Errorf("the copy lacks %q:\n%s", h, s)
-				}
-			}
-			for _, w := range tc.without {
-				needle := secrets[w]
-				if needle == "" {
-					needle = w
-				}
-				if strings.Contains(s, needle) {
-					t.Errorf("the copy at the level %s holds %q:\n%s", tc.level, needle, s)
-				}
-			}
-			for _, forbidden := range []string{"ATTENDEE", "ORGANIZER", "VALARM", "URL", "RRULE"} {
-				if strings.Contains(s, forbidden) {
-					t.Errorf("the copy holds %s", forbidden)
-				}
-			}
-			// What the connector writes, it reads back as a copy.
-			evs, err := parseCalendar("/h/copy-9.ics", s, win)
-			if err != nil || len(evs) != 1 || evs[0].Marker != "copy-9" {
-				t.Errorf("read back: %+v, %v", evs, err)
-			}
-		})
+	s := string(out)
+	for _, h := range []string{
+		"BEGIN:VEVENT", "UID:copy-9", "X-CALBRIDGE-COPY-ID:copy-9", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z",
+		"TRANSP:OPAQUE", "SUMMARY:Planning", "LOCATION:Room 7", "DESCRIPTION:Bring the numbers",
+	} {
+		if !strings.Contains(s, h) {
+			t.Errorf("the copy lacks %q:\n%s", h, s)
+		}
+	}
+	for _, forbidden := range []string{"ATTENDEE", "ORGANIZER", "VALARM", "URL", "RRULE", "CLASS", "TZID"} {
+		if strings.Contains(s, forbidden) {
+			t.Errorf("the copy holds %s", forbidden)
+		}
+	}
+	// What the connector writes, it reads back as a copy.
+	evs, err := parseCalendar("/h/copy-9.ics", s, win)
+	if err != nil || len(evs) != 1 || evs[0].Marker != "copy-9" || evs[0].Title != "Planning" {
+		t.Errorf("read back: %+v, %v", evs, err)
+	}
+
+	// A Copy with no title, location or description writes none of them.
+	out, err = buildCopy("c2", connector.Copy{Start: c.Start, End: c.End, Busy: connector.BusyFree}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, none := range []string{"SUMMARY", "LOCATION", "DESCRIPTION"} {
+		if strings.Contains(string(out), none) {
+			t.Errorf("the copy holds %s:\n%s", none, out)
+		}
+	}
+	if !strings.Contains(string(out), "TRANSP:TRANSPARENT") {
+		t.Errorf("a free copy is transparent:\n%s", out)
 	}
 }
 
 func TestBuildCopyShapes(t *testing.T) {
-	out, err := BuildCopy("c1", connector.Event{AllDay: true, Start: at("2026-12-24T00:00:00Z"), End: at("2026-12-25T00:00:00Z"), Busy: connector.BusyFree}, LevelTitle, now)
+	out, err := buildCopy("c1", connector.Copy{AllDay: true, Start: at("2026-12-24T00:00:00Z"), End: at("2026-12-25T00:00:00Z"), Busy: connector.BusyFree, Title: "Busy"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,11 +281,8 @@ func TestBuildCopyShapes(t *testing.T) {
 			t.Errorf("the copy lacks %q:\n%s", h, s)
 		}
 	}
-	if _, err := BuildCopy("bad id", connector.Event{}, LevelBusy, now); err == nil {
+	if _, err := buildCopy("bad id", connector.Copy{}, now); err == nil {
 		t.Error("a bad copy ID was accepted")
-	}
-	if _, err := BuildCopy("c1", connector.Event{}, Level("all"), now); err == nil {
-		t.Error("a bad level was accepted")
 	}
 }
 

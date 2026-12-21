@@ -27,22 +27,6 @@ const (
 	maxSteps       = 200000
 )
 
-// Level is how much of an event a copy shows.
-type Level string
-
-// The levels of a connection.
-const (
-	// LevelBusy is a block that says busy and nothing else.
-	LevelBusy Level = "busy"
-	// LevelTitle adds the title.
-	LevelTitle Level = "title"
-	// LevelDetails adds the location and the description. Attendees are never copied.
-	LevelDetails Level = "details"
-)
-
-// busyTitle is the title of a copy at the level busy.
-const busyTitle = "Busy"
-
 // parseCalendar reads the events of one calendar object into occurrences inside the window. The
 // result lives in memory only. href is the ID of the resource: it is the SeriesID of every
 // event, and the ID of an event that does not recur.
@@ -464,18 +448,17 @@ func (z *zones) event(c *ical.Component, href string) (connector.Event, error) {
 	return ev, nil
 }
 
-// BuildCopy returns the calendar object to write for a copy of an event at a level. The object
-// holds the times, whether the block is free or busy, the marker and, by level, the title and
-// the details. It never holds the UID of the source, attendees, the organizer, links or
-// alarms. The UID of the copy is its copy ID.
-func BuildCopy(copyID string, src connector.Event, level Level, now time.Time) ([]byte, error) {
+// buildCopy returns the calendar object to write for a copy. The engine has decided what the
+// copy shows, so the object holds what the Copy holds: the times, whether the block is free or
+// busy, the title, the location and the description when they are set, and the marker. It never
+// holds the UID of the source, attendees, the organizer, links or alarms: the UID of the object
+// is the copy ID.
+//
+// Times are written in UTC. The instant is the same as in the zone of the Copy, and an object in
+// another zone would need a VTIMEZONE (RFC 5545), which the copy does not carry.
+func buildCopy(copyID string, c connector.Copy, now time.Time) ([]byte, error) {
 	if !validCopyID(copyID) {
 		return nil, errors.New("icloud: not a copy ID")
-	}
-	switch level {
-	case LevelBusy, LevelTitle, LevelDetails:
-	default:
-		return nil, errors.New("icloud: not a level")
 	}
 	cal := ical.NewCalendar()
 	cal.Props.SetText(ical.PropVersion, "2.0")
@@ -484,41 +467,30 @@ func BuildCopy(copyID string, src connector.Event, level Level, now time.Time) (
 	ev := ical.NewEvent()
 	ev.Props.SetText(ical.PropUID, copyID)
 	ev.Props.SetDateTime(ical.PropDateTimeStamp, now.UTC())
-	if src.AllDay {
-		ev.Props.SetDate(ical.PropDateTimeStart, src.Start.UTC())
-		end := src.End.UTC()
-		if !end.After(src.Start) {
-			end = src.Start.UTC().Add(24 * time.Hour)
+	if c.AllDay {
+		ev.Props.SetDate(ical.PropDateTimeStart, c.Start.UTC())
+		end := c.End.UTC()
+		if !end.After(c.Start) {
+			end = c.Start.UTC().Add(24 * time.Hour)
 		}
 		ev.Props.SetDate(ical.PropDateTimeEnd, end)
 	} else {
-		ev.Props.SetDateTime(ical.PropDateTimeStart, src.Start.UTC())
-		ev.Props.SetDateTime(ical.PropDateTimeEnd, src.End.UTC())
+		ev.Props.SetDateTime(ical.PropDateTimeStart, c.Start.UTC())
+		ev.Props.SetDateTime(ical.PropDateTimeEnd, c.End.UTC())
 	}
-	if src.Busy == connector.BusyFree {
+	if c.Busy == connector.BusyFree {
 		ev.Props.SetText(ical.PropTransparency, "TRANSPARENT")
 	} else {
 		ev.Props.SetText(ical.PropTransparency, "OPAQUE")
 	}
-	if src.Busy == connector.BusyTentative {
-		ev.SetStatus(ical.EventTentative)
+	if c.Title != "" {
+		ev.Props.SetText(ical.PropSummary, c.Title)
 	}
-	switch level {
-	case LevelBusy:
-		ev.Props.SetText(ical.PropSummary, busyTitle)
-	case LevelTitle:
-		ev.Props.SetText(ical.PropSummary, titleOrBusy(src.Title))
-	case LevelDetails:
-		ev.Props.SetText(ical.PropSummary, titleOrBusy(src.Title))
-		if src.Location != "" {
-			ev.Props.SetText(ical.PropLocation, src.Location)
-		}
-		if src.Description != "" {
-			ev.Props.SetText(ical.PropDescription, src.Description)
-		}
-		if src.Private {
-			ev.Props.SetText(ical.PropClass, "PRIVATE")
-		}
+	if c.Location != "" {
+		ev.Props.SetText(ical.PropLocation, c.Location)
+	}
+	if c.Description != "" {
+		ev.Props.SetText(ical.PropDescription, c.Description)
 	}
 	marker := ical.NewProp(MarkerProperty)
 	marker.Value = copyID
@@ -530,11 +502,4 @@ func BuildCopy(copyID string, src connector.Event, level Level, now time.Time) (
 		return nil, errors.New("icloud: cannot encode the event")
 	}
 	return b.Bytes(), nil
-}
-
-func titleOrBusy(t string) string {
-	if strings.TrimSpace(t) == "" {
-		return busyTitle
-	}
-	return t
 }

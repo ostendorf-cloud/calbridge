@@ -17,6 +17,12 @@
 // "#" and its start. SeriesID is the path of the resource. In an incremental pass, Removed lists
 // the path of every resource that is gone and of every resource that changed: the caller drops
 // what it knows of these paths first and then adds Events. A full pass has no Removed.
+//
+// The provider is a Reader and a Writer (decision 0006-copy-writer). Create writes a copy as
+// <calendar>/<copyID>.ics and returns that path, which is the ID the Reader gives the event. Update
+// sends If-Match: *, and a resource that is gone answers CodeNotFound. The object holds the fields of
+// the Copy, the marker X-CALBRIDGE-COPY-ID and the UID of the copy, never the UID of the source,
+// attendees or alarms.
 package icloud
 
 import (
@@ -35,6 +41,11 @@ import (
 
 // DefaultBaseURL is where the CalDAV discovery of iCloud starts.
 const DefaultBaseURL = "https://caldav.icloud.com"
+
+var (
+	_ connector.Reader = (*Provider)(nil)
+	_ connector.Writer = (*Provider)(nil)
+)
 
 // NoExpiry is the expiry of a credential: an app-specific password lives until the person
 // revokes it, so the poller never renews it.

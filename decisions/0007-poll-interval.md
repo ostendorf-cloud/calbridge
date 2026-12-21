@@ -19,7 +19,7 @@ Decision 0001 fixes the fields of `calendar_grants`, and decision 0002 makes pol
 - **A 403** on a calendar is the code `forbidden` in `last_error_code` of that calendar. It does not change the grant.
 - **A credential is checked before it is stored.** Create and replace run a live discovery on iCloud first. A refused credential stores nothing. Replacing a credential needs the same principal as the grant.
 - **The connector takes no host from a stored value.** The ID of a calendar is its path. Every call finds the home set again, which can live on a partition host (`pNN-caldav.icloud.com`). The client sends the credential only to the host of the base address and its partition hosts, and follows redirects itself.
-- **Writes are not part of the `Reader` interface** (0004). The package has the calls (`PutEvent`, `DeleteEvent`) and the builder of a copy at each level, with the marker `X-CALBRIDGE-COPY-ID` of 0002. The `Writer` interface and its record come with the sync engine.
+- **The provider is a `Reader` and a `Writer`** (0004, 0006-copy-writer). `Create`, `Update` and `Delete` write the copy as `<calendar>/<copyID>.ics`, with the marker `X-CALBRIDGE-COPY-ID` of 0002, and `Create` returns that path, the ID the Reader gives the event. `Create` is unconditional, so a repeat after a lost answer replaces the copy. `Update` sends `If-Match: *`: a resource that is gone answers `not_found`. Times are written in UTC, because a zone needs a `VTIMEZONE`. The `ReadOnly` flag of the engine is never set for iCloud: an app-specific password has no read-only scope.
 
 ## Consequences
 

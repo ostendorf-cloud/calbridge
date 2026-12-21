@@ -413,25 +413,26 @@ func TestRefreshAsksToReconnect(t *testing.T) {
 	}
 }
 
+func testCopy() connector.Copy {
+	return connector.Copy{
+		Start: testNow, End: testNow.Add(time.Hour), TimeZone: "Europe/Berlin", Busy: connector.BusyBusy,
+		Title: "Planning", Location: "Room 7", Description: "Bring the numbers",
+	}
+}
+
 func TestWrites(t *testing.T) {
 	f, _ := newHome(t)
 	p := f.provider()
-	f.putETag = `"new-etag"`
-	body, err := icloud.BuildCopy("copy-1", connector.Event{
-		Start: testNow, End: testNow.Add(time.Hour), Busy: connector.BusyBusy, Title: "x",
-	}, icloud.LevelBusy, testNow)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var w connector.Writer = p
 
-	etag, err := p.PutEvent(t.Context(), testCred(), calPath, "copy-1", body, "")
-	if err != nil || etag != `"new-etag"` {
-		t.Fatalf("create: %q, %v", etag, err)
+	id, err := w.Create(t.Context(), testCred(), calPath, "copy-1", testCopy())
+	if err != nil || id != calPath+"copy-1.ics" {
+		t.Fatalf("create: %q, %v", id, err)
 	}
-	if _, err := p.PutEvent(t.Context(), testCred(), calPath, "copy-1", body, `"old"`); err != nil {
+	if err := w.Update(t.Context(), testCred(), calPath, id, "copy-1", testCopy()); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.DeleteEvent(t.Context(), testCred(), calPath, "copy-1", `"old"`); err != nil {
+	if err := w.Delete(t.Context(), testCred(), calPath, id); err != nil {
 		t.Fatal(err)
 	}
 
@@ -447,53 +448,100 @@ func TestWrites(t *testing.T) {
 	if len(puts) != 2 || len(deletes) != 1 {
 		t.Fatalf("puts %d, deletes %d", len(puts), len(deletes))
 	}
-	if puts[0].Path != calPath+"copy-1.ics" {
-		t.Errorf("path = %s", puts[0].Path)
+	if puts[0].Path != calPath+"copy-1.ics" || deletes[0].Path != calPath+"copy-1.ics" {
+		t.Errorf("paths = %s, %s", puts[0].Path, deletes[0].Path)
 	}
-	if puts[0].Header.Get("If-None-Match") != "*" || puts[0].Header.Get("If-Match") != "" {
-		t.Errorf("create headers = %v", puts[0].Header)
+	if puts[0].Header.Get("If-None-Match") != "" || puts[0].Header.Get("If-Match") != "" {
+		t.Errorf("a create is unconditional: %v", puts[0].Header)
 	}
-	if puts[1].Header.Get("If-Match") != `"old"` || puts[1].Header.Get("If-None-Match") != "" {
-		t.Errorf("update headers = %v", puts[1].Header)
+	if puts[1].Header.Get("If-Match") != "*" {
+		t.Errorf("an update must find the resource: %v", puts[1].Header)
 	}
-	if deletes[0].Header.Get("If-Match") != `"old"` {
-		t.Errorf("delete headers = %v", deletes[0].Header)
+	for _, h := range []string{"X-CALBRIDGE-COPY-ID:copy-1", "UID:copy-1", "SUMMARY:Planning", "LOCATION:Room 7", "DESCRIPTION:Bring the numbers", "TRANSP:OPAQUE", "DTSTART:20261221T120000Z"} {
+		if !strings.Contains(puts[0].Body, h) {
+			t.Errorf("the body lacks %q:\n%s", h, puts[0].Body)
+		}
 	}
-	if !strings.Contains(puts[0].Body, "X-CALBRIDGE-COPY-ID:copy-1") {
-		t.Errorf("the body has no marker: %s", puts[0].Body)
+	for _, forbidden := range []string{"ATTENDEE", "ORGANIZER", "VALARM", "RRULE", "URL"} {
+		if strings.Contains(puts[0].Body, forbidden) {
+			t.Errorf("the body holds %s", forbidden)
+		}
 	}
 	if ct := puts[0].Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/calendar") {
 		t.Errorf("content type = %q", ct)
+	}
+
+	// What Create wrote, the Reader gives back with the same ID and the marker.
+	f2, c := newHome(t)
+	c.ctag = "ctag-2"
+	c.events["copy-1.ics"] = fakeEvent{etag: `"1"`, data: puts[0].Body}
+	ch, err := f2.provider().Changes(t.Context(), testCred(), calPath, nil, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.Events) != 1 || ch.Events[0].ID != id || ch.Events[0].Marker != "copy-1" || ch.Events[0].Title != "Planning" {
+		t.Errorf("read back: %+v, want the ID %q and the marker", ch.Events, id)
 	}
 }
 
 func TestWriteErrors(t *testing.T) {
 	f, _ := newHome(t)
 	p := f.provider()
+	id := calPath + "c1.ics"
+	for _, tc := range []struct {
+		name   string
+		status int
+		code   connector.Code
+	}{
+		{"unauthorized", http.StatusUnauthorized, connector.CodeReauthorize},
+		{"forbidden", http.StatusForbidden, connector.CodeForbidden},
+		{"calendar gone", http.StatusNotFound, connector.CodeNotFound},
+		{"unavailable", http.StatusServiceUnavailable, connector.CodeUnavailable},
+	} {
+		f.putStatus = tc.status
+		if _, err := p.Create(t.Context(), testCred(), calPath, "c1", testCopy()); connector.CodeOf(err) != tc.code {
+			t.Errorf("create %s: err = %v, want %s", tc.name, err, tc.code)
+		}
+	}
+	// An update with If-Match: * that finds no resource answers 412: the copy is gone.
 	f.putStatus = http.StatusPreconditionFailed
-	if _, err := p.PutEvent(t.Context(), testCred(), calPath, "c1", []byte("x"), `"e"`); !errors.Is(err, icloud.ErrPrecondition) {
-		t.Errorf("put 412: err = %v", err)
+	if err := p.Update(t.Context(), testCred(), calPath, id, "c1", testCopy()); connector.CodeOf(err) != connector.CodeNotFound {
+		t.Errorf("update 412: err = %v", err)
 	}
 	f.putStatus = http.StatusForbidden
-	if _, err := p.PutEvent(t.Context(), testCred(), calPath, "c1", []byte("x"), ""); connector.CodeOf(err) != connector.CodeForbidden {
-		t.Errorf("put 403: err = %v", err)
+	if err := p.Update(t.Context(), testCred(), calPath, id, "c1", testCopy()); connector.CodeOf(err) != connector.CodeForbidden {
+		t.Errorf("update 403: err = %v", err)
 	}
+	f.putStatus = 0
 	f.deleteStatus = http.StatusNotFound
-	if err := p.DeleteEvent(t.Context(), testCred(), calPath, "c1", ""); err != nil {
+	if err := p.Delete(t.Context(), testCred(), calPath, id); err != nil {
 		t.Errorf("delete of a copy that is gone: %v", err)
 	}
-	f.deleteStatus = http.StatusPreconditionFailed
-	if err := p.DeleteEvent(t.Context(), testCred(), calPath, "c1", `"e"`); !errors.Is(err, icloud.ErrPrecondition) {
-		t.Errorf("delete 412: err = %v", err)
+	f.deleteStatus = http.StatusForbidden
+	if err := p.Delete(t.Context(), testCred(), calPath, id); connector.CodeOf(err) != connector.CodeForbidden {
+		t.Errorf("delete 403: err = %v", err)
 	}
-	for _, id := range []string{"", "../x", "a/b", "a b", strings.Repeat("a", 65)} {
-		if _, err := p.PutEvent(t.Context(), testCred(), calPath, id, nil, ""); err == nil {
-			t.Errorf("copy ID %q accepted", id)
+	f.deleteStatus = 0
+	for _, bad := range []string{"", "../x", "a/b", "a b", strings.Repeat("a", 65)} {
+		if _, err := p.Create(t.Context(), testCred(), calPath, bad, testCopy()); err == nil {
+			t.Errorf("copy ID %q accepted", bad)
 		}
 	}
 	for _, cal := range []string{"relative", "//evil.example/x/", "/x/?q=1"} {
-		if _, err := p.PutEvent(t.Context(), testCred(), cal, "c1", nil, ""); err == nil {
+		if _, err := p.Create(t.Context(), testCred(), cal, "c1", testCopy()); err == nil {
 			t.Errorf("calendar %q accepted", cal)
+		}
+	}
+	// An event that is not the copy is no resource to write or delete.
+	if err := p.Update(t.Context(), testCred(), calPath, calPath+"other.ics", "c1", testCopy()); err == nil {
+		t.Error("update of another resource")
+	}
+	if err := p.Delete(t.Context(), testCred(), calPath, "/9/elsewhere/x.ics"); err == nil {
+		t.Error("delete outside the calendar")
+	}
+	for _, e := range f.all() {
+		if e.Method == http.MethodPut && strings.Contains(e.Path, "..") {
+			t.Errorf("request to %s", e.Path)
 		}
 	}
 }

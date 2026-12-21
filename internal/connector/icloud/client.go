@@ -27,9 +27,6 @@ const (
 	multigetBatch = 50
 )
 
-// ErrPrecondition means a write found another version of the resource (412).
-var ErrPrecondition = errors.New("icloud: the resource changed")
-
 // response is one answer of the server. It lives in memory for the length of a call.
 type response struct {
 	status int
@@ -452,13 +449,57 @@ func (p *Provider) resources(resp response, cal *url.URL) ([]resource, error) {
 	return out, nil
 }
 
-// PutEvent creates or updates the copy with the given ID in a calendar. etag is empty for a
-// new copy (If-None-Match: *) and the ETag of the copy for an update (If-Match). It returns the
-// new ETag, which can be empty when the server does not send one. ErrPrecondition means the
-// resource is not in the state the caller expected.
-func (p *Provider) PutEvent(ctx context.Context, cred connector.Credential, calendarID, copyID string, ics []byte, etag string) (string, error) {
-	if !validCopyID(copyID) {
-		return "", errors.New("icloud: not a copy ID")
+// Create writes the copy as the resource <calendar>/<copyID>.ics and returns its path, which is
+// the ID the Reader gives the same event. The write is unconditional: the name is the opaque copy
+// ID, so a resource of that name is the copy of an earlier try, and a repeated Create after a lost
+// answer replaces it instead of failing.
+func (p *Provider) Create(ctx context.Context, cred connector.Credential, calendarID, copyID string, c connector.Copy) (string, error) {
+	return p.put(ctx, cred, calendarID, copyID, c, nil)
+}
+
+// Update replaces the copy. It sends If-Match: *, so a resource that is gone is not created again
+// but answers CodeNotFound.
+func (p *Provider) Update(ctx context.Context, cred connector.Credential, calendarID, eventID, copyID string, c connector.Copy) error {
+	if want, err := resourcePath(calendarID, copyID); err != nil || eventID != want {
+		return errors.New("icloud: the event is not the copy")
+	}
+	_, err := p.put(ctx, cred, calendarID, copyID, c, http.Header{"If-Match": {"*"}})
+	return err
+}
+
+// Delete removes the copy. A copy that is gone already is no error.
+func (p *Provider) Delete(ctx context.Context, cred connector.Credential, calendarID, eventID string) error {
+	name, ok := strings.CutPrefix(eventID, calendarID)
+	copyID, isICS := strings.CutSuffix(name, ".ics")
+	if !ok || !isICS || !validCopyID(copyID) {
+		return errors.New("icloud: the event is not a copy")
+	}
+	loc, err := p.discover(ctx, cred)
+	if err != nil {
+		return err
+	}
+	target, err := p.copyURL(loc, calendarID, copyID)
+	if err != nil {
+		return err
+	}
+	resp, err := p.do(ctx, cred, request{method: http.MethodDelete, url: target})
+	if err != nil {
+		return err
+	}
+	if resp.status == http.StatusNotFound {
+		return nil
+	}
+	return p.statusError(resp)
+}
+
+func (p *Provider) put(ctx context.Context, cred connector.Credential, calendarID, copyID string, c connector.Copy, extra http.Header) (string, error) {
+	id, err := resourcePath(calendarID, copyID)
+	if err != nil {
+		return "", err
+	}
+	body, err := buildCopy(copyID, c, p.Now())
+	if err != nil {
+		return "", err
 	}
 	loc, err := p.discover(ctx, cred)
 	if err != nil {
@@ -469,53 +510,30 @@ func (p *Provider) PutEvent(ctx context.Context, cred connector.Credential, cale
 		return "", err
 	}
 	h := http.Header{"Content-Type": {"text/calendar; charset=utf-8"}}
-	if etag == "" {
-		h.Set("If-None-Match", "*")
-	} else {
-		h.Set("If-Match", etag)
+	for k, v := range extra {
+		h[k] = v
 	}
-	resp, err := p.do(ctx, cred, request{method: http.MethodPut, url: target, header: h, body: ics})
+	resp, err := p.do(ctx, cred, request{method: http.MethodPut, url: target, header: h, body: body})
 	if err != nil {
 		return "", err
 	}
-	if resp.status == http.StatusPreconditionFailed {
-		return "", ErrPrecondition
+	if resp.status == http.StatusPreconditionFailed && extra.Get("If-Match") != "" {
+		// If-Match: * failed: there is no resource.
+		return "", &connector.Error{Code: connector.CodeNotFound}
 	}
 	if err := p.statusError(resp); err != nil {
 		return "", err
 	}
-	return resp.header.Get("ETag"), nil
+	return id, nil
 }
 
-// DeleteEvent removes the copy with the given ID. A copy that is gone already is no error. etag
-// is the ETag the caller knows. It can be empty to delete whatever is there.
-func (p *Provider) DeleteEvent(ctx context.Context, cred connector.Credential, calendarID, copyID, etag string) error {
-	if !validCopyID(copyID) {
-		return errors.New("icloud: not a copy ID")
+// resourcePath is the ID of a copy: the path of its resource, as the Reader gives it. A calendar
+// ID ends in a slash.
+func resourcePath(calendarID, copyID string) (string, error) {
+	if !validCopyID(copyID) || !strings.HasSuffix(calendarID, "/") {
+		return "", errors.New("icloud: not a copy ID")
 	}
-	loc, err := p.discover(ctx, cred)
-	if err != nil {
-		return err
-	}
-	target, err := p.copyURL(loc, calendarID, copyID)
-	if err != nil {
-		return err
-	}
-	h := http.Header{}
-	if etag != "" {
-		h.Set("If-Match", etag)
-	}
-	resp, err := p.do(ctx, cred, request{method: http.MethodDelete, url: target, header: h})
-	if err != nil {
-		return err
-	}
-	switch resp.status {
-	case http.StatusNotFound:
-		return nil
-	case http.StatusPreconditionFailed:
-		return ErrPrecondition
-	}
-	return p.statusError(resp)
+	return calendarID + copyID + ".ics", nil
 }
 
 func (p *Provider) copyURL(loc location, calendarID, copyID string) (string, error) {
