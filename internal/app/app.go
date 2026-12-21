@@ -125,6 +125,7 @@ func New(o Options) (*App, error) {
 		Microsoft:      microsoftClient,
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
+		AuthRateLimit:  o.Config.AuthRateLimit,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)

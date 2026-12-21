@@ -94,6 +94,9 @@ type Config struct {
 	AppURL string
 	// APIURL is the public address of this API.
 	APIURL string
+	// AuthRateLimit is how many requests a client address may make to the sign-in and to the
+	// accept of a share in one minute.
+	AuthRateLimit int
 	// Share holds the limits of sharing between accounts.
 	Share ShareLimits
 	// SMTP is the mail server. Without a host, no mail goes out.
@@ -312,6 +315,7 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	cfg.DatabaseWait = wait
 
+	cfg.AuthRateLimit = r.count("AUTH_RATE_LIMIT", 20)
 	cfg.Share = ShareLimits{
 		MaxOpenOffers:   r.count("SHARE_MAX_OPEN_OFFERS", 10),
 		MaxAccepted:     r.count("SHARE_MAX_ACCEPTED", 20),

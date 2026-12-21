@@ -43,6 +43,7 @@ func TestLoadDefaults(t *testing.T) {
 		DatabaseWait:     time.Minute,
 		LogLevel:         slog.LevelInfo,
 		Share:            defaultShare,
+		AuthRateLimit:    20,
 		SMTP:             config.SMTP{Port: 587},
 		Microsoft:        config.Microsoft{Tenant: "common"},
 		SyncInterval:     5 * time.Minute,
@@ -82,6 +83,7 @@ func TestLoadValues(t *testing.T) {
 		APIURL:             "https://api.example.com",
 		ShutdownDrainDelay: 5 * time.Second,
 		Share:              defaultShare,
+		AuthRateLimit:      20,
 		SMTP:               config.SMTP{Port: 587},
 		Microsoft:          config.Microsoft{Tenant: "common"},
 		SyncInterval:       5 * time.Minute,
@@ -267,6 +269,24 @@ func TestLoadShareLimits(t *testing.T) {
 	want := config.ShareLimits{MaxOpenOffers: 3, MaxAccepted: 4, MaxOffersPerDay: 2, OfferTTL: 48 * time.Hour}
 	if got.Share != want {
 		t.Errorf("Share = %+v, want %+v", got.Share, want)
+	}
+}
+
+func TestLoadAuthRateLimit(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.Load(lookup(validEnv()))
+	if err != nil || got.AuthRateLimit != 20 {
+		t.Errorf("default = %d, %v, want 20", got.AuthRateLimit, err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_AUTH_RATE_LIMIT"] = "200"
+	if got, err := config.Load(lookup(env)); err != nil || got.AuthRateLimit != 200 {
+		t.Errorf("set = %d, %v, want 200", got.AuthRateLimit, err)
+	}
+	env["CALBRIDGE_AUTH_RATE_LIMIT"] = "0"
+	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "CALBRIDGE_AUTH_RATE_LIMIT") {
+		t.Errorf("zero: error = %v", err)
 	}
 }
 
