@@ -108,3 +108,6 @@ func (t *Trigger) run(ctx context.Context, calendarID uuid.UUID) {
 		skip = append(skip, id)
 	}
 }
+
+// Pending returns how many calendars wait for a pass.
+func (t *Trigger) Pending() int { return len(t.queue) }
