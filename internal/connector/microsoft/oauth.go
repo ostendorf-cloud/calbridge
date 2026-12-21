@@ -38,7 +38,8 @@ type tokenAnswer struct {
 	Scope        string `json:"scope"`
 }
 
-// Exchange trades the code of the redirect for tokens and reads the account.
+// Exchange trades the code of the redirect for tokens and reads the account. An answer without
+// WriteScope succeeds: the grant is a reader, see CanWrite.
 func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connector.Credential, connector.Account, error) {
 	cred, err := p.token(ctx, url.Values{
 		"grant_type":    {"authorization_code"},
@@ -57,12 +58,21 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connect
 	return cred, account, nil
 }
 
+// refreshScopes is the scope of a renewal. A grant that consented only to reading asks for
+// ReadScopes, because Microsoft refuses a scope the person did not consent to.
+func refreshScopes(cred connector.Credential) string {
+	if CanWrite(cred.Scopes) {
+		return Scopes
+	}
+	return ReadScopes
+}
+
 // Refresh renews the access token. It keeps the old refresh token when the answer has none.
 func (p *Provider) Refresh(ctx context.Context, cred connector.Credential) (connector.Credential, error) {
 	return p.token(ctx, url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {cred.RefreshToken.Reveal()},
-		"scope":         {Scopes},
+		"scope":         {refreshScopes(cred)},
 	}, cred)
 }
 

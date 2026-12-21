@@ -124,3 +124,31 @@ func TestConnectorProviderRefreshesOnceOnReauthorize(t *testing.T) {
 		}
 	})
 }
+
+func TestConnectorProviderReadOnlyNeverWrites(t *testing.T) {
+	t.Parallel()
+
+	f := &connectorFake{good: "old", changes: connector.Changes{Events: []connector.Event{{ID: "e1"}}}}
+	p := &syncengine.ConnectorProvider{
+		Reader: f, Writer: f, ReadOnly: true,
+		Credential: func(context.Context) (connector.Credential, error) {
+			return connector.Credential{AccessToken: "old"}, nil
+		},
+	}
+	want := syncengine.CodeWriteNotGranted
+	if _, err := p.Create(t.Context(), "cal", "copy", connector.Copy{}); connector.CodeOf(err) != want {
+		t.Errorf("Create: code = %q", connector.CodeOf(err))
+	}
+	if err := p.Update(t.Context(), "cal", "e", "copy", connector.Copy{}); connector.CodeOf(err) != want {
+		t.Errorf("Update: code = %q", connector.CodeOf(err))
+	}
+	if err := p.Delete(t.Context(), "cal", "e"); connector.CodeOf(err) != want {
+		t.Errorf("Delete: code = %q", connector.CodeOf(err))
+	}
+	if len(f.tokens) != 0 {
+		t.Errorf("the writer was called %d times", len(f.tokens))
+	}
+	if events, err := p.ListWindow(t.Context(), "cal", epoch); err != nil || len(events) != 1 {
+		t.Errorf("ListWindow = %v, %v: a reader still reads", events, err)
+	}
+}

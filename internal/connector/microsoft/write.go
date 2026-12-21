@@ -14,8 +14,8 @@ import (
 )
 
 // WriteScope is the delegated permission that lets calbridge create, change and delete the
-// events it made. The scope of the connect flow is Scopes and stays read-only until the flow
-// asks for this one as well.
+// events it made. The connect flow asks for it, see Scopes. A grant that lacks it is a
+// reader, see CanWrite.
 const WriteScope = "Calendars.ReadWrite"
 
 var _ connector.Writer = (*Provider)(nil)
