@@ -22,7 +22,57 @@ export const layout = {
   nodeHeight: 64,
   nodeGap: 8,
   groupGap: 24,
+  /** An estimate of the box of a label, so labels are kept apart. The e2e test checks the real boxes. */
+  labelWidth: 180,
+  labelHeight: 28,
+  labelMargin: 6,
 } as const
+
+export type Point = { x: number; y: number }
+/** The four points of a cubic bezier curve: start, two controls, end. */
+export type Curve = readonly [Point, Point, Point, Point]
+
+function controlOffset(distance: number): number {
+  return distance >= 0 ? 0.5 * distance : 0.25 * 25 * Math.sqrt(-distance)
+}
+
+/**
+ * The curve of an arrow. Between two right sides it bends out of the column, and the way up
+ * bends further out than the way down, so two opposite connections do not overlap. Otherwise it
+ * is the curve that @xyflow/vue draws between a left and a right handle (curvature 0.25).
+ */
+export function edgeCurve(source: Point, target: Point, sourceSide: Side, targetSide: Side): Curve {
+  if (sourceSide === 'right' && targetSide === 'right') {
+    const reach = 56 + Math.min(Math.abs(target.y - source.y) * 0.15, 72) + (target.y < source.y ? 28 : 0)
+    return [source, { x: source.x + reach, y: source.y }, { x: target.x + reach, y: target.y }, target]
+  }
+  const sourceControl =
+    sourceSide === 'right'
+      ? source.x + controlOffset(target.x - source.x)
+      : source.x - controlOffset(source.x - target.x)
+  const targetControl =
+    targetSide === 'right'
+      ? target.x + controlOffset(source.x - target.x)
+      : target.x - controlOffset(target.x - source.x)
+  return [source, { x: sourceControl, y: source.y }, { x: targetControl, y: target.y }, target]
+}
+
+/** The point of a curve at the parameter t, from 0 at the source to 1 at the target. */
+export function curvePoint(curve: Curve, t: number): Point {
+  const [a, b, c, d] = curve
+  const u = 1 - t
+  const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] as const
+  return {
+    x: w[0] * a.x + w[1] * b.x + w[2] * c.x + w[3] * d.x,
+    y: w[0] * a.y + w[1] * b.y + w[2] * c.y + w[3] * d.y,
+  }
+}
+
+/** The `d` attribute of an SVG path for the curve. */
+export function curvePath(curve: Curve): string {
+  const [a, b, c, d] = curve
+  return `M ${a.x},${a.y} C ${b.x},${b.y} ${c.x},${c.y} ${d.x},${d.y}`
+}
 
 export type GraphGroup = {
   id: string
@@ -63,6 +113,8 @@ export interface GraphEdge {
   /** The side of the box the arrow leaves and the side it arrives at. */
   sourceSide: Side
   targetSide: Side
+  /** Where the label sits on the curve, from 0 at the source to 1 at the target. */
+  labelT: number
 }
 
 export interface Graph {
@@ -195,9 +247,83 @@ export function buildGraph(grants: readonly Grant[], connections: readonly Conne
       target: connection.target_calendar_id,
       level: connection.level,
       health: connectionStatus(connection, grants),
+      labelT: 0.5,
     })
   }
+  placeLabels(edges, calendars, groups)
   return { groups, calendars, edges }
+}
+
+const labelCandidates = [0.5, 0.4, 0.6, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8] as const
+const curveSamples = 24
+
+type Box = { left: number; right: number; top: number; bottom: number }
+
+function labelBox(centre: Point): Box {
+  const halfWidth = layout.labelWidth / 2 + layout.labelMargin
+  const halfHeight = layout.labelHeight / 2 + layout.labelMargin
+  return {
+    left: centre.x - halfWidth,
+    right: centre.x + halfWidth,
+    top: centre.y - halfHeight,
+    bottom: centre.y + halfHeight,
+  }
+}
+
+function boxesIntersect(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}
+
+function inside(box: Box, point: Point): boolean {
+  return point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom
+}
+
+/**
+ * Sets labelT of every edge so that no label box lies on another and, where a place on its own
+ * curve is free, no label lies on another curve. Edges are visited by connection id, so the result
+ * does not depend on the order of the data. A lone edge keeps t = 0.5.
+ */
+function placeLabels(
+  edges: GraphEdge[],
+  calendars: readonly GraphCalendar[],
+  groups: readonly GraphGroup[],
+): void {
+  const groupById = new Map(groups.map((g) => [g.id, g]))
+  const nodeById = new Map(calendars.map((c) => [c.id, c]))
+  const anchor = (id: string, side: Side): Point | null => {
+    const node = nodeById.get(id)
+    const group = node && groupById.get(node.groupId)
+    if (!node || !group) return null
+    const x = group.x + node.x
+    return { x: side === 'right' ? x + node.width : x, y: group.y + node.y + node.height / 2 }
+  }
+
+  const items: { edge: GraphEdge; curve: Curve; samples: Point[] }[] = []
+  for (const edge of [...edges].sort((a, b) => a.connectionId.localeCompare(b.connectionId))) {
+    const from = anchor(edge.source, edge.sourceSide)
+    const to = anchor(edge.target, edge.targetSide)
+    if (!from || !to) continue
+    const curve = edgeCurve(from, to, edge.sourceSide, edge.targetSide)
+    const samples: Point[] = []
+    for (let i = 0; i <= curveSamples; i++) samples.push(curvePoint(curve, i / curveSamples))
+    items.push({ edge, curve, samples })
+  }
+
+  const placed: Box[] = []
+  for (const item of items) {
+    let best = { score: Infinity, t: 0.5, box: labelBox(curvePoint(item.curve, 0.5)) }
+    for (const t of labelCandidates) {
+      const box = labelBox(curvePoint(item.curve, t))
+      let score = Math.abs(t - 0.5)
+      for (const other of placed) if (boxesIntersect(box, other)) score += 1000
+      for (const other of items) {
+        if (other !== item) for (const point of other.samples) if (inside(box, point)) score += 1
+      }
+      if (score < best.score) best = { score, t, box }
+    }
+    item.edge.labelT = best.t
+    placed.push(best.box)
+  }
 }
 
 export interface ConnectionRow {
@@ -266,5 +392,7 @@ export type EdgeData = {
   health: ConnectionHealth
   /** The accessible name of the button: source, target, level and status. */
   name: string
+  /** Where the label sits on the curve of the arrow. */
+  labelT: number
   select: (connectionId: string) => void
 }

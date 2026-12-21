@@ -67,6 +67,7 @@ const edges = computed<Edge[]>(() =>
         level: t(`connections.level.${edge.level}`),
         health: t(`connections.health.${edge.health}`),
       }),
+      labelT: edge.labelT,
       select: (id) => emit('select', id),
     }
     return {

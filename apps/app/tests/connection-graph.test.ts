@@ -6,7 +6,10 @@ import {
   buildGraph,
   connectionRows,
   connectionStatus,
+  curvePoint,
+  edgeCurve,
   layout,
+  type Graph,
   type Connection,
   type Grant,
 } from '../app/utils/connection-graph'
@@ -73,6 +76,9 @@ describe('buildGraph', () => {
     )
     expect(shuffled.groups).toEqual(graph.groups)
     expect(shuffled.calendars).toEqual(graph.calendars)
+    const byId = (edges: Graph['edges']) =>
+      [...edges].sort((a, b) => a.connectionId.localeCompare(b.connectionId))
+    expect(byId(shuffled.edges)).toEqual(byId(graph.edges))
   })
 
   it('keeps a known provider order and puts an unknown provider last', () => {
@@ -222,5 +228,94 @@ describe('connectionRows', () => {
       c.source_calendar_id = 'missing'
     })
     expect(connectionRows(grants, [broken])).toEqual([])
+  })
+})
+
+describe('curves and labels', () => {
+  const graph = buildGraph(makeGrants(), makeConnections())
+  const calendars = new Map(graph.calendars.map((c) => [c.id, c]))
+  const groups = new Map(graph.groups.map((g) => [g.id, g]))
+
+  function curveOf(edge: Graph['edges'][number]) {
+    const anchor = (id: string, side: 'left' | 'right') => {
+      const node = calendars.get(id)
+      const group = node && groups.get(node.groupId)
+      if (!node || !group) throw new Error('no such calendar')
+      return {
+        x: group.x + node.x + (side === 'right' ? node.width : 0),
+        y: group.y + node.y + node.height / 2,
+      }
+    }
+    return edgeCurve(
+      anchor(edge.source, edge.sourceSide),
+      anchor(edge.target, edge.targetSide),
+      edge.sourceSide,
+      edge.targetSide,
+    )
+  }
+  const calendarId = (n: number) => `0197f2a0-0000-7000-8000-${String(n).padStart(12, '0')}`
+  const edgeOf = (source: number, target: number) => {
+    const edge = graph.edges.find((e) => e.source === calendarId(source) && e.target === calendarId(target))
+    if (!edge) throw new Error(`no edge ${source} to ${target}`)
+    return edge
+  }
+  const labelCentre = (edge: Graph['edges'][number]) => curvePoint(curveOf(edge), edge.labelT)
+
+  it('starts at the source and ends at the target', () => {
+    const curve = edgeCurve({ x: 10, y: 20 }, { x: 300, y: 90 }, 'right', 'left')
+    expect(curvePoint(curve, 0)).toEqual({ x: 10, y: 20 })
+    expect(curvePoint(curve, 1)).toEqual({ x: 300, y: 90 })
+  })
+
+  it('keeps the middle of a curve between two right sides', () => {
+    const source = { x: 288, y: 100 }
+    const target = { x: 288, y: 300 }
+    const reach = 56 + Math.min(200 * 0.15, 72)
+    const before = (source.x + 3 * (source.x + reach) + 3 * (target.x + reach) + target.x) / 8
+    const middle = curvePoint(edgeCurve(source, target, 'right', 'right'), 0.5)
+    expect(middle.x).toBeCloseTo(before)
+    expect(middle.y).toBeCloseTo(200)
+  })
+
+  it('keeps the middle of a curve between facing sides', () => {
+    const middle = curvePoint(edgeCurve({ x: 0, y: 0 }, { x: 400, y: 100 }, 'right', 'left'), 0.5)
+    expect(middle.x).toBeCloseTo(200)
+    expect(middle.y).toBeCloseTo(50)
+  })
+
+  it('puts no two label boxes on each other', () => {
+    for (const [i, a] of graph.edges.entries()) {
+      for (const b of graph.edges.slice(i + 1)) {
+        const ca = labelCentre(a)
+        const cb = labelCentre(b)
+        const apart =
+          Math.abs(ca.x - cb.x) >= layout.labelWidth || Math.abs(ca.y - cb.y) >= layout.labelHeight
+        expect(apart, `${a.connectionId} and ${b.connectionId}`).toBe(true)
+      }
+    }
+  })
+
+  it('gives the two opposite connections of a pair different places', () => {
+    const forward = labelCentre(edgeOf(102, 111))
+    const back = labelCentre(edgeOf(111, 102))
+    expect(Math.hypot(forward.x - back.x, forward.y - back.y)).toBeGreaterThan(layout.labelHeight)
+  })
+
+  it('does not put a label across another curve where its own curve has a free place', () => {
+    const centre = labelCentre(edgeOf(122, 101))
+    const other = curveOf(edgeOf(102, 111))
+    for (let i = 0; i <= 24; i++) {
+      const p = curvePoint(other, i / 24)
+      const across =
+        Math.abs(p.x - centre.x) <= layout.labelWidth / 2 &&
+        Math.abs(p.y - centre.y) <= layout.labelHeight / 2
+      expect(across).toBe(false)
+    }
+  })
+
+  it('keeps the middle for a graph with one connection', () => {
+    const [first] = makeConnections()
+    if (!first) throw new Error('no connection')
+    expect(buildGraph(makeGrants(), [first]).edges.map((e) => e.labelT)).toEqual([0.5])
   })
 })

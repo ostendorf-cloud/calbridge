@@ -286,3 +286,25 @@ test('a failed refresh keeps the graph and says the status may be old', async ({
   await expect(edge(page, /^Home to Work/)).toBeVisible()
   await expect(page.getByText('This could not be loaded.')).toHaveCount(0)
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  test(`no two labels of the graph lie on each other in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`/${locale}/connections`)
+    const buttons = page.getByRole('group').locator('[data-connection]')
+    await expect(buttons).toHaveCount(6)
+    const boxes = []
+    for (const button of await buttons.all()) {
+      const box = await button.boundingBox()
+      if (!box) throw new Error('a label has no box')
+      boxes.push(box)
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const apart =
+          a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+        expect(apart, `labels ${i} and ${boxes.indexOf(b)}`).toBe(true)
+      }
+    }
+  })
+}
