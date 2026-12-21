@@ -42,8 +42,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON copies TO calbridge_api;
 
 -- The sweep finds the connections with expired copies in every organization, before it has an
 -- acting organization. So this one narrow function runs as the owner. It returns one copy of each
--- connection, and the caller reads only the two IDs of it. The caller then sets app.organization_id to each organization, and every later statement is bound
--- by the policy.
+-- connection, and the caller reads only the two IDs of it. The caller then sets
+-- app.organization_id to each organization, and every later statement is bound by the policy.
 -- +goose StatementBegin
 CREATE FUNCTION expired_attention_connections(p_before timestamptz, p_limit integer)
 RETURNS SETOF copies
