@@ -41,3 +41,11 @@ ORDER BY c.created_at, c.id;
 -- migration.
 -- name: ClaimChannelGrant :one
 SELECT * FROM claim_channel_grant(@skip::uuid[], @now::timestamptz);
+
+-- The channels of the organization with the grant and the IDs the provider knows them by.
+-- name: ListPushChannelsOfOrganization :many
+SELECT ch.id, c.grant_id, c.provider_calendar_id, ch.provider_resource_id
+FROM push_channels ch
+JOIN calendars c ON c.id = ch.calendar_id AND c.organization_id = ch.organization_id
+WHERE ch.organization_id = @organization_id
+ORDER BY ch.created_at, ch.id;

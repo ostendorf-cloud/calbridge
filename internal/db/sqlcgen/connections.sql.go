@@ -70,6 +70,31 @@ func (q *Queries) ClaimSourceConnection(ctx context.Context, arg ClaimSourceConn
 	return i, err
 }
 
+const countConnectionsOfOrganization = `-- name: CountConnectionsOfOrganization :one
+SELECT count(*) FROM connections WHERE organization_id = $1
+`
+
+func (q *Queries) CountConnectionsOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countConnectionsOfOrganization, organizationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteConnectionsOfOrganization = `-- name: DeleteConnectionsOfOrganization :execrows
+DELETE FROM connections WHERE organization_id = $1
+`
+
+// The rows of the connections that are left after the deadline. The copies go first: their key
+// refuses the delete of a connection.
+func (q *Queries) DeleteConnectionsOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConnectionsOfOrganization, organizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteEndedConnection = `-- name: DeleteEndedConnection :execrows
 DELETE FROM connections
 WHERE id = $1 AND organization_id = $2 AND state = 'ending'
@@ -83,6 +108,27 @@ type DeleteEndedConnectionParams struct {
 // The row of a connection that ended. The key of the copies refuses it while copies remain.
 func (q *Queries) DeleteEndedConnection(ctx context.Context, arg DeleteEndedConnectionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteEndedConnection, arg.ID, arg.OrganizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endConnectionsOfOrganization = `-- name: EndConnectionsOfOrganization :execrows
+UPDATE connections
+SET state = 'ending', updated_at = $1::timestamptz
+WHERE organization_id = $2 AND state IN ('active', 'paused')
+`
+
+type EndConnectionsOfOrganizationParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+}
+
+// Ends every connection of the organization that is not ending yet. The sync worker removes the
+// copies and then the rows.
+func (q *Queries) EndConnectionsOfOrganization(ctx context.Context, arg EndConnectionsOfOrganizationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endConnectionsOfOrganization, arg.Now, arg.OrganizationID)
 	if err != nil {
 		return 0, err
 	}
@@ -123,4 +169,50 @@ func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionPara
 		arg.Now,
 	)
 	return err
+}
+
+const listConnectionsOfOrganization = `-- name: ListConnectionsOfOrganization :many
+SELECT id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at
+FROM connections
+WHERE organization_id = $1
+ORDER BY created_at, id
+`
+
+type ListConnectionsOfOrganizationRow struct {
+	ID               uuid.UUID
+	SourceCalendarID uuid.UUID
+	TargetCalendarID uuid.UUID
+	Level            string
+	State            string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// The connections of the organization for the export.
+func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizationID uuid.UUID) ([]ListConnectionsOfOrganizationRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionsOfOrganization, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionsOfOrganizationRow{}
+	for rows.Next() {
+		var i ListConnectionsOfOrganizationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceCalendarID,
+			&i.TargetCalendarID,
+			&i.Level,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

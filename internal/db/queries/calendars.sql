@@ -167,7 +167,20 @@ SELECT EXISTS (
     WHERE x.organization_id = @organization_id AND c.id = @calendar_id AND c.grant_id = @grant_id
 )::boolean AS in_use;
 
--- The deletion of an account refuses while the organization still has a grant: the provider
--- credentials are revoked by a later step.
+-- The calendar accounts of an organization.
 -- name: CountGrantsOfOrganization :one
 SELECT count(*) FROM calendar_grants WHERE organization_id = @organization_id;
+
+-- The grants of the organization for the export: no credential and no ID of the provider account.
+-- name: ListGrantsForExport :many
+SELECT id, provider, provider_email, scopes, status, status_reason, created_at, updated_at
+FROM calendar_grants
+WHERE organization_id = @organization_id
+ORDER BY created_at, id;
+
+-- The calendars of the organization for the export.
+-- name: ListCalendarsForExport :many
+SELECT id, grant_id, display_name, color, access_role, tracked, created_at
+FROM calendars
+WHERE organization_id = @organization_id
+ORDER BY created_at, id;

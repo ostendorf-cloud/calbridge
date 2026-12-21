@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	calendargoogle "github.com/ostendorf-cloud/calbridge/internal/connector/google"
@@ -238,6 +239,10 @@ func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sy
 		Logger:      o.Logger,
 		Metrics:     copyMetrics,
 	}
+	anyConns := make(map[string]any, len(conns))
+	for name, c := range conns {
+		anyConns[name] = c
+	}
 	parts := syncParts{
 		store: store,
 		poller: &poller.Poller{
@@ -247,7 +252,11 @@ func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sy
 			Logger:    o.Logger,
 			Metrics:   syncMetrics,
 		},
-		worker: &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger},
+		worker: &syncworker.Worker{
+			Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger,
+			// The second phase of the deletion of an account, after the worker removed its copies.
+			Deletions: &account.Service{Pool: o.Pool, Logger: o.Logger, Credentials: store, Connectors: anyConns},
+		},
 	}
 	if !cfg.GooglePush {
 		return parts, nil

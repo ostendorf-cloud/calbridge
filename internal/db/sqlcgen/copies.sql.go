@@ -16,12 +16,26 @@ const countCopiesOfOrganization = `-- name: CountCopiesOfOrganization :one
 SELECT count(*) FROM copies WHERE organization_id = $1
 `
 
-// The deletion of an account refuses while the organization still has a copy in a target calendar.
+// The copies of an organization that are left in target calendars.
 func (q *Queries) CountCopiesOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countCopiesOfOrganization, organizationID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteCopiesOfOrganization = `-- name: DeleteCopiesOfOrganization :execrows
+DELETE FROM copies WHERE organization_id = $1
+`
+
+// The copies that are left when the deadline of a deletion passes. The events in the target
+// calendars stay. The key of the copies refuses to delete a connection that still has copies.
+func (q *Queries) DeleteCopiesOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCopiesOfOrganization, organizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteCopy = `-- name: DeleteCopy :execrows

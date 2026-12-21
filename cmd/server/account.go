@@ -17,7 +17,7 @@ import (
 
 // accountService is what the command needs of the accounts.
 type accountService interface {
-	Delete(ctx context.Context, accountID uuid.UUID) error
+	Delete(ctx context.Context, accountID uuid.UUID) (pending bool, err error)
 	Export(ctx context.Context, accountID uuid.UUID) (account.Export, error)
 }
 
@@ -88,8 +88,13 @@ func accountDelete(ctx context.Context, svc accountService, args []string, stdou
 	if !*yes {
 		return usageError("account delete needs --yes: it deletes the account and its data for good")
 	}
-	if err := svc.Delete(ctx, id); err != nil {
+	pending, err := svc.Delete(ctx, id)
+	if err != nil {
 		return explainAccount(err)
+	}
+	if pending {
+		_, _ = fmt.Fprintf(stdout, "deletion started %s: the server removes the copies and then finishes it\n", id)
+		return nil
 	}
 	_, _ = fmt.Fprintf(stdout, "deleted %s\n", id)
 	return nil
@@ -99,9 +104,6 @@ func accountDelete(ctx context.Context, svc accountService, args []string, stdou
 func explainAccount(err error) error {
 	if errors.Is(err, account.ErrNotFound) {
 		return errors.New("there is no account with this ID")
-	}
-	if errors.Is(err, account.ErrConnected) {
-		return errors.New("the account still has connected calendar accounts or copies in target calendars: disconnect them first")
 	}
 	return err
 }

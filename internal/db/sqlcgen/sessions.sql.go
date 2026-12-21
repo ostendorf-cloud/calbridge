@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteSessionsOfAccount = `-- name: DeleteSessionsOfAccount :execrows
+DELETE FROM sessions WHERE account_id = $1
+`
+
+func (q *Queries) DeleteSessionsOfAccount(ctx context.Context, accountID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSessionsOfAccount, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getActiveSessionByTokenHash = `-- name: GetActiveSessionByTokenHash :one
 SELECT s.id AS session_id, s.last_seen_at, a.id AS account_id, a.display_name, a.locale
 FROM sessions s

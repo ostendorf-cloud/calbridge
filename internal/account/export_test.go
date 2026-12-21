@@ -5,6 +5,7 @@ package account_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestExport(t *testing.T) {
 		t.Fatalf("the export is not JSON that reads back: %v", err)
 	}
 
-	if got.Format != "calbridge-account-export" || got.Version != 1 || !got.ExportedAt.Equal(e.Time.Now()) {
+	if got.Format != "calbridge-account-export" || got.Version != 2 || !got.ExportedAt.Equal(e.Time.Now()) {
 		t.Errorf("head = %q %d %v", got.Format, got.Version, got.ExportedAt)
 	}
 	if got.Account.ID != w.A.Account || got.Account.DisplayName != w.A.Name || got.Account.Locale != "en" || got.Account.State != "active" {
@@ -155,7 +156,7 @@ func TestExportOfAStrangerIsNotFound(t *testing.T) {
 			t.Errorf("Export(%v) = %v, want ErrNotFound", id, err)
 		}
 	}
-	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+	if _, err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Accounts.Export(t.Context(), w.A.Account); !errors.Is(err, account.ErrNotFound) {
@@ -180,6 +181,76 @@ func TestExportIsOneSnapshot(t *testing.T) {
 	for _, entry := range got.Audit {
 		if !listed[entry.SubjectID] {
 			t.Errorf("the entry %+v names a share that the export lacks", entry)
+		}
+	}
+}
+
+func TestExportHoldsCalendarAccountsCalendarsAndConnections(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	fx := e.connect(t, w.A)
+	e.connect(t, w.B)
+
+	got, err := e.Accounts.Export(t.Context(), w.A.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != account.ExportVersion || account.ExportVersion != 2 {
+		t.Errorf("version = %d, want 2", got.Version)
+	}
+	if len(got.CalendarAccounts) != 1 {
+		t.Fatalf("calendar accounts = %+v", got.CalendarAccounts)
+	}
+	if ca := got.CalendarAccounts[0]; ca.ID != fx.Grant || ca.Provider != "google" || ca.Email != w.A.Email ||
+		!slices.Equal(ca.Scopes, []string{"calendar"}) || ca.Status != "ok" || ca.Reason != nil {
+		t.Errorf("calendar account = %+v", ca)
+	}
+	if len(got.Calendars) != 2 {
+		t.Fatalf("calendars = %+v", got.Calendars)
+	}
+	byID := map[uuid.UUID]account.ExportCalendar{}
+	for _, c := range got.Calendars {
+		byID[c.ID] = c
+	}
+	if c := byID[fx.Source]; c.CalendarAccountID != fx.Grant || c.Name != "Work "+w.A.Name || c.Color != "#112233" || c.AccessRole != "owner" || !c.Tracked {
+		t.Errorf("source calendar = %+v", c)
+	}
+	if c := byID[fx.Target]; c.CalendarAccountID != fx.Grant || c.Tracked {
+		t.Errorf("target calendar = %+v", c)
+	}
+	if len(got.Connections) != 1 {
+		t.Fatalf("connections = %+v", got.Connections)
+	}
+	if c := got.Connections[0]; c.ID != fx.Connection || c.SourceCalendarID != fx.Source || c.TargetCalendarID != fx.Target || c.Level != "title" || c.State != "active" {
+		t.Errorf("connection = %+v", c)
+	}
+
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, secret := range []string{
+		"refresh-" + w.A.Name, "access-" + w.A.Name, "acct-" + w.A.Name, "provider_account_id", "credential", "ciphertext", "nonce", "sync_token",
+		fx.Copy.String(), "evt-1", "target-1", fx.Channel.String(), "res-1",
+	} {
+		if strings.Contains(text, secret) {
+			t.Errorf("the export holds %q", secret)
+		}
+	}
+}
+
+func TestExportOfAnAccountWithoutCalendarsHasEmptyLists(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t, "Alone Again")
+	got, err := e.Accounts.Export(t.Context(), a.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(got)
+	for _, part := range []string{`"calendar_accounts":[]`, `"calendars":[]`, `"connections":[]`} {
+		if !strings.Contains(string(data), part) {
+			t.Errorf("the export lacks %s", part)
 		}
 	}
 }

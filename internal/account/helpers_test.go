@@ -3,7 +3,9 @@
 package account_test
 
 import (
+	"bytes"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -15,10 +17,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
@@ -56,6 +60,8 @@ type person struct {
 
 type env struct {
 	Accounts    *account.Service
+	Calendars   *calendar.Store
+	Google      *fakeGoogle
 	Shares      *share.Service
 	Invitations *invitation.Service
 	// Pool is a pool of the owner of the tables, which row-level security does not bind. The
@@ -88,8 +94,19 @@ func newEnv(t *testing.T) *env {
 	c := &clock{now: start}
 	rec := &mailtest.Recorder{}
 	limits := config.ShareLimits{MaxOpenOffers: 50, MaxAccepted: 50, MaxOffersPerDay: 500, OfferTTL: 14 * day}
+	keys, err := secretbox.New("a", map[string][]byte{"a": bytes.Repeat([]byte{1}, secretbox.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &calendar.Store{Pool: api, Keys: keys, Now: c.Now}
+	google := &fakeGoogle{}
 	return &env{
-		Accounts:    &account.Service{Pool: api, Now: c.Now},
+		Calendars: store, Google: google,
+		Accounts: &account.Service{
+			Pool: api, Now: c.Now, Credentials: store,
+			Connectors: map[string]any{"google": google},
+			Logger:     slog.New(slog.DiscardHandler),
+		},
 		Shares:      &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
 		Invitations: &invitation.Service{Pool: api, Now: c.Now},
 		Pool:        owner, Time: c, Mail: rec,

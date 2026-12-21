@@ -21,3 +21,6 @@ UPDATE sessions SET last_seen_at = @now::timestamptz WHERE id = @id;
 
 -- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = @now::timestamptz WHERE token_hash = @token_hash AND revoked_at IS NULL;
+
+-- name: DeleteSessionsOfAccount :execrows
+DELETE FROM sessions WHERE account_id = @account_id;
