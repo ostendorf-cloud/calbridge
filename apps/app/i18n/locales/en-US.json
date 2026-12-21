@@ -49,7 +49,7 @@
     "text": "Sign in with your Google account. You need an invitation to create an account.",
     "button": "Sign in with Google",
     "passkeyButton": "Sign in with a passkey",
-    "passkeyCancelled": "The passkey sign-in was cancelled."
+    "passkeyCanceled": "The passkey sign-in was canceled."
   },
   "signInError": {
     "invitation_invalid": "This invitation does not work. It may be used, revoked or expired. Ask for a new one.",

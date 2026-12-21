@@ -4,7 +4,7 @@ import type { Schemas } from '@calbridge/api-client'
 
 /** The result of a call to the authenticator. A person who cancels is no error. */
 export type PasskeyResult =
-  { status: 'done'; credential: Schemas['PasskeyCredential'] } | { status: 'cancelled' }
+  { status: 'done'; credential: Schemas['PasskeyCredential'] } | { status: 'canceled' }
 
 /** The provider of the identities that are passkeys. */
 export const passkeyProvider = 'passkey'
@@ -20,20 +20,20 @@ export function passkeySupported(): boolean {
 }
 
 /** The browser answers a cancel, a timeout or a refusal of the person with these errors. */
-function cancelled(error: unknown): boolean {
+function canceled(error: unknown): boolean {
   return error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'AbortError')
 }
 
 async function ask(call: () => Promise<Credential | null>): Promise<PasskeyResult> {
   try {
     const credential = await call()
-    if (credential === null) return { status: 'cancelled' }
+    if (credential === null) return { status: 'canceled' }
     return {
       status: 'done',
       credential: (credential as PublicKeyCredential).toJSON() as Schemas['PasskeyCredential'],
     }
   } catch (error) {
-    if (cancelled(error)) return { status: 'cancelled' }
+    if (canceled(error)) return { status: 'canceled' }
     throw error
   }
 }

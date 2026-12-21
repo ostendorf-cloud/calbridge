@@ -59,18 +59,18 @@ describe('the calls to the authenticator', () => {
     })
   })
 
-  it.each(['NotAllowedError', 'AbortError'])('maps %s to cancelled', async (name) => {
+  it.each(['NotAllowedError', 'AbortError'])('maps %s to canceled', async (name) => {
     stubBrowser({
       get: () => Promise.reject(new DOMException('no', name)),
       create: () => Promise.reject(new DOMException('no', name)),
     })
-    expect(await getPasskey(options as never)).toEqual({ status: 'cancelled' })
-    expect(await createPasskey(options as never)).toEqual({ status: 'cancelled' })
+    expect(await getPasskey(options as never)).toEqual({ status: 'canceled' })
+    expect(await createPasskey(options as never)).toEqual({ status: 'canceled' })
   })
 
-  it('maps no credential to cancelled', async () => {
+  it('maps no credential to canceled', async () => {
     stubBrowser({ get: () => Promise.resolve(null) })
-    expect(await getPasskey(options as never)).toEqual({ status: 'cancelled' })
+    expect(await getPasskey(options as never)).toEqual({ status: 'canceled' })
   })
 
   it('passes every other error on', async () => {

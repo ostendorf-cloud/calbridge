@@ -14,11 +14,11 @@ export function usePasskeys() {
   const cache = useQueryCache()
   const session = useSessionStore()
 
-  /** Makes a passkey on the device of the person. Resolves to `cancelled` when the person cancels. */
-  async function add(): Promise<'added' | 'cancelled'> {
+  /** Makes a passkey on the device of the person. Resolves to `canceled` when the person cancels. */
+  async function add(): Promise<'added' | 'canceled'> {
     const options = body(await $api.POST('/v1/me/passkeys/registration'))
     const made = await createPasskey(options)
-    if (made.status === 'cancelled') return 'cancelled'
+    if (made.status === 'canceled') return 'canceled'
     try {
       await $api.POST('/v1/me/passkeys/registration/finish', { body: made.credential })
     } finally {
@@ -29,10 +29,10 @@ export function usePasskeys() {
   }
 
   /** Signs in with a passkey. The session cookie is set by the API. */
-  async function signIn(): Promise<'signed-in' | 'cancelled'> {
+  async function signIn(): Promise<'signed-in' | 'canceled'> {
     const options = body(await $api.POST('/v1/auth/passkey/start'))
     const got = await getPasskey(options)
-    if (got.status === 'cancelled') return 'cancelled'
+    if (got.status === 'canceled') return 'canceled'
     await $api.POST('/v1/auth/passkey/finish', { body: got.credential })
     try {
       sessionStorage.setItem(signedInMarker, '1')

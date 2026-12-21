@@ -49,7 +49,7 @@
     "text": "Melde dich mit deinem Google-Konto an. Für ein neues Konto brauchst du eine Einladung.",
     "button": "Mit Google anmelden",
     "passkeyButton": "Mit einem Passkey anmelden",
-    "passkeyCancelled": "Die Anmeldung mit dem Passkey wurde abgebrochen."
+    "passkeyCanceled": "Die Anmeldung mit dem Passkey wurde abgebrochen."
   },
   "signInError": {
     "invitation_invalid": "Diese Einladung funktioniert nicht. Sie ist vielleicht benutzt, zurückgezogen oder abgelaufen. Bitte um eine neue.",

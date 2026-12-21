@@ -44,7 +44,7 @@ async function startPasskey() {
       await navigateTo(localePath('/'))
       return
     }
-    problem.value = t('signIn.passkeyCancelled')
+    problem.value = t('signIn.passkeyCanceled')
   } catch (error) {
     problem.value = failure(error)
   }
