@@ -28,6 +28,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 )
 
 // GracePeriod is how long a copy stays needs_attention before Sweep removes it (decision 0002).
@@ -275,13 +276,23 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 	}
 
 	// A copy is never the source of another copy: an event with a marker is left out.
+	// An event that has no copy is not seen: its row, if any, goes with the rows of gone sources.
+	pc := projection.Connection{Level: projection.Level(conn.Level)}
 	var events []connector.Event
+	want := map[string]connector.Copy{}
 	seen := map[string]bool{}
+	dup := map[string]bool{}
 	for _, ev := range source {
-		if ev.Marker != "" || ev.Canceled || ev.ID == "" || seen[Key(ev)] {
+		if ev.Marker != "" || ev.Canceled || ev.ID == "" || dup[Key(ev)] {
+			continue
+		}
+		dup[Key(ev)] = true
+		c, ok := Map(pc, ev)
+		if !ok {
 			continue
 		}
 		seen[Key(ev)] = true
+		want[Key(ev)] = c
 		events = append(events, ev)
 	}
 	slices.SortFunc(events, func(a, b connector.Event) int { return strings.Compare(Key(a), Key(b)) })
@@ -300,7 +311,7 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 			}
 			byKey[row.Key] = row
 		}
-		created, updated, err := e.write(ctx, conn, tgtProv, row, ev, target, now)
+		created, updated, err := e.write(ctx, conn, tgtProv, row, want[Key(ev)], target, now)
 		if err != nil {
 			return res, targetFailure(err)
 		}
@@ -341,10 +352,9 @@ func targetFailure(err error) error {
 }
 
 // write creates or updates the copy of one source event.
-func (e *Engine) write(ctx context.Context, conn Connection, p Provider, row Copy, ev connector.Event,
+func (e *Engine) write(ctx context.Context, conn Connection, p Provider, row Copy, want connector.Copy,
 	target map[string]connector.Event, now time.Time,
 ) (created, updated bool, err error) {
-	want := Map(conn.Level, ev)
 	wantHash := ContentHash(row.ID, want)
 	existing, found := target[row.ID.String()]
 

@@ -11,51 +11,49 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 )
 
-// BusyTitle is the title of a copy that shows no title.
-const BusyTitle = "Busy"
-
-// Map maps a source event to the copy by the level of the connection. A copy never has
-// attendees, reminders or attachments: Copy has no field for them.
-//
-//   - busy keeps the times and busy or free, with the title "Busy".
-//   - title adds the title.
-//   - details adds the description and the location.
-//
-// An event marked private shows as busy, whatever the level: the person said it is not for
-// others. A copy is busy or free. Tentative and out of office events are busy, because Google
-// has no such state and a copy has to read back as it was written.
-func Map(level Level, e connector.Event) connector.Copy {
-	c := connector.Copy{
-		Start:    e.Start.UTC(),
-		End:      e.End.UTC(),
-		AllDay:   e.AllDay,
-		TimeZone: e.TimeZone,
-		Busy:     connector.BusyBusy,
-		Title:    BusyTitle,
+// Map builds the copy of a source event for a connection. projection.Apply decides and builds
+// it: it is the only path from a source event to a target, and a false means no copy. Only
+// busy or free and the zone are set here, because they belong to the writer and not to the
+// projection. Tentative and out of office events are busy, because Google has no such state and
+// a copy has to read back as it was written. A blank title becomes the busy title, so a copy
+// never shows an empty one.
+func Map(c projection.Connection, e connector.Event) (connector.Copy, bool) {
+	p, ok := projection.Apply(c, projection.Event{
+		Title:       e.Title,
+		Description: e.Description,
+		Location:    e.Location,
+		Start:       e.Start,
+		End:         e.End,
+		AllDay:      e.AllDay,
+		TimeZone:    e.TimeZone,
+		Private:     e.Private,
+	})
+	if !ok {
+		return connector.Copy{}, false
+	}
+	out := connector.Copy{
+		Title:       p.Title,
+		Description: p.Description,
+		Location:    p.Location,
+		Start:       p.Start,
+		End:         p.End,
+		AllDay:      p.AllDay,
+		TimeZone:    e.TimeZone,
+		Busy:        connector.BusyBusy,
 	}
 	if e.AllDay {
-		c.TimeZone = ""
+		out.TimeZone = ""
 	}
 	if e.Busy == connector.BusyFree {
-		c.Busy = connector.BusyFree
+		out.Busy = connector.BusyFree
 	}
-	if e.Private {
-		return c
+	if strings.TrimSpace(out.Title) == "" {
+		out.Title = projection.BusyTitle
 	}
-	switch level {
-	case LevelDetails:
-		c.Description = e.Description
-		c.Location = e.Location
-		fallthrough
-	case LevelTitle:
-		if strings.TrimSpace(e.Title) != "" {
-			c.Title = e.Title
-		}
-	case LevelBusy:
-	}
-	return c
+	return out, true
 }
 
 // copyOf reads the fields of an event of a target calendar the way a copy has them.
