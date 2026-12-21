@@ -103,7 +103,7 @@ func TestWithoutAMailSenderTheOfferStaysAndSaysSo(t *testing.T) {
 	if _, err := e.Svc.Offer(t.Context(), a.Account, a.Org, "ben@example.org", share.LevelBusy); !errors.Is(err, share.ErrNotify) {
 		t.Errorf("Offer = %v, want ErrNotify", err)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares`); n != 1 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares`); n != 1 {
 		t.Errorf("%d shares", n)
 	}
 }

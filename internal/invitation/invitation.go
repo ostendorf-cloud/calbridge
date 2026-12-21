@@ -269,6 +269,10 @@ func (s *Service) Redeem(ctx context.Context, tx pgx.Tx, token, verifiedEmail, d
 	}); err != nil {
 		return Redeemed{}, fmt.Errorf("insert organization: %w", err)
 	}
+	// The policy of the member table needs the organization, which exists only now.
+	if err := db.SetOrganization(ctx, tx, orgID); err != nil {
+		return Redeemed{}, err
+	}
 	if err := q.InsertOrganizationMember(ctx, sqlcgen.InsertOrganizationMemberParams{
 		OrganizationID: orgID, AccountID: accountID, Role: "owner", Now: now,
 	}); err != nil {

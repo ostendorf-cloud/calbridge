@@ -35,15 +35,28 @@ func (c *clock) Advance(d time.Duration) {
 }
 
 type env struct {
-	svc  *signin.Service
-	inv  *invitation.Service
-	pool *pgxpool.Pool
-	clk  *clock
+	svc *signin.Service
+	inv *invitation.Service
+	// pool runs as the API role, which row-level security binds. owner is the owner of the
+	// tables, for raw reads.
+	pool  *pgxpool.Pool
+	owner *pgxpool.Pool
+	clk   *clock
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	url := dbtest.NewMigrated(t)
+	owner := openPool(t, url)
+	pool := openPool(t, dbtest.APIURL(url))
+	c := &clock{now: start}
+	inv := &invitation.Service{Pool: pool, Now: c.Now}
+	return &env{svc: &signin.Service{Pool: pool, Invitations: inv, Now: c.Now}, inv: inv, pool: pool, owner: owner, clk: c}
+}
+
+func openPool(t *testing.T, url string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatalf("parse URL: %v", err)
 	}
@@ -53,9 +66,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("open pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	c := &clock{now: start}
-	inv := &invitation.Service{Pool: pool, Now: c.Now}
-	return &env{svc: &signin.Service{Pool: pool, Invitations: inv, Now: c.Now}, inv: inv, pool: pool, clk: c}
+	return pool
 }
 
 func (e *env) invite(t *testing.T, email string) string {
@@ -77,7 +88,7 @@ func (e *env) resolve(t *testing.T, claims signin.Claims, token string) (string,
 func (e *env) count(t *testing.T, table string) int {
 	t.Helper()
 	var n int
-	if err := e.pool.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+	if err := e.owner.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
 		t.Fatalf("count %s: %v", table, err)
 	}
 	return n

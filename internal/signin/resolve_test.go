@@ -32,7 +32,7 @@ func TestResolveRegistersWithAnInvitation(t *testing.T) {
 		}
 	}
 	var used string
-	if err := e.pool.QueryRow(t.Context(), "SELECT used_by_account_id::text FROM invitations").Scan(&used); err != nil || used != account {
+	if err := e.owner.QueryRow(t.Context(), "SELECT used_by_account_id::text FROM invitations").Scan(&used); err != nil || used != account {
 		t.Errorf("invitation used by %q, %v, want %q", used, err, account)
 	}
 }
@@ -56,7 +56,7 @@ func TestResolveKnownIdentitySignsIn(t *testing.T) {
 	}
 	var email string
 	var used time.Time
-	if err := e.pool.QueryRow(t.Context(), "SELECT email, last_used_at FROM identities").Scan(&email, &used); err != nil {
+	if err := e.owner.QueryRow(t.Context(), "SELECT email, last_used_at FROM identities").Scan(&email, &used); err != nil {
 		t.Fatal(err)
 	}
 	if email != "anna.new@example.org" || !used.Equal(e.clk.Now()) {
@@ -74,7 +74,7 @@ func TestResolveDisabledAccountIsRefused(t *testing.T) {
 	if _, err := e.resolve(t, claimsFor("sub-1", "anna@example.org"), e.invite(t, "anna@example.org")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.pool.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
+	if _, err := e.owner.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.resolve(t, claimsFor("sub-1", "anna@example.org"), ""); !errors.Is(err, signin.ErrNotAllowed) {

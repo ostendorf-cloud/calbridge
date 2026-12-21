@@ -358,7 +358,7 @@ tasks:
   dev:
     desc: PostgreSQL and the migrations through Compose, the server on the host with reload
     env:
-      CALBRIDGE_DATABASE_URL: postgres://calbridge:calbridge@127.0.0.1:5432/calbridge?sslmode=disable
+      CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@127.0.0.1:5432/calbridge?sslmode=disable
       CALBRIDGE_LISTEN_ADDR: 127.0.0.1:8080
       CALBRIDGE_METRICS_ADDR: 127.0.0.1:9090
       CALBRIDGE_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000

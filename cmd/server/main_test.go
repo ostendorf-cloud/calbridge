@@ -63,6 +63,20 @@ func TestRunNeedsConfiguration(t *testing.T) {
 	}
 }
 
+func TestMigrateNeedsTheMigrationURL(t *testing.T) {
+	t.Setenv("CALBRIDGE_DATABASE_URL", "postgres://api@127.0.0.1:1/c")
+	t.Setenv("CALBRIDGE_DATABASE_URL_FILE", "")
+	t.Setenv("CALBRIDGE_MIGRATION_DATABASE_URL", "")
+	t.Setenv("CALBRIDGE_MIGRATION_DATABASE_URL_FILE", "")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"migrate"}, &stdout, &stderr); code != 1 {
+		t.Fatalf("code = %d, want 1", code)
+	}
+	if !strings.Contains(stdout.String(), "CALBRIDGE_MIGRATION_DATABASE_URL: is required") {
+		t.Errorf("the log does not name the missing setting: %s", stdout.String())
+	}
+}
+
 // fakeInviter records what the command asks for.
 type fakeInviter struct {
 	created []string

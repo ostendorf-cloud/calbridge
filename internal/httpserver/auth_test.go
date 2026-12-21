@@ -72,7 +72,7 @@ type authOption func(*httpserver.Options)
 
 func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	t.Helper()
-	pool, err := pgxpool.New(t.Context(), dbtest.NewMigrated(t))
+	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(dbtest.NewMigrated(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

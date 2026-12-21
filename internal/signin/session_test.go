@@ -124,7 +124,7 @@ func TestStoresHashesOnly(t *testing.T) {
 	check := func(query, text string) {
 		t.Helper()
 		var stored []byte
-		if err := e.pool.QueryRow(t.Context(), query).Scan(&stored); err != nil {
+		if err := e.owner.QueryRow(t.Context(), query).Scan(&stored); err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(rawOf(text))
@@ -164,7 +164,7 @@ func TestAuthenticate(t *testing.T) {
 		{"past the end", func(_ *testing.T, e *env, _ string) { e.clk.Advance(signin.SessionLifetime) }, true},
 		{"idle too long", func(_ *testing.T, e *env, _ string) { e.clk.Advance(signin.SessionIdle + time.Second) }, true},
 		{"disabled account", func(t *testing.T, e *env, _ string) {
-			if _, err := e.pool.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
+			if _, err := e.owner.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
 				t.Fatal(err)
 			}
 		}, true},
@@ -209,7 +209,7 @@ func TestAuthenticateTouchesAtMostOncePerHour(t *testing.T) {
 	_, token := signedIn(t, e)
 	lastSeen := func() time.Time {
 		var at time.Time
-		if err := e.pool.QueryRow(t.Context(), "SELECT last_seen_at FROM sessions").Scan(&at); err != nil {
+		if err := e.owner.QueryRow(t.Context(), "SELECT last_seen_at FROM sessions").Scan(&at); err != nil {
 			t.Fatal(err)
 		}
 		return at

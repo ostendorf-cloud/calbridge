@@ -49,17 +49,34 @@ type person struct {
 }
 
 type env struct {
-	Svc  *share.Service
-	Pool *pgxpool.Pool
-	Time *clock
-	Mail *mailtest.Recorder
+	Svc *share.Service
+	// Owner is a pool of the owner of the tables, which row-level security does not bind. The
+	// tests make their fixtures and read the raw rows with it. Svc runs as the API role.
+	Owner *pgxpool.Pool
+	Time  *clock
+	Mail  *mailtest.Recorder
 }
 
 var defaultLimits = config.ShareLimits{MaxOpenOffers: 10, MaxAccepted: 20, MaxOffersPerDay: 50, OfferTTL: 14 * 24 * time.Hour}
 
 func newEnv(t *testing.T, limits config.ShareLimits) *env {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(dbtest.NewMigrated(t))
+	url := dbtest.NewMigrated(t)
+	owner := openPool(t, url)
+	api := openPool(t, dbtest.APIURL(url))
+	c := &clock{now: start}
+	rec := &mailtest.Recorder{}
+	return &env{
+		Svc: &share.Service{
+			Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/",
+		},
+		Owner: owner, Time: c, Mail: rec,
+	}
+}
+
+func openPool(t *testing.T, url string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		t.Fatalf("parse URL: %v", err)
 	}
@@ -69,21 +86,14 @@ func newEnv(t *testing.T, limits config.ShareLimits) *env {
 		t.Fatalf("open pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	c := &clock{now: start}
-	rec := &mailtest.Recorder{}
-	return &env{
-		Svc: &share.Service{
-			Pool: pool, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/",
-		},
-		Pool: pool, Time: c, Mail: rec,
-	}
+	return pool
 }
 
 // person creates an account and its personal organization.
 func (e *env) person(t *testing.T, name, locale string) person {
 	t.Helper()
 	p := person{Account: uuid.New(), Org: uuid.New(), Name: name}
-	q := sqlcgen.New(e.Pool)
+	q := sqlcgen.New(e.Owner)
 	now := e.Time.Now()
 	if _, err := q.InsertAccount(t.Context(), sqlcgen.InsertAccountParams{ID: p.Account, DisplayName: name, Locale: locale, Now: now}); err != nil {
 		t.Fatalf("insert account: %v", err)

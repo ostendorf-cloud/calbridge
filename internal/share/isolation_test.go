@@ -20,11 +20,11 @@ import (
 func snapshot(t *testing.T, e *env) string {
 	t.Helper()
 	var shares, audit string
-	if err := e.Pool.QueryRow(t.Context(),
+	if err := e.Owner.QueryRow(t.Context(),
 		`SELECT COALESCE(string_agg(s::text, E'\n' ORDER BY id), '') FROM shares s`).Scan(&shares); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.Pool.QueryRow(t.Context(),
+	if err := e.Owner.QueryRow(t.Context(),
 		`SELECT COALESCE(string_agg(a::text, E'\n' ORDER BY id), '') FROM audit_events a`).Scan(&audit); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestEachSideReadsOnlyItsOwnAuditRows(t *testing.T) {
 	e.shared(t, a, c, share.LevelTitle)
 
 	rows := func(org uuid.UUID) int {
-		return count(t, e.Pool, `SELECT count(*) FROM audit_events WHERE organization_id = $1`, org)
+		return count(t, e.Owner, `SELECT count(*) FROM audit_events WHERE organization_id = $1`, org)
 	}
 	for _, p := range []person{a, b, c} {
 		entries := e.audit(t, p)
@@ -124,7 +124,7 @@ func TestEachSideReadsOnlyItsOwnAuditRows(t *testing.T) {
 		}
 		for _, entry := range entries {
 			var org uuid.UUID
-			if err := e.Pool.QueryRow(t.Context(), `SELECT organization_id FROM audit_events WHERE id = $1`, entry.ID).Scan(&org); err != nil || org != p.Org {
+			if err := e.Owner.QueryRow(t.Context(), `SELECT organization_id FROM audit_events WHERE id = $1`, entry.ID).Scan(&org); err != nil || org != p.Org {
 				t.Errorf("%s reads the row %v of organization %v", p.Name, entry.ID, org)
 			}
 		}
@@ -172,7 +172,7 @@ func TestTheAnswerIsTheSameForAKnownAndAnUnknownAddress(t *testing.T) {
 	e := newEnv(t, defaultLimits)
 	a := e.person(t, "Anna", "en")
 	e.person(t, "Ben", "en")
-	if _, err := e.Pool.Exec(t.Context(), `UPDATE accounts SET display_name = 'Ben'`); err != nil {
+	if _, err := e.Owner.Exec(t.Context(), `UPDATE accounts SET display_name = 'Ben'`); err != nil {
 		t.Fatal(err)
 	}
 	known, errKnown := e.Svc.Offer(t.Context(), a.Account, a.Org, "ben@example.org", share.LevelBusy)

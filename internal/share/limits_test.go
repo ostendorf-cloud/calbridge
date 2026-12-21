@@ -69,7 +69,7 @@ func TestAcceptedSharesStopAtTheLimit(t *testing.T) {
 	if got := limitOf(t, err); got != share.LimitAccepted {
 		t.Errorf("Accept: limit = %q", got)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 3 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares WHERE state = 'accepted'`); n != 3 {
 		t.Errorf("%d accepted shares, want 3", n)
 	}
 	// After one ends, the accept works. The token was not used up.
@@ -133,7 +133,7 @@ func TestParallelOffersCannotPassTheLimit(t *testing.T) {
 	if ok != limit || limited != concurrentCallers-limit {
 		t.Errorf("%d offers made and %d refused, want %d and %d", ok, limited, limit, concurrentCallers-limit)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares`); n != limit {
+	if n := count(t, e.Owner, `SELECT count(*) FROM shares`); n != limit {
 		t.Errorf("%d shares stored, want %d", n, limit)
 	}
 	if n := len(e.Mail.Messages()); n != limit {
@@ -173,7 +173,7 @@ func TestParallelAcceptsOfOneTokenWorkOnce(t *testing.T) {
 	if ok != 1 {
 		t.Errorf("%d accepts worked, want 1", ok)
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM audit_events WHERE action = 'share.accepted'`); n != 2 {
+	if n := count(t, e.Owner, `SELECT count(*) FROM audit_events WHERE action = 'share.accepted'`); n != 2 {
 		t.Errorf("%d accept audit rows, want 2", n)
 	}
 }
