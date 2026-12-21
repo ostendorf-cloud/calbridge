@@ -603,6 +603,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connections
+         * @description Returns the connections of the personal organization of the session, one
+         *     direction each, with the status of their copies. The route is defined so that
+         *     clients can be built. It is not implemented yet and answers `501 not_implemented`.
+         */
+        get: operations["listConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a connection with its rules
+         * @description Returns one connection with its rules in order. It is not implemented yet and
+         *     answers `501 not_implemented`.
+         */
+        get: operations["getConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the level and the rules of a connection
+         * @description Changes the level, the highest level and the rules of a connection. A field that
+         *     is left out stays. `rules` replaces the whole ordered list: a rule without an
+         *     `id` is new. It is not implemented yet and answers `501 not_implemented`.
+         *
+         *     - `invalid_state`: the connection is `ending` and no longer changes.
+         */
+        patch: operations["updateConnection"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -804,6 +855,82 @@ export interface components {
         GrantCalendarUpdate: {
             tracked: boolean;
         };
+        /**
+         * @description How much of an event a copy shows.
+         * @enum {string}
+         */
+        ConnectionLevel: "busy" | "title" | "details";
+        /** @enum {string} */
+        ConnectionState: "active" | "paused" | "ending";
+        ConnectionStatus: {
+            /** @example 42 */
+            copies_synced: number;
+            /** @example 0 */
+            copies_needs_attention: number;
+            /** Format: date-time */
+            last_synced_at: string | null;
+        };
+        Connection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            source_calendar_id: string;
+            /** Format: uuid */
+            target_calendar_id: string;
+            level: components["schemas"]["ConnectionLevel"];
+            /** @description The highest level a rule with a title word may raise a copy to (decision 0007). Not below `level`. */
+            max_level: components["schemas"]["ConnectionLevel"];
+            state: components["schemas"]["ConnectionState"];
+            status: components["schemas"]["ConnectionStatus"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ConnectionPage: {
+            items: components["schemas"]["Connection"][];
+            next_cursor: string | null;
+        };
+        /** @enum {string} */
+        ConnectionRuleAction: "skip" | "busy" | "title" | "details";
+        /**
+         * @description What an event must be for a rule to apply. Every field that is set must hold, and a
+         *     match without a field is invalid (decision 0007).
+         */
+        ConnectionRuleMatch: {
+            private?: boolean;
+            all_day?: boolean;
+            weekend?: boolean;
+            /**
+             * @description A whole word of the title, ignoring case.
+             * @example lunch
+             */
+            title_word?: string;
+        };
+        ConnectionRule: {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            match: components["schemas"]["ConnectionRuleMatch"];
+            action: components["schemas"]["ConnectionRuleAction"];
+        };
+        ConnectionRuleInput: {
+            /**
+             * Format: uuid
+             * @description Left out for a new rule.
+             */
+            id?: string;
+            match: components["schemas"]["ConnectionRuleMatch"];
+            action: components["schemas"]["ConnectionRuleAction"];
+        };
+        ConnectionDetail: components["schemas"]["Connection"] & {
+            /** @description The rules in the order they are kept. */
+            rules: components["schemas"]["ConnectionRule"][];
+        };
+        ConnectionUpdate: {
+            level?: components["schemas"]["ConnectionLevel"];
+            max_level?: components["schemas"]["ConnectionLevel"];
+            /** @description Replaces the whole ordered list. */
+            rules?: components["schemas"]["ConnectionRuleInput"][];
+        };
         /** @enum {string} */
         IdentityProvider: "google" | "microsoft";
         Identity: {
@@ -874,7 +1001,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "not_implemented" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -891,6 +1018,8 @@ export interface components {
     parameters: {
         /** @description The ID of the grant. */
         GrantId: string;
+        /** @description The ID of the connection. */
+        ConnectionId: string;
         /** @description The ID of the share. */
         ShareId: string;
     };
@@ -2134,6 +2263,172 @@ export interface operations {
             };
             /** @description The share does not exist for the account. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: {
+                /** @description How many connections a page holds. */
+                limit?: number;
+                /** @description The `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionPage"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The route is not implemented yet (`not_implemented`). */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the connection. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no connection with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The route is not implemented yet (`not_implemented`). */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the connection. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        /** @description The changes. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description The connection after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no connection with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The connection is ending (`invalid_state`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The route is not implemented yet (`not_implemented`). */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

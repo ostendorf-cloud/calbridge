@@ -67,6 +67,13 @@ info:
     with the link of the mail. A share is between two organizations and is never
     changed by the other side, except to end it (decision 0005). The acting
     organization is the personal organization of the account.
+
+    ## Connections
+
+    A connection copies one source calendar into one target calendar at a level, with
+    rules for single events (decisions 0001 and 0007). The routes under `/v1/connections`
+    are defined and not yet implemented: they answer `501 not_implemented` until the
+    task that stores and serves connections lands.
 security:
   - session: []
 servers:
@@ -89,6 +96,8 @@ tags:
     description: The connected calendar accounts of the organization of the session.
   - name: Push
     description: Push notifications of the calendar providers.
+  - name: Connections
+    description: One direction of copies from a source calendar into a target calendar, and its rules. Defined, not yet implemented.
 paths:
   /healthz:
     get:
@@ -1066,6 +1075,114 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connections:
+    get:
+      operationId: listConnections
+      tags: [Connections]
+      summary: List the connections
+      description: |
+        Returns the connections of the personal organization of the session, one
+        direction each, with the status of their copies. The route is defined so that
+        clients can be built. It is not implemented yet and answers `501 not_implemented`.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: How many connections a page holds. }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 256 }, description: The `next_cursor` of the page before. }
+      responses:
+        "200":
+          description: One page of connections.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionPage" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "501":
+          description: The route is not implemented yet (`not_implemented`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connections/{connection_id}:
+    get:
+      operationId: getConnection
+      tags: [Connections]
+      summary: Read a connection with its rules
+      description: |
+        Returns one connection with its rules in order. It is not implemented yet and
+        answers `501 not_implemented`.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionDetail" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no connection with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "501":
+          description: The route is not implemented yet (`not_implemented`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    patch:
+      operationId: updateConnection
+      tags: [Connections]
+      summary: Change the level and the rules of a connection
+      description: |
+        Changes the level, the highest level and the rules of a connection. A field that
+        is left out stays. `rules` replaces the whole ordered list: a rule without an
+        `id` is new. It is not implemented yet and answers `501 not_implemented`.
+
+        - `invalid_state`: the connection is `ending` and no longer changes.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      requestBody:
+        required: true
+        description: The changes.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectionUpdate" }
+      responses:
+        "200":
+          description: The connection after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionDetail" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no connection with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The connection is ending (`invalid_state`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "501":
+          description: The route is not implemented yet (`not_implemented`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 components:
   securitySchemes:
     session:
@@ -1079,6 +1196,12 @@ components:
       in: path
       required: true
       description: The ID of the grant.
+      schema: { type: string, format: uuid }
+    ConnectionId:
+      name: connection_id
+      in: path
+      required: true
+      description: The ID of the connection.
       schema: { type: string, format: uuid }
     ShareId:
       name: id
@@ -1295,6 +1418,102 @@ components:
       additionalProperties: false
       properties:
         tracked: { type: boolean }
+    ConnectionLevel:
+      type: string
+      enum: [busy, title, details]
+      description: How much of an event a copy shows.
+    ConnectionState:
+      type: string
+      enum: [active, paused, ending]
+    ConnectionStatus:
+      type: object
+      required: [copies_synced, copies_needs_attention, last_synced_at]
+      properties:
+        copies_synced: { type: integer, minimum: 0, example: 42 }
+        copies_needs_attention: { type: integer, minimum: 0, example: 0 }
+        last_synced_at: { type: string, format: date-time, nullable: true }
+    Connection:
+      type: object
+      required: [id, source_calendar_id, target_calendar_id, level, max_level, state, status, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        source_calendar_id: { type: string, format: uuid }
+        target_calendar_id: { type: string, format: uuid }
+        level: { $ref: "#/components/schemas/ConnectionLevel" }
+        max_level:
+          allOf:
+            - $ref: "#/components/schemas/ConnectionLevel"
+          description: The highest level a rule with a title word may raise a copy to (decision 0007). Not below `level`.
+        state: { $ref: "#/components/schemas/ConnectionState" }
+        status: { $ref: "#/components/schemas/ConnectionStatus" }
+        updated_at: { type: string, format: date-time }
+    ConnectionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Connection" }
+        next_cursor: { type: string, nullable: true }
+    ConnectionRuleAction:
+      type: string
+      enum: [skip, busy, title, details]
+    ConnectionRuleMatch:
+      type: object
+      description: |
+        What an event must be for a rule to apply. Every field that is set must hold, and a
+        match without a field is invalid (decision 0007).
+      additionalProperties: false
+      properties:
+        private: { type: boolean }
+        all_day: { type: boolean }
+        weekend: { type: boolean }
+        title_word:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A whole word of the title, ignoring case.
+          example: lunch
+    ConnectionRule:
+      type: object
+      required: [id, position, match, action]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, minimum: 0 }
+        match: { $ref: "#/components/schemas/ConnectionRuleMatch" }
+        action: { $ref: "#/components/schemas/ConnectionRuleAction" }
+    ConnectionRuleInput:
+      type: object
+      required: [match, action]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Left out for a new rule.
+        match: { $ref: "#/components/schemas/ConnectionRuleMatch" }
+        action: { $ref: "#/components/schemas/ConnectionRuleAction" }
+    ConnectionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Connection"
+        - type: object
+          required: [rules]
+          properties:
+            rules:
+              type: array
+              description: The rules in the order they are kept.
+              items: { $ref: "#/components/schemas/ConnectionRule" }
+    ConnectionUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        level: { $ref: "#/components/schemas/ConnectionLevel" }
+        max_level: { $ref: "#/components/schemas/ConnectionLevel" }
+        rules:
+          type: array
+          maxItems: 50
+          description: Replaces the whole ordered list.
+          items: { $ref: "#/components/schemas/ConnectionRuleInput" }
     IdentityProvider:
       type: string
       enum: [google, microsoft]
@@ -1389,6 +1608,7 @@ components:
         - calendar_in_use
         - share_token_invalid
         - share_limit_reached
+        - not_implemented
         - internal
       example: validation_failed
     FieldError:
