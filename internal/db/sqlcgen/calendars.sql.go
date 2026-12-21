@@ -12,6 +12,48 @@ import (
 	"github.com/google/uuid"
 )
 
+const calendarInUse = `-- name: CalendarInUse :one
+SELECT EXISTS (
+    SELECT 1 FROM connections x
+    JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
+    WHERE x.organization_id = $1 AND c.id = $2 AND c.grant_id = $3
+)::boolean AS in_use
+`
+
+type CalendarInUseParams struct {
+	OrganizationID uuid.UUID
+	CalendarID     uuid.UUID
+	GrantID        uuid.UUID
+}
+
+func (q *Queries) CalendarInUse(ctx context.Context, arg CalendarInUseParams) (bool, error) {
+	row := q.db.QueryRow(ctx, calendarInUse, arg.OrganizationID, arg.CalendarID, arg.GrantID)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
+const calendarsOfGrantInUse = `-- name: CalendarsOfGrantInUse :one
+SELECT EXISTS (
+    SELECT 1 FROM connections x
+    JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
+    WHERE c.grant_id = $1 AND c.organization_id = $2 AND x.organization_id = $2
+)::boolean AS in_use
+`
+
+type CalendarsOfGrantInUseParams struct {
+	GrantID        uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// Whether a connection uses a calendar of the grant, as source or as target.
+func (q *Queries) CalendarsOfGrantInUse(ctx context.Context, arg CalendarsOfGrantInUseParams) (bool, error) {
+	row := q.db.QueryRow(ctx, calendarsOfGrantInUse, arg.GrantID, arg.OrganizationID)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
 const claimDueGrant = `-- name: ClaimDueGrant :one
 SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz, $4::timestamptz, $5::integer)
 `
@@ -56,6 +98,23 @@ func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (C
 		&i.PollIntervalSeconds,
 	)
 	return i, err
+}
+
+const deleteGrant = `-- name: DeleteGrant :execrows
+DELETE FROM calendar_grants WHERE id = $1 AND organization_id = $2
+`
+
+type DeleteGrantParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) DeleteGrant(ctx context.Context, arg DeleteGrantParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGrant, arg.ID, arg.OrganizationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findGrantByAccount = `-- name: FindGrantByAccount :one
@@ -554,6 +613,32 @@ func (q *Queries) SaveSyncSuccess(ctx context.Context, arg SaveSyncSuccessParams
 		arg.EventsInWindow,
 	)
 	return err
+}
+
+const setCalendarTracked = `-- name: SetCalendarTracked :execrows
+UPDATE calendars
+SET tracked = $1
+WHERE id = $2 AND grant_id = $3 AND organization_id = $4
+`
+
+type SetCalendarTrackedParams struct {
+	Tracked        bool
+	ID             uuid.UUID
+	GrantID        uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) SetCalendarTracked(ctx context.Context, arg SetCalendarTrackedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCalendarTracked,
+		arg.Tracked,
+		arg.ID,
+		arg.GrantID,
+		arg.OrganizationID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setGrantPollInterval = `-- name: SetGrantPollInterval :execrows
