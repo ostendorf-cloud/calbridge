@@ -9,8 +9,8 @@
 // What remains: the audit rows of the other side of a share. They name the deleted organization
 // by its random ID only, no name, and show no actor. They stay for the retention of
 // AuditRetentionAfterDeletion after the deletion, then PurgeDeleted removes them. The table
-// deleted_organizations holds the random ID of the deleted organization and the time of the deletion, nothing else, until its
-// last audit row is purged.
+// deleted_organizations holds the random ID of the deleted organization and the time of the
+// deletion, nothing else, until its last audit row is purged.
 //
 // This is the first part. The rows that later tables hold (identities, sessions, calendar
 // grants, calendars, connections and copies), the removal of copies from target calendars and
@@ -189,8 +189,9 @@ func requireDisconnected(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUI
 
 // PurgeDeleted removes the audit rows that name an organization deleted more than the retention
 // ago (the function purge_deleted_organizations sets it, see AuditRetentionAfterDeletion), and
-// then those tombstones, in one transaction. It returns the number of rows removed, audit rows and tombstones together. It is the one place that deletes
-// audit rows (decision 0008). Running it twice, or on several servers, is harmless.
+// then those tombstones, in one transaction. It returns the number of rows removed, audit rows
+// and tombstones together. It is the one place that deletes audit rows (decision 0008). Running
+// it twice, or on several servers, is harmless.
 func (s *Service) PurgeDeleted(ctx context.Context) (int, error) {
 	removed, err := sqlcgen.New(s.Pool).PurgeDeletedOrganizations(ctx)
 	if err != nil {
