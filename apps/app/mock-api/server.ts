@@ -10,6 +10,7 @@ import {
   makeAuditEntries,
   makeConnections,
   makeGrants,
+  makeIdentities,
   me,
 } from './fixtures.ts'
 
@@ -63,12 +64,17 @@ async function serveStatic(pathname: string, res: ServerResponse) {
 let grants = makeGrants()
 let connections = makeConnections()
 let auditEntries = makeAuditEntries()
+let identities = makeIdentities()
+let signedIn = true
+let nextPasskey = 700
 let listReads = 0
 
 function reset() {
   auditEntries = makeAuditEntries()
   grants = makeGrants()
   connections = makeConnections()
+  identities = makeIdentities()
+  signedIn = true
   listReads = 0
 }
 
@@ -183,7 +189,83 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/me') {
-    send(res, 200, me)
+    if (!signedIn) sendProblem(res, problem(401, 'unauthenticated', 'A sign-in is required'))
+    else send(res, 200, me)
+    return
+  }
+  if (req.method === 'POST' && path === '/v1/auth/logout') {
+    signedIn = false
+    res.writeHead(204)
+    res.end()
+    return
+  }
+  // The passkeys. The options are fixed and the answers are not verified: the browser tests only
+  // check what the app does with them. The relying party is the host of the request.
+  if (
+    req.method === 'POST' &&
+    (path === '/v1/me/passkeys/registration' || path === '/v1/auth/passkey/start')
+  ) {
+    const rpId = (req.headers.host ?? 'localhost').replace(/:\d+$/, '')
+    const challenge = 'bW9jay1jaGFsbGVuZ2UtMDEyMzQ1Njc4OWFiY2RlZg'
+    if (path === '/v1/auth/passkey/start') {
+      send(res, 200, { publicKey: { challenge, rpId, timeout: 60000, userVerification: 'required' } })
+      return
+    }
+    send(res, 200, {
+      publicKey: {
+        rp: { id: rpId, name: 'calbridge' },
+        user: { id: 'AZf2oAAAcACAAAAAAAAAAQ', name: me.display_name, displayName: me.display_name },
+        challenge,
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        timeout: 60000,
+        authenticatorSelection: {
+          residentKey: 'required',
+          requireResidentKey: true,
+          userVerification: 'required',
+        },
+        attestation: 'none',
+      },
+    })
+    return
+  }
+  if (req.method === 'POST' && path === '/v1/me/passkeys/registration/finish') {
+    const body = await readJson(req)
+    if (typeof body !== 'object' || body === null) {
+      sendProblem(res, problem(400, 'passkey_invalid', 'The passkey could not be added'))
+      return
+    }
+    const now = new Date().toISOString()
+    const added: Schemas['Identity'] = {
+      id: `0197f2a0-0000-7000-8000-${String(nextPasskey++).padStart(12, '0')}`,
+      provider: 'passkey',
+      email: '',
+      created_at: now,
+      last_used_at: now,
+    }
+    identities = [...identities, added]
+    send(res, 201, added)
+    return
+  }
+  if (req.method === 'POST' && path === '/v1/auth/passkey/finish') {
+    await readJson(req)
+    if (!identities.some((i) => i.provider === 'passkey')) {
+      sendProblem(res, problem(401, 'signin_failed', 'The sign-in failed'))
+      return
+    }
+    signedIn = true
+    res.writeHead(204)
+    res.end()
+    return
+  }
+  const identityPath = /^\/v1\/me\/identities\/([^/]+)$/.exec(path)
+  if (req.method === 'DELETE' && identityPath) {
+    if (identities.length <= 1) {
+      sendProblem(res, problem(409, 'last_identity', 'The last identity of an account cannot be removed'))
+      return
+    }
+    identities = identities.filter((i) => i.id !== identityPath[1])
+    res.writeHead(204)
+    res.end()
     return
   }
   if (req.method === 'GET' && path === '/v1/grants') {
@@ -353,18 +435,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/me/identities') {
-    send(res, 200, {
-      items: [
-        {
-          id: me.id,
-          provider: 'google',
-          email: 'anna@example.org',
-          created_at: '2026-01-02T10:00:00Z',
-          last_used_at: '2026-12-20T09:00:00Z',
-        },
-      ],
-      next_cursor: null,
-    })
+    send(res, 200, { items: identities, next_cursor: null })
     return
   }
   if (req.method === 'GET' && path === '/v1/shares') {

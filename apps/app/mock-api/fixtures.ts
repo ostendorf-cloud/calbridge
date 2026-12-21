@@ -14,6 +14,24 @@ export const me: Schemas['Me'] = {
   personal_organization_id: id(2),
 }
 
+/** The sign-in methods of the account: a Google identity and one passkey. */
+export const makeIdentities = (): Schemas['Identity'][] => [
+  {
+    id: id(1),
+    provider: 'google',
+    email: 'anna@example.org',
+    created_at: '2026-01-02T10:00:00Z',
+    last_used_at: '2026-12-20T09:00:00Z',
+  },
+  {
+    id: id(3),
+    provider: 'passkey',
+    email: '',
+    created_at: '2026-03-04T10:00:00Z',
+    last_used_at: '2026-12-19T09:00:00Z',
+  },
+]
+
 const cal = (
   n: number,
   name: string,

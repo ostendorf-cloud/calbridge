@@ -47,7 +47,9 @@
   "signIn": {
     "title": "Sign in",
     "text": "Sign in with your Google account. You need an invitation to create an account.",
-    "button": "Sign in with Google"
+    "button": "Sign in with Google",
+    "passkeyButton": "Sign in with a passkey",
+    "passkeyCancelled": "The passkey sign-in was cancelled."
   },
   "signInError": {
     "invitation_invalid": "This invitation does not work. It may be used, revoked or expired. Ask for a new one.",
@@ -171,7 +173,8 @@
     "signOutTitle": "Sign out",
     "identityProvider": {
       "google": "Google",
-      "microsoft": "Microsoft"
+      "microsoft": "Microsoft",
+      "passkey": "Passkey"
     },
     "linkError": {
       "identity_in_use": "This identity belongs to another account already.",
@@ -180,7 +183,17 @@
     },
     "activity": "Activity",
     "activityText": "What happened with your shares and sign-in methods, the newest first.",
-    "activityEmpty": "No activity yet."
+    "activityEmpty": "No activity yet.",
+    "passkeyDates": "Added {added}, last used {used}",
+    "addPasskey": "Add a passkey",
+    "passkeyAdded": "The passkey is added.",
+    "passkeyHint": "Add at least two passkeys, on different devices. If you lose your only one, you can no longer sign in with it.",
+    "removePasskey": "Remove",
+    "removePasskeyLabel": "Remove the passkey added on {date}",
+    "removePasskeyTitle": "Remove this passkey?",
+    "removePasskeyText": "The passkey added on {date} no longer signs you in. Delete it on your device as well.",
+    "removePasskeyConfirm": "Remove passkey",
+    "passkeyRemoved": "The passkey is removed."
   },
   "errors": {
     "network": "The server did not answer. Check your connection and try again.",
@@ -209,7 +222,10 @@
       "share_limit_reached": "A limit of sharing is reached.",
       "not_implemented": "This is not available yet.",
       "internal": "The server failed. Try again later.",
-      "unknown": "Something went wrong. Try again."
+      "unknown": "Something went wrong. Try again.",
+      "identity_in_use": "This passkey belongs to another account already.",
+      "signin_failed": "The sign-in did not work. Try again.",
+      "passkey_invalid": "The passkey could not be added. Try again."
     },
     "field": {
       "required": "This is required.",
@@ -414,7 +430,11 @@
         "you": "You removed a sign-in method.",
         "other": "A sign-in method was removed."
       },
-      "other": "Something else happened."
+      "other": "Something else happened.",
+      "identity_passkey_counter_rejected": {
+        "you": "A sign-in with a passkey was refused because its counter went back. The passkey may be copied.",
+        "other": "A sign-in with a passkey was refused because its counter went back."
+      }
     }
   }
 }

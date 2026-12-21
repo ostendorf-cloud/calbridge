@@ -33,6 +33,10 @@ const keys: Record<string, { you: string; other: string }> = {
     you: messageKey('audit.action.identity_removed.you'),
     other: messageKey('audit.action.identity_removed.other'),
   },
+  'identity.passkey_counter_rejected': {
+    you: messageKey('audit.action.identity_passkey_counter_rejected.you'),
+    other: messageKey('audit.action.identity_passkey_counter_rejected.other'),
+  },
 }
 
 const generic = messageKey('audit.action.other')

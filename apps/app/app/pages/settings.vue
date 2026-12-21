@@ -24,6 +24,33 @@ const linkError = computed(() => {
 
 useHead({ title: () => t('settings.title') })
 
+const passkeys = usePasskeys()
+const passkeysSupported = ref(false)
+const passkeyBusy = ref(false)
+onMounted(() => {
+  passkeysSupported.value = passkeySupported()
+})
+
+async function addPasskey() {
+  passkeyBusy.value = true
+  try {
+    if ((await passkeys.add()) === 'added') notify.success(t('settings.passkeyAdded'))
+  } catch (error) {
+    notify.error(failureText(error))
+  } finally {
+    passkeyBusy.value = false
+  }
+}
+
+async function removePasskey(id: string) {
+  try {
+    await passkeys.remove(id)
+    notify.success(t('settings.passkeyRemoved'))
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
+
 const name = ref(session.user?.display_name ?? '')
 const nameError = ref<string | undefined>()
 
@@ -106,14 +133,14 @@ async function signOut() {
       >
         <UiSkeleton class="h-14 w-full" />
       </div>
-      <ul v-else-if="identities.data.value" class="divide-y rounded-md border">
-        <li v-for="item in identities.data.value.items" :key="item.provider + item.email" class="p-3">
-          <p class="font-medium">{{ t(`settings.identityProvider.${item.provider}`) }}</p>
-          <p class="text-sm text-muted-foreground">
-            {{ item.email }} · {{ t('settings.lastUsed', { date: formatDate(item.last_used_at) }) }}
-          </p>
-        </li>
-      </ul>
+      <IdentityList
+        v-else-if="identities.data.value"
+        :items="identities.data.value.items"
+        :passkeys-supported="passkeysSupported"
+        :busy="passkeyBusy"
+        @add="addPasskey"
+        @remove="removePasskey"
+      />
       <p v-else-if="identities.status.value === 'error'" role="alert" class="text-destructive">
         {{ t('states.error') }}
       </p>

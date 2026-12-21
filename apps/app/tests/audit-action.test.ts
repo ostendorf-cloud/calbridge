@@ -14,6 +14,7 @@ describe('the message of an audit action', () => {
       'share.expired',
       'identity.added',
       'identity.removed',
+      'identity.passkey_counter_rejected',
     ])
     for (const action of knownAuditActions) {
       const base = `audit.action.${action.replace('.', '_')}`
