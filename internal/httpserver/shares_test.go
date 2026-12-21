@@ -263,3 +263,130 @@ func TestAcceptSharesTheRateLimitOfTheSignIn(t *testing.T) {
 		t.Errorf("the limit never answered 429, the last status was %d", last)
 	}
 }
+
+func TestAuditEntriesOverHTTP(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t)
+	anna := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
+	ben := e.person(t, "sub-ben", "ben@example.org", "Ben Beispiel")
+
+	if rec := e.send(http.MethodGet, "/v1/audit-entries", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", rec.Code)
+	}
+
+	step := func() { *e.now = e.now.Add(time.Minute) }
+	step()
+	rec := e.send(http.MethodPost, "/v1/shares", `{"email":"ben@example.org","level":"busy"}`, anna)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
+	}
+	id := decode[gen.Share](t, rec).Id.String()
+	token := linkToken.FindStringSubmatch(e.mail.Messages()[0].Text)[1]
+	step()
+	if rec := e.send(http.MethodPost, "/v1/shares/accept", `{"token":"`+token+`"}`, ben); rec.Code != http.StatusOK {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
+	}
+	step()
+	if rec := e.send(http.MethodPost, "/v1/shares/"+id+"/end", "", anna); rec.Code != http.StatusNoContent {
+		t.Fatalf("end: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = e.send(http.MethodGet, "/v1/audit-entries", "", anna)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	got := decode[gen.AuditEntryPage](t, rec)
+	if got.NextCursor != nil {
+		t.Errorf("next_cursor = %q on the only page", *got.NextCursor)
+	}
+	var actions []string
+	for _, it := range got.Items {
+		if strings.HasPrefix(it.Action, "share.") {
+			actions = append(actions, it.Action)
+		}
+	}
+	want := []string{"share.ended", "share.accepted", "share.offered"}
+	if strings.Join(actions, ",") != strings.Join(want, ",") {
+		t.Fatalf("Anna's share actions = %v, want %v", actions, want)
+	}
+	for i, it := range got.Items[:3] {
+		byYou := it.Action != "share.accepted"
+		if it.ByYou != byYou {
+			t.Errorf("entry %d (%s): by_you = %v, want %v", i, it.Action, it.ByYou, byYou)
+		}
+		if it.SubjectType != "share" || it.SubjectId.String() != id {
+			t.Errorf("entry %d: subject = %s %s", i, it.SubjectType, it.SubjectId)
+		}
+	}
+	if got.Items[0].OtherName != "Ben Beispiel" || got.Items[1].OtherName != "Ben Beispiel" {
+		t.Errorf("other_name = %q, %q, want Ben Beispiel", got.Items[0].OtherName, got.Items[1].OtherName)
+	}
+
+	// Ben sees his own rows only: the accept, the end, and no offer.
+	var bens []string
+	for _, it := range decode[gen.AuditEntryPage](t, e.send(http.MethodGet, "/v1/audit-entries", "", ben)).Items {
+		if strings.HasPrefix(it.Action, "share.") {
+			bens = append(bens, it.Action)
+			if it.Action == "share.accepted" && !it.ByYou {
+				t.Errorf("Ben's accept is not by_you")
+			}
+			if it.Action != "share.accepted" && it.ByYou {
+				t.Errorf("%s is by_you for Ben", it.Action)
+			}
+		}
+	}
+	if strings.Contains(strings.Join(bens, ","), "share.offered") {
+		t.Errorf("Ben sees the offer of Anna: %v", bens)
+	}
+	if len(bens) == 0 {
+		t.Errorf("Ben sees no share entry")
+	}
+}
+
+func TestAuditEntriesPageWithACursor(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t)
+	anna := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
+	*e.now = e.now.Add(time.Minute)
+	if rec := e.send(http.MethodPost, "/v1/shares", `{"email":"ben@example.org","level":"busy"}`, anna); rec.Code != http.StatusCreated {
+		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
+	}
+	all := decode[gen.AuditEntryPage](t, e.send(http.MethodGet, "/v1/audit-entries", "", anna))
+	if len(all.Items) < 2 {
+		t.Fatalf("%d entries, want at least 2", len(all.Items))
+	}
+
+	var seen []string
+	cursor := ""
+	for i := range len(all.Items) + 1 {
+		target := "/v1/audit-entries?limit=1"
+		if cursor != "" {
+			target += "&cursor=" + url.QueryEscape(cursor)
+		}
+		page := decode[gen.AuditEntryPage](t, e.send(http.MethodGet, target, "", anna))
+		if len(page.Items) != 1 {
+			t.Fatalf("page %d holds %d entries, want 1", i, len(page.Items))
+		}
+		seen = append(seen, page.Items[0].Id.String())
+		if page.NextCursor == nil {
+			break
+		}
+		cursor = *page.NextCursor
+	}
+	if len(seen) != len(all.Items) {
+		t.Fatalf("the pages hold %d entries, want %d", len(seen), len(all.Items))
+	}
+	for i, it := range all.Items {
+		if seen[i] != it.Id.String() {
+			t.Errorf("entry %d = %s, want %s", i, seen[i], it.Id)
+		}
+	}
+
+	rec := e.send(http.MethodGet, "/v1/audit-entries?cursor=%21%21", "", anna)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("a broken cursor: %d %s", rec.Code, rec.Body)
+	}
+	if p := decode[gen.Problem](t, rec); p.Errors == nil || len(*p.Errors) != 1 || (*p.Errors)[0].Field != "cursor" {
+		t.Errorf("problem = %+v", p)
+	}
+}

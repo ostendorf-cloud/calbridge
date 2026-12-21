@@ -90,6 +90,8 @@ tags:
     description: Sign-in and sign-out.
   - name: Me
     description: The signed-in account.
+  - name: Account
+    description: What the account did and what happened to it.
   - name: Shares
     description: Sharing calendars with another account.
   - name: Grants
@@ -926,6 +928,34 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/audit-entries:
+    get:
+      operationId: listAuditEntries
+      tags: [Account]
+      summary: The audit entries of the account
+      description: |
+        Lists the audit entries of the personal organization of the account, the newest
+        first: the actions of its shares and the sign-in methods it added or removed. Each
+        side of a share has its own entries and sees only its own.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: How many entries a page holds. }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 256 }, description: The `next_cursor` of the page before. }
+      responses:
+        "200":
+          description: One page of audit entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEntryPage" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /v1/shares:
     get:
       operationId: listShares
@@ -1264,6 +1294,32 @@ components:
         created_at: { type: string, format: date-time, example: "2026-12-20T12:00:00Z" }
         accepted_at: { type: string, format: date-time, nullable: true, example: null }
         ended_at: { type: string, format: date-time, nullable: true, example: null }
+    AuditEntry:
+      type: object
+      required: [id, action, subject_type, subject_id, at, by_you, other_name]
+      properties:
+        id: { type: string, format: uuid }
+        action:
+          type: string
+          description: |
+            What happened. The known values are `share.offered`, `share.accepted`,
+            `share.level_changed`, `share.ended`, `share.expired`, `identity.added` and
+            `identity.removed`. Later versions may add values, so a client shows any other
+            value in a generic way.
+          example: share.offered
+        subject_type: { type: string, description: "What the entry is about, for example `share` or `identity`.", example: share }
+        subject_id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        by_you: { type: boolean, description: True when the account of the session did it itself., example: true }
+        other_name: { type: string, description: The name of the other side of a share. Empty when it is not known or the other side is deleted., example: Ben Beispiel }
+    AuditEntryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        next_cursor: { type: string, nullable: true, example: null }
     SharePage:
       type: object
       required: [items, next_cursor]

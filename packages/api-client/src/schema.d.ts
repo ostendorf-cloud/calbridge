@@ -514,6 +514,28 @@ export interface paths {
         patch: operations["updateGrantCalendar"];
         trace?: never;
     };
+    "/v1/audit-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The audit entries of the account
+         * @description Lists the audit entries of the personal organization of the account, the newest
+         *     first: the actions of its shares and the sign-in methods it added or removed. Each
+         *     side of a share has its own entries and sees only its own.
+         */
+        get: operations["listAuditEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/shares": {
         parameters: {
             query?: never;
@@ -725,6 +747,42 @@ export interface components {
              * @example null
              */
             ended_at: string | null;
+        };
+        AuditEntry: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description What happened. The known values are `share.offered`, `share.accepted`,
+             *     `share.level_changed`, `share.ended`, `share.expired`, `identity.added` and
+             *     `identity.removed`. Later versions may add values, so a client shows any other
+             *     value in a generic way.
+             * @example share.offered
+             */
+            action: string;
+            /**
+             * @description What the entry is about, for example `share` or `identity`.
+             * @example share
+             */
+            subject_type: string;
+            /** Format: uuid */
+            subject_id: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description True when the account of the session did it itself.
+             * @example true
+             */
+            by_you: boolean;
+            /**
+             * @description The name of the other side of a share. Empty when it is not known or the other side is deleted.
+             * @example Ben Beispiel
+             */
+            other_name: string;
+        };
+        AuditEntryPage: {
+            items: components["schemas"]["AuditEntry"][];
+            /** @example null */
+            next_cursor: string | null;
         };
         SharePage: {
             items: components["schemas"]["Share"][];
@@ -2031,6 +2089,49 @@ export interface operations {
             };
             /** @description A connection uses the calendar. The code is `calendar_in_use`. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAuditEntries: {
+        parameters: {
+            query?: {
+                /** @description How many entries a page holds. */
+                limit?: number;
+                /** @description The `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntryPage"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no valid session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
