@@ -20,6 +20,9 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   conflict: true,
   invalid_state: true,
   last_identity: true,
+  identity_in_use: true,
+  signin_failed: true,
+  passkey_invalid: true,
   payload_too_large: true,
   rate_limited: true,
   icloud_credential_rejected: true,
@@ -71,6 +74,12 @@ export const shareLimits = listOf<Schemas['ShareLimit']>({
 })
 
 export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
+
+export const identityKinds = listOf<Schemas['IdentityKind']>({
+  google: true,
+  microsoft: true,
+  passkey: true,
+})
 
 export const identityProviders = listOf<Schemas['IdentityProvider']>({
   google: true,

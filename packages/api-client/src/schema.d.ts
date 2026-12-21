@@ -1088,14 +1088,16 @@ export interface components {
         };
         /** @enum {string} */
         IdentityProvider: "google" | "microsoft";
+        /**
+         * @description The kind of a sign-in identity. A client shows any other value in a generic way.
+         * @example google
+         * @enum {string}
+         */
+        IdentityKind: "google" | "microsoft" | "passkey";
         Identity: {
             /** Format: uuid */
             id: string;
-            /**
-             * @description `google`, `microsoft` or `passkey`.
-             * @example google
-             */
-            provider: string;
+            provider: components["schemas"]["IdentityKind"];
             /**
              * @description The address the provider reported at the last sign-in. Empty for the provider `passkey`.
              * @example anna@example.org

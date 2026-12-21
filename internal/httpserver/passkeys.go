@@ -114,7 +114,7 @@ func (a *Auth) FinishPasskeyRegistration(ctx context.Context, request gen.Finish
 	}
 	log.InfoContext(ctx, "passkey added", slog.String("result", "ok"), slog.String("account_id", account.ID.String()))
 	out, err := json.Marshal(gen.Identity{
-		Id: added.ID, Provider: added.Provider, Email: added.Email, CreatedAt: added.CreatedAt, LastUsedAt: added.LastUsedAt,
+		Id: added.ID, Provider: gen.IdentityKind(added.Provider), Email: added.Email, CreatedAt: added.CreatedAt, LastUsedAt: added.LastUsedAt,
 	})
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)

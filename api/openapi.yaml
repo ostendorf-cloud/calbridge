@@ -1736,12 +1736,17 @@ components:
     IdentityProvider:
       type: string
       enum: [google, microsoft]
+    IdentityKind:
+      type: string
+      description: The kind of a sign-in identity. A client shows any other value in a generic way.
+      enum: [google, microsoft, passkey]
+      example: google
     Identity:
       type: object
       required: [id, provider, email, created_at, last_used_at]
       properties:
         id: { type: string, format: uuid }
-        provider: { type: string, description: "`google`, `microsoft` or `passkey`.", example: google }
+        provider: { $ref: "#/components/schemas/IdentityKind" }
         email: { type: string, description: The address the provider reported at the last sign-in. Empty for the provider `passkey`., example: anna@example.org }
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
