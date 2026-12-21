@@ -288,7 +288,9 @@ test('a failed refresh keeps the graph and says the status may be old', async ({
 })
 
 for (const locale of ['en-US', 'de-DE']) {
-  test(`no two labels of the graph lie on each other in ${locale}`, async ({ page }) => {
+  test(`no two labels of the graph keep clear of each other and of the calendars in ${locale}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/${locale}/connections`)
     const buttons = page.getByRole('group').locator('[data-connection]')
@@ -304,6 +306,18 @@ for (const locale of ['en-US', 'de-DE']) {
         const apart =
           a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
         expect(apart, `labels ${i} and ${boxes.indexOf(b)}`).toBe(true)
+      }
+    }
+    // A label does not cover a calendar box.
+    const nodes = page.locator('.vue-flow__node-calendar')
+    await expect(nodes.first()).toBeVisible()
+    for (const node of await nodes.all()) {
+      const n = await node.boundingBox()
+      if (!n) throw new Error('a calendar has no box')
+      for (const [i, a] of boxes.entries()) {
+        const apart =
+          a.x + a.width <= n.x || n.x + n.width <= a.x || a.y + a.height <= n.y || n.y + n.height <= a.y
+        expect(apart, `label ${i} and a calendar`).toBe(true)
       }
     }
   })

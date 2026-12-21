@@ -22,8 +22,8 @@ export const layout = {
   nodeHeight: 64,
   nodeGap: 8,
   groupGap: 24,
-  /** An estimate of the box of a label, so labels are kept apart. The e2e test checks the real boxes. */
-  labelWidth: 180,
+  /** An estimate of the box of a label, so labels are kept apart: it covers the widest German label. The e2e test checks the real boxes. */
+  labelWidth: 230,
   labelHeight: 28,
   labelMargin: 6,
 } as const
@@ -309,6 +309,16 @@ function placeLabels(
     items.push({ edge, curve, samples })
   }
 
+  // A label does not cover a calendar box either.
+  const nodeBoxes: Box[] = []
+  for (const node of calendars) {
+    const group = groupById.get(node.groupId)
+    if (!group) continue
+    const left = group.x + node.x
+    const top = group.y + node.y
+    nodeBoxes.push({ left, right: left + node.width, top, bottom: top + node.height })
+  }
+
   const placed: Box[] = []
   for (const item of items) {
     let best = { score: Infinity, t: 0.5, box: labelBox(curvePoint(item.curve, 0.5)) }
@@ -316,6 +326,7 @@ function placeLabels(
       const box = labelBox(curvePoint(item.curve, t))
       let score = Math.abs(t - 0.5)
       for (const other of placed) if (boxesIntersect(box, other)) score += 1000
+      for (const other of nodeBoxes) if (boxesIntersect(box, other)) score += 1000
       for (const other of items) {
         if (other !== item) for (const point of other.samples) if (inside(box, point)) score += 1
       }

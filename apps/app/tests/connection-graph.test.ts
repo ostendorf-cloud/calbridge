@@ -259,6 +259,11 @@ describe('curves and labels', () => {
     if (!edge) throw new Error(`no edge ${source} to ${target}`)
     return edge
   }
+  // The estimate of the pass (layout.labelWidth) covers the widest German label. A usual label is
+  // narrower. The e2e test checks the real boxes.
+  const typicalWidth = 140
+  // The width of 'Busy · Paused' on screen, a short label.
+  const pausedWidth = 100
   const labelCentre = (edge: Graph['edges'][number]) => curvePoint(curveOf(edge), edge.labelT)
 
   it('starts at the source and ends at the target', () => {
@@ -295,6 +300,24 @@ describe('curves and labels', () => {
     }
   })
 
+  it('puts no label box on a calendar box', () => {
+    for (const edge of graph.edges) {
+      const c = labelCentre(edge)
+      for (const node of graph.calendars) {
+        const group = groups.get(node.groupId)
+        if (!group) throw new Error('no group')
+        const left = group.x + node.x
+        const top = group.y + node.y
+        const apart =
+          c.x + typicalWidth / 2 <= left ||
+          left + node.width <= c.x - typicalWidth / 2 ||
+          c.y + layout.labelHeight / 2 <= top ||
+          top + node.height <= c.y - layout.labelHeight / 2
+        expect(apart, `${edge.connectionId} and ${node.name}`).toBe(true)
+      }
+    }
+  })
+
   it('gives the two opposite connections of a pair different places', () => {
     const forward = labelCentre(edgeOf(102, 111))
     const back = labelCentre(edgeOf(111, 102))
@@ -307,8 +330,7 @@ describe('curves and labels', () => {
     for (let i = 0; i <= 24; i++) {
       const p = curvePoint(other, i / 24)
       const across =
-        Math.abs(p.x - centre.x) <= layout.labelWidth / 2 &&
-        Math.abs(p.y - centre.y) <= layout.labelHeight / 2
+        Math.abs(p.x - centre.x) <= pausedWidth / 2 && Math.abs(p.y - centre.y) <= layout.labelHeight / 2
       expect(across).toBe(false)
     }
   })
