@@ -28,7 +28,7 @@ func TestAuthCodeURL(t *testing.T) {
 		"client_id":              "client",
 		"response_type":          "code",
 		"redirect_uri":           "http://localhost:8765/callback",
-		"scope":                  "openid email https://www.googleapis.com/auth/calendar.readonly",
+		"scope":                  "openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events.owned",
 		"state":                  "state-1",
 		"code_challenge":         "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
 		"code_challenge_method":  "S256",
@@ -192,6 +192,57 @@ func TestRefresh(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "refresh") || strings.Contains(err.Error(), "expired") {
 				t.Errorf("the error holds provider text: %v", err)
+			}
+		})
+	}
+}
+
+func TestExchangeWriteScope(t *testing.T) {
+	t.Parallel()
+
+	both := scopeAnswer + " " + WriteScope
+	tests := []struct {
+		name      string
+		scope     string
+		wantWrite bool
+	}{
+		{"both calendar scopes", both, true},
+		{"read scope only, the person unticked writing", scopeAnswer, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			answer := `{"access_token":"new-access","refresh_token":"new-refresh","expires_in":3599,"scope":"` + tt.scope + `"}`
+			f := newFake(t, tokenServer(t, answer, 200, goodInfo, nil))
+			cred, _, err := f.p.Exchange(t.Context(), "the-code", "the-verifier")
+			if err != nil {
+				t.Fatalf("Exchange: %v", err)
+			}
+			if got := CanWrite(cred.Scopes); got != tt.wantWrite {
+				t.Errorf("CanWrite(%v) = %v, want %v", cred.Scopes, got, tt.wantWrite)
+			}
+		})
+	}
+}
+
+func TestCanWrite(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		scopes []string
+		want   bool
+	}{
+		{"nil", nil, false},
+		{"read only", []string{"openid", CalendarScope}, false},
+		{"with the write scope", []string{"openid", CalendarScope, WriteScope}, true},
+		{"the wider scope is not the write scope", []string{"https://www.googleapis.com/auth/calendar.events"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := CanWrite(tt.scopes); got != tt.want {
+				t.Errorf("CanWrite(%v) = %v, want %v", tt.scopes, got, tt.want)
 			}
 		})
 	}

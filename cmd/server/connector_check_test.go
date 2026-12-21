@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +63,7 @@ func TestConnectorCheckNeedsTheSettings(t *testing.T) {
 type fakeProvider struct {
 	redirect string
 	gotCode  string
+	scopes   []string
 	passes   []*connector.Cursor
 }
 
@@ -71,9 +73,11 @@ func (f *fakeProvider) AuthCodeURL(state, _ string) string {
 
 func (f *fakeProvider) Exchange(_ context.Context, code, _ string) (connector.Credential, connector.Account, error) {
 	f.gotCode = code
-	return connector.Credential{AccessToken: "secret-access", RefreshToken: "secret-refresh"},
+	return connector.Credential{AccessToken: "secret-access", RefreshToken: "secret-refresh", Scopes: f.scopes},
 		connector.Account{ID: "acct", Email: "a@example.org"}, nil
 }
+
+func (f *fakeProvider) CanWrite(scopes []string) bool { return slices.Contains(scopes, "write") }
 
 func (f *fakeProvider) Refresh(context.Context, connector.Credential) (connector.Credential, error) {
 	return connector.Credential{}, nil
@@ -96,12 +100,26 @@ func (f *fakeProvider) Changes(_ context.Context, _ connector.Credential, _ stri
 }
 
 func TestCheckConnector(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		scopes []string
+		want   string
+	}{
+		{"can write", []string{"read", "write"}, "write: granted"},
+		{"read only", []string{"read"}, "write: not granted, connect again and allow writing"},
+	} {
+		t.Run(tt.name, func(t *testing.T) { checkConnectorOnce(t, tt.scopes, tt.want) })
+	}
+}
+
+func checkConnectorOnce(t *testing.T, scopes []string, wantWrite string) {
+	t.Helper()
 	ln, err := listenLoopback(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	p := &fakeProvider{redirect: "http://" + ln.Addr().String() + "/callback"}
+	p := &fakeProvider{redirect: "http://" + ln.Addr().String() + "/callback", scopes: scopes}
 
 	out := &syncBuffer{}
 	done := make(chan error, 1)
@@ -149,6 +167,7 @@ func TestCheckConnector(t *testing.T) {
 	text := out.String()
 	for _, want := range []string{
 		"account: id=acct address=a@example.org",
+		wantWrite,
 		`calendar: id=cal-1 name="Calendar" role=owner`,
 		"pass 1: full=true events=2 removed=0 marked=1",
 		"pass 2: full=false events=0 removed=1 marked=0",
@@ -226,14 +245,15 @@ func TestNewCheckProviderUsesTheSettingsOfItsProvider(t *testing.T) {
 		t.Fatalf("google: %v", err)
 	}
 	if u := g.AuthCodeURL("s", "v"); !strings.Contains(u, "accounts.google.com") || !strings.Contains(u, "client_id=gid") ||
-		!strings.Contains(u, "calendar.readonly") || strings.Contains(u, "gsecret") {
+		!strings.Contains(u, "calendar.readonly") || !strings.Contains(u, "calendar.events.owned") || strings.Contains(u, "gsecret") {
 		t.Errorf("google URL = %q", u)
 	}
 	m, err := newCheckProvider("microsoft", "http://localhost:8765/callback")
 	if err != nil {
 		t.Fatalf("microsoft: %v", err)
 	}
-	if u := m.AuthCodeURL("s", "v"); !strings.Contains(u, "login.microsoftonline.com") || !strings.Contains(u, "client_id=mid") {
+	if u := m.AuthCodeURL("s", "v"); !strings.Contains(u, "login.microsoftonline.com") || !strings.Contains(u, "client_id=mid") ||
+		!strings.Contains(u, "Calendars.ReadWrite") {
 		t.Errorf("microsoft URL = %q", u)
 	}
 }

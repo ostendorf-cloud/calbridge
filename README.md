@@ -38,7 +38,7 @@ Base only, with the two public sites. This version holds:
 
 - the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. Nothing runs the engine yet. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
 
-Not there yet: the connect endpoints of Google and Microsoft, the form for iCloud in the web app, the write scopes in the connect flows, something that runs the engine, push notifications and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, something that runs the engine, push notifications and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -81,9 +81,9 @@ An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 day
 
 1. In the Microsoft Entra admin center, register an application. Choose the account types the tenant policy allows.
 2. Add the platform "Mobile and desktop applications" or "Web" with the redirect `http://localhost:8765/callback` for the check. The API's own redirect is `<CALBRIDGE_API_URL>/v1/connect/microsoft/callback`.
-3. Add the delegated Microsoft Graph permissions `offline_access`, `User.Read` and `Calendars.Read`. A tenant may need an administrator to approve them.
+3. Add the delegated Microsoft Graph permissions `offline_access`, `User.Read` and `Calendars.ReadWrite`. A tenant may need an administrator to approve them, and for an existing registration to approve them again.
 4. Create a client secret and set `CALBRIDGE_MICROSOFT_CLIENT_ID`, `CALBRIDGE_MICROSOFT_CLIENT_SECRET` and, to limit the sign-in to one tenant, `CALBRIDGE_MICROSOFT_TENANT` (default `common`).
-5. Run the check. It prints an address, you sign in, and it prints the account, the calendars and the counts of a full pass and of a second pass with the delta link. It prints no event content and stores nothing.
+5. Run the check. It prints an address, you sign in, and it prints the account, whether the grant can write, the calendars and the counts of a full pass and of a second pass with the delta link. It prints no event content and stores nothing.
 
 ```sh
 go run ./cmd/server connector-check microsoft --calendar <id>
@@ -104,16 +104,18 @@ An address that an account owns already is never joined to a second identity at 
 ### Register the Google calendar app and check the connector
 
 1. In the Google Cloud console, create a project and enable the Google Calendar API.
-2. Set up the OAuth consent screen. Add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar.readonly`. calbridge asks for nothing else and never writes to a calendar.
+2. Set up the OAuth consent screen. Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events.owned`. calbridge writes only the copies it made, and `calendar.events.owned` reaches only calendars the person owns, so a calendar shared with the role writer cannot be a target. Adding a scope to a published consent screen may need a new verification by Google.
 3. Create an OAuth client of the type "Web application". It can be the client of the sign-in or another one, but the settings are separate, so a server that only signs in needs no encryption keys. Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
 4. Set `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID` and `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`. A connector also needs the encryption keys below.
-5. Run the check. It prints an address, you sign in, and it prints the account, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
+5. Run the check. It prints an address, you sign in, and it prints the account, whether the grant can write, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
 
 ```sh
 go run ./cmd/server connector-check google --calendar <id>
 ```
 
 `--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the primary calendar.
+
+A grant connected before the connect flows asked for writing, or one where the person unticked writing, stays a reader. It reads and syncs but is never written to, and a pass that would write ends with `write_not_granted`. Connecting the same account again replaces the grant.
 
 While the app has the publishing status **Testing**, Google expires every refresh token after 7 days. The poller then finds the grant dead, sets it to `needs_attention` with the reason `reauthorize` and skips it until the person connects again. An app in production status does not have this limit. A token that the person revoked ends the same way.
 

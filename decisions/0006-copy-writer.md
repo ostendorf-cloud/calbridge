@@ -30,4 +30,4 @@ Decision 0004 left the write side of a connector open. The sync engine writes co
 
 - A new provider implements `Reader` and `Writer`, and the engine does not change.
 - A Google person with write access to a shared calendar cannot use it as a target until a decision widens the scope.
-- The connect flows ask for the read scopes only. They need the write scopes before a grant can write.
+- The connect flows ask for the write scopes. A grant without them is a reader, derived from its stored `scopes`: it reads and syncs, and a write through it ends in `write_not_granted`.

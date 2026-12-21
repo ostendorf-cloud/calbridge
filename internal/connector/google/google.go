@@ -14,6 +14,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,12 +30,20 @@ const (
 	DefaultCalendarURL = "https://www.googleapis.com/calendar/v3"
 )
 
-// CalendarScope is the scope that reads calendars and events and changes nothing.
+// CalendarScope is the scope that reads calendars and events and changes nothing. The calendar
+// list needs it, because WriteScope covers events only.
 const CalendarScope = "https://www.googleapis.com/auth/calendar.readonly"
 
-// Scopes are the permissions the connector asks for. openid and email give the stable account
-// ID (sub) and the address of the grant, nothing else.
-const Scopes = "openid email " + CalendarScope
+// Scopes are the permissions the connect flow asks for: the read scope and WriteScope.
+// openid and email give the stable account ID (sub) and the address of the grant. A person can
+// untick WriteScope at Google. The grant is then a reader, see CanWrite.
+const Scopes = "openid email " + CalendarScope + " " + WriteScope
+
+// CanWrite reports whether the granted scopes hold WriteScope. A grant without it reads and
+// syncs but is never written to.
+func CanWrite(scopes []string) bool {
+	return slices.Contains(scopes, WriteScope)
+}
 
 // CallbackPath is the path of the connect endpoint that finishes a connection.
 const CallbackPath = "/v1/connect/google/callback"

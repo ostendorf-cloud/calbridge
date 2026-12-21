@@ -23,8 +23,25 @@ const (
 	DefaultGraphURL = "https://graph.microsoft.com/v1.0"
 )
 
-// Scopes are the delegated permissions the connector asks for.
-const Scopes = "offline_access User.Read Calendars.Read"
+// ReadScopes are the delegated permissions of a grant that cannot write. Such a grant keeps
+// renewing its token with them.
+const ReadScopes = "offline_access User.Read Calendars.Read"
+
+// Scopes are the delegated permissions the connect flow asks for. Calendars.ReadWrite includes
+// reading, so Calendars.Read is not asked for as well.
+const Scopes = "offline_access User.Read " + WriteScope
+
+// CanWrite reports whether the granted scopes hold WriteScope, with or without the prefix of
+// Graph and in any case. A grant without it reads and syncs but is never written to.
+func CanWrite(scopes []string) bool {
+	for _, s := range scopes {
+		s = strings.TrimPrefix(strings.ToLower(s), "https://graph.microsoft.com/")
+		if s == strings.ToLower(WriteScope) {
+			return true
+		}
+	}
+	return false
+}
 
 // CallbackPath is the path of the connect endpoint that finishes a connection.
 const CallbackPath = "/v1/connect/microsoft/callback"

@@ -43,6 +43,9 @@ const (
 	// CodeTargetNotOwned means the credential may not write the target calendar, for example a
 	// Google calendar the person only has the role writer for.
 	CodeTargetNotOwned connector.Code = "target_not_owned"
+	// CodeWriteNotGranted means the target grant lacks the write scope: it is a reader. The
+	// person must connect the account again and allow writing.
+	CodeWriteNotGranted connector.Code = "write_not_granted"
 	// CodeConnectionMissing means the connection of a copy is not there.
 	CodeConnectionMissing connector.Code = "connection_missing"
 )
@@ -198,6 +201,7 @@ func (e *Engine) fail(ctx context.Context, conn Connection, err error) error {
 // need attention, and nothing is deleted. The other codes stop the pass and change no state.
 var attentionCodes = []connector.Code{
 	connector.CodeReauthorize, connector.CodeNotFound, connector.CodeForbidden, CodeTargetNotOwned,
+	CodeWriteNotGranted,
 }
 
 // providers returns the providers of the two calendars of the connection.
