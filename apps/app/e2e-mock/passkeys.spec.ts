@@ -44,7 +44,7 @@ test('adds a passkey in the settings and signs in with it', async ({ page }) => 
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
-  await expect(page).toHaveURL(/\/en-US\/?$/)
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
 })
 
 test('removes a passkey after the question', async ({ page }) => {
