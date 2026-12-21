@@ -36,6 +36,11 @@ export default defineAppConfig({
         icon: 'lucide:rocket',
       },
       { label: { 'en-US': 'Concepts', 'de-DE': 'Konzepte' }, to: '/concepts', icon: 'lucide:lightbulb' },
+      {
+        label: { 'en-US': 'Reference', 'de-DE': 'Referenz' },
+        to: '/reference',
+        icon: 'lucide:book-marked',
+      },
       // The Guides section joins this list with its first published page. Until then its pages are drafts.
     ],
     navigation: [
