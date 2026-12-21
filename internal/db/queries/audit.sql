@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
--- The audit trail is append only: this file has no update and no delete.
+-- The audit trail is append only: this file has no update and no delete. The one exception is the
+-- purge of retention.sql (decision 0008).
 
 -- name: InsertAuditEvent :exec
 INSERT INTO audit_events (id, organization_id, actor_account_id, action, subject_type, subject_id, other_organization_id, at)

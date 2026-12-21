@@ -45,3 +45,20 @@ SET display_name = COALESCE(sqlc.narg('display_name')::text, display_name),
     updated_at = @now::timestamptz
 WHERE id = @id
 RETURNING id, display_name, locale, state, created_at, updated_at;
+
+-- name: DeleteAccount :execrows
+DELETE FROM accounts WHERE id = @id;
+
+-- The cascade removes the members, the shares of both sides and the audit rows of the organization.
+-- name: DeletePersonalOrganization :execrows
+DELETE FROM organizations
+WHERE id = @organization_id AND owner_account_id = @account_id AND kind = 'personal';
+
+-- name: DeleteInvitationsUsedBy :execrows
+DELETE FROM invitations WHERE used_by_account_id = @account_id;
+
+-- name: ListInvitationsUsedBy :many
+SELECT email, note, created_at, expires_at, used_at
+FROM invitations
+WHERE used_by_account_id = @account_id
+ORDER BY created_at, id;

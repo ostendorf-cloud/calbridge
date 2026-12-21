@@ -45,3 +45,7 @@ DELETE FROM copies WHERE id = @id AND organization_id = @organization_id;
 -- owner of the tables. See the migration.
 -- name: ExpiredAttentionConnections :many
 SELECT * FROM expired_attention_connections(@before::timestamptz, @page_size::integer);
+
+-- The deletion of an account refuses while the organization still has a copy in a target calendar.
+-- name: CountCopiesOfOrganization :one
+SELECT count(*) FROM copies WHERE organization_id = @organization_id;

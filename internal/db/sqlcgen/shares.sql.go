@@ -287,6 +287,48 @@ func (q *Queries) ListSharesForOrganizationPage(ctx context.Context, arg ListSha
 	return items, nil
 }
 
+const lockOpenSharesForOrganization = `-- name: LockOpenSharesForOrganization :many
+SELECT id, from_organization_id, to_organization_id, state
+FROM shares
+WHERE (from_organization_id = $1 OR to_organization_id = $1)
+  AND state <> 'ended'
+ORDER BY created_at, id
+FOR UPDATE
+`
+
+type LockOpenSharesForOrganizationRow struct {
+	ID                 uuid.UUID
+	FromOrganizationID uuid.UUID
+	ToOrganizationID   *uuid.UUID
+	State              string
+}
+
+// The shares of the organization that are not ended, for the deletion of the account.
+func (q *Queries) LockOpenSharesForOrganization(ctx context.Context, organizationID uuid.UUID) ([]LockOpenSharesForOrganizationRow, error) {
+	rows, err := q.db.Query(ctx, lockOpenSharesForOrganization, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockOpenSharesForOrganizationRow{}
+	for rows.Next() {
+		var i LockOpenSharesForOrganizationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FromOrganizationID,
+			&i.ToOrganizationID,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrganization = `-- name: LockOrganization :one
 SELECT id FROM organizations WHERE id = $1 FOR UPDATE
 `

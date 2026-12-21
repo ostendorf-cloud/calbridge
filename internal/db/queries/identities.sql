@@ -40,3 +40,10 @@ SELECT count(*) FROM identities WHERE account_id = @account_id;
 
 -- name: DeleteIdentity :exec
 DELETE FROM identities WHERE id = @id AND account_id = @account_id;
+
+-- Every identity of the account, for the export. It holds no subject.
+-- name: ListIdentitiesForExport :many
+SELECT provider, email, created_at, last_used_at
+FROM identities
+WHERE account_id = @account_id
+ORDER BY created_at, id;

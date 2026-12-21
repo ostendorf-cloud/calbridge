@@ -166,3 +166,8 @@ SELECT EXISTS (
     JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
     WHERE x.organization_id = @organization_id AND c.id = @calendar_id AND c.grant_id = @grant_id
 )::boolean AS in_use;
+
+-- The deletion of an account refuses while the organization still has a grant: the provider
+-- credentials are revoked by a later step.
+-- name: CountGrantsOfOrganization :one
+SELECT count(*) FROM calendar_grants WHERE organization_id = @organization_id;

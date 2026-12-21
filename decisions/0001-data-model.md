@@ -51,4 +51,4 @@ The marker in a target calendar holds an opaque copy ID only, never data of the 
 
 - A shared organization, like a family, needs no migration of the data tables.
 - Sign-in and invitation tables are the only ones without `organization_id`, so they are the only ones outside row-level security.
-- Deleting an account removes its personal organization and, by cascade, its data. Account deletion and export are a follow-up task.
+- Deleting an account removes its personal organization and, by cascade, its data. Deletion and export: see [0008](0008-account-deletion.md).

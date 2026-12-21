@@ -112,6 +112,10 @@ func TestAPIRoleIsRestricted(t *testing.T) {
 	if got := granted("audit_events"); !slices.Equal(got, []string{"SELECT", "INSERT"}) {
 		t.Errorf("%s has %v on audit_events, want SELECT and INSERT", dbtest.APIRole, got)
 	}
+	// The tombstone is written by a trigger of the owner and purged through a function.
+	if got := granted("deleted_organizations"); len(got) != 0 {
+		t.Errorf("%s has %v on deleted_organizations, want nothing", dbtest.APIRole, got)
+	}
 }
 
 // world is the fixtures of the isolation test: two organizations with a member each, a share from

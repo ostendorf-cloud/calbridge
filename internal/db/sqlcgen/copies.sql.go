@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countCopiesOfOrganization = `-- name: CountCopiesOfOrganization :one
+SELECT count(*) FROM copies WHERE organization_id = $1
+`
+
+// The deletion of an account refuses while the organization still has a copy in a target calendar.
+func (q *Queries) CountCopiesOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCopiesOfOrganization, organizationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteCopy = `-- name: DeleteCopy :execrows
 DELETE FROM copies WHERE id = $1 AND organization_id = $2
 `

@@ -31,7 +31,7 @@ One person offers a part of their calendars to another person, for example the w
 - `to_organization_id` is null until the offer is accepted.
 - New columns: `level`, `to_email`, `token_hash`, `expires_at`, `accepted_at`, `ended_at`, `ended_by_account_id`.
 
-`audit_events` is created as 0001 fixes it. The column `other_organization_id` has no foreign key, so the history of one side survives the deletion of the other.
+`audit_events` is created as 0001 fixes it. The column `other_organization_id` has no foreign key, so the history of one side survives the deletion of the other, for 90 days, see [0008](0008-account-deletion.md).
 
 ## Row-level security
 

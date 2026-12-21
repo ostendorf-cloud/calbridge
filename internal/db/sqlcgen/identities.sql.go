@@ -142,6 +142,46 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 	return i, err
 }
 
+const listIdentitiesForExport = `-- name: ListIdentitiesForExport :many
+SELECT provider, email, created_at, last_used_at
+FROM identities
+WHERE account_id = $1
+ORDER BY created_at, id
+`
+
+type ListIdentitiesForExportRow struct {
+	Provider   string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
+// Every identity of the account, for the export. It holds no subject.
+func (q *Queries) ListIdentitiesForExport(ctx context.Context, accountID uuid.UUID) ([]ListIdentitiesForExportRow, error) {
+	rows, err := q.db.Query(ctx, listIdentitiesForExport, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIdentitiesForExportRow{}
+	for rows.Next() {
+		var i ListIdentitiesForExportRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Email,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdentitiesOfAccount = `-- name: ListIdentitiesOfAccount :many
 SELECT id, provider, email, created_at, last_used_at
 FROM identities

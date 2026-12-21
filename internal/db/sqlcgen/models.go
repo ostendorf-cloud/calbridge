@@ -107,6 +107,11 @@ type Copy struct {
 	UpdatedAt           time.Time
 }
 
+type DeletedOrganization struct {
+	ID        uuid.UUID
+	DeletedAt time.Time
+}
+
 type Identity struct {
 	ID         uuid.UUID
 	AccountID  uuid.UUID
