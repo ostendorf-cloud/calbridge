@@ -73,7 +73,7 @@ func (a *Auth) ListIdentities(ctx context.Context, request gen.ListIdentitiesReq
 	out := gen.IdentityList{Items: make([]gen.Identity, 0, len(page.Items))}
 	for _, i := range page.Items {
 		out.Items = append(out.Items, gen.Identity{
-			Id: i.ID, Provider: i.Provider, Email: i.Email, CreatedAt: i.CreatedAt, LastUsedAt: i.LastUsedAt,
+			Id: i.ID, Provider: gen.IdentityKind(i.Provider), Email: i.Email, CreatedAt: i.CreatedAt, LastUsedAt: i.LastUsedAt,
 		})
 	}
 	if page.Next != nil {

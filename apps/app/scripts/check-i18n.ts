@@ -33,7 +33,7 @@ const families: Family[] = [
   { prefix: 'share.level', values: contract.shareLevels },
   { prefix: 'share.state', values: contract.shareStates },
   { prefix: 'settings.linkError', values: contract.linkFailures, extra: ['unknown'] },
-  { prefix: 'settings.identityProvider', values: contract.identityProviders },
+  { prefix: 'settings.identityProvider', values: contract.identityKinds },
   { prefix: 'grants.connectError', values: contract.connectFailures, extra: ['unknown'] },
   { prefix: 'grants.provider', values: contract.grantProviders },
   { prefix: 'grants.status', values: contract.grantStatuses },

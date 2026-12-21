@@ -8,6 +8,12 @@ const { t } = useI18n()
 const route = useRoute()
 const signIn = useGoogleSignIn()
 const failure = useFailureText()
+const passkeys = usePasskeys()
+const localePath = useLocalePath()
+const passkeysSupported = ref(false)
+onMounted(() => {
+  passkeysSupported.value = passkeySupported()
+})
 
 useHead({ title: () => t('signIn.title') })
 
@@ -29,6 +35,21 @@ async function start() {
     busy.value = false
   }
 }
+
+async function startPasskey() {
+  busy.value = true
+  problem.value = null
+  try {
+    if ((await passkeys.signIn()) === 'signed-in') {
+      await navigateTo(localePath('/'))
+      return
+    }
+    // A canceled prompt changes nothing and shows nothing.
+  } catch (error) {
+    problem.value = failure(error)
+  }
+  busy.value = false
+}
 </script>
 
 <template>
@@ -45,6 +66,11 @@ async function start() {
     </UiAlert>
     <div>
       <UiButton :disabled="busy" @click="start">{{ t('signIn.button') }}</UiButton>
+    </div>
+    <div v-if="passkeysSupported">
+      <UiButton variant="outline" :disabled="busy" @click="startPasskey">{{
+        t('signIn.passkeyButton')
+      }}</UiButton>
     </div>
   </section>
 </template>

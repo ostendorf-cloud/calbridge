@@ -28,6 +28,9 @@ var (
 	ErrNotImplemented   = problem.ErrNotImplemented
 	ErrNotFound         = problem.ErrNotFound
 	ErrLastIdentity     = problem.ErrLastIdentity
+	ErrIdentityInUse    = problem.ErrIdentityInUse
+	ErrSigninFailed     = problem.ErrSigninFailed
+	ErrPasskeyInvalid   = problem.ErrPasskeyInvalid
 	ErrUnauthenticated  = problem.ErrUnauthenticated
 	ErrRateLimited      = problem.ErrRateLimited
 	ErrForbidden        = problem.ErrForbidden

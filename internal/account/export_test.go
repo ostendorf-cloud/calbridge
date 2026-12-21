@@ -57,7 +57,8 @@ func TestExport(t *testing.T) {
 	if len(got.Organizations) != 1 || got.Organizations[0].ID != w.A.Org || got.Organizations[0].Kind != "personal" || got.Organizations[0].Role != "owner" {
 		t.Errorf("organizations = %+v", got.Organizations)
 	}
-	if len(got.Identities) != 2 || got.Identities[0].Provider != "google" || got.Identities[0].Email != w.A.Email {
+	if len(got.Identities) != 3 || got.Identities[0].Provider != "google" || got.Identities[0].Email != w.A.Email ||
+		got.Identities[2].Provider != "passkey" || got.Identities[2].Email != "" {
 		t.Errorf("identities = %+v", got.Identities)
 	}
 	if strings.Contains(string(data), "sub-") || strings.Contains(string(data), "token") {

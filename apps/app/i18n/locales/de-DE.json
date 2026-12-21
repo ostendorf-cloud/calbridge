@@ -47,7 +47,8 @@
   "signIn": {
     "title": "Anmelden",
     "text": "Melde dich mit deinem Google-Konto an. Für ein neues Konto brauchst du eine Einladung.",
-    "button": "Mit Google anmelden"
+    "button": "Mit Google anmelden",
+    "passkeyButton": "Mit einem Passkey anmelden"
   },
   "signInError": {
     "invitation_invalid": "Diese Einladung funktioniert nicht. Sie ist vielleicht benutzt, zurückgezogen oder abgelaufen. Bitte um eine neue.",
@@ -171,7 +172,8 @@
     "signOutTitle": "Abmelden",
     "identityProvider": {
       "google": "Google",
-      "microsoft": "Microsoft"
+      "microsoft": "Microsoft",
+      "passkey": "Passkey"
     },
     "linkError": {
       "identity_in_use": "Diese Identität gehört schon zu einem anderen Konto.",
@@ -180,7 +182,17 @@
     },
     "activity": "Aktivität",
     "activityText": "Was mit deinen Freigaben und Anmeldearten passiert ist, das Neueste zuerst.",
-    "activityEmpty": "Noch keine Aktivität."
+    "activityEmpty": "Noch keine Aktivität.",
+    "passkeyDates": "Hinzugefügt am {added}, zuletzt benutzt {used}",
+    "addPasskey": "Passkey hinzufügen",
+    "passkeyAdded": "Der Passkey ist hinzugefügt.",
+    "passkeyHint": "Füge mindestens zwei Passkeys auf verschiedenen Geräten hinzu. Verlierst du den einzigen, kannst du dich damit nicht mehr anmelden.",
+    "removePasskey": "Entfernen",
+    "removePasskeyLabel": "Den Passkey vom {date} entfernen",
+    "removePasskeyTitle": "Diesen Passkey entfernen?",
+    "removePasskeyText": "Der Passkey vom {date} meldet dich nicht mehr an. Lösche ihn auch auf deinem Gerät.",
+    "removePasskeyConfirm": "Passkey entfernen",
+    "passkeyRemoved": "Der Passkey ist entfernt."
   },
   "errors": {
     "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
@@ -209,7 +221,10 @@
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "not_implemented": "Das gibt es noch nicht.",
       "internal": "Der Server ist ausgefallen. Versuche es später erneut.",
-      "unknown": "Etwas ist schiefgelaufen. Versuche es erneut."
+      "unknown": "Etwas ist schiefgelaufen. Versuche es erneut.",
+      "identity_in_use": "Dieser Passkey gehört schon zu einem anderen Konto.",
+      "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
+      "passkey_invalid": "Der Passkey konnte nicht hinzugefügt werden. Versuche es erneut."
     },
     "field": {
       "required": "Das ist erforderlich.",
@@ -414,7 +429,11 @@
         "you": "Du hast eine Anmeldeart entfernt.",
         "other": "Eine Anmeldeart wurde entfernt."
       },
-      "other": "Etwas anderes ist passiert."
+      "other": "Etwas anderes ist passiert.",
+      "identity_passkey_counter_rejected": {
+        "you": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil sein Zähler zurückgegangen ist. Der Passkey wurde möglicherweise kopiert.",
+        "other": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil sein Zähler zurückgegangen ist."
+      }
     }
   }
 }

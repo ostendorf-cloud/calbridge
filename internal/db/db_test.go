@@ -61,12 +61,12 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	}
 	want := []string{
 		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connections", "copies", "deleted_organizations", "identities", "invitations",
-		"organization_members", "organizations", "push_channels", "sessions", "shares", "signin_attempts",
+		"organization_members", "organizations", "passkey_ceremonies", "passkey_credentials", "push_channels", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=13") {
+	if !strings.Contains(logs.String(), "applied=14") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -109,8 +109,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 17 {
-		t.Errorf("tables after up again = %v, want 17", got)
+	if got := tables(t, url); len(got) != 19 {
+		t.Errorf("tables after up again = %v, want 19", got)
 	}
 }
 
@@ -306,7 +306,7 @@ func TestShareConstraints(t *testing.T) {
 		}
 	}
 
-	for _, action := range []string{"identity.added", "identity.removed"} {
+	for _, action := range []string{"identity.added", "identity.removed", "identity.passkey_counter_rejected"} {
 		if err := exec(t, conn, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at) VALUES ($1, $2, $3, 'identity', $4, $5)`, uuid.New(), orgs[0], action, uuid.New(), now); err != nil {
 			t.Errorf("an audit event with the action %q was refused: %v", action, err)
 		}

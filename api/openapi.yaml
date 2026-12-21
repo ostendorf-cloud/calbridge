@@ -23,13 +23,23 @@ info:
 
     ## Sign-in
 
-    A person signs in with Google or Microsoft. The browser opens
+    A person signs in with Google, with Microsoft or with a passkey. With a provider, the
+    browser opens
     `GET /v1/auth/google/start` or `GET /v1/auth/microsoft/start` and ends, after
     the sign-in at the provider, on the `callback` route of that provider. The
     server answers a session cookie, `__Host-calbridge_session`: `HttpOnly`,
     `Secure`, `SameSite=Lax`, `Path=/`. The cookie holds a random token. The
     server stores its hash only. A session ends after 30 days, or after 7 days
     without use, or at sign-out.
+
+    A signed-in person adds a passkey with `POST /v1/me/passkeys/registration` and
+    `POST /v1/me/passkeys/registration/finish`. Later the person signs in with it
+    through `POST /v1/auth/passkey/start` and `POST /v1/auth/passkey/finish`, without a
+    provider. A passkey never registers an account: it has no verified e-mail address,
+    so a person without an account, or with an unknown passkey, gets `401 signin_failed`.
+    Each ceremony is bound to the browser by the cookie `__Host-calbridge_passkey` and
+    lasts 5 minutes. Add at least two passkeys, on different devices, so losing one does
+    not lock you out.
 
     Every route needs a session, except the probes, the routes of the
     sign-in and the webhook of the push notifications, which say `security: []`. A request without a session gets `401
@@ -43,7 +53,8 @@ info:
     `GET /v1/auth/{provider}/link`, lists the identities with
     `GET /v1/me/identities` and removes one with
     `DELETE /v1/me/identities/{identity_id}`. The last identity of an account
-    cannot be removed: the answer is `409 last_identity`.
+    cannot be removed: the answer is `409 last_identity`. A passkey is an identity of
+    the provider `passkey`.
 
     The invitation link of the operator opens the web app at `<app>/invite#<token>`.
     The token is in the fragment, so no server log holds it. The app removes it from
@@ -377,6 +388,68 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/passkey/start:
+    post:
+      operationId: startPasskeySignIn
+      security: []
+      tags: [Auth]
+      summary: Start a sign-in with a passkey
+      description: |
+        Starts a sign-in with a discoverable passkey: the options carry no list of
+        credentials, so the device offers the passkeys it has for this site. It sets the
+        cookie `__Host-calbridge_passkey`, which binds the ceremony to this browser for 5
+        minutes. The body is empty.
+      responses:
+        "200":
+          description: The options for `navigator.credentials.get`.
+          headers:
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_passkey`.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyOptions" }
+        "429":
+          description: Too many requests.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/passkey/finish:
+    post:
+      operationId: finishPasskeySignIn
+      security: []
+      tags: [Auth]
+      summary: Finish a sign-in with a passkey
+      description: |
+        Checks the answer of the device and opens a session. A passkey sign-in never
+        creates an account and never redeems an invitation. Every failure gives the same
+        `401 signin_failed`, so the answer does not say whether the passkey is known: the
+        passkey is unknown, the signature is wrong, the ceremony is missing, used or
+        over, the account is disabled, or the counter of the passkey went back. A session
+        of the browser ends before the new one begins.
+      requestBody:
+        required: true
+        description: The credential, as `PublicKeyCredential.toJSON()` returns it.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyCredential" }
+      responses:
+        "204":
+          description: Signed in. The session cookie is set and the cookie of the ceremony is cleared.
+          headers:
+            Set-Cookie:
+              description: The session cookie and the cleared cookie of the ceremony.
+              schema: { type: string }
+        "401":
+          description: The sign-in failed (`signin_failed`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /v1/push/google:
     post:
       operationId: receiveGooglePush
@@ -503,7 +576,9 @@ paths:
       operationId: listIdentities
       tags: [Me]
       summary: The sign-in identities of the account
-      description: Returns the identities of the account, the oldest first. The subject at the provider is never returned.
+      description: |
+        Returns the identities of the account, the oldest first. The subject at the provider is never returned.
+        Add at least two passkeys, on different devices, so losing one does not lock you out.
       parameters:
         - name: limit
           in: query
@@ -557,6 +632,84 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
           description: It is the last identity of the account (`last_identity`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/me/passkeys/registration:
+    post:
+      operationId: startPasskeyRegistration
+      tags: [Me]
+      summary: Start adding a passkey
+      description: |
+        Starts the registration of a passkey for the account of the session. The options
+        ask for a resident key and for user verification, and exclude the passkeys the
+        account has. It sets the cookie `__Host-calbridge_passkey`, which binds the
+        ceremony to this browser for 5 minutes. The body is empty.
+
+        Add at least two passkeys, on different devices, so losing one does not lock you out.
+      responses:
+        "200":
+          description: The options for `navigator.credentials.create`.
+          headers:
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_passkey`.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PasskeyOptions" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/me/passkeys/registration/finish:
+    post:
+      operationId: finishPasskeyRegistration
+      tags: [Me]
+      summary: Finish adding a passkey
+      description: |
+        Checks the answer of the device and adds the passkey as an identity of the
+        account, with the audit entry `identity.added`. The ceremony is used up whatever
+        the outcome. The session must still be the one that started it. The identity has
+        an empty `email`.
+      requestBody:
+        required: true
+        description: The credential, as `PublicKeyCredential.toJSON()` returns it.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyCredential" }
+      responses:
+        "201":
+          description: The new identity.
+          headers:
+            Set-Cookie:
+              description: The cleared cookie of the ceremony.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Identity" }
+        "400":
+          description: The answer is not valid, or the ceremony is missing, over, used or not this session's (`passkey_invalid`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The passkey belongs to an account already (`identity_in_use`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1303,8 +1456,8 @@ components:
           type: string
           description: |
             What happened. The known values are `share.offered`, `share.accepted`,
-            `share.level_changed`, `share.ended`, `share.expired`, `identity.added` and
-            `identity.removed`. Later versions may add values, so a client shows any other
+            `share.level_changed`, `share.ended`, `share.expired`, `identity.added`,
+            `identity.removed` and `identity.passkey_counter_rejected`. Later versions may add values, so a client shows any other
             value in a generic way.
           example: share.offered
         subject_type: { type: string, description: "What the entry is about, for example `share` or `identity`.", example: share }
@@ -1583,13 +1736,18 @@ components:
     IdentityProvider:
       type: string
       enum: [google, microsoft]
+    IdentityKind:
+      type: string
+      description: The kind of a sign-in identity. A client shows any other value in a generic way.
+      enum: [google, microsoft, passkey]
+      example: google
     Identity:
       type: object
       required: [id, provider, email, created_at, last_used_at]
       properties:
         id: { type: string, format: uuid }
-        provider: { type: string, example: google }
-        email: { type: string, description: The address the provider reported at the last sign-in., example: anna@example.org }
+        provider: { $ref: "#/components/schemas/IdentityKind" }
+        email: { type: string, description: The address the provider reported at the last sign-in. Empty for the provider `passkey`., example: anna@example.org }
         created_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
     IdentityList:
@@ -1600,6 +1758,19 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Identity" }
         next_cursor: { type: string, nullable: true }
+    PasskeyOptions:
+      type: object
+      description: The options for the browser, as the WebAuthn library writes them. A client hands `publicKey` to `PublicKeyCredential.parseCreationOptionsFromJSON` or `parseRequestOptionsFromJSON`.
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: object
+          description: The JSON form of the public key options.
+          additionalProperties: true
+    PasskeyCredential:
+      type: object
+      description: The JSON form of a public key credential, as `PublicKeyCredential.toJSON()` returns it. The server reads the fields the WebAuthn specification names.
+      additionalProperties: true
     LinkError:
       type: string
       description: |
@@ -1623,7 +1794,8 @@ components:
           the known way and links it there.
         - `not_registered`: the identity is unknown and there is no invitation.
         - `signin_failed`: the provider refused, the sign-in is over or does not match
-          this browser, the address is not verified, or the account is disabled.
+          this browser, the address is not verified, or the account is disabled. A sign-in
+          with a passkey fails with this code too, as the `code` of `401`.
       enum:
         - invitation_invalid
         - invitation_email_mismatch
@@ -1662,6 +1834,9 @@ components:
         - forbidden
         - not_found
         - last_identity
+        - identity_in_use
+        - signin_failed
+        - passkey_invalid
         - validation_failed
         - conflict
         - invalid_state

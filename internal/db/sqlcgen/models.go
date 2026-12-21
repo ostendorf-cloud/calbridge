@@ -152,6 +152,29 @@ type OrganizationMember struct {
 	CreatedAt      time.Time
 }
 
+type PasskeyCeremony struct {
+	ID          uuid.UUID
+	BrowserHash []byte
+	Kind        string
+	AccountID   *uuid.UUID
+	SessionData []byte
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
+type PasskeyCredential struct {
+	IdentityID      uuid.UUID
+	PublicKey       []byte
+	SignCount       int64
+	Transports      []string
+	Aaguid          []byte
+	BackupEligible  bool
+	BackupState     bool
+	AttestationType string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type PushChannel struct {
 	ID                 uuid.UUID
 	OrganizationID     uuid.UUID

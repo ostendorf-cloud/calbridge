@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,5 +152,20 @@ func TestPushPartsFollowTheSetting(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, want)
 			}
 		})
+	}
+}
+
+func TestPasskeysNeedAValidRelyingParty(t *testing.T) {
+	t.Parallel()
+
+	base := config.Config{AppURL: "https://app.example.com:8443", AllowedOrigins: []string{"https://app.example.com"}, AllowedHosts: []string{"api.example.com"}}
+	if _, err := app.New(app.Options{Config: base, Pool: lazyPool(t)}); err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	bad := base
+	bad.AllowedOrigins = []string{"app.example.com"}
+	_, err := app.New(app.Options{Config: bad, Pool: lazyPool(t)})
+	if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_ALLOWED_ORIGINS") {
+		t.Errorf("New = %v, want an error that names the setting", err)
 	}
 }

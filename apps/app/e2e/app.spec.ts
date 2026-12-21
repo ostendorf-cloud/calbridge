@@ -67,6 +67,46 @@ test('an invitation makes an account, sign out ends the session', async ({ page 
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
 })
 
+test('a person adds a passkey, signs out and signs in with it', async ({ page }) => {
+  // The virtual authenticator of Chromium is a platform key with a resident key that verifies the user.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })
+  const email = uniqueEmail('passkey')
+  await signUp(page, createInvitation(email), email)
+
+  await page.goto('/en-US/settings')
+  const methods = page.getByRole('region', { name: 'Sign-in methods' })
+  await expect(methods.getByRole('listitem')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add a passkey' }).click()
+  await expect(page.getByText('The passkey is added.')).toBeVisible()
+  await expect(methods.getByRole('listitem')).toHaveCount(2)
+  await expect(methods.getByText('Add at least two passkeys')).toBeVisible()
+  await expectAccessible(page)
+
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+
+  // The passkey is a sign-in method like the others: it can be removed while another one is left.
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: /^Remove the passkey added on/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove passkey' }).click()
+  await expect(page.getByText('The passkey is removed.')).toBeVisible()
+  await expect(methods.getByRole('listitem')).toHaveCount(1)
+})
+
 test('an invitation link without a token says so', async ({ page }) => {
   await page.goto('/en-US/invite')
   await expect(page.getByRole('alert')).toContainText('invitation does not work')
