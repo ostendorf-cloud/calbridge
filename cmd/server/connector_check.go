@@ -17,6 +17,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/google"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 )
 
@@ -28,24 +29,26 @@ type checkProvider interface {
 	connector.Reader
 }
 
-// runConnectorCheck is the operator command `connector-check microsoft`. It signs in
+// runConnectorCheck is the operator command `connector-check microsoft|google`. It signs in
 // once in the browser, reads the calendars and two passes of one calendar, and prints
 // IDs and counts, never event content. Nothing is stored.
 func runConnectorCheck(ctx context.Context, stdout io.Writer, args []string) error {
-	if len(args) == 0 || args[0] != "microsoft" {
-		return usageError("connector-check needs a provider: microsoft")
+	if len(args) == 0 || (args[0] != "microsoft" && args[0] != "google") {
+		return usageError("connector-check needs a provider: microsoft or google")
 	}
-	fs := flag.NewFlagSet("connector-check microsoft", flag.ContinueOnError)
+	name := args[0]
+	fs := flag.NewFlagSet("connector-check "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	port := fs.Int("port", 8765, "port of the loopback redirect")
 	calendar := fs.String("calendar", "", "calendar ID, by default the default calendar of the account")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
-		return usageError("connector-check microsoft takes --port and --calendar")
+		return usageError("connector-check " + name + " takes --port and --calendar")
 	}
 	if *port < 1 || *port > 65535 {
 		return usageError("--port must be between 1 and 65535")
 	}
-	cfg, err := config.LoadMicrosoft(os.LookupEnv)
+	redirect := fmt.Sprintf("http://localhost:%d/callback", *port)
+	provider, err := newCheckProvider(name, redirect)
 	if err != nil {
 		return usageError(err.Error())
 	}
@@ -55,8 +58,24 @@ func runConnectorCheck(ctx context.Context, stdout io.Writer, args []string) err
 		return fmt.Errorf("listen on the loopback address: %w", err)
 	}
 	defer func() { _ = ln.Close() }()
-	redirect := fmt.Sprintf("http://localhost:%d/callback", *port)
-	return checkConnector(ctx, stdout, microsoft.New(cfg, redirect), ln, *calendar, time.Now)
+	return checkConnector(ctx, stdout, provider, ln, *calendar, time.Now)
+}
+
+// newCheckProvider builds the provider from its settings. The settings are required: the
+// command checks a connector, so one that is off is an error.
+func newCheckProvider(name, redirect string) (checkProvider, error) {
+	if name == "google" {
+		cfg, err := config.LoadGoogleCalendar(os.LookupEnv)
+		if err != nil {
+			return nil, err
+		}
+		return google.New(cfg, redirect), nil
+	}
+	cfg, err := config.LoadMicrosoft(os.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	return microsoft.New(cfg, redirect), nil
 }
 
 // checkConnector runs the sign-in on the listener and the reads that follow.

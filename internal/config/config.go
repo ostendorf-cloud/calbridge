@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 )
 
 // MaxDrainDelay is the longest drain delay the server accepts.
@@ -24,6 +26,13 @@ const MaxDrainDelay = 60 * time.Second
 
 // MaxDatabaseWait is the longest time to wait for the database the server accepts.
 const MaxDatabaseWait = 10 * time.Minute
+
+// Bounds of the sync interval.
+const (
+	MinSyncInterval     = time.Minute
+	MaxSyncInterval     = 24 * time.Hour
+	DefaultSyncInterval = 5 * time.Minute
+)
 
 // Prefix is the prefix of every environment variable of the server.
 const Prefix = "CALBRIDGE_"
@@ -85,6 +94,14 @@ type Config struct {
 	// Google holds the settings of the sign-in with Google. The zero value means the
 	// sign-in is off.
 	Google Google
+	// GoogleCalendar holds the settings of the Google calendar connector. The zero value means
+	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
+	// only signs in needs no encryption keys.
+	GoogleCalendar GoogleCalendar
+	// Encryption holds the keys that seal credentials and sync tokens.
+	Encryption Encryption
+	// SyncInterval is how often the poller reads every tracked calendar.
+	SyncInterval time.Duration
 }
 
 // Bounds of the share settings.
@@ -144,6 +161,36 @@ type Google struct {
 // Enabled reports whether the sign-in with Google is configured.
 func (g Google) Enabled() bool { return g.ClientID != "" }
 
+// GoogleCalendar holds the settings of the Google calendar connector. The redirect address is
+// APIURL plus /v1/connect/google/callback.
+type GoogleCalendar struct {
+	ClientID     string
+	ClientSecret Secret
+}
+
+// Enabled reports whether the connector is configured.
+func (g GoogleCalendar) Enabled() bool { return g.ClientID != "" }
+
+// Keys are encryption keys by ID. They never show themselves in a log line or a printed value.
+type Keys map[string][]byte
+
+// String hides the keys.
+func (Keys) String() string { return "[redacted]" }
+
+// GoString hides the keys.
+func (Keys) GoString() string { return "[redacted]" }
+
+// LogValue hides the keys in a structured log line.
+func (Keys) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
+// Encryption holds the keys of the keyring and the ID of the key that seals new data.
+type Encryption struct {
+	// KeyID names the current key.
+	KeyID string
+	// Keys are the keys by ID. An old key stays until no row names it.
+	Keys Keys
+}
+
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
 
@@ -195,6 +242,9 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.Microsoft = r.microsoft()
 	cfg.Google = r.google()
+	cfg.GoogleCalendar = r.googleCalendar()
+	cfg.Encryption = r.encryption()
+	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
 
 	drain, err := time.ParseDuration(r.value("SHUTDOWN_DRAIN_DELAY", "0s"))
 	if err != nil || drain < 0 || drain > MaxDrainDelay {
@@ -253,6 +303,21 @@ func LoadMicrosoft(lookup Lookup) (Microsoft, error) {
 	return m, nil
 }
 
+// LoadGoogleCalendar reads the settings of the Google calendar connector alone, for commands
+// that need no database. Unlike Load it fails when the connector is not configured.
+func LoadGoogleCalendar(lookup Lookup) (GoogleCalendar, error) {
+	r := reader{lookup: lookup}
+	g := r.googleCalendar()
+	if !g.Enabled() && len(r.errs) == 0 {
+		r.fail("GOOGLE_CALENDAR_CLIENT_ID", errors.New("is required"))
+		r.fail("GOOGLE_CALENDAR_CLIENT_SECRET", errors.New("is required"))
+	}
+	if err := errors.Join(r.errs...); err != nil {
+		return GoogleCalendar{}, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return g, nil
+}
+
 // ValidateMigrate checks the setting only `migrate` needs: the URL of the owner of the tables.
 func (c Config) ValidateMigrate() error {
 	if c.MigrationDatabaseURL.Reveal() == "" {
@@ -278,6 +343,20 @@ func (c Config) ValidateServe() error {
 			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Google is on", Prefix))
 		}
 	}
+	// A connector stores credentials, so it needs keys. Keys that are set have to be usable even
+	// when no connector is on, so a wrong ID shows at the start and not with the first grant.
+	if c.GoogleCalendar.Enabled() || c.Microsoft.Enabled() || len(c.Encryption.Keys) > 0 || c.Encryption.KeyID != "" {
+		switch {
+		case len(c.Encryption.Keys) == 0:
+			errs = append(errs, fmt.Errorf("%sENCRYPTION_KEYS: is required when a calendar connector is configured", Prefix))
+		case c.Encryption.KeyID == "":
+			errs = append(errs, fmt.Errorf("%sENCRYPTION_KEY_ID: is required when a calendar connector is configured", Prefix))
+		default:
+			if _, ok := c.Encryption.Keys[c.Encryption.KeyID]; !ok {
+				errs = append(errs, fmt.Errorf("%sENCRYPTION_KEY_ID: is not an ID in %sENCRYPTION_KEYS", Prefix, Prefix))
+			}
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -294,6 +373,47 @@ func (r *reader) google() Google {
 		r.fail("GOOGLE_CLIENT_ID", errors.New("and GOOGLE_CLIENT_SECRET must be set together"))
 	}
 	return g
+}
+
+// googleCalendar reads the two settings of the connector. They are optional together.
+func (r *reader) googleCalendar() GoogleCalendar {
+	g := GoogleCalendar{
+		ClientID:     r.value("GOOGLE_CALENDAR_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("GOOGLE_CALENDAR_CLIENT_SECRET")),
+	}
+	if (g.ClientID == "") != (g.ClientSecret == "") {
+		r.fail("GOOGLE_CALENDAR_CLIENT_ID", errors.New("and GOOGLE_CALENDAR_CLIENT_SECRET must be set together"))
+	}
+	return g
+}
+
+// encryption reads the keys and the current key ID. Whether they are needed is a question of
+// ValidateServe. The error of the parser names the entry and never a key.
+func (r *reader) encryption() Encryption {
+	e := Encryption{KeyID: r.value("ENCRYPTION_KEY_ID", "")}
+	keys, err := secretbox.ParseKeys(r.secret("ENCRYPTION_KEYS"))
+	if err != nil {
+		r.fail("ENCRYPTION_KEYS", err)
+		return e
+	}
+	if len(keys) > 0 {
+		e.Keys = Keys(keys)
+	}
+	return e
+}
+
+// syncInterval reads a duration between MinSyncInterval and MaxSyncInterval.
+func (r *reader) syncInterval(name string, fallback time.Duration) time.Duration {
+	text := r.value(name, "")
+	if text == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(text)
+	if err != nil || d < MinSyncInterval || d > MaxSyncInterval {
+		r.fail(name, fmt.Errorf("must be a duration like 5m between %s and %s", MinSyncInterval, MaxSyncInterval))
+		return fallback
+	}
+	return d
 }
 
 // microsoft reads the three settings of the connector. They are optional together.

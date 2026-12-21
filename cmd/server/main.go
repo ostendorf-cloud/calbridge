@@ -36,8 +36,8 @@ commands:
   invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
   invite list
   invite revoke ID
-  connector-check microsoft [--port N] [--calendar ID]
-                                          sign in once and read a calendar, for the check against a real tenant
+  connector-check microsoft|google [--port N] [--calendar ID]
+                                          sign in once and read a calendar, for the check against a real account
   healthcheck                             call /healthz of the running server
   version`
 
@@ -158,6 +158,23 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	if err != nil {
 		return err
 	}
+
+	// The poller stops with the server, and the pool closes only after it has returned.
+	pollCtx, stopPoller := context.WithCancel(ctx)
+	pollDone := make(chan struct{})
+	defer func() {
+		stopPoller()
+		<-pollDone
+	}()
+	go func() {
+		defer close(pollDone)
+		if server.Poller == nil {
+			return
+		}
+		if err := server.Poller.Run(pollCtx); err != nil {
+			logger.ErrorContext(pollCtx, "poller stopped", "error", err)
+		}
+	}()
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, server.Handler))
 	if err != nil {

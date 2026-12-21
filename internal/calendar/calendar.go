@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package calendar stores the connected provider accounts (grants), their calendars and the
+// sync state of decision 0001. A credential and a sync token are sealed with the keyring
+// before they reach the database, with the organization, the row and the purpose as
+// associated data, so a ciphertext does not open in another row.
+//
+// No function hands a decrypted credential to a caller except through Work, the view of one
+// claimed grant that the poller gets inside a transaction. Nothing here stores event content.
+package calendar
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
+	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+)
+
+// The states of a grant.
+const (
+	StatusOK             = "ok"
+	StatusNeedsAttention = "needs_attention"
+)
+
+// ReasonCredentialUnreadable is the status reason of a grant whose credential does not open:
+// its key is gone or the row was changed. The other reasons are the codes of the connector.
+const ReasonCredentialUnreadable = "credential_unreadable" //nolint:gosec // A status code, not a credential.
+
+// The errors of the store.
+var (
+	// ErrNotFound is the answer for a grant that does not exist for the organization.
+	ErrNotFound = errors.New("calendar: not found")
+	// ErrCredentialUnreadable means the credential of a grant does not open.
+	ErrCredentialUnreadable = errors.New("calendar: the credential cannot be read")
+)
+
+// Store is the database side of the connected accounts.
+type Store struct {
+	Pool *pgxpool.Pool
+	Keys *secretbox.Keyring
+	// Now is the clock. The default is time.Now.
+	Now func() time.Time
+}
+
+func (s *Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// credentialDoc is what is sealed for a grant. It is built here only: config.Secret marshals as
+// [redacted], so the tokens are plain strings in this one place.
+type credentialDoc struct {
+	AccessToken  string    `json:"access_token"`
+	RefreshToken string    `json:"refresh_token"`
+	Expiry       time.Time `json:"expiry"`
+	Scopes       []string  `json:"scopes"`
+}
+
+// cursorDoc is what is sealed for a calendar: the whole cursor, so a window that rolled is seen
+// after a restart.
+type cursorDoc struct {
+	WindowStart time.Time `json:"window_start"`
+	WindowEnd   time.Time `json:"window_end"`
+	Token       string    `json:"token"`
+}
+
+func (s *Store) sealCredential(org, grant uuid.UUID, cred connector.Credential) (ciphertext, nonce []byte, keyID string, err error) {
+	doc, err := json.Marshal(credentialDoc{
+		AccessToken:  cred.AccessToken.Reveal(),
+		RefreshToken: cred.RefreshToken.Reveal(),
+		Expiry:       cred.Expiry.UTC(),
+		Scopes:       scopesOrEmpty(cred.Scopes),
+	})
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("encode the credential: %w", err)
+	}
+	ciphertext, nonce, keyID = s.Keys.Seal(doc, secretbox.AAD(org, grant, secretbox.PurposeCredential))
+	return ciphertext, nonce, keyID, nil
+}
+
+func (s *Store) openCredential(row sqlcgen.CalendarGrant) (connector.Credential, error) {
+	doc, err := s.Keys.Open(row.CredentialCiphertext, row.CredentialNonce, row.CredentialKeyID,
+		secretbox.AAD(row.OrganizationID, row.ID, secretbox.PurposeCredential))
+	if err != nil {
+		return connector.Credential{}, ErrCredentialUnreadable
+	}
+	var c credentialDoc
+	if json.Unmarshal(doc, &c) != nil {
+		return connector.Credential{}, ErrCredentialUnreadable
+	}
+	return connector.Credential{
+		AccessToken:  config.Secret(c.AccessToken),
+		RefreshToken: config.Secret(c.RefreshToken),
+		Expiry:       c.Expiry,
+		Scopes:       c.Scopes,
+	}, nil
+}
+
+func (s *Store) sealCursor(org, calendar uuid.UUID, c connector.Cursor) (ciphertext, nonce []byte, keyID string, err error) {
+	doc, err := json.Marshal(cursorDoc{WindowStart: c.Window.Start.UTC(), WindowEnd: c.Window.End.UTC(), Token: c.Token})
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("encode the cursor: %w", err)
+	}
+	ciphertext, nonce, keyID = s.Keys.Seal(doc, secretbox.AAD(org, calendar, secretbox.PurposeSyncToken))
+	return ciphertext, nonce, keyID, nil
+}
+
+// openCursor returns nil when there is no token or it does not open. The calendar then gets a
+// full pass, which makes a new one.
+func (s *Store) openCursor(org, calendar uuid.UUID, ciphertext, nonce []byte, keyID *string) *connector.Cursor {
+	if len(ciphertext) == 0 || keyID == nil {
+		return nil
+	}
+	doc, err := s.Keys.Open(ciphertext, nonce, *keyID, secretbox.AAD(org, calendar, secretbox.PurposeSyncToken))
+	if err != nil {
+		return nil
+	}
+	var c cursorDoc
+	if json.Unmarshal(doc, &c) != nil || c.Token == "" {
+		return nil
+	}
+	return &connector.Cursor{Window: connector.Window{Start: c.WindowStart, End: c.WindowEnd}, Token: c.Token}
+}
+
+func scopesOrEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// CreateGrant stores a connected provider account for an organization, with its credential
+// sealed. The later connect flow calls it. A known account of the organization gets the new
+// credential and is ok again: that is how a person who has to reauthorize connects again.
+func (s *Store) CreateGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential) (uuid.UUID, error) {
+	if acc.ID == "" {
+		return uuid.Nil, errors.New("calendar: the account has no ID")
+	}
+	var id uuid.UUID
+	var err error
+	// Two connects of one account at once: the loser sees the unique violation and goes the
+	// update way.
+	for range 2 {
+		id, err = s.createGrant(ctx, org, account, provider, acc, cred)
+		if !db.IsUniqueViolation(err, "calendar_grants_account_key") {
+			break
+		}
+	}
+	return id, err
+}
+
+func (s *Store) createGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		now := s.now()
+		by := &account
+		existing, err := q.FindGrantByAccount(ctx, sqlcgen.FindGrantByAccountParams{
+			OrganizationID: org, Provider: provider, ProviderAccountID: acc.ID,
+		})
+		known := err == nil
+		if err != nil && !db.IsNoRows(err) {
+			return fmt.Errorf("look for the grant: %w", err)
+		}
+		if known {
+			id = existing
+		} else if id, err = uuid.NewV7(); err != nil {
+			return fmt.Errorf("make a grant ID: %w", err)
+		}
+		ciphertext, nonce, keyID, err := s.sealCredential(org, id, cred)
+		if err != nil {
+			return err
+		}
+		if known {
+			if err := q.ReconnectGrant(ctx, sqlcgen.ReconnectGrantParams{
+				ID: id, OrganizationID: org, ConnectedByAccountID: by, ProviderEmail: acc.Email,
+				Scopes: scopesOrEmpty(cred.Scopes), CredentialCiphertext: ciphertext, CredentialNonce: nonce,
+				CredentialKeyID: keyID, Now: now,
+			}); err != nil {
+				return fmt.Errorf("update the grant: %w", err)
+			}
+			return nil
+		}
+		if err := q.InsertGrant(ctx, sqlcgen.InsertGrantParams{
+			ID: id, OrganizationID: org, ConnectedByAccountID: by, Provider: provider,
+			ProviderAccountID: acc.ID, ProviderEmail: acc.Email, Scopes: scopesOrEmpty(cred.Scopes),
+			CredentialCiphertext: ciphertext, CredentialNonce: nonce, CredentialKeyID: keyID, Now: now,
+		}); err != nil {
+			return fmt.Errorf("insert the grant: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// Grant is a grant without its secrets.
+type Grant struct {
+	ID                uuid.UUID
+	OrganizationID    uuid.UUID
+	Provider          string
+	ProviderAccountID string
+	Email             string
+	Scopes            []string
+	Status            string
+	// StatusReason is a code, empty when the grant is ok.
+	StatusReason string
+	// CredentialKeyID names the key that sealed the credential.
+	CredentialKeyID string
+}
+
+func grantOf(row sqlcgen.CalendarGrant) Grant {
+	g := Grant{
+		ID: row.ID, OrganizationID: row.OrganizationID, Provider: row.Provider,
+		ProviderAccountID: row.ProviderAccountID, Email: row.ProviderEmail, Scopes: row.Scopes,
+		Status: row.Status, CredentialKeyID: row.CredentialKeyID,
+	}
+	if row.StatusReason != nil {
+		g.StatusReason = *row.StatusReason
+	}
+	return g
+}
+
+// GetGrant returns a grant of the organization. A grant of another organization is ErrNotFound.
+func (s *Store) GetGrant(ctx context.Context, org, id uuid.UUID) (Grant, error) {
+	var row sqlcgen.CalendarGrant
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		var err error
+		row, err = q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: id, OrganizationID: org})
+		return err
+	})
+	if db.IsNoRows(err) {
+		return Grant{}, ErrNotFound
+	}
+	if err != nil {
+		return Grant{}, fmt.Errorf("read the grant: %w", err)
+	}
+	return grantOf(row), nil
+}
+
+// ClaimOptions say which grant is next.
+type ClaimOptions struct {
+	// Providers are the providers that are on. A grant of another provider is not claimed.
+	Providers []string
+	// Skip are grants this round has handled already.
+	Skip []uuid.UUID
+	// DueBefore: a tracked calendar read before this time is due.
+	DueBefore time.Time
+}
+
+// Claim locks the next due grant and calls fn with it inside one transaction. Another replica
+// skips a locked grant, so no grant is passed twice at once. The transaction commits when fn
+// returns nil and rolls back otherwise. It returns the ID of the grant, and false when no grant
+// is due.
+func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx context.Context, w *Work) error) (uuid.UUID, bool, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, false, fmt.Errorf("begin transaction: %w", err)
+	}
+	rollback := func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
+	q := sqlcgen.New(tx)
+	skip := append([]uuid.UUID{}, opts.Skip...)
+	for {
+		row, err := q.ClaimDueGrant(ctx, sqlcgen.ClaimDueGrantParams{
+			Providers: opts.Providers, Skip: skip, DueBefore: opts.DueBefore,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			rollback()
+			return uuid.Nil, false, nil
+		}
+		if err != nil {
+			rollback()
+			return uuid.Nil, false, fmt.Errorf("claim a grant: %w", err)
+		}
+		// From here on the policies bind every statement to the organization of the grant.
+		if err := db.SetOrganization(ctx, tx, row.OrganizationID); err != nil {
+			rollback()
+			return row.ID, false, err
+		}
+		// Another replica may have read the grant between the claim and the lock.
+		due, err := q.GrantIsDue(ctx, sqlcgen.GrantIsDueParams{
+			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore,
+		})
+		if err != nil {
+			rollback()
+			return row.ID, false, fmt.Errorf("check the grant: %w", err)
+		}
+		if !due {
+			skip = append(skip, row.ID)
+			continue
+		}
+		if err := fn(ctx, &Work{store: s, q: q, row: row}); err != nil {
+			rollback()
+			return row.ID, true, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return row.ID, true, fmt.Errorf("commit transaction: %w", err)
+		}
+		return row.ID, true, nil
+	}
+}
+
+// Work is one claimed grant inside its transaction. It is the only way to read a credential.
+type Work struct {
+	store *Store
+	q     *sqlcgen.Queries
+	row   sqlcgen.CalendarGrant
+}
+
+// Grant returns the grant without its secrets.
+func (w *Work) Grant() Grant { return grantOf(w.row) }
+
+// Credential opens the credential. It returns ErrCredentialUnreadable when it does not open.
+func (w *Work) Credential() (connector.Credential, error) { return w.store.openCredential(w.row) }
+
+// KeyIsCurrent reports whether the credential is sealed with the current key.
+func (w *Work) KeyIsCurrent() bool { return w.row.CredentialKeyID == w.store.Keys.Current() }
+
+// SaveCredential seals the credential with the current key and stores it.
+func (w *Work) SaveCredential(ctx context.Context, cred connector.Credential) error {
+	ciphertext, nonce, keyID, err := w.store.sealCredential(w.row.OrganizationID, w.row.ID, cred)
+	if err != nil {
+		return err
+	}
+	if cred.Scopes == nil {
+		cred.Scopes = w.row.Scopes
+	}
+	now := w.store.now()
+	if err := w.q.UpdateGrantCredential(ctx, sqlcgen.UpdateGrantCredentialParams{
+		ID: w.row.ID, OrganizationID: w.row.OrganizationID, CredentialCiphertext: ciphertext,
+		CredentialNonce: nonce, CredentialKeyID: keyID, Scopes: scopesOrEmpty(cred.Scopes), Now: now,
+	}); err != nil {
+		return fmt.Errorf("store the credential: %w", err)
+	}
+	w.row.CredentialCiphertext, w.row.CredentialNonce, w.row.CredentialKeyID = ciphertext, nonce, keyID
+	return nil
+}
+
+// NeedsAttention sets the grant to needs_attention with a reason code. The poller skips it
+// until the person connects again.
+func (w *Work) NeedsAttention(ctx context.Context, reason string) error {
+	if err := w.q.SetGrantStatus(ctx, sqlcgen.SetGrantStatusParams{
+		ID: w.row.ID, OrganizationID: w.row.OrganizationID, Status: StatusNeedsAttention,
+		StatusReason: &reason, Now: w.store.now(),
+	}); err != nil {
+		return fmt.Errorf("set the status of the grant: %w", err)
+	}
+	w.row.Status, w.row.StatusReason = StatusNeedsAttention, &reason
+	return nil
+}
+
+// SyncCalendars stores the calendar list of the provider. The first calendar of the list, the
+// default one, is tracked when it is new. Any other new calendar is not. A known calendar keeps
+// its tracked flag and takes the name, the color and the role. A calendar that left the list
+// stays.
+func (w *Work) SyncCalendars(ctx context.Context, calendars []connector.Calendar) error {
+	now := w.store.now()
+	for i, c := range calendars {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("make a calendar ID: %w", err)
+		}
+		if err := w.q.UpsertCalendar(ctx, sqlcgen.UpsertCalendarParams{
+			ID: id, OrganizationID: w.row.OrganizationID, GrantID: w.row.ID, ProviderCalendarID: c.ID,
+			DisplayName: c.Name, Color: c.Color, AccessRole: string(c.Role), Tracked: i == 0, Now: now,
+		}); err != nil {
+			return fmt.Errorf("store a calendar: %w", err)
+		}
+	}
+	return nil
+}
+
+// Tracked is a calendar the poller reads.
+type Tracked struct {
+	ID                 uuid.UUID
+	ProviderCalendarID string
+	// Cursor is nil for a first pass, and when the stored token does not open.
+	Cursor *connector.Cursor
+}
+
+// TrackedCalendars returns the tracked calendars of the grant with their cursors.
+func (w *Work) TrackedCalendars(ctx context.Context) ([]Tracked, error) {
+	rows, err := w.q.ListTrackedCalendars(ctx, sqlcgen.ListTrackedCalendarsParams{
+		GrantID: w.row.ID, OrganizationID: w.row.OrganizationID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the tracked calendars: %w", err)
+	}
+	out := make([]Tracked, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Tracked{
+			ID: r.ID, ProviderCalendarID: r.ProviderCalendarID,
+			Cursor: w.store.openCursor(w.row.OrganizationID, r.ID, r.SyncTokenCiphertext, r.SyncTokenNonce, r.SyncTokenKeyID),
+		})
+	}
+	return out, nil
+}
+
+// SaveSync records a pass that worked: the new cursor sealed with the current key, the time,
+// no error. eventsInWindow is set after a full pass and nil after an incremental one.
+func (w *Work) SaveSync(ctx context.Context, calendarID uuid.UUID, cursor connector.Cursor, eventsInWindow *int) error {
+	ciphertext, nonce, keyID, err := w.store.sealCursor(w.row.OrganizationID, calendarID, cursor)
+	if err != nil {
+		return err
+	}
+	var count *int32
+	if eventsInWindow != nil {
+		n := int32(min(*eventsInWindow, 1<<31-1)) //nolint:gosec // Bounded on the line above.
+		count = &n
+	}
+	if err := w.q.SaveSyncSuccess(ctx, sqlcgen.SaveSyncSuccessParams{
+		CalendarID: calendarID, OrganizationID: w.row.OrganizationID, SyncTokenCiphertext: ciphertext,
+		SyncTokenNonce: nonce, SyncTokenKeyID: &keyID, Now: w.store.now(), EventsInWindow: count,
+	}); err != nil {
+		return fmt.Errorf("store the sync state: %w", err)
+	}
+	return nil
+}
+
+// SaveSyncError records the code of a failed pass. The token and the last good time stay.
+func (w *Work) SaveSyncError(ctx context.Context, calendarID uuid.UUID, code connector.Code) error {
+	c := string(code)
+	if err := w.q.SaveSyncError(ctx, sqlcgen.SaveSyncErrorParams{
+		CalendarID: calendarID, OrganizationID: w.row.OrganizationID, LastErrorCode: &c,
+	}); err != nil {
+		return fmt.Errorf("store the sync error: %w", err)
+	}
+	return nil
+}

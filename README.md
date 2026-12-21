@@ -31,7 +31,11 @@ Base only, with the two public sites. This version holds:
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
 - the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 
-Not there yet: Microsoft push notifications, writing events, the pages of the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+- the Google calendar connector, which reads with the read-only scope: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
+- the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
+- the poller in `serve`, which reads every tracked calendar on an interval (`CALBRIDGE_SYNC_INTERVAL`, 5 minutes by default) and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
+
+Not there yet: the connect endpoints that create a grant from a browser, push notifications, writing events and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -93,6 +97,47 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are `invitation_invalid`, `invitation_email_mismatch`, `email_in_use`, `not_registered` and `signin_failed`.
 
 An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
+
+### Register the Google calendar app and check the connector
+
+1. In the Google Cloud console, create a project and enable the Google Calendar API.
+2. Set up the OAuth consent screen. Add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar.readonly`. calbridge asks for nothing else and never writes to a calendar.
+3. Create an OAuth client of the type "Web application". It can be the client of the sign-in or another one, but the settings are separate, so a server that only signs in needs no encryption keys. Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
+4. Set `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID` and `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`. A connector also needs the encryption keys below.
+5. Run the check. It prints an address, you sign in, and it prints the account, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
+
+```sh
+go run ./cmd/server connector-check google --calendar <id>
+```
+
+`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the primary calendar.
+
+While the app has the publishing status **Testing**, Google expires every refresh token after 7 days. The poller then finds the grant dead, sets it to `needs_attention` with the reason `reauthorize` and skips it until the person connects again. An app in production status does not have this limit. A token that the person revoked ends the same way.
+
+### Encryption keys
+
+A connector stores the credentials of connected accounts, and the poller stores a sync token for each calendar. Both are encrypted with AES-256-GCM. The associated data is the organization, the row and the purpose, so a ciphertext does not open in another row. The keys come from two settings:
+
+```sh
+CALBRIDGE_ENCRYPTION_KEYS=2026-12:$(openssl rand -base64 32)
+CALBRIDGE_ENCRYPTION_KEY_ID=2026-12
+```
+
+`CALBRIDGE_ENCRYPTION_KEYS` holds pairs `id:key` separated by commas, and `CALBRIDGE_ENCRYPTION_KEYS_FILE` reads them from a file. A key is 32 bytes in standard base64. `CALBRIDGE_ENCRYPTION_KEY_ID` names the key that seals new data. The server does not start with a connector and without them.
+
+To rotate a key:
+
+1. Create a new key and add it to `CALBRIDGE_ENCRYPTION_KEYS`. Keep the old one.
+2. Set `CALBRIDGE_ENCRYPTION_KEY_ID` to the new ID and restart the server.
+3. Wait for the poller. It seals each sync token again with every pass and moves a credential to the current key.
+4. Check that the old key seals nothing, and then remove it. Run the query as the owner of the tables (the migration role): the role of the API sees one organization only, so it counts too few.
+
+```sql
+SELECT (SELECT count(*) FROM calendar_grants WHERE credential_key_id = 'old') AS credentials,
+       (SELECT count(*) FROM calendar_sync_state WHERE sync_token_key_id = 'old') AS sync_tokens;
+```
+
+A grant that needs attention is not read, so its credential keeps the old key until the person connects again. A credential or a token whose key is missing does not open. The grant then shows `needs_attention` with the reason `credential_unreadable`, and a sync token that does not open is dropped, so the calendar gets a full pass. Losing every key means every person connects again.
 
 ## 📄 License
 

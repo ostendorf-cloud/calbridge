@@ -45,6 +45,7 @@ func TestLoadDefaults(t *testing.T) {
 		Share:        defaultShare,
 		SMTP:         config.SMTP{Port: 587},
 		Microsoft:    config.Microsoft{Tenant: "common"},
+		SyncInterval: 5 * time.Minute,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -82,6 +83,7 @@ func TestLoadValues(t *testing.T) {
 		Share:              defaultShare,
 		SMTP:               config.SMTP{Port: 587},
 		Microsoft:          config.Microsoft{Tenant: "common"},
+		SyncInterval:       5 * time.Minute,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -574,5 +576,277 @@ func TestValidateServeNeedsURLsForGoogle(t *testing.T) {
 	cfg.AppURL, cfg.APIURL = "http://localhost:3000", "http://localhost:8080"
 	if err := cfg.ValidateServe(); err != nil {
 		t.Errorf("ValidateServe = %v", err)
+	}
+}
+
+func TestGoogleCalendar(t *testing.T) {
+	t.Parallel()
+
+	secretFile := t.TempDir() + "/secret"
+	if err := writeFile(secretFile, "s3cret\n"); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    config.GoogleCalendar
+		wantErr string
+	}{
+		{"off", nil, config.GoogleCalendar{}, ""},
+		{
+			"on",
+			map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s"},
+			config.GoogleCalendar{ClientID: "id", ClientSecret: "s"},
+			"",
+		},
+		{
+			"secret file",
+			map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET_FILE": secretFile},
+			config.GoogleCalendar{ClientID: "id", ClientSecret: "s3cret"},
+			"",
+		},
+		{"only id", map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id"}, config.GoogleCalendar{}, "must be set together"},
+		{"only secret", map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s"}, config.GoogleCalendar{}, "must be set together"},
+		{
+			"secret twice",
+			map[string]string{
+				"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s",
+				"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET_FILE": secretFile,
+			},
+			config.GoogleCalendar{},
+			"not both",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.GoogleCalendar != tt.want {
+				t.Errorf("Google = %+v, want %+v", got.GoogleCalendar, tt.want)
+			}
+			if got.GoogleCalendar.Enabled() != (tt.want.ClientID != "") {
+				t.Errorf("Enabled = %v", got.GoogleCalendar.Enabled())
+			}
+		})
+	}
+}
+
+func TestLoadGoogleCalendarNeedsTheSettings(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.LoadGoogleCalendar(lookup(nil))
+	if err == nil || !strings.Contains(err.Error(), "GOOGLE_CALENDAR_CLIENT_ID") {
+		t.Errorf("error = %v", err)
+	}
+	got, err := config.LoadGoogleCalendar(lookup(map[string]string{
+		"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s",
+	}))
+	if err != nil || got.ClientID != "id" || got.ClientSecret.Reveal() != "s" {
+		t.Errorf("LoadGoogle = %+v, %v", got, err)
+	}
+}
+
+// keyText is a valid setting: two keys of 32 bytes.
+const (
+	keyA    = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	keyB    = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+	keyText = "a:" + keyA + ",b:" + keyB
+)
+
+func TestEncryption(t *testing.T) {
+	t.Parallel()
+
+	keyFile := t.TempDir() + "/keys"
+	if err := writeFile(keyFile, keyText+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		wantIDs []string
+		wantID  string
+		wantErr string
+	}{
+		{"none", nil, nil, "", ""},
+		{"keys", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": keyText, "CALBRIDGE_ENCRYPTION_KEY_ID": "b"}, []string{"a", "b"}, "b", ""},
+		{"file", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS_FILE": keyFile, "CALBRIDGE_ENCRYPTION_KEY_ID": "a"}, []string{"a", "b"}, "a", ""},
+		{"both", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": keyText, "CALBRIDGE_ENCRYPTION_KEYS_FILE": keyFile}, nil, "", "not both"},
+		{"short key", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": "a:AAEC"}, nil, "", "ENCRYPTION_KEYS: entry 1: the key must be 32 bytes"},
+		{"bad base64", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": "a:%%%"}, nil, "", "entry 1: the key is not standard base64"},
+		{"duplicate", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": "a:" + keyA + ",a:" + keyB}, nil, "", `the ID "a" is used twice`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.Encryption.KeyID != tt.wantID || len(got.Encryption.Keys) != len(tt.wantIDs) {
+				t.Errorf("Encryption = %v, want ID %q and keys %v", got.Encryption, tt.wantID, tt.wantIDs)
+			}
+			for _, id := range tt.wantIDs {
+				if len(got.Encryption.Keys[id]) != 32 {
+					t.Errorf("key %q has %d bytes", id, len(got.Encryption.Keys[id]))
+				}
+			}
+		})
+	}
+}
+
+func TestEncryptionNeverShowsAKey(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_ENCRYPTION_KEYS"] = "a:" + keyA + ",b:" + keyB + ",c:" + keyA[:20]
+	_, err := config.Load(lookup(env))
+	if err == nil {
+		t.Fatal("a short key was accepted")
+	}
+	if strings.Contains(err.Error(), keyA[:12]) || strings.Contains(err.Error(), keyB[:12]) {
+		t.Errorf("the error shows a key: %v", err)
+	}
+
+	env["CALBRIDGE_ENCRYPTION_KEYS"] = keyText
+	env["CALBRIDGE_ENCRYPTION_KEY_ID"] = "a"
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, shown := range []string{
+		fmt.Sprintf("%v", cfg.Encryption), fmt.Sprintf("%+v", cfg.Encryption), fmt.Sprintf("%#v", cfg.Encryption),
+		fmt.Sprintf("%v", cfg), fmt.Sprint(slog.Any("keys", cfg.Encryption.Keys).Value.Resolve()),
+	} {
+		if strings.Contains(shown, keyA[:12]) || strings.Contains(shown, "[1 2 3") || strings.Contains(shown, "[0 1 2 3") {
+			t.Errorf("a key is shown: %q", shown)
+		}
+	}
+}
+
+func TestSyncInterval(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		value string
+		want  time.Duration
+		bad   bool
+	}{
+		{"", 5 * time.Minute, false},
+		{"1m", time.Minute, false},
+		{"90s", 90 * time.Second, false},
+		{"24h", 24 * time.Hour, false},
+		{"59s", 0, true},
+		{"25h", 0, true},
+		{"0s", 0, true},
+		{"-5m", 0, true},
+		{"often", 0, true},
+		{"5", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			if tt.value != "" {
+				env["CALBRIDGE_SYNC_INTERVAL"] = tt.value
+			}
+			got, err := config.Load(lookup(env))
+			if tt.bad {
+				if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_SYNC_INTERVAL") {
+					t.Fatalf("error = %v", err)
+				}
+				return
+			}
+			if err != nil || got.SyncInterval != tt.want {
+				t.Errorf("SyncInterval = %v, %v, want %v", got.SyncInterval, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateServeKeys(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		env     map[string]string
+		wantErr string
+	}{
+		{"no connector, no keys", nil, ""},
+		{"google calendar without keys", map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "i", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s"}, "ENCRYPTION_KEYS: is required"},
+		{"microsoft without keys", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "i", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"}, "ENCRYPTION_KEYS: is required"},
+		{
+			"keys without an ID",
+			map[string]string{"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "i", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s", "CALBRIDGE_ENCRYPTION_KEYS": keyText},
+			"ENCRYPTION_KEY_ID: is required",
+		},
+		{
+			"an ID that is not a key",
+			map[string]string{
+				"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "i", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s",
+				"CALBRIDGE_ENCRYPTION_KEYS": keyText, "CALBRIDGE_ENCRYPTION_KEY_ID": "c",
+			},
+			"ENCRYPTION_KEY_ID: is not an ID in CALBRIDGE_ENCRYPTION_KEYS",
+		},
+		{
+			"google calendar with keys",
+			map[string]string{
+				"CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID": "i", "CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET": "s",
+				"CALBRIDGE_ENCRYPTION_KEYS": keyText, "CALBRIDGE_ENCRYPTION_KEY_ID": "a",
+			},
+			"",
+		},
+		{"an ID without keys, no connector", map[string]string{"CALBRIDGE_ENCRYPTION_KEY_ID": "a"}, "ENCRYPTION_KEYS: is required"},
+		{"keys with a wrong ID, no connector", map[string]string{"CALBRIDGE_ENCRYPTION_KEYS": keyText, "CALBRIDGE_ENCRYPTION_KEY_ID": "z"}, "is not an ID"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			env["CALBRIDGE_ALLOWED_ORIGINS"] = "https://app.example.com"
+			env["CALBRIDGE_ALLOWED_HOSTS"] = "api.example.com"
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			cfg, err := config.Load(lookup(env))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			err = cfg.ValidateServe()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Errorf("ValidateServe = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("ValidateServe = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if err != nil && (strings.Contains(err.Error(), keyA[:12]) || strings.Contains(err.Error(), keyB[:12])) {
+				t.Errorf("the error shows a key: %v", err)
+			}
+		})
 	}
 }

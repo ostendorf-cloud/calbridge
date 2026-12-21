@@ -13,6 +13,9 @@ x-api-environment: &api-environment
   CALBRIDGE_APP_URL: http://localhost:${APP_PORT:-3000}
   CALBRIDGE_API_URL: http://localhost:${API_PORT:-8080}
   CALBRIDGE_LOG_LEVEL: info
+  # A key for local use only, so the server starts with a connector. Never use it anywhere else.
+  CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
+  CALBRIDGE_ENCRYPTION_KEY_ID: development
 
 x-api-build: &api-build
   context: .
