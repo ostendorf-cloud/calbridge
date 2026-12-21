@@ -1,23 +1,76 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { CircleAlert, Share2 } from '@lucide/vue'
+import { CircleAlert, Plus, Share2 } from '@lucide/vue'
 import type { Schemas } from '@calbridge/api-client'
 
 const { t } = useI18n()
 const notify = useNotify()
 const failureText = useFailureText()
+const { $settings } = useNuxtApp()
+const route = useRoute()
+const router = useRouter()
 const { query, items } = useSharesQuery()
-const { changeLevel, endShare } = useMutations()
+const grantsQuery = useGrantsQuery()
+const providersQuery = useConnectProvidersQuery()
+const { changeLevel, endShare, setTracked, removeGrant } = useMutations()
 
 useHead({ title: () => t('calendars.title') })
 
 const status = useViewState(query, () => items.value.length)
+const grants = computed(() => grantsQuery.data.value ?? [])
+const grantsStatus = useViewState(grantsQuery, () => grants.value.length)
+const providers = computed(() => providersQuery.data.value ?? [])
+const connectLink = (provider: string) => connectStartUrl($settings.api_url, provider)
+const providerName = (provider: string) => t(`grants.provider.${provider}`)
+
+// The API ends a connect here with `?connected=<provider>` or `?connect_error=<code>`. The page says
+// so once and takes the query out of the address, so a reload does not say it again.
+onMounted(() => {
+  const result = connectResult(route.query)
+  if (!result) return
+  if (result.kind === 'connected')
+    notify.success(t('grants.connected', { provider: providerName(result.provider) }))
+  else notify.error(t(connectErrorKey(result.code)))
+  const { connected: _connected, connect_error: _error, ...rest } = route.query
+  void router.replace({ query: rest })
+})
 const offered = computed(() => items.value.filter((s) => s.side === 'offered'))
 const received = computed(() => items.value.filter((s) => s.side === 'received'))
 
 const offerOpen = ref(false)
 const confirmOpen = ref(false)
 const ending = ref<Schemas['Share'] | null>(null)
+const removeOpen = ref(false)
+const removing = ref<Schemas['Grant'] | null>(null)
+
+function askToRemove(grant: Schemas['Grant']) {
+  removing.value = grant
+  removeOpen.value = true
+}
+
+const removeText = computed(() => {
+  const grant = removing.value
+  return grant ? t('grants.removeText', { provider: providerName(grant.provider) }) : ''
+})
+
+async function confirmRemove() {
+  const grant = removing.value
+  if (!grant) return
+  try {
+    await removeGrant.mutateAsync(grant.id)
+    notify.success(t('grants.removed'))
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
+
+async function track(grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean) {
+  try {
+    await setTracked.mutateAsync({ grant: grant.id, calendar: calendar.id, tracked })
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
 
 function askToEnd(share: Schemas['Share']) {
   ending.value = share
@@ -58,6 +111,60 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
       <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('calendars.title') }}</h1>
       <UiButton @click="offerOpen = true"><Share2 />{{ t('calendars.share') }}</UiButton>
     </header>
+
+    <section class="flex flex-col gap-3" aria-labelledby="grants-title">
+      <h2 id="grants-title" class="font-semibold">{{ t('grants.title') }}</h2>
+
+      <div
+        v-if="grantsStatus === 'loading'"
+        class="flex flex-col gap-3"
+        role="status"
+        :aria-label="t('states.loading')"
+      >
+        <UiSkeleton class="h-14 w-full" />
+        <UiSkeleton class="h-14 w-full" />
+      </div>
+
+      <UiAlert v-else-if="grantsStatus === 'error'" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-wrap items-center gap-3">
+          {{ t('states.error') }}
+          <UiButton variant="outline" size="sm" @click="grantsQuery.refetch()">{{
+            t('states.retry')
+          }}</UiButton>
+        </UiAlertDescription>
+      </UiAlert>
+
+      <div v-else-if="grantsStatus === 'empty'" class="flex flex-col items-start gap-3 rounded-md border p-6">
+        <h3 class="font-semibold">{{ t('grants.emptyTitle') }}</h3>
+        <p class="text-muted-foreground">
+          {{ providers.length > 0 ? t('grants.emptyText') : t('grants.noProviders') }}
+        </p>
+        <div v-if="providers.length > 0" class="flex flex-wrap gap-2">
+          <UiButton v-for="provider in providers" :key="provider" as-child>
+            <a :href="connectLink(provider)"
+              ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+            >
+          </UiButton>
+        </div>
+      </div>
+
+      <template v-else>
+        <GrantList
+          :grants="grants"
+          :busy="setTracked.isLoading.value || removeGrant.isLoading.value"
+          @track="track"
+          @remove="askToRemove"
+        />
+        <div v-if="providers.length > 0" class="flex flex-wrap gap-2">
+          <UiButton v-for="provider in providers" :key="provider" variant="outline" size="sm" as-child>
+            <a :href="connectLink(provider)"
+              ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+            >
+          </UiButton>
+        </div>
+      </template>
+    </section>
 
     <div
       v-if="status === 'loading'"
@@ -119,6 +226,14 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
     </template>
 
     <OfferShareDialog v-model:open="offerOpen" />
+    <ConfirmDialog
+      v-model:open="removeOpen"
+      :title="t('grants.removeTitle', { email: removing?.email ?? '' })"
+      :description="removeText"
+      :confirm-label="t('grants.removeConfirm')"
+      :cancel-label="t('dialog.cancel')"
+      @confirm="confirmRemove"
+    />
     <ConfirmDialog
       v-model:open="confirmOpen"
       :title="t('end.title')"

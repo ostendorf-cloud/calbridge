@@ -25,6 +25,8 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   icloud_credential_rejected: true,
   icloud_account_mismatch: true,
   provider_unavailable: true,
+  grant_in_use: true,
+  calendar_in_use: true,
   share_token_invalid: true,
   share_limit_reached: true,
   internal: true,
@@ -75,3 +77,27 @@ export const linkFailures = listOf<Schemas['LinkError']>({
   identity_in_use: true,
   signin_failed: true,
 })
+
+/** The providers a calendar account can be connected at, in the browser. */
+export const connectProviders = listOf<Schemas['ConnectProvider']>({ google: true, microsoft: true })
+
+/** The codes of a failed connect, in `?connect_error=` of the calendars page that the API sends. */
+export const connectFailures = listOf<Schemas['ConnectError']>({
+  connect_failed: true,
+  provider_unavailable: true,
+})
+
+/** The providers a grant can have. iCloud is connected through its own route. */
+export const grantProviders = listOf<Schemas['Grant']['provider']>({
+  google: true,
+  microsoft: true,
+  icloud: true,
+})
+
+export const grantStatuses = listOf<Schemas['Grant']['status']>({ ok: true, needs_attention: true })
+
+/**
+ * The reasons of a grant that needs attention which the app has a text for. The contract says a
+ * code and does not close the list, so any other reason gets the generic text.
+ */
+export const grantStatusReasons: string[] = ['reauthorize', 'credential_unreadable']

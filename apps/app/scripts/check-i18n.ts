@@ -34,6 +34,10 @@ const families: Family[] = [
   { prefix: 'share.state', values: contract.shareStates },
   { prefix: 'settings.linkError', values: contract.linkFailures, extra: ['unknown'] },
   { prefix: 'settings.identityProvider', values: contract.identityProviders },
+  { prefix: 'grants.connectError', values: contract.connectFailures, extra: ['unknown'] },
+  { prefix: 'grants.provider', values: contract.grantProviders },
+  { prefix: 'grants.status', values: contract.grantStatuses },
+  { prefix: 'grants.reason', values: contract.grantStatusReasons, extra: ['unknown'] },
 ]
 
 async function walk(dir: string): Promise<string[]> {

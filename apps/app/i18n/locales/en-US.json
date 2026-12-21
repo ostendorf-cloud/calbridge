@@ -76,6 +76,45 @@
     "received": "Shared with you",
     "receivedEmpty": "Nobody has shared calendars with you."
   },
+  "grants": {
+    "title": "Connected calendars",
+    "emptyTitle": "No calendar account connected",
+    "emptyText": "Connect an account of your calendar provider. Then choose which of its calendars calbridge reads.",
+    "noProviders": "This server has no calendar provider switched on. The operator sets one up in the server settings.",
+    "connect": "Connect {provider}",
+    "connectAgain": "Connect again",
+    "connected": "The {provider} account is connected.",
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft 365",
+      "icloud": "iCloud"
+    },
+    "status": {
+      "ok": "Connected",
+      "needs_attention": "Needs attention"
+    },
+    "reason": {
+      "reauthorize": "{provider} no longer accepts the access. Connect the account again.",
+      "credential_unreadable": "The server cannot read the stored access. Connect the account again.",
+      "unknown": "Something stops calbridge from reading this account. Connect the account again."
+    },
+    "connectError": {
+      "connect_failed": "The account could not be connected. Try again.",
+      "provider_unavailable": "The provider did not list the calendars of the account. Try again later.",
+      "unknown": "The account could not be connected. Try again."
+    },
+    "calendarsOf": "Calendars of {email}",
+    "noCalendars": "No calendars were found for this account.",
+    "track": "Read {name}",
+    "readOnly": "Read only",
+    "readFailed": "The last read failed.",
+    "remove": "Remove",
+    "removeLabel": "Remove {email}",
+    "removeTitle": "Remove {email}?",
+    "removeText": "calbridge stops reading its calendars and forgets the access. Nothing changes at {provider}. To revoke the access there, use the account settings of {provider}.",
+    "removeConfirm": "Remove account",
+    "removed": "The account is removed."
+  },
   "shares": {
     "unnamed": "Waiting for an answer",
     "levelLabel": "Level: {level}",
@@ -155,6 +194,8 @@
       "icloud_credential_rejected": "iCloud did not accept the Apple ID or the app-specific password.",
       "icloud_account_mismatch": "This Apple ID is not the account that is connected.",
       "provider_unavailable": "The calendar provider did not answer. Try again later.",
+      "grant_in_use": "A connection uses a calendar of this account. End the connection first.",
+      "calendar_in_use": "A connection uses this calendar. End the connection first.",
       "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
       "share_limit_reached": "A limit of sharing is reached.",
       "internal": "The server failed. Try again later.",

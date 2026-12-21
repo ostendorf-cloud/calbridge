@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0009
 date: 2026-12-21
 ---
 

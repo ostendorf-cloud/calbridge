@@ -1,0 +1,93 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { TriangleAlert, Trash2 } from '@lucide/vue'
+import type { Schemas } from '@calbridge/api-client'
+
+// The connected calendar accounts, each with its calendars. A calendar is read when its switch is on.
+// An account that needs attention says why and links to the connect again.
+defineProps<{ grants: Schemas['Grant'][]; busy?: boolean }>()
+const emit = defineEmits<{
+  track: [grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean]
+  remove: [grant: Schemas['Grant']]
+}>()
+const { t } = useI18n()
+const { $settings } = useNuxtApp()
+
+const providerName = (provider: string) => t(`grants.provider.${provider}`)
+</script>
+
+<template>
+  <ul class="flex flex-col gap-4">
+    <li v-for="grant in grants" :key="grant.id" class="rounded-md border">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+        <div class="min-w-0 flex-1">
+          <p class="truncate font-medium">{{ grant.email }}</p>
+          <p class="text-sm text-muted-foreground">{{ providerName(grant.provider) }}</p>
+        </div>
+        <UiBadge :variant="grant.status === 'ok' ? 'secondary' : 'destructive'">
+          <TriangleAlert v-if="grant.status !== 'ok'" aria-hidden="true" />
+          {{ t(`grants.status.${grant.status}`) }}
+        </UiBadge>
+        <UiButton
+          variant="outline"
+          size="sm"
+          :disabled="busy"
+          :aria-label="t('grants.removeLabel', { email: grant.email })"
+          @click="emit('remove', grant)"
+        >
+          <Trash2 aria-hidden="true" />{{ t('grants.remove') }}
+        </UiButton>
+      </div>
+
+      <div
+        v-if="grant.status === 'needs_attention'"
+        class="flex flex-wrap items-center gap-3 border-t bg-destructive/10 p-3 text-sm"
+      >
+        <p class="flex-1">
+          {{ t(statusReasonKey(grant.status_reason), { provider: providerName(grant.provider) }) }}
+        </p>
+        <UiButton v-if="canConnectAgain(grant)" as-child size="sm">
+          <a :href="connectStartUrl($settings.api_url, grant.provider)">{{ t('grants.connectAgain') }}</a>
+        </UiButton>
+      </div>
+
+      <p v-if="grant.calendars.length === 0" class="border-t p-3 text-sm text-muted-foreground">
+        {{ t('grants.noCalendars') }}
+      </p>
+      <ul v-else class="divide-y border-t" :aria-label="t('grants.calendarsOf', { email: grant.email })">
+        <li
+          v-for="calendar in grant.calendars"
+          :key="calendar.id"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 p-3"
+        >
+          <span
+            class="size-3 shrink-0 rounded-full border bg-muted"
+            :style="
+              calendarColor(calendar.color)
+                ? { backgroundColor: calendarColor(calendar.color) ?? undefined }
+                : undefined
+            "
+            aria-hidden="true"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="truncate">{{ calendar.name }}</p>
+            <p
+              v-if="calendar.access_role === 'reader' || calendar.last_error_code"
+              class="text-sm text-muted-foreground"
+            >
+              <span v-if="calendar.access_role === 'reader'">{{ t('grants.readOnly') }}</span>
+              <span v-if="calendar.access_role === 'reader' && calendar.last_error_code"> · </span>
+              <span v-if="calendar.last_error_code">{{ t('grants.readFailed') }}</span>
+            </p>
+          </div>
+          <UiSwitch
+            :model-value="calendar.tracked"
+            :disabled="busy"
+            :aria-label="t('grants.track', { name: calendar.name })"
+            @update:model-value="emit('track', grant, calendar, $event === true)"
+          />
+        </li>
+      </ul>
+    </li>
+  </ul>
+</template>

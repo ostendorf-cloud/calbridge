@@ -283,6 +283,39 @@ test('the end of an identity link shows its message on the settings page', async
   await expectAccessible(page)
 })
 
+test('a new account sees the empty state of the connected calendars, without a connect button', async ({
+  page,
+}) => {
+  const email = uniqueEmail('grants')
+  await signUp(page, createInvitation(email), email)
+  // The stack has no calendar provider, so the page says that and offers no button.
+  const section = page.getByRole('region', { name: 'Connected calendars' })
+  await expect(section.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
+  await expect(section.getByText('no calendar provider switched on')).toBeVisible()
+  await expect(section.getByRole('link')).toHaveCount(0)
+  await expectAccessible(page)
+
+  await page.goto('/de-DE/calendars')
+  const german = page.getByRole('region', { name: 'Verbundene Kalender' })
+  await expect(german.getByRole('heading', { name: 'Kein Kalenderkonto verbunden' })).toBeVisible()
+  await expectAccessible(page)
+})
+
+test('the end of a connect shows its result once and leaves the address clean', async ({ page }) => {
+  const email = uniqueEmail('connect')
+  await signUp(page, createInvitation(email), email)
+  // The API sends the browser here without a locale when a connect ends.
+  await page.goto('/calendars?connect_error=provider_unavailable')
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await expect(page.getByText('did not list the calendars of the account')).toBeVisible()
+
+  await page.goto('/calendars?connected=microsoft')
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('The Microsoft 365 account is connected.')).toHaveCount(0)
+})
+
 test('an old path says the page does not exist for a signed-in person', async ({ page }) => {
   const email = uniqueEmail('old-path')
   await signUp(page, createInvitation(email), email)
