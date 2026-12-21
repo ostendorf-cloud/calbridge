@@ -282,3 +282,15 @@ test('the end of an identity link shows its message on the settings page', async
   await expect(page.getByRole('alert')).toContainText('belongs to another account')
   await expectAccessible(page)
 })
+
+test('an old path says the page does not exist for a signed-in person', async ({ page }) => {
+  const email = uniqueEmail('old-path')
+  await signUp(page, createInvitation(email), email)
+  // No redirect of old paths: the static server answers with the shell, and the app says so.
+  await page.goto('/invite/some-token')
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Go to the start' }).click()
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+})

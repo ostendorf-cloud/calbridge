@@ -178,6 +178,10 @@
     "unreachable": {
       "title": "Der Server ist nicht erreichbar",
       "text": "Prüfe deine Verbindung und versuche es erneut."
+    },
+    "notFound": {
+      "title": "Seite nicht gefunden",
+      "text": "Diese Seite gibt es nicht. Die Adresse ist vielleicht falsch oder alt."
     }
   }
 }
