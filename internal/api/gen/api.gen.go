@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
@@ -24,16 +25,19 @@ import (
 
 // Defines values for ErrorCode.
 const (
-	Conflict         ErrorCode = "conflict"
-	Forbidden        ErrorCode = "forbidden"
-	Internal         ErrorCode = "internal"
-	InvalidState     ErrorCode = "invalid_state"
-	NotFound         ErrorCode = "not_found"
-	OriginNotAllowed ErrorCode = "origin_not_allowed"
-	PayloadTooLarge  ErrorCode = "payload_too_large"
-	RateLimited      ErrorCode = "rate_limited"
-	Unauthenticated  ErrorCode = "unauthenticated"
-	ValidationFailed ErrorCode = "validation_failed"
+	Conflict                 ErrorCode = "conflict"
+	Forbidden                ErrorCode = "forbidden"
+	IcloudAccountMismatch    ErrorCode = "icloud_account_mismatch"
+	IcloudCredentialRejected ErrorCode = "icloud_credential_rejected"
+	Internal                 ErrorCode = "internal"
+	InvalidState             ErrorCode = "invalid_state"
+	NotFound                 ErrorCode = "not_found"
+	OriginNotAllowed         ErrorCode = "origin_not_allowed"
+	PayloadTooLarge          ErrorCode = "payload_too_large"
+	ProviderUnavailable      ErrorCode = "provider_unavailable"
+	RateLimited              ErrorCode = "rate_limited"
+	Unauthenticated          ErrorCode = "unauthenticated"
+	ValidationFailed         ErrorCode = "validation_failed"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
@@ -42,6 +46,10 @@ func (e ErrorCode) Valid() bool {
 	case Conflict:
 		return true
 	case Forbidden:
+		return true
+	case IcloudAccountMismatch:
+		return true
+	case IcloudCredentialRejected:
 		return true
 	case Internal:
 		return true
@@ -52,6 +60,8 @@ func (e ErrorCode) Valid() bool {
 	case OriginNotAllowed:
 		return true
 	case PayloadTooLarge:
+		return true
+	case ProviderUnavailable:
 		return true
 	case RateLimited:
 		return true
@@ -94,6 +104,66 @@ func (e FieldErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for GrantProvider.
+const (
+	Google    GrantProvider = "google"
+	Icloud    GrantProvider = "icloud"
+	Microsoft GrantProvider = "microsoft"
+)
+
+// Valid indicates whether the value is a known member of the GrantProvider enum.
+func (e GrantProvider) Valid() bool {
+	switch e {
+	case Google:
+		return true
+	case Icloud:
+		return true
+	case Microsoft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantStatus.
+const (
+	GrantStatusNeedsAttention GrantStatus = "needs_attention"
+	GrantStatusOk             GrantStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the GrantStatus enum.
+func (e GrantStatus) Valid() bool {
+	switch e {
+	case GrantStatusNeedsAttention:
+		return true
+	case GrantStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GrantCalendarAccessRole.
+const (
+	Owner  GrantCalendarAccessRole = "owner"
+	Reader GrantCalendarAccessRole = "reader"
+	Writer GrantCalendarAccessRole = "writer"
+)
+
+// Valid indicates whether the value is a known member of the GrantCalendarAccessRole enum.
+func (e GrantCalendarAccessRole) Valid() bool {
+	switch e {
+	case Owner:
+		return true
+	case Reader:
+		return true
+	case Writer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SigninError.
 const (
 	EmailInUse              SigninError = "email_in_use"
@@ -123,16 +193,16 @@ func (e SigninError) Valid() bool {
 
 // Defines values for StatusStatus.
 const (
-	Ok    StatusStatus = "ok"
-	Ready StatusStatus = "ready"
+	StatusStatusOk    StatusStatus = "ok"
+	StatusStatusReady StatusStatus = "ready"
 )
 
 // Valid indicates whether the value is a known member of the StatusStatus enum.
 func (e StatusStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case StatusStatusOk:
 		return true
-	case Ready:
+	case StatusStatusReady:
 		return true
 	default:
 		return false
@@ -156,6 +226,93 @@ type FieldError struct {
 
 // FieldErrorCode Example: required
 type FieldErrorCode string
+
+// Grant defines model for Grant.
+type Grant struct {
+	Calendars []GrantCalendar `json:"calendars"`
+	CreatedAt time.Time       `json:"created_at"`
+
+	// Email The address of the connected account. For iCloud, the Apple ID.
+	//
+	// Example: anna@icloud.com
+	Email string             `json:"email"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// PollIntervalSeconds How often the calendars are read. `null` means the interval of the server.
+	//
+	// Example: 900
+	PollIntervalSeconds *int          `json:"poll_interval_seconds"`
+	Provider            GrantProvider `json:"provider"`
+
+	// Status A grant that needs attention is not read until the person acts.
+	Status GrantStatus `json:"status"`
+
+	// StatusReason A code, `null` while the status is `ok`. `reauthorize` means the provider
+	// rejected the credential, and for iCloud the person replaces the password.
+	// `credential_unreadable` means the server cannot open the stored credential.
+	//
+	//
+	// Example: reauthorize
+	StatusReason *string `json:"status_reason"`
+}
+
+// GrantProvider defines model for Grant.Provider.
+type GrantProvider string
+
+// GrantStatus A grant that needs attention is not read until the person acts.
+type GrantStatus string
+
+// GrantCalendar defines model for GrantCalendar.
+type GrantCalendar struct {
+	AccessRole GrantCalendarAccessRole `json:"access_role"`
+
+	// Color Example: #FF2968
+	Color string             `json:"color"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// LastErrorCode The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
+	//
+	// Example: forbidden
+	LastErrorCode *string `json:"last_error_code"`
+
+	// Name Example: Home
+	Name    string `json:"name"`
+	Tracked bool   `json:"tracked"`
+}
+
+// GrantCalendarAccessRole defines model for GrantCalendar.AccessRole.
+type GrantCalendarAccessRole string
+
+// GrantList defines model for GrantList.
+type GrantList struct {
+	Items []Grant `json:"items"`
+}
+
+// GrantUpdate defines model for GrantUpdate.
+type GrantUpdate struct {
+	// PollIntervalSeconds How often the calendars are read, from 5 minutes to 24 hours.
+	//
+	// Example: 900
+	PollIntervalSeconds int `json:"poll_interval_seconds"`
+}
+
+// ICloudCredentials defines model for ICloudCredentials.
+type ICloudCredentials struct {
+	// AppPassword An app-specific password. Create it at appleid.apple.com under Sign-In and
+	// Security. The account needs two-factor authentication. Changing the Apple
+	// password revokes it.
+	AppPassword *string `json:"app_password,omitempty"`
+
+	// AppleId The Apple ID, an e-mail address.
+	//
+	// Example: anna@icloud.com
+	AppleId string `json:"apple_id"`
+
+	// PollIntervalSeconds How often the calendars are read. The default is 900 (15 minutes).
+	//
+	// Example: 900
+	PollIntervalSeconds *int `json:"poll_interval_seconds,omitempty"`
+}
 
 // Me defines model for Me.
 type Me struct {
@@ -211,6 +368,9 @@ type Status struct {
 // StatusStatus Example: ok
 type StatusStatus string
 
+// GrantId defines model for GrantId.
+type GrantId = openapi_types.UUID
+
 // FinishGoogleSignInParams defines parameters for FinishGoogleSignIn.
 type FinishGoogleSignInParams struct {
 	// Code The authorization code of Google.
@@ -229,6 +389,15 @@ type StartGoogleSignInParams struct {
 	Invitation *string `form:"invitation,omitempty" json:"invitation,omitempty"`
 }
 
+// CreateICloudGrantJSONRequestBody defines body for CreateICloudGrant for application/json ContentType.
+type CreateICloudGrantJSONRequestBody = ICloudCredentials
+
+// ReplaceICloudCredentialJSONRequestBody defines body for ReplaceICloudCredential for application/json ContentType.
+type ReplaceICloudCredentialJSONRequestBody = ICloudCredentials
+
+// UpdateGrantJSONRequestBody defines body for UpdateGrant for application/json ContentType.
+type UpdateGrantJSONRequestBody = GrantUpdate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetLiveness Liveness
@@ -246,6 +415,18 @@ type ServerInterface interface {
 	// Logout Sign out
 	// (POST /v1/auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
+	// ListGrants List the connected calendar accounts
+	// (GET /v1/grants)
+	ListGrants(w http.ResponseWriter, r *http.Request)
+	// CreateICloudGrant Connect an iCloud account
+	// (POST /v1/grants/icloud)
+	CreateICloudGrant(w http.ResponseWriter, r *http.Request)
+	// ReplaceICloudCredential Replace the password of an iCloud account
+	// (PUT /v1/grants/icloud/{grant_id}/credential)
+	ReplaceICloudCredential(w http.ResponseWriter, r *http.Request, grantId GrantId)
+	// UpdateGrant Change the settings of a grant
+	// (PATCH /v1/grants/{grant_id})
+	UpdateGrant(w http.ResponseWriter, r *http.Request, grantId GrantId)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -385,6 +566,86 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Logout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGrants operation middleware
+func (siw *ServerInterfaceWrapper) ListGrants(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGrants(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateICloudGrant operation middleware
+func (siw *ServerInterfaceWrapper) CreateICloudGrant(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateICloudGrant(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceICloudCredential operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceICloudCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grant_id" -------------
+	var grantId GrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant_id", r.PathValue("grant_id"), &grantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceICloudCredential(w, r, grantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateGrant operation middleware
+func (siw *ServerInterfaceWrapper) UpdateGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grant_id" -------------
+	var grantId GrantId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant_id", r.PathValue("grant_id"), &grantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateGrant(w, r, grantId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -534,6 +795,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/callback", wrapper.FinishGoogleSignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/grants", wrapper.ListGrants)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/grants/icloud", wrapper.CreateICloudGrant)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/grants/icloud/{grant_id}/credential", wrapper.ReplaceICloudCredential)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/grants/{grant_id}", wrapper.UpdateGrant)
 
 	return m
 }
@@ -773,6 +1038,291 @@ func (response Logout401ApplicationProblemPlusJSONResponse) VisitLogoutResponse(
 	return err
 }
 
+type ListGrantsRequestObject struct {
+}
+
+type ListGrantsResponseObject interface {
+	VisitListGrantsResponse(w http.ResponseWriter) error
+}
+
+type ListGrants200JSONResponse GrantList
+
+func (response ListGrants200JSONResponse) VisitListGrantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGrants401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGrants401ApplicationProblemPlusJSONResponse) VisitListGrantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateICloudGrantRequestObject struct {
+	Body *CreateICloudGrantJSONRequestBody
+}
+
+type CreateICloudGrantResponseObject interface {
+	VisitCreateICloudGrantResponse(w http.ResponseWriter) error
+}
+
+type CreateICloudGrant201JSONResponse Grant
+
+func (response CreateICloudGrant201JSONResponse) VisitCreateICloudGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateICloudGrant400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateICloudGrant400ApplicationProblemPlusJSONResponse) VisitCreateICloudGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateICloudGrant401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateICloudGrant401ApplicationProblemPlusJSONResponse) VisitCreateICloudGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateICloudGrant422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateICloudGrant422ApplicationProblemPlusJSONResponse) VisitCreateICloudGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateICloudGrant502ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateICloudGrant502ApplicationProblemPlusJSONResponse) VisitCreateICloudGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredentialRequestObject struct {
+	GrantId GrantId `json:"grant_id"`
+	Body    *ReplaceICloudCredentialJSONRequestBody
+}
+
+type ReplaceICloudCredentialResponseObject interface {
+	VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error
+}
+
+type ReplaceICloudCredential200JSONResponse Grant
+
+func (response ReplaceICloudCredential200JSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential400ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential400ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential401ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential404ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential409ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential422ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential422ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceICloudCredential502ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceICloudCredential502ApplicationProblemPlusJSONResponse) VisitReplaceICloudCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrantRequestObject struct {
+	GrantId GrantId `json:"grant_id"`
+	Body    *UpdateGrantJSONRequestBody
+}
+
+type UpdateGrantResponseObject interface {
+	VisitUpdateGrantResponse(w http.ResponseWriter) error
+}
+
+type UpdateGrant200JSONResponse Grant
+
+func (response UpdateGrant200JSONResponse) VisitUpdateGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrant400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrant400ApplicationProblemPlusJSONResponse) VisitUpdateGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrant401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrant401ApplicationProblemPlusJSONResponse) VisitUpdateGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateGrant404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateGrant404ApplicationProblemPlusJSONResponse) VisitUpdateGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -825,6 +1375,18 @@ type StrictServerInterface interface {
 	// Logout Sign out
 	// (POST /v1/auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// ListGrants List the connected calendar accounts
+	// (GET /v1/grants)
+	ListGrants(ctx context.Context, request ListGrantsRequestObject) (ListGrantsResponseObject, error)
+	// CreateICloudGrant Connect an iCloud account
+	// (POST /v1/grants/icloud)
+	CreateICloudGrant(ctx context.Context, request CreateICloudGrantRequestObject) (CreateICloudGrantResponseObject, error)
+	// ReplaceICloudCredential Replace the password of an iCloud account
+	// (PUT /v1/grants/icloud/{grant_id}/credential)
+	ReplaceICloudCredential(ctx context.Context, request ReplaceICloudCredentialRequestObject) (ReplaceICloudCredentialResponseObject, error)
+	// UpdateGrant Change the settings of a grant
+	// (PATCH /v1/grants/{grant_id})
+	UpdateGrant(ctx context.Context, request UpdateGrantRequestObject) (UpdateGrantResponseObject, error)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -996,6 +1558,127 @@ func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListGrants operation middleware
+func (sh *strictHandler) ListGrants(w http.ResponseWriter, r *http.Request) {
+	var request ListGrantsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGrants(ctx, request.(ListGrantsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGrants")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGrantsResponseObject); ok {
+		if err := validResponse.VisitListGrantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateICloudGrant operation middleware
+func (sh *strictHandler) CreateICloudGrant(w http.ResponseWriter, r *http.Request) {
+	var request CreateICloudGrantRequestObject
+
+	var body CreateICloudGrantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateICloudGrant(ctx, request.(CreateICloudGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateICloudGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateICloudGrantResponseObject); ok {
+		if err := validResponse.VisitCreateICloudGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceICloudCredential operation middleware
+func (sh *strictHandler) ReplaceICloudCredential(w http.ResponseWriter, r *http.Request, grantId GrantId) {
+	var request ReplaceICloudCredentialRequestObject
+
+	request.GrantId = grantId
+
+	var body ReplaceICloudCredentialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplaceICloudCredential(ctx, request.(ReplaceICloudCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceICloudCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceICloudCredentialResponseObject); ok {
+		if err := validResponse.VisitReplaceICloudCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateGrant operation middleware
+func (sh *strictHandler) UpdateGrant(w http.ResponseWriter, r *http.Request, grantId GrantId) {
+	var request UpdateGrantRequestObject
+
+	request.GrantId = grantId
+
+	var body UpdateGrantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateGrant(ctx, request.(UpdateGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateGrantResponseObject); ok {
+		if err := validResponse.VisitUpdateGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1025,53 +1708,80 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"ru/+fwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -40,9 +40,10 @@ func TestPollerFollowsTheConnectors(t *testing.T) {
 		want    []string
 		wantErr bool
 	}{
-		{"no connector", config.Config{Encryption: keys()}, true, nil, false},
-		{"google", config.Config{GoogleCalendar: google, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google"}, false},
-		{"both", config.Config{GoogleCalendar: google, Microsoft: microsoft, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google", "microsoft"}, false},
+		{"no connector and no key", config.Config{}, true, nil, false},
+		{"keys only: iCloud needs no client", config.Config{Encryption: keys(), SyncInterval: time.Minute}, true, []string{"icloud"}, false},
+		{"google", config.Config{GoogleCalendar: google, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google", "icloud"}, false},
+		{"both", config.Config{GoogleCalendar: google, Microsoft: microsoft, Encryption: keys(), SyncInterval: time.Minute}, true, []string{"google", "icloud", "microsoft"}, false},
 		{"no database", config.Config{GoogleCalendar: google, Encryption: keys()}, false, nil, false},
 		{"current key missing", config.Config{GoogleCalendar: google, Encryption: config.Encryption{KeyID: "z", Keys: keys().Keys}}, true, nil, true},
 	}

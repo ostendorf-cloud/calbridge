@@ -44,6 +44,8 @@ type Options struct {
 	Google GoogleClient
 	// AppURL is the address of the web app, where every sign-in ends.
 	AppURL string
+	// Grants answers the routes of the connected calendar accounts. Without it they answer 404.
+	Grants *Grants
 	// AuthRateLimit is how many requests a client address may make to a route of the
 	// sign-in in one minute. The default is DefaultAuthRateLimit.
 	AuthRateLimit int
@@ -95,6 +97,7 @@ func New(opts Options) (http.Handler, error) {
 		opts.API = &API{
 			Server: &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
 			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, AppURL: opts.AppURL},
+			Grants: opts.Grants,
 		}
 	}
 	var sessions Authenticator
@@ -151,10 +154,11 @@ func New(opts Options) (http.Handler, error) {
 	), nil
 }
 
-// API implements every operation of the contract: the probes and the sign-in.
+// API implements every operation of the contract: the probes, the sign-in and the grants.
 type API struct {
 	*Server
 	*Auth
+	*Grants
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)

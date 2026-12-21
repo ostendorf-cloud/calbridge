@@ -35,7 +35,9 @@ Base only, with the two public sites. This version holds:
 - the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
 - the poller in `serve`, which reads every tracked calendar on an interval (`CALBRIDGE_SYNC_INTERVAL`, 5 minutes by default) and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
 
-Not there yet: the connect endpoints that create a grant from a browser, push notifications, writing events and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+- the iCloud connector, which reads over CalDAV with an Apple ID and an app-specific password: discovery with partition hosts, the calendar list with roles, `sync-collection` with the ctag and a full listing as fallback, and the writes of a copy with its marker. The routes `POST /v1/grants/icloud`, `PUT /v1/grants/icloud/{grant_id}/credential` and `PATCH /v1/grants/{grant_id}` connect an account, replace a rejected password and set the read interval of a grant (15 minutes by default, between 5 minutes and 24 hours). A rejected password puts the grant into `needs_attention` with the reason `reauthorize`. iCloud is on when the encryption keys are set.
+
+Not there yet: the connect endpoints of Google and Microsoft, the form for iCloud in the web app, push notifications, writing events and the pages of the web app. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 

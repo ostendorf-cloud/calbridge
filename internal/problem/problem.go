@@ -22,7 +22,11 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.InvalidState:     http.StatusConflict,
 	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
 	gen.RateLimited:      http.StatusTooManyRequests,
-	gen.Internal:         http.StatusInternalServerError,
+
+	gen.IcloudCredentialRejected: http.StatusUnprocessableEntity,
+	gen.IcloudAccountMismatch:    http.StatusConflict,
+	gen.ProviderUnavailable:      http.StatusBadGateway,
+	gen.Internal:                 http.StatusInternalServerError,
 }
 
 // Error is an error with a stable code. A handler returns it, and the edge

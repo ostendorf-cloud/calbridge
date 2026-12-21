@@ -14,6 +14,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	calendargoogle "github.com/ostendorf-cloud/calbridge/internal/connector/google"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/icloud"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
@@ -69,15 +70,21 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register the sync metrics: %w", err)
 	}
-	pl, err := newPoller(o, syncMetrics)
+	store, err := newStore(o)
 	if err != nil {
 		return nil, err
 	}
+	icloudProvider := icloud.New()
+	pl := newPoller(o, syncMetrics, store, icloudProvider)
 	var database httpserver.Pinger
 	var signIn *signin.Service
+	var grants *httpserver.Grants
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
+		if store != nil && o.Config.ICloudEnabled() {
+			grants = &httpserver.Grants{Store: store, ICloud: icloudProvider, Organizations: signIn}
+		}
 	}
 	// A nil pointer in the interface would be a client that is not there, so set it only when on.
 	var googleClient httpserver.GoogleClient
@@ -94,6 +101,7 @@ func New(o Options) (*App, error) {
 		SignIn:         signIn,
 		Google:         googleClient,
 		AppURL:         o.Config.AppURL,
+		Grants:         grants,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
@@ -101,9 +109,23 @@ func New(o Options) (*App, error) {
 	return &App{Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m}, nil
 }
 
+// newStore builds the store of the connected accounts. It returns nil when no connector is
+// configured and no key is set, or when there is no database.
+func newStore(o Options) (*calendar.Store, error) {
+	cfg := o.Config
+	if o.Pool == nil || (!cfg.GoogleCalendar.Enabled() && !cfg.Microsoft.Enabled() && !cfg.ICloudEnabled()) {
+		return nil, nil //nolint:nilnil // No store is a valid answer.
+	}
+	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
+	if err != nil {
+		return nil, fmt.Errorf("build the keyring: %w", err)
+	}
+	return &calendar.Store{Pool: o.Pool, Keys: keys}, nil
+}
+
 // newPoller builds the poller for the connectors that are configured. It returns nil when there
-// is none, or no database.
-func newPoller(o Options, syncMetrics *metrics.Sync) (*poller.Poller, error) {
+// is none, or no store.
+func newPoller(o Options, syncMetrics *metrics.Sync, store *calendar.Store, icloudProvider *icloud.Provider) *poller.Poller {
 	cfg := o.Config
 	providers := map[string]poller.Provider{}
 	if cfg.GoogleCalendar.Enabled() {
@@ -112,18 +134,17 @@ func newPoller(o Options, syncMetrics *metrics.Sync) (*poller.Poller, error) {
 	if cfg.Microsoft.Enabled() {
 		providers["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
 	}
-	if len(providers) == 0 || o.Pool == nil {
-		return nil, nil //nolint:nilnil // No poller is a valid answer.
+	if cfg.ICloudEnabled() {
+		providers["icloud"] = icloudProvider
 	}
-	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
-	if err != nil {
-		return nil, fmt.Errorf("build the keyring: %w", err)
+	if len(providers) == 0 || store == nil {
+		return nil
 	}
 	return &poller.Poller{
-		Store:     &calendar.Store{Pool: o.Pool, Keys: keys},
+		Store:     store,
 		Providers: providers,
 		Interval:  cfg.SyncInterval,
 		Logger:    o.Logger,
 		Metrics:   syncMetrics,
-	}, nil
+	}
 }
