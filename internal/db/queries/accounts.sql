@@ -62,3 +62,21 @@ SELECT email, note, created_at, expires_at, used_at
 FROM invitations
 WHERE used_by_account_id = @account_id
 ORDER BY created_at, id;
+
+-- The first phase of a deletion. An account that already waits keeps its time. A row that is
+-- not active or disabled is not touched, so a deleted account is never revived.
+-- name: MarkAccountDeleting :execrows
+UPDATE accounts
+SET state = 'deleting', deletion_requested_at = @now::timestamptz, updated_at = @now::timestamptz
+WHERE id = @id AND state IN ('active', 'disabled');
+
+-- The accounts that wait for the second phase of their deletion, the oldest first.
+-- name: ListDeletingAccounts :many
+SELECT id, deletion_requested_at::timestamptz AS deletion_requested_at
+FROM accounts
+WHERE state = 'deleting'
+ORDER BY deletion_requested_at, id
+LIMIT @row_limit;
+
+-- name: GetAccountState :one
+SELECT state FROM accounts WHERE id = @id;

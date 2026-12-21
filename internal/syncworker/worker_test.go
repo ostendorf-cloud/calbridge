@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
@@ -423,5 +424,102 @@ func TestRunNeedsAPositiveInterval(t *testing.T) {
 		if err := e.worker(d).Run(t.Context()); err == nil {
 			t.Errorf("Run with interval %v succeeded", d)
 		}
+	}
+}
+
+// recorder is a Deletions that records when it was called.
+type recorder struct {
+	mu    sync.Mutex
+	calls int
+	// seen is what the test saw of the copies when the call came.
+	seen func() int
+	at   []int
+	err  error
+}
+
+func (r *recorder) FinishDeletions(context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls++
+	if r.seen != nil {
+		r.at = append(r.at, r.seen())
+	}
+	return r.err
+}
+
+func TestTickCallsDeletionsAfterTheSweep(t *testing.T) {
+	e := newEnv(t)
+	e.fake.put("src", meeting("e1"))
+	e.connection(t, "src", "tgt", "active")
+	rec := &recorder{seen: func() int { return e.rows(t, "copies") }}
+	w := e.worker(time.Minute)
+	w.Deletions = rec
+
+	w.Tick(t.Context())
+
+	if rec.calls != 1 {
+		t.Fatalf("Deletions called %d times, want 1", rec.calls)
+	}
+	if len(rec.at) != 1 || rec.at[0] != 1 {
+		t.Errorf("copies at the call = %v, want the pass done before it", rec.at)
+	}
+}
+
+func TestADeletionErrorDoesNotStopTheTick(t *testing.T) {
+	e := newEnv(t)
+	e.fake.put("src", meeting("e1"))
+	e.connection(t, "src", "tgt", "active")
+	rec := &recorder{err: fmt.Errorf("provider down")}
+	w := e.worker(time.Minute)
+	w.Deletions = rec
+
+	w.Tick(t.Context())
+	w.Tick(t.Context())
+
+	if rec.calls != 2 {
+		t.Errorf("Deletions called %d times, want once for each tick", rec.calls)
+	}
+	if n := e.fake.count("tgt"); n != 1 {
+		t.Errorf("the pass did not run: %d events", n)
+	}
+	if !strings.Contains(e.logs.String(), "account deletions failed") {
+		t.Errorf("the error is not logged:\n%s", e.logs.String())
+	}
+}
+
+// TestTickRemovesCopiesAndThenFinishesTheDeletion runs both phases through the real service: the
+// first marks the account and ends its connection, a tick removes the copy from the target, and the
+// next call of the second phase deletes the account.
+func TestTickRemovesCopiesAndThenFinishesTheDeletion(t *testing.T) {
+	e := newEnv(t)
+	e.fake.put("src", meeting("e1"))
+	e.connection(t, "src", "tgt", "active")
+	w := e.worker(time.Minute)
+	svc := &account.Service{
+		Pool: e.api, Credentials: e.store,
+		Connectors: map[string]any{"google": e.fake}, Logger: slog.New(slog.NewJSONHandler(e.logs, nil)),
+	}
+	w.Deletions = svc
+	w.Tick(t.Context())
+	if e.fake.count("tgt") != 1 {
+		t.Fatalf("setup: %d events in the target", e.fake.count("tgt"))
+	}
+
+	pending, err := svc.Delete(t.Context(), e.account)
+	if err != nil || !pending {
+		t.Fatalf("Delete = %v, %v, want pending", pending, err)
+	}
+	w.Tick(t.Context())
+
+	if n := e.fake.count("tgt"); n != 0 {
+		t.Errorf("events left in the target = %d", n)
+	}
+	for _, table := range []string{"accounts", "organizations", "calendar_grants", "calendars", "connections", "copies"} {
+		if n := e.rows(t, table); n != 0 {
+			t.Errorf("%s has %d rows after the tick", table, n)
+		}
+	}
+	if !strings.Contains(e.logs.String(), `"msg":"account deleted"`) || !strings.Contains(e.logs.String(), `"copies_left":0`) {
+		t.Errorf("no line for the deletion:\n%s", e.logs.String())
 	}
 }

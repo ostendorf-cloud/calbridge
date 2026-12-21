@@ -173,6 +173,47 @@ func (q *Queries) ListPushChannelsOfGrant(ctx context.Context, arg ListPushChann
 	return items, nil
 }
 
+const listPushChannelsOfOrganization = `-- name: ListPushChannelsOfOrganization :many
+SELECT ch.id, c.grant_id, c.provider_calendar_id, ch.provider_resource_id
+FROM push_channels ch
+JOIN calendars c ON c.id = ch.calendar_id AND c.organization_id = ch.organization_id
+WHERE ch.organization_id = $1
+ORDER BY ch.created_at, ch.id
+`
+
+type ListPushChannelsOfOrganizationRow struct {
+	ID                 uuid.UUID
+	GrantID            uuid.UUID
+	ProviderCalendarID string
+	ProviderResourceID string
+}
+
+// The channels of the organization with the grant and the IDs the provider knows them by.
+func (q *Queries) ListPushChannelsOfOrganization(ctx context.Context, organizationID uuid.UUID) ([]ListPushChannelsOfOrganizationRow, error) {
+	rows, err := q.db.Query(ctx, listPushChannelsOfOrganization, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPushChannelsOfOrganizationRow{}
+	for rows.Next() {
+		var i ListPushChannelsOfOrganizationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GrantID,
+			&i.ProviderCalendarID,
+			&i.ProviderResourceID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWatchableCalendarsOfGrant = `-- name: ListWatchableCalendarsOfGrant :many
 SELECT c.id, c.provider_calendar_id
 FROM calendars c

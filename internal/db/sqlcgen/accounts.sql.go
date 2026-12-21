@@ -72,9 +72,18 @@ FROM accounts
 WHERE id = $1
 `
 
-func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error) {
+type GetAccountRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	Locale      string
+	State       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (GetAccountRow, error) {
 	row := q.db.QueryRow(ctx, getAccount, id)
-	var i Account
+	var i GetAccountRow
 	err := row.Scan(
 		&i.ID,
 		&i.DisplayName,
@@ -84,6 +93,17 @@ func (q *Queries) GetAccount(ctx context.Context, id uuid.UUID) (Account, error)
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getAccountState = `-- name: GetAccountState :one
+SELECT state FROM accounts WHERE id = $1
+`
+
+func (q *Queries) GetAccountState(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountState, id)
+	var state string
+	err := row.Scan(&state)
+	return state, err
 }
 
 const getPersonalOrganizationOfAccount = `-- name: GetPersonalOrganizationOfAccount :one
@@ -118,15 +138,24 @@ type InsertAccountParams struct {
 	Now         time.Time
 }
 
+type InsertAccountRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	Locale      string
+	State       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 // SPDX-License-Identifier: Elastic-2.0
-func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (Account, error) {
+func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (InsertAccountRow, error) {
 	row := q.db.QueryRow(ctx, insertAccount,
 		arg.ID,
 		arg.DisplayName,
 		arg.Locale,
 		arg.Now,
 	)
-	var i Account
+	var i InsertAccountRow
 	err := row.Scan(
 		&i.ID,
 		&i.DisplayName,
@@ -190,6 +219,40 @@ func (q *Queries) InsertPersonalOrganization(ctx context.Context, arg InsertPers
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listDeletingAccounts = `-- name: ListDeletingAccounts :many
+SELECT id, deletion_requested_at::timestamptz AS deletion_requested_at
+FROM accounts
+WHERE state = 'deleting'
+ORDER BY deletion_requested_at, id
+LIMIT $1
+`
+
+type ListDeletingAccountsRow struct {
+	ID                  uuid.UUID
+	DeletionRequestedAt time.Time
+}
+
+// The accounts that wait for the second phase of their deletion, the oldest first.
+func (q *Queries) ListDeletingAccounts(ctx context.Context, rowLimit int32) ([]ListDeletingAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listDeletingAccounts, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeletingAccountsRow{}
+	for rows.Next() {
+		var i ListDeletingAccountsRow
+		if err := rows.Scan(&i.ID, &i.DeletionRequestedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInvitationsUsedBy = `-- name: ListInvitationsUsedBy :many
@@ -285,6 +348,27 @@ func (q *Queries) LockAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, err
 	return id_2, err
 }
 
+const markAccountDeleting = `-- name: MarkAccountDeleting :execrows
+UPDATE accounts
+SET state = 'deleting', deletion_requested_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = $2 AND state IN ('active', 'disabled')
+`
+
+type MarkAccountDeletingParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+// The first phase of a deletion. An account that already waits keeps its time. A row that is
+// not active or disabled is not touched, so a deleted account is never revived.
+func (q *Queries) MarkAccountDeleting(ctx context.Context, arg MarkAccountDeletingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markAccountDeleting, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateAccountProfile = `-- name: UpdateAccountProfile :one
 UPDATE accounts
 SET display_name = COALESCE($1::text, display_name),
@@ -301,14 +385,23 @@ type UpdateAccountProfileParams struct {
 	ID          uuid.UUID
 }
 
-func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (Account, error) {
+type UpdateAccountProfileRow struct {
+	ID          uuid.UUID
+	DisplayName string
+	Locale      string
+	State       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (UpdateAccountProfileRow, error) {
 	row := q.db.QueryRow(ctx, updateAccountProfile,
 		arg.DisplayName,
 		arg.Locale,
 		arg.Now,
 		arg.ID,
 	)
-	var i Account
+	var i UpdateAccountProfileRow
 	err := row.Scan(
 		&i.ID,
 		&i.DisplayName,

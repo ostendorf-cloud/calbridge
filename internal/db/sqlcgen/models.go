@@ -11,12 +11,13 @@ import (
 )
 
 type Account struct {
-	ID          uuid.UUID
-	DisplayName string
-	Locale      string
-	State       string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                  uuid.UUID
+	DisplayName         string
+	Locale              string
+	State               string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	DeletionRequestedAt *time.Time
 }
 
 type AuditEvent struct {

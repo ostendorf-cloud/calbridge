@@ -200,6 +200,13 @@ type Watcher interface {
 	StopChannel(ctx context.Context, cred Credential, channelID, resourceID string) error
 }
 
+// Revoker ends the access of a credential at the provider, so the token stops working and the
+// provider no longer lists the app. A provider that cannot do this does not implement it. A
+// credential that is already invalid counts as revoked. An error carries a code only.
+type Revoker interface {
+	Revoke(ctx context.Context, cred Credential) error
+}
+
 // NewVerifier returns a PKCE code verifier: 32 random bytes, base64url without padding.
 func NewVerifier() string {
 	b := make([]byte, 32)

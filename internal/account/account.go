@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package account deletes an account and exports what is stored about it (decision 0008).
+// Package account deletes an account and exports what is stored about it (decisions 0008 and
+// 0010).
 //
-// Delete removes, in one transaction: the account, its personal organization with its members,
-// its shares of both sides and its own audit rows, and the invitations the account redeemed. It
-// ends every share first, so the other side finds a share.ended entry in its audit trail.
+// Deleting runs in two phases. Delete is the first. An account without a calendar account is
+// deleted at once. Otherwise Delete marks the account (state deleting), removes its sessions and
+// ends its connections, and returns pending. The sync worker then removes the copies from the
+// target calendars, as it does for any ending connection. FinishDeletions is the second phase. The
+// worker calls it on every tick. For each account that waits it stops the push channels, revokes
+// the provider tokens where the provider has a revoke call, and deletes the rows. It waits while
+// connections remain and while a revocation fails, until DeletionDeadline after the first phase.
+// Then it deletes the rows anyway: copies that are left lose their rows and stay in the target
+// calendar.
+//
+// The deletion itself runs in one transaction: it ends the shares, and deletes the account, its
+// personal organization with its members, calendar accounts, calendars, connections and push
+// channels, its shares of both sides and its own audit rows, and the invitations the account
+// redeemed.
 //
 // What remains: the audit rows of the other side of a share. They name the deleted organization
 // by its random ID only, no name, and show no actor. They stay for the retention of
 // AuditRetentionAfterDeletion after the deletion, then PurgeDeleted removes them. The table
 // deleted_organizations holds the random ID of the deleted organization and the time of the
 // deletion, nothing else, until its last audit row is purged.
-//
-// This is the first part. The rows that later tables hold (identities, sessions, calendar
-// grants, calendars, connections and copies), the removal of copies from target calendars and
-// the revocation of provider tokens come with the sync engine and extend Delete and Export.
-//
-// While the account has a connected calendar account or a copy in a target calendar, Delete
-// returns ErrConnected and changes nothing, until the removal of copies and the revocation of
-// provider tokens exist.
 //
 // The package has no HTTP endpoints. The operator runs it through `calbridge-server account`. A log line holds IDs and counts only, never a name or an address.
 package account
@@ -35,6 +39,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
@@ -47,16 +53,28 @@ import (
 // migration that replaces the function, change this constant and change the privacy page.
 const AuditRetentionAfterDeletion = 90 * 24 * time.Hour
 
-// The errors of deletion and export.
-var (
-	// ErrNotFound is the answer for an account that does not exist, and for one that is deleted.
-	ErrNotFound = errors.New("account: not found")
-	// ErrConnected is the answer when the account still has a connected calendar account or a
-	// copy in a target calendar. Deleting the rows alone would leave the copies where they are
-	// and the provider tokens valid. The removal of copies and the revocation of tokens come with
-	// a later step, and until then the account is disconnected first.
-	ErrConnected = errors.New("account: still has connected calendar accounts or copies")
-)
+// DeletionDeadline is how long the second phase waits for the copies to go and for the tokens to
+// be revoked. It counts from the first phase. After it the rows are deleted anyway.
+const DeletionDeadline = 7 * 24 * time.Hour
+
+// finishBatch is how many waiting accounts one call of FinishDeletions handles.
+const finishBatch = 100
+
+// ErrNotFound is the answer for an account that does not exist, and for one that is deleted.
+var ErrNotFound = errors.New("account: not found")
+
+// errNotYet means the connections or copies of the account came back before the deadline, so the
+// deletion waits for the next call.
+var errNotYet = errors.New("account: copies remain")
+
+// CredentialStore opens and renews the credentials of the grants. *calendar.Store is one.
+type CredentialStore interface {
+	Credential(ctx context.Context, org, grantID uuid.UUID) (connector.Credential, error)
+	RefreshCredential(ctx context.Context, org, grantID uuid.UUID, stale connector.Credential,
+		refresh func(context.Context, connector.Credential) (connector.Credential, error)) (connector.Credential, error)
+}
+
+var _ CredentialStore = (*calendar.Store)(nil)
 
 // Service deletes and exports accounts.
 type Service struct {
@@ -65,6 +83,12 @@ type Service struct {
 	Now func() time.Time
 	// Logger gets the log lines. The default is slog.Default.
 	Logger *slog.Logger
+	// Credentials and Connectors are what FinishDeletions needs to stop push channels and to
+	// revoke tokens. Connectors are by the provider name stored in a grant. A connector that
+	// implements connector.Revoker is revoked, and one that implements connector.Watcher gets its
+	// push channels stopped. The command line leaves both nil and never calls FinishDeletions.
+	Credentials CredentialStore
+	Connectors  map[string]any
 }
 
 func (s *Service) now() time.Time {
@@ -81,36 +105,41 @@ func (s *Service) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// Delete deletes the account with every row that belongs to it. An unknown or deleted account is
-// ErrNotFound and nothing changes.
+// Delete is the first phase of the deletion. An unknown or deleted account is ErrNotFound and
+// nothing changes.
+//
+// An account without a calendar account is deleted at once and pending is false. Otherwise the
+// account is marked, its sessions are deleted and its connections end, and pending is true: the
+// worker removes the copies and FinishDeletions deletes the rest. An account that waits already
+// is pending and nothing changes.
 //
 // It locks the personal organization first and the account second, the order of an offer, so an
 // offer of the account that runs at the same moment waits and then finds the organization gone.
-// Then it ends the shares, writes the tombstone, deletes the organization (the cascade removes
-// members, shares and its audit rows), the redeemed invitations and the account. The audit rows of
-// the other side stay, and their actor, the deleted account, becomes null.
-//
 // Accepting an offer locks the share before the organization, so an accept by the same account at
 // the same moment can end in a deadlock that PostgreSQL resolves by aborting one transaction.
 // Delete runs again when it is the one.
-func (s *Service) Delete(ctx context.Context, accountID uuid.UUID) error {
-	var orgID uuid.UUID
-	var ended int
-	var err error
+func (s *Service) Delete(ctx context.Context, accountID uuid.UUID) (pending bool, err error) {
+	var r deleteResult
 	for attempt := 1; attempt <= deleteAttempts; attempt++ {
-		orgID, ended, err = s.deleteOnce(ctx, accountID)
+		r, err = s.deleteOnce(ctx, accountID, modeStart)
 		if err == nil || !isRetryable(err) {
 			break
 		}
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	s.logger().InfoContext(ctx, "account deleted", "account_id", accountID, "organization_id", orgID, "ended_shares", ended)
-	return nil
+	switch {
+	case r.alreadyWaiting:
+	case r.pending:
+		s.logger().InfoContext(ctx, "account deletion started", "account_id", accountID, "organization_id", r.orgID, "connections_ending", r.connections)
+	default:
+		s.logger().InfoContext(ctx, "account deleted", "account_id", accountID, "organization_id", r.orgID, "ended_shares", r.ended)
+	}
+	return r.pending, nil
 }
 
-// deleteAttempts is how often Delete runs when PostgreSQL aborts it for a deadlock.
+// deleteAttempts is how often a deletion runs when PostgreSQL aborts it for a deadlock.
 const deleteAttempts = 3
 
 // isRetryable reports whether PostgreSQL aborted the transaction for a deadlock or a failed
@@ -120,9 +149,36 @@ func isRetryable(err error) bool {
 	return errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001")
 }
 
-func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID) (orgID uuid.UUID, ended int, err error) {
+type deleteResult struct {
+	orgID uuid.UUID
+	// pending: the account waits for the second phase.
+	pending        bool
+	alreadyWaiting bool
+	ended          int
+	connections    int64
+	copiesLeft     int64
+}
+
+// The modes of deleteOnce.
+type mode int
+
+const (
+	// modeStart is the first phase: it deletes an account without grants and marks one with grants.
+	modeStart mode = iota
+	// modeFinish is the second phase: it deletes the rows of an account that waits, and refuses
+	// while connections remain.
+	modeFinish
+	// modeForce is the second phase after the deadline: it deletes the copies and connections
+	// that are left as well.
+	modeForce
+)
+
+// deleteOnce runs one transaction of the deletion in the given mode.
+func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID, m mode) (r deleteResult, err error) {
 	now := s.now()
+	final := m != modeStart
 	err = db.InPgxTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		r = deleteResult{}
 		q := sqlcgen.New(tx)
 		org, err := q.GetPersonalOrganizationOfAccount(ctx, accountID)
 		hasOrg := err == nil
@@ -148,15 +204,35 @@ func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID) (orgID uu
 			}
 			return fmt.Errorf("lock account: %w", err)
 		}
+		state, err := q.GetAccountState(ctx, accountID)
+		if err != nil {
+			return fmt.Errorf("read account state: %w", err)
+		}
+		if final && state != "deleting" {
+			// Another caller finished it, or it is not waiting.
+			return ErrNotFound
+		}
+		if !final && state == "deleting" {
+			r.pending, r.alreadyWaiting = true, true
+			return nil
+		}
 		if hasOrg {
-			orgID = org.ID
-			if err := requireDisconnected(ctx, q, orgID); err != nil {
+			r.orgID = org.ID
+			if !final {
+				grants, err := q.CountGrantsOfOrganization(ctx, org.ID)
+				if err != nil {
+					return fmt.Errorf("count grants: %w", err)
+				}
+				if grants > 0 {
+					return s.markDeleting(ctx, q, now, accountID, org.ID, &r)
+				}
+			} else if err := s.clearCopies(ctx, q, org.ID, m == modeForce, &r); err != nil {
 				return err
 			}
-			if ended, err = share.EndAll(ctx, q, now, accountID, orgID); err != nil {
+			if r.ended, err = share.EndAll(ctx, q, now, accountID, org.ID); err != nil {
 				return err
 			}
-			if _, err := q.DeletePersonalOrganization(ctx, sqlcgen.DeletePersonalOrganizationParams{OrganizationID: orgID, AccountID: &accountID}); err != nil {
+			if _, err := q.DeletePersonalOrganization(ctx, sqlcgen.DeletePersonalOrganizationParams{OrganizationID: org.ID, AccountID: &accountID}); err != nil {
 				return fmt.Errorf("delete organization: %w", err)
 			}
 		}
@@ -168,21 +244,40 @@ func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID) (orgID uu
 		}
 		return nil
 	})
-	return orgID, ended, err
+	return r, err
 }
 
-// requireDisconnected is ErrConnected while the organization has a grant or a copy.
-func requireDisconnected(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID) error {
-	grants, err := q.CountGrantsOfOrganization(ctx, orgID)
-	if err != nil {
-		return fmt.Errorf("count grants: %w", err)
+// markDeleting is the first phase for an account with calendar accounts.
+func (s *Service) markDeleting(ctx context.Context, q *sqlcgen.Queries, now time.Time, accountID, orgID uuid.UUID, r *deleteResult) error {
+	if _, err := q.MarkAccountDeleting(ctx, sqlcgen.MarkAccountDeletingParams{ID: accountID, Now: now}); err != nil {
+		return fmt.Errorf("mark account: %w", err)
 	}
-	copies, err := q.CountCopiesOfOrganization(ctx, orgID)
-	if err != nil {
-		return fmt.Errorf("count copies: %w", err)
+	if _, err := q.DeleteSessionsOfAccount(ctx, accountID); err != nil {
+		return fmt.Errorf("delete sessions: %w", err)
 	}
-	if grants > 0 || copies > 0 {
-		return ErrConnected
+	n, err := q.EndConnectionsOfOrganization(ctx, sqlcgen.EndConnectionsOfOrganizationParams{OrganizationID: orgID, Now: now})
+	if err != nil {
+		return fmt.Errorf("end connections: %w", err)
+	}
+	r.pending, r.connections = true, n
+	return nil
+}
+
+// clearCopies checks that nothing waits for the worker, or, when forced, deletes the rows of the
+// copies and connections that are left. The events of the copies stay in the target calendars.
+func (s *Service) clearCopies(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, forced bool, r *deleteResult) error {
+	connections, err := q.CountConnectionsOfOrganization(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("count connections: %w", err)
+	}
+	if connections > 0 && !forced {
+		return errNotYet
+	}
+	if r.copiesLeft, err = q.DeleteCopiesOfOrganization(ctx, orgID); err != nil {
+		return fmt.Errorf("delete copies: %w", err)
+	}
+	if _, err := q.DeleteConnectionsOfOrganization(ctx, orgID); err != nil {
+		return fmt.Errorf("delete connections: %w", err)
 	}
 	return nil
 }

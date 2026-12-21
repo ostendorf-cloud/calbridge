@@ -5,6 +5,7 @@ package google
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -118,4 +119,28 @@ func (p *Provider) account(ctx context.Context, cred connector.Credential) (conn
 		return connector.Account{}, &connector.Error{Code: connector.CodeInvalidResponse}
 	}
 	return connector.Account{ID: u.Sub, Email: u.Email}, nil
+}
+
+// Revoke ends the access of the credential at Google: it sends the refresh token, or the access
+// token when there is none. Google revokes both tokens of the grant. A token that is already
+// revoked or expired (invalid_token) counts as revoked, so the call is safe to repeat.
+func (p *Provider) Revoke(ctx context.Context, cred connector.Credential) error {
+	token := cred.RefreshToken.Reveal()
+	if token == "" {
+		token = cred.AccessToken.Reveal()
+	}
+	if token == "" {
+		return nil
+	}
+	_, err := p.do(ctx, request{
+		method: http.MethodPost,
+		url:    p.RevokeURL,
+		header: http.Header{"Content-Type": {"application/x-www-form-urlencoded"}},
+		body:   []byte(url.Values{"token": {token}}.Encode()),
+	})
+	var ae *apiError
+	if errors.As(err, &ae) && ae.status == http.StatusBadRequest && ae.code == "invalid_token" {
+		return nil
+	}
+	return toError(err)
 }

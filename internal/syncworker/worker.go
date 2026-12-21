@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package syncworker runs the sync engine on a fixed interval: every tick passes each active
-// connection once, ends the connections that are ending and then sweeps the copies that waited
-// too long. The unit of work is a connection. Replicas never pass one connection at the same
-// time: its row is locked in a transaction that spans the pass, and the engine works in its own
-// transactions meanwhile.
+// connection once, ends the connections that are ending, sweeps the copies that waited too long
+// and then lets the deletion of accounts go on (Deletions): an account that is deleted ends its
+// connections, and this worker removes their copies before the account goes. The unit of work is
+// a connection. Replicas never pass one connection at the same time: its row is locked in a
+// transaction that spans the pass, and the engine works in its own transactions meanwhile.
 //
 // Within one replica, Pass and Sweep never run at once. Across replicas, Pass is locked per
 // connection and Sweep is not: it may touch a connection that another replica is passing. Both
@@ -44,6 +45,9 @@ type Worker struct {
 	Logger      *slog.Logger
 	// Now is the clock. The default is time.Now.
 	Now func() time.Time
+	// Deletions finishes the deletion of the accounts that wait for it. It runs after the sweep
+	// of each tick. It is optional.
+	Deletions interface{ FinishDeletions(context.Context) error }
 }
 
 func (w *Worker) now() time.Time {
@@ -100,6 +104,11 @@ func (w *Worker) Tick(ctx context.Context) {
 	}
 	if err := w.Engine.Sweep(ctx, w.now()); err != nil {
 		w.logger().ErrorContext(ctx, "copies sweep failed", "code", syncengine.CodeOf(err), "error", err)
+	}
+	if w.Deletions != nil && ctx.Err() == nil {
+		if err := w.Deletions.FinishDeletions(ctx); err != nil {
+			w.logger().ErrorContext(ctx, "account deletions failed", "error", err)
+		}
 	}
 }
 

@@ -66,7 +66,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=12") {
+	if !strings.Contains(logs.String(), "applied=13") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -683,5 +683,38 @@ func TestDeletingAnAccountRemovesItsRedeemedInvitation(t *testing.T) {
 	}
 	if strings.Join(emails, ",") != "open@example.org" {
 		t.Errorf("invitations after the deletion = %v, want only the open one", emails)
+	}
+}
+
+// TestAccountDeletingState: the state deleting and its time go together.
+func TestAccountDeletingState(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	tests := []struct {
+		name  string
+		state string
+		at    any
+		ok    bool
+	}{
+		{"active", "active", nil, true},
+		{"disabled", "disabled", nil, true},
+		{"deleting with a time", "deleting", now, true},
+		{"deleting without a time", "deleting", nil, false},
+		{"active with a time", "active", now, false},
+		{"unknown state", "gone", nil, false},
+	}
+	for _, tt := range tests {
+		err := exec(t, conn, `INSERT INTO accounts (id, display_name, state, deletion_requested_at, created_at, updated_at) VALUES ($1, 'A', $2, $3, $4, $4)`,
+			uuid.New(), tt.state, tt.at, now)
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: error = %v, want ok = %v", tt.name, err, tt.ok)
+		}
 	}
 }

@@ -104,8 +104,7 @@ const countGrantsOfOrganization = `-- name: CountGrantsOfOrganization :one
 SELECT count(*) FROM calendar_grants WHERE organization_id = $1
 `
 
-// The deletion of an account refuses while the organization still has a grant: the provider
-// credentials are revoked by a later step.
+// The calendar accounts of an organization.
 func (q *Queries) CountGrantsOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countGrantsOfOrganization, organizationID)
 	var count int64
@@ -390,6 +389,52 @@ func (q *Queries) ListCalendarViews(ctx context.Context, arg ListCalendarViewsPa
 	return items, nil
 }
 
+const listCalendarsForExport = `-- name: ListCalendarsForExport :many
+SELECT id, grant_id, display_name, color, access_role, tracked, created_at
+FROM calendars
+WHERE organization_id = $1
+ORDER BY created_at, id
+`
+
+type ListCalendarsForExportRow struct {
+	ID          uuid.UUID
+	GrantID     uuid.UUID
+	DisplayName string
+	Color       string
+	AccessRole  string
+	Tracked     bool
+	CreatedAt   time.Time
+}
+
+// The calendars of the organization for the export.
+func (q *Queries) ListCalendarsForExport(ctx context.Context, organizationID uuid.UUID) ([]ListCalendarsForExportRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarsForExport, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarsForExportRow{}
+	for rows.Next() {
+		var i ListCalendarsForExportRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.GrantID,
+			&i.DisplayName,
+			&i.Color,
+			&i.AccessRole,
+			&i.Tracked,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCalendarsOfGrant = `-- name: ListCalendarsOfGrant :many
 SELECT c.id, c.provider_calendar_id, c.display_name, c.color, c.access_role, c.tracked
 FROM calendars c
@@ -469,6 +514,54 @@ func (q *Queries) ListGrants(ctx context.Context, organizationID uuid.UUID) ([]C
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PollIntervalSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrantsForExport = `-- name: ListGrantsForExport :many
+SELECT id, provider, provider_email, scopes, status, status_reason, created_at, updated_at
+FROM calendar_grants
+WHERE organization_id = $1
+ORDER BY created_at, id
+`
+
+type ListGrantsForExportRow struct {
+	ID            uuid.UUID
+	Provider      string
+	ProviderEmail string
+	Scopes        []string
+	Status        string
+	StatusReason  *string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// The grants of the organization for the export: no credential and no ID of the provider account.
+func (q *Queries) ListGrantsForExport(ctx context.Context, organizationID uuid.UUID) ([]ListGrantsForExportRow, error) {
+	rows, err := q.db.Query(ctx, listGrantsForExport, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGrantsForExportRow{}
+	for rows.Next() {
+		var i ListGrantsForExportRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Provider,
+			&i.ProviderEmail,
+			&i.Scopes,
+			&i.Status,
+			&i.StatusReason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

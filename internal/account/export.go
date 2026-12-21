@@ -18,7 +18,7 @@ import (
 // The format of an export. The version goes up when a part is added.
 const (
 	ExportFormat  = "calbridge-account-export"
-	ExportVersion = 1
+	ExportVersion = 2
 )
 
 // Export is everything stored about one account, as the account may see it. It holds no token
@@ -33,6 +33,48 @@ type Export struct {
 	Invitations   []ExportInvite `json:"invitations"`
 	Shares        []ExportShare  `json:"shares"`
 	Audit         []ExportAudit  `json:"audit"`
+	// CalendarAccounts, Calendars and Connections come with version 2.
+	CalendarAccounts []ExportCalendarAccount `json:"calendar_accounts"`
+	Calendars        []ExportCalendar        `json:"calendars"`
+	Connections      []ExportConnection      `json:"connections"`
+}
+
+// ExportCalendarAccount is a connected calendar account: the provider and the address it
+// reported, the granted scopes and the state of the grant. It holds no credential and no ID of
+// the provider account.
+type ExportCalendarAccount struct {
+	ID        uuid.UUID `json:"id"`
+	Provider  string    `json:"provider"`
+	Email     string    `json:"email"`
+	Scopes    []string  `json:"scopes"`
+	Status    string    `json:"status"`
+	Reason    *string   `json:"reason"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ExportCalendar is a calendar of a connected calendar account. It holds no event and no sync
+// token.
+type ExportCalendar struct {
+	ID                uuid.UUID `json:"id"`
+	CalendarAccountID uuid.UUID `json:"calendar_account_id"`
+	Name              string    `json:"name"`
+	Color             string    `json:"color"`
+	AccessRole        string    `json:"access_role"`
+	Tracked           bool      `json:"tracked"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+// ExportConnection is a connection: one source calendar copied into one target calendar. The
+// copies are not part of it: they hold IDs and a hash, and no content.
+type ExportConnection struct {
+	ID               uuid.UUID `json:"id"`
+	SourceCalendarID uuid.UUID `json:"source_calendar_id"`
+	TargetCalendarID uuid.UUID `json:"target_calendar_id"`
+	Level            string    `json:"level"`
+	State            string    `json:"state"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // ExportAccount is the row of the account.
@@ -103,6 +145,7 @@ func (s *Service) Export(ctx context.Context, accountID uuid.UUID) (Export, erro
 	out := Export{
 		Format: ExportFormat, Version: ExportVersion, ExportedAt: now,
 		Organizations: []ExportOrg{}, Identities: []ExportIdent{}, Invitations: []ExportInvite{}, Shares: []ExportShare{}, Audit: []ExportAudit{},
+		CalendarAccounts: []ExportCalendarAccount{}, Calendars: []ExportCalendar{}, Connections: []ExportConnection{},
 	}
 	err := db.InReadTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
@@ -155,12 +198,54 @@ func (s *Service) Export(ctx context.Context, accountID uuid.UUID) (Export, erro
 		if !hasOrg {
 			return nil
 		}
+		if err := exportCalendars(ctx, q, org.ID, &out); err != nil {
+			return err
+		}
 		return exportOrganization(ctx, q, org.ID, now, &out)
 	})
 	if err != nil {
 		return Export{}, err
 	}
 	return out, nil
+}
+
+// exportCalendars adds the calendar accounts, the calendars and the connections.
+func exportCalendars(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, out *Export) error {
+	grants, err := q.ListGrantsForExport(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("list calendar accounts: %w", err)
+	}
+	for _, g := range grants {
+		scopes := g.Scopes
+		if scopes == nil {
+			scopes = []string{}
+		}
+		out.CalendarAccounts = append(out.CalendarAccounts, ExportCalendarAccount{
+			ID: g.ID, Provider: g.Provider, Email: g.ProviderEmail, Scopes: scopes, Status: g.Status,
+			Reason: g.StatusReason, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
+		})
+	}
+	calendars, err := q.ListCalendarsForExport(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("list calendars: %w", err)
+	}
+	for _, c := range calendars {
+		out.Calendars = append(out.Calendars, ExportCalendar{
+			ID: c.ID, CalendarAccountID: c.GrantID, Name: c.DisplayName, Color: c.Color,
+			AccessRole: c.AccessRole, Tracked: c.Tracked, CreatedAt: c.CreatedAt,
+		})
+	}
+	connections, err := q.ListConnectionsOfOrganization(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("list connections: %w", err)
+	}
+	for _, c := range connections {
+		out.Connections = append(out.Connections, ExportConnection{
+			ID: c.ID, SourceCalendarID: c.SourceCalendarID, TargetCalendarID: c.TargetCalendarID,
+			Level: c.Level, State: c.State, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		})
+	}
+	return nil
 }
 
 // exportOrganization adds the shares and the audit entries of the personal organization.

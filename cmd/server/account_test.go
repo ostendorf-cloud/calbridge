@@ -23,11 +23,12 @@ type fakeAccounts struct {
 	deleted  []uuid.UUID
 	exported []uuid.UUID
 	err      error
+	pending  bool
 }
 
-func (f *fakeAccounts) Delete(_ context.Context, id uuid.UUID) error {
+func (f *fakeAccounts) Delete(_ context.Context, id uuid.UUID) (bool, error) {
 	f.deleted = append(f.deleted, id)
-	return f.err
+	return f.pending && f.err == nil, f.err
 }
 
 func (f *fakeAccounts) Export(_ context.Context, id uuid.UUID) (account.Export, error) {
@@ -45,6 +46,7 @@ func TestAccountCommand(t *testing.T) {
 		name      string
 		args      []string
 		err       error
+		pending   bool
 		wantUsage bool
 		wantErr   string
 		wantOut   string
@@ -62,14 +64,14 @@ func TestAccountCommand(t *testing.T) {
 		{name: "delete with a bad ID", args: []string{"delete", "nope", "--yes"}, wantUsage: true},
 		{name: "delete with an unknown flag", args: []string{"delete", id.String(), "--now"}, wantUsage: true},
 		{name: "delete with an extra argument", args: []string{"delete", id.String(), "--yes", "more"}, wantUsage: true},
-		{name: "delete of a connected account", args: []string{"delete", id.String(), "--yes"}, err: account.ErrConnected, wantErr: "disconnect them first", wantCalls: 1},
+		{name: "delete of an account with calendar accounts", args: []string{"delete", id.String(), "--yes"}, pending: true, wantOut: "deletion started " + id.String() + ": the server removes the copies and then finishes it\n", wantCalls: 1},
 		{name: "delete", args: []string{"delete", id.String(), "--yes"}, wantOut: "deleted " + id.String() + "\n", wantCalls: 1},
 		{name: "delete of an unknown account", args: []string{"delete", id.String(), "--yes"}, err: account.ErrNotFound, wantErr: "no account with this ID", wantCalls: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			svc := &fakeAccounts{err: tt.err}
+			svc := &fakeAccounts{err: tt.err, pending: tt.pending}
 			var out bytes.Buffer
 			err := runAccount(t.Context(), svc, tt.args, &out)
 			var usage usageError

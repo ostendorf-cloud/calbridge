@@ -46,6 +46,11 @@ DELETE FROM copies WHERE id = @id AND organization_id = @organization_id;
 -- name: ExpiredAttentionConnections :many
 SELECT * FROM expired_attention_connections(@before::timestamptz, @page_size::integer);
 
--- The deletion of an account refuses while the organization still has a copy in a target calendar.
+-- The copies of an organization that are left in target calendars.
 -- name: CountCopiesOfOrganization :one
 SELECT count(*) FROM copies WHERE organization_id = @organization_id;
+
+-- The copies that are left when the deadline of a deletion passes. The events in the target
+-- calendars stay. The key of the copies refuses to delete a connection that still has copies.
+-- name: DeleteCopiesOfOrganization :execrows
+DELETE FROM copies WHERE organization_id = @organization_id;
