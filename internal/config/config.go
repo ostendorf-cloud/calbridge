@@ -177,6 +177,12 @@ type Microsoft struct {
 	ClientSecret Secret
 	// Tenant is common, organizations, consumers or a tenant ID.
 	Tenant string
+	// AuthURL, LoginURL and GraphURL are the addresses of the authorize page (the browser opens
+	// it), the base of the token endpoint and the base of Graph. Empty means Microsoft; a
+	// stand-in such as the Microsoft stub of Compose sets them.
+	AuthURL  string
+	LoginURL string
+	GraphURL string
 }
 
 // Enabled reports whether the connector is configured.
@@ -553,12 +559,15 @@ func (r *reader) syncBurst(name string, fallback int) int {
 	return n
 }
 
-// microsoft reads the three settings of the connector. They are optional together.
+// microsoft reads the settings of the connector. The client ID and secret are optional together.
 func (r *reader) microsoft() Microsoft {
 	m := Microsoft{
 		ClientID:     r.value("MICROSOFT_CLIENT_ID", ""),
 		ClientSecret: Secret(r.secret("MICROSOFT_CLIENT_SECRET")),
 		Tenant:       r.value("MICROSOFT_TENANT", "common"),
+		AuthURL:      r.endpointURL("MICROSOFT_AUTH_URL"),
+		LoginURL:     r.endpointURL("MICROSOFT_LOGIN_URL"),
+		GraphURL:     r.endpointURL("MICROSOFT_GRAPH_URL"),
 	}
 	if (m.ClientID == "") != (m.ClientSecret == "") {
 		r.fail("MICROSOFT_CLIENT_ID", errors.New("and MICROSOFT_CLIENT_SECRET must be set together"))

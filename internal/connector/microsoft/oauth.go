@@ -27,7 +27,11 @@ func (p *Provider) AuthCodeURL(state, verifier string) string {
 		"code_challenge_method": {"S256"},
 		"prompt":                {"select_account"},
 	}
-	return p.login("authorize") + "?" + q.Encode()
+	authorize := p.AuthURL
+	if authorize == "" {
+		authorize = p.login("authorize")
+	}
+	return authorize + "?" + q.Encode()
 }
 
 // tokenAnswer is the answer of the token endpoint.
