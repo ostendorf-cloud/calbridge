@@ -23,6 +23,13 @@ export async function approveAtGoogle(page: Page, email: string): Promise<void> 
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
+/** Signs in on the page of the Microsoft stub with an e-mail address. A link of the app starts it. */
+export async function approveAtMicrosoft(page: Page, email: string): Promise<void> {
+  await page.waitForURL(/\/oauth2\/v2\.0\/authorize/)
+  await page.getByLabel('E-mail address').fill(email)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
 /** Makes an account through an invitation and ends on the page of the calendars. */
 export async function signUp(
   page: Page,

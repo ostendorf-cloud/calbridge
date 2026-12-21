@@ -332,6 +332,7 @@ tasks:
       - image:app
       - image:docs
       - image:google-stub
+      - image:microsoft-stub
       - image:landing
 
   image:api:
@@ -452,11 +453,11 @@ tasks:
       - pnpm --filter @calbridge/docs exec eslint --fix .
 
   dev:
-    desc: The server and the web app on the host with reload, PostgreSQL, the Google stub and the migrations through Compose
+    desc: The server and the web app on the host with reload, PostgreSQL, the Google and Microsoft stubs and the migrations through Compose
     deps: [dev:api, dev:app]
 
   dev:api:
-    desc: PostgreSQL, the Google stub and the migrations through Compose, the server on the host with reload
+    desc: PostgreSQL, the Google and Microsoft stubs and the migrations through Compose, the server on the host with reload
     env:
       CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@127.0.0.1:5432/calbridge?sslmode=disable
       CALBRIDGE_LISTEN_ADDR: 127.0.0.1:8080
@@ -476,8 +477,16 @@ tasks:
       CALBRIDGE_GOOGLE_TOKEN_URL: http://localhost:8090/token
       CALBRIDGE_GOOGLE_JWKS_URL: http://localhost:8090/jwks
       CALBRIDGE_GOOGLE_ISSUER: http://localhost:8090
+      # The Microsoft stub of Compose stands in for Microsoft 365. The browser and the host reach it as
+      # localhost, so it builds its links with that address too.
+      CALBRIDGE_MICROSOFT_CLIENT_ID: calbridge-local-microsoft
+      CALBRIDGE_MICROSOFT_CLIENT_SECRET: calbridge-local-microsoft-secret
+      CALBRIDGE_MICROSOFT_AUTH_URL: http://localhost:8091/common/oauth2/v2.0/authorize
+      CALBRIDGE_MICROSOFT_LOGIN_URL: http://localhost:8091
+      CALBRIDGE_MICROSOFT_GRAPH_URL: http://localhost:8091/v1.0
+      MICROSOFT_STUB_GRAPH_URL: http://localhost:8091/v1.0
     cmds:
-      - "{{.COMPOSE}} up --detach --build postgres google-stub"
+      - "{{.COMPOSE}} up --detach --build postgres google-stub microsoft-stub"
       - "{{.COMPOSE}} run --rm --build migrate"
       - air
 
@@ -490,6 +499,11 @@ tasks:
     desc: Build the image of the Google stub, a test tool
     cmds:
       - "{{.COMPOSE}} build google-stub"
+
+  image:microsoft-stub:
+    desc: Build the image of the Microsoft stub, a test tool
+    cmds:
+      - "{{.COMPOSE}} build microsoft-stub"
 
   image:docs:
     desc: Build the image of the documentation site

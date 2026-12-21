@@ -61,10 +61,13 @@ type Provider struct {
 	Tenant string
 	// RedirectURL is where Microsoft sends the person after the sign-in.
 	RedirectURL string
-	// LoginURL and GraphURL are the base addresses of the two services. Tests point
-	// them at a fake server.
+	// LoginURL and GraphURL are the base addresses of the two services. Tests and stand-ins
+	// point them at a fake server.
 	LoginURL string
 	GraphURL string
+	// AuthURL is the full address of the authorize page. Empty means it is derived from
+	// LoginURL. A stand-in sets it when the browser reaches it under another name than the server.
+	AuthURL string
 	// HTTP is the client for every call. It needs a timeout.
 	HTTP *http.Client
 	// Sleep waits for d or until ctx ends. It returns the error of ctx.
@@ -82,13 +85,21 @@ var (
 
 // New returns a Provider for the settings. redirectURL is where Microsoft sends the person back.
 func New(cfg config.Microsoft, redirectURL string) *Provider {
+	login, graph := DefaultLoginURL, DefaultGraphURL
+	if cfg.LoginURL != "" {
+		login = cfg.LoginURL
+	}
+	if cfg.GraphURL != "" {
+		graph = cfg.GraphURL
+	}
 	return &Provider{
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
 		Tenant:       cfg.Tenant,
 		RedirectURL:  redirectURL,
-		LoginURL:     DefaultLoginURL,
-		GraphURL:     DefaultGraphURL,
+		LoginURL:     login,
+		GraphURL:     graph,
+		AuthURL:      cfg.AuthURL,
 		HTTP:         &http.Client{Timeout: 30 * time.Second},
 		Sleep:        sleep,
 		Jitter:       rand.Float64,

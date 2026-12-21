@@ -453,6 +453,24 @@ func TestMicrosoft(t *testing.T) {
 			config.Microsoft{ClientID: "id", ClientSecret: "s3cret", Tenant: "contoso.onmicrosoft.com"},
 			"",
 		},
+		{
+			"stand-in addresses",
+			map[string]string{
+				"CALBRIDGE_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s",
+				"CALBRIDGE_MICROSOFT_AUTH_URL":  "http://localhost:8091/common/oauth2/v2.0/authorize",
+				"CALBRIDGE_MICROSOFT_LOGIN_URL": "http://microsoft-stub:8091",
+				"CALBRIDGE_MICROSOFT_GRAPH_URL": "http://microsoft-stub:8091/v1.0",
+			},
+			config.Microsoft{
+				ClientID: "id", ClientSecret: "s", Tenant: "common",
+				AuthURL:  "http://localhost:8091/common/oauth2/v2.0/authorize",
+				LoginURL: "http://microsoft-stub:8091", GraphURL: "http://microsoft-stub:8091/v1.0",
+			},
+			"",
+		},
+		{"bad auth address", map[string]string{"CALBRIDGE_MICROSOFT_AUTH_URL": "localhost:8091/authorize"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_AUTH_URL"},
+		{"bad login address", map[string]string{"CALBRIDGE_MICROSOFT_LOGIN_URL": "ftp://stub"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_LOGIN_URL"},
+		{"bad graph address", map[string]string{"CALBRIDGE_MICROSOFT_GRAPH_URL": "stub/v1.0"}, config.Microsoft{}, "CALBRIDGE_MICROSOFT_GRAPH_URL"},
 		{"only id", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "id"}, config.Microsoft{}, "must be set together"},
 		{"only secret", map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"}, config.Microsoft{}, "must be set together"},
 		{

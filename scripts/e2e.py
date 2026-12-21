@@ -2,9 +2,9 @@
 """Runs the browser tests of the web app against the images, the way they ship.
 
 Starts the Compose profile `app` in a project of its own on free ports: PostgreSQL, the API, the
-Google stub and the web app. Waits until the API and the app answer, then runs Playwright with the
-addresses and the Compose command in the environment, and always stops the project and removes
-its volumes. It runs next to `task dev` and `task up`.
+Google stub, the Microsoft stub and the web app. Waits until the API and the app answer, then
+runs Playwright with the addresses and the Compose command in the environment, and always stops
+the project and removes its volumes. It runs next to `task dev` and `task up`.
 
 Usage:
     python scripts/e2e.py "<compose command>"
@@ -25,7 +25,14 @@ from dataclasses import dataclass
 
 TIMEOUT_SECONDS = 240.0
 INTERVAL_SECONDS = 2.0
-PORT_NAMES = ("API_PORT", "APP_PORT", "GOOGLE_STUB_PORT", "METRICS_PORT", "POSTGRES_PORT")
+PORT_NAMES = (
+    "API_PORT",
+    "APP_PORT",
+    "GOOGLE_STUB_PORT",
+    "MICROSOFT_STUB_PORT",
+    "METRICS_PORT",
+    "POSTGRES_PORT",
+)
 
 
 def free_ports(count: int) -> list[int]:
