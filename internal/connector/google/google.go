@@ -45,6 +45,13 @@ func CanWrite(scopes []string) bool {
 	return slices.Contains(scopes, WriteScope)
 }
 
+// CanWrite reports whether the granted scopes hold WriteScope, like the package function. The
+// sync engine finds it through an optional interface and makes a grant without it read-only.
+func (p *Provider) CanWrite(scopes []string) bool { return CanWrite(scopes) }
+
+// The sync engine makes a grant read-only through this method. Without it every grant would write.
+var _ interface{ CanWrite([]string) bool } = (*Provider)(nil)
+
 // CallbackPath is the path of the connect endpoint that finishes a connection.
 const CallbackPath = "/v1/connect/google/callback"
 
