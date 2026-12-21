@@ -31,7 +31,8 @@
     "label": "Hauptnavigation",
     "toggle": "Seitenleiste ein- oder ausblenden",
     "calendars": "Kalender",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "connections": "Verbindungen"
   },
   "userMenu": {
     "label": "Kontomenü",
@@ -198,6 +199,7 @@
       "calendar_in_use": "Eine Verbindung nutzt diesen Kalender. Beende zuerst die Verbindung.",
       "share_token_invalid": "Dieser Freigabelink funktioniert nicht. Er ist vielleicht benutzt, beendet oder abgelaufen.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
+      "not_implemented": "Das gibt es noch nicht.",
       "internal": "Der Server ist ausgefallen. Versuche es später erneut.",
       "unknown": "Etwas ist schiefgelaufen. Versuche es erneut."
     },
@@ -227,5 +229,118 @@
       "title": "Seite nicht gefunden",
       "text": "Diese Seite gibt es nicht. Die Adresse ist vielleicht falsch oder alt."
     }
+  },
+  "connections": {
+    "title": "Verbindungen",
+    "intro": "Die Kalender deiner verbundenen Konten und die Kopien dazwischen. Eine Verbindung kopiert einen Kalender in einen anderen, immer in eine Richtung.",
+    "view": {
+      "showList": "Als Liste anzeigen",
+      "showGraph": "Als Grafik anzeigen"
+    },
+    "graph": {
+      "label": "Grafik deiner Kalender und der Verbindungen dazwischen. Dieselben Verbindungen stehen in der Liste.",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fit": "Alles zeigen",
+      "controls": "Steuerung der Grafik",
+      "edge": "{source} nach {target}: {level} {health}. Verbindung öffnen."
+    },
+    "list": {
+      "label": "Verbindungen",
+      "source": "Von",
+      "target": "Nach",
+      "level": "Stufe",
+      "status": "Status",
+      "action": "Aktion",
+      "edit": "Bearbeiten",
+      "editNamed": "Verbindung von {source} nach {target} bearbeiten",
+      "copies": "Keine Kopien | 1 Kopie | {count} Kopien",
+      "synced": "Zuletzt abgeglichen {time}",
+      "neverSynced": "Noch nicht abgeglichen"
+    },
+    "level": {
+      "busy": "Nur belegt",
+      "title": "Titel",
+      "details": "Details"
+    },
+    "levelHelp": {
+      "busy": "Zeigt nur, dass du belegt bist. Die Kopie hat keinen Titel.",
+      "title": "Zeigt den Titel des Termins und die Zeit.",
+      "details": "Zeigt den Titel, die Beschreibung und den Ort."
+    },
+    "action": {
+      "skip": "Nicht kopieren",
+      "busy": "Als belegt kopieren",
+      "title": "Mit Titel kopieren",
+      "details": "Mit Details kopieren"
+    },
+    "health": {
+      "ok": "Aktuell",
+      "syncing": "Wird abgeglichen",
+      "needs_attention": "Braucht Aufmerksamkeit",
+      "paused": "Pausiert",
+      "ending": "Wird beendet"
+    },
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "icloud": "iCloud"
+    },
+    "grantStatus": {
+      "ok": "Verbunden",
+      "needs_attention": "Braucht Aufmerksamkeit"
+    },
+    "role": {
+      "owner": "Eigentümer",
+      "writer": "Darf bearbeiten",
+      "reader": "Nur lesen"
+    },
+    "empty": {
+      "noAccountsTitle": "Verbinde zuerst ein Kalenderkonto",
+      "noAccountsText": "Eine Verbindung kopiert Termine zwischen zwei Kalendern, dafür braucht es Kalender verbundener Konten.",
+      "noConnectionsTitle": "Noch keine Verbindungen",
+      "noConnectionsText": "Deine Kalender sind mit Konten verbunden, aber es wird noch nichts zwischen ihnen kopiert."
+    },
+    "panel": {
+      "title": "Verbindung",
+      "description": "Von {source} nach {target}. Lege fest, wie viel von jedem Termin kopiert wird und welche Termine eine eigene Regel bekommen.",
+      "level": "Stufe",
+      "maxLevel": "Höchste Stufe",
+      "maxLevelHint": "Eine Regel mit einem Wort im Titel kann eine Kopie bis zu dieser Stufe anheben, aber nie darüber.",
+      "rules": "Regeln",
+      "rulesHint": "„Nicht kopieren“ gilt immer. Sonst gilt die niedrigste Stufe der passenden Regeln, und eine Regel mit einem Wort im Titel darf eine Kopie bis zur höchsten Stufe anheben.",
+      "rulesEmpty": "Keine Regeln. Jeder Termin wird in der Stufe der Verbindung kopiert.",
+      "rule": "Regel {number}",
+      "titleWord": "Wort im Titel",
+      "titleWordHint": "Ein ganzes Wort, Groß- oder Kleinschreibung egal.",
+      "onlyAllDay": "Nur ganztägige Termine",
+      "onlyWeekend": "Nur Termine am Wochenende",
+      "onlyPrivate": "Nur private Termine",
+      "action": "Dann",
+      "addRule": "Regel hinzufügen",
+      "removeRule": "Regel {number} entfernen",
+      "moveUp": "Regel {number} nach oben",
+      "moveDown": "Regel {number} nach unten",
+      "save": "Speichern",
+      "saving": "Speichert",
+      "cancel": "Abbrechen",
+      "saved": "Die Verbindung ist gespeichert.",
+      "saveFailed": "Die Verbindung konnte nicht gespeichert werden. Deine Änderungen sind noch da.",
+      "retry": "Noch einmal versuchen",
+      "loadFailed": "Die Verbindung konnte nicht geladen werden.",
+      "endingNote": "Diese Verbindung wird beendet. Sie ändert sich nicht mehr.",
+      "overwriteNote": "Eine Änderung an einer Kopie im Zielkalender wird beim nächsten Abgleich überschrieben. Ändere den Termin im Quellkalender.",
+      "discardTitle": "Änderungen verwerfen?",
+      "discardText": "Die Änderungen an dieser Verbindung sind nicht gespeichert. Wenn du jetzt schließt, gehen sie verloren.",
+      "discardConfirm": "Änderungen verwerfen",
+      "keepEditing": "Weiter bearbeiten"
+    },
+    "errors": {
+      "conditionRequired": "Wähle mindestens eine Bedingung.",
+      "raiseNeedsWord": "Nur eine Regel mit einem Wort im Titel kann eine Kopie über die Stufe anheben.",
+      "raiseAboveMax": "Das liegt über der höchsten Stufe der Verbindung.",
+      "maxBelowLevel": "Die höchste Stufe darf nicht unter der Stufe liegen."
+    },
+    "refreshFailed": "Der Status konnte nicht neu gelesen werden. Was du siehst, kann veraltet sein."
   }
 }

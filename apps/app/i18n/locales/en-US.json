@@ -31,7 +31,8 @@
     "label": "Main",
     "toggle": "Show or hide the sidebar",
     "calendars": "Calendars",
-    "settings": "Settings"
+    "settings": "Settings",
+    "connections": "Connections"
   },
   "userMenu": {
     "label": "Account menu",
@@ -198,6 +199,7 @@
       "calendar_in_use": "A connection uses this calendar. End the connection first.",
       "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
       "share_limit_reached": "A limit of sharing is reached.",
+      "not_implemented": "This is not available yet.",
       "internal": "The server failed. Try again later.",
       "unknown": "Something went wrong. Try again."
     },
@@ -227,5 +229,118 @@
       "title": "Page not found",
       "text": "This page does not exist. The address may be wrong or old."
     }
+  },
+  "connections": {
+    "title": "Connections",
+    "intro": "The calendars of your connected accounts and the copies between them. A connection copies one calendar into another, one direction at a time.",
+    "view": {
+      "showList": "Show as list",
+      "showGraph": "Show as graph"
+    },
+    "graph": {
+      "label": "Graph of your calendars and the connections between them. The same connections are in the list.",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Show everything",
+      "controls": "Graph controls",
+      "edge": "{source} to {target}: {level} {health}. Open the connection."
+    },
+    "list": {
+      "label": "Connections",
+      "source": "From",
+      "target": "To",
+      "level": "Level",
+      "status": "Status",
+      "action": "Action",
+      "edit": "Edit",
+      "editNamed": "Edit the connection from {source} to {target}",
+      "copies": "No copies | 1 copy | {count} copies",
+      "synced": "Last synced {time}",
+      "neverSynced": "Not synced yet"
+    },
+    "level": {
+      "busy": "Busy only",
+      "title": "Title",
+      "details": "Details"
+    },
+    "levelHelp": {
+      "busy": "Shows only that you are busy. The copy has no title.",
+      "title": "Shows the title of the event and the time.",
+      "details": "Shows the title, the description and the place."
+    },
+    "action": {
+      "skip": "Do not copy",
+      "busy": "Copy as busy",
+      "title": "Copy with the title",
+      "details": "Copy with the details"
+    },
+    "health": {
+      "ok": "Up to date",
+      "syncing": "Syncing",
+      "needs_attention": "Needs attention",
+      "paused": "Paused",
+      "ending": "Ending"
+    },
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "icloud": "iCloud"
+    },
+    "grantStatus": {
+      "ok": "Connected",
+      "needs_attention": "Needs attention"
+    },
+    "role": {
+      "owner": "Owner",
+      "writer": "Can edit",
+      "reader": "Read only"
+    },
+    "empty": {
+      "noAccountsTitle": "Connect a calendar account first",
+      "noAccountsText": "A connection copies events between two calendars, so it needs calendars from connected accounts.",
+      "noConnectionsTitle": "No connections yet",
+      "noConnectionsText": "Your calendars are connected to accounts, but nothing is copied between them yet."
+    },
+    "panel": {
+      "title": "Connection",
+      "description": "From {source} to {target}. Choose how much of each event is copied, and which events get their own rule.",
+      "level": "Level",
+      "maxLevel": "Highest level",
+      "maxLevelHint": "A rule with a word of the title can raise a copy up to this level, and never above it.",
+      "rules": "Rules",
+      "rulesHint": "Do not copy always wins. Otherwise the lowest level of the rules that match wins, and a rule with a word of the title may raise a copy up to the highest level.",
+      "rulesEmpty": "No rules. Every event is copied at the level of the connection.",
+      "rule": "Rule {number}",
+      "titleWord": "Word in the title",
+      "titleWordHint": "A whole word, upper or lower case.",
+      "onlyAllDay": "Only all-day events",
+      "onlyWeekend": "Only events on a weekend",
+      "onlyPrivate": "Only private events",
+      "action": "Then",
+      "addRule": "Add a rule",
+      "removeRule": "Remove rule {number}",
+      "moveUp": "Move rule {number} up",
+      "moveDown": "Move rule {number} down",
+      "save": "Save",
+      "saving": "Saving",
+      "cancel": "Cancel",
+      "saved": "The connection is saved.",
+      "saveFailed": "The connection could not be saved. Your changes are still here.",
+      "retry": "Try again",
+      "loadFailed": "The connection could not be loaded.",
+      "endingNote": "This connection is ending. It no longer changes.",
+      "overwriteNote": "A change you make to a copy in the target calendar is overwritten at the next sync. Change the event in the source calendar instead.",
+      "discardTitle": "Discard your changes?",
+      "discardText": "The changes to this connection are not saved. If you close it now, they are lost.",
+      "discardConfirm": "Discard changes",
+      "keepEditing": "Keep editing"
+    },
+    "errors": {
+      "conditionRequired": "Choose at least one condition.",
+      "raiseNeedsWord": "Only a rule with a word of the title can raise a copy above the level.",
+      "raiseAboveMax": "This is above the highest level of the connection.",
+      "maxBelowLevel": "The highest level cannot be below the level."
+    },
+    "refreshFailed": "The status could not be refreshed. What you see may be out of date."
   }
 }

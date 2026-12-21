@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import { expect, test, type Page } from '@playwright/test'
+import { expectAccessible } from '../e2e/fixtures'
+import { connectionIds } from '../mock-api/fixtures'
+
+// The view of the connections against the mock API: the routes answer 501 in the real server, so
+// the data is fixtures. Elements are found by role and label, as a person using a screen reader
+// would find them.
+
+const page_ = '/en-US/connections'
+
+test.beforeEach(async ({ request }) => {
+  const response = await request.post('/__mock/reset')
+  expect(response.ok()).toBe(true)
+})
+
+const edge = (page: Page, text: RegExp | string) => page.getByRole('button', { name: text })
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Connection' })
+
+test('the graph shows the accounts, the calendars and the connections', async ({ page }) => {
+  await page.goto(page_)
+  await expect(page.getByRole('heading', { name: 'Connections', level: 1 })).toBeVisible()
+  const graph = page.getByRole('group', { name: /Graph of your calendars/ })
+  await expect(graph).toBeVisible()
+  for (const account of ['anna@example.org', 'anna@work.example', 'anna@outlook.example']) {
+    await expect(graph.getByText(account)).toBeVisible()
+  }
+  for (const calendar of ['Home', 'Family', 'Holidays', 'Work', 'Team', 'Outlook', 'Private', 'Birthdays']) {
+    await expect(graph.getByText(calendar, { exact: true })).toBeVisible()
+  }
+  await expect(graph.getByRole('button', { name: /Open the connection/ })).toHaveCount(6)
+  // Every status is in words next to its icon.
+  await expect(graph.getByText('Paused')).toBeVisible()
+  await expect(graph.getByText('Ending')).toBeVisible()
+  await expect(graph.getByText('Needs attention').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Connections' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('a connection from the graph changes its level and a rule, and the arrow shows it', async ({ page }) => {
+  await page.goto(page_)
+  await edge(page, /^Home to Work: Busy only/).click()
+  await expect(page).toHaveURL(new RegExp(`connection=${connectionIds.homeToWork}`))
+  const dialog = panel(page)
+  await expect(dialog).toBeVisible()
+  await expect(
+    dialog.getByText('A change you make to a copy in the target calendar is overwritten'),
+  ).toBeVisible()
+
+  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('doctor')
+  await dialog.getByRole('group', { name: 'Rule 2' }).getByLabel('Then').selectOption('busy')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('The connection is saved.')
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page).not.toHaveURL(/connection=/)
+  await expect(edge(page, /^Home to Work: Title/)).toBeVisible()
+
+  // The saved rules are back on the next open.
+  await edge(page, /^Home to Work: Title/).click()
+  await expect(dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title')).toHaveValue(
+    'doctor',
+  )
+})
+
+test('a rule is added, moved and removed', async ({ page }) => {
+  await page.goto(`${page_}?view=list&connection=${connectionIds.privateToHome}`)
+  const dialog = panel(page)
+  await expect(dialog.getByText('No rules.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Add a rule' }).click()
+  await dialog.getByRole('button', { name: 'Add a rule' }).click()
+  await dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('first')
+  await dialog.getByRole('group', { name: 'Rule 2' }).getByLabel('Only events on a weekend').click()
+  await dialog.getByRole('button', { name: 'Move rule 2 up' }).click()
+  await expect(dialog.getByRole('group', { name: 'Rule 2' }).getByLabel('Word in the title')).toHaveValue(
+    'first',
+  )
+  await dialog.getByRole('button', { name: 'Remove rule 2' }).click()
+  await expect(dialog.getByRole('group', { name: 'Rule 2' })).toHaveCount(0)
+  // A rule with no condition is not valid: the save says so and sends nothing.
+  await dialog.getByRole('button', { name: 'Add a rule' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByText('Choose at least one condition.')).toBeVisible()
+})
+
+test('a failed save keeps the input and offers to try again', async ({ page }) => {
+  await page.goto(`${page_}?view=list`)
+  await page.getByRole('button', { name: 'Edit the connection from Work to Outlook' }).click()
+  const dialog = panel(page)
+  await dialog.getByLabel('Level', { exact: true }).selectOption('details')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const failure = dialog.getByRole('alert')
+  await expect(failure).toContainText('could not be saved')
+  await expect(failure).toContainText('The server failed')
+  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('details')
+  await expect(failure.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('the list works with the keyboard alone', async ({ page }) => {
+  await page.goto(`${page_}?view=list`)
+  const target = page.getByRole('button', { name: 'Edit the connection from Home to Work' })
+  await expect(target).toBeVisible()
+  for (let presses = 0; presses < 40; presses += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) break
+    await page.keyboard.press('Tab')
+  }
+  await expect(target).toBeFocused()
+  await page.keyboard.press('Enter')
+  const dialog = panel(page)
+  await expect(dialog).toBeVisible()
+
+  const level = dialog.getByLabel('Level', { exact: true })
+  await level.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(level).toHaveValue('title')
+  const save = dialog.getByRole('button', { name: 'Save' })
+  await save.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('The connection is saved.')
+
+  // Escape closes, and the focus goes back to the button that opened the panel.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(target).toBeFocused()
+  await expect(page.getByRole('row', { name: /Home.*Work.*Title/ })).toBeVisible()
+})
+
+test('closing with unsaved changes asks first, and the address opens the panel after a reload', async ({
+  page,
+}) => {
+  await page.goto(`${page_}?connection=${connectionIds.homeToWork}`)
+  const dialog = panel(page)
+  await expect(dialog).toBeVisible()
+  await page.reload()
+  await expect(dialog).toBeVisible()
+
+  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Discard your changes?' })
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(ask).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('title')
+
+  await page.keyboard.press('Escape')
+  await expect(ask).toBeVisible()
+  await ask.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page).not.toHaveURL(/connection=/)
+
+  // The discarded change is gone at the next open.
+  await edge(page, /^Home to Work: Busy only/).click()
+  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('busy')
+})
+
+test('a connection that is ending can be read and not changed', async ({ page }) => {
+  await page.goto(`${page_}?view=list&connection=${connectionIds.familyToWork}`)
+  const dialog = panel(page)
+  await expect(dialog.getByText('This connection is ending. It no longer changes.')).toBeVisible()
+  await expect(dialog.getByLabel('Level', { exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
+})
+
+test('the status changes without a reload', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(page_)
+  const before = edge(page, /^Work to Family: Busy only Up to date/)
+  await expect(before).toBeVisible()
+  await page.clock.runFor(31_000)
+  await expect(edge(page, /^Work to Family: Busy only Needs attention/)).toBeVisible()
+  await expect(before).toHaveCount(0)
+})
+
+test('on a phone the list is the default and nothing scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto(page_)
+  await expect(page.getByRole('list', { name: 'Connections' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show as graph' })).toBeVisible()
+  const sideways = () =>
+    page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+  expect(await sideways()).toBe(false)
+
+  await page.getByRole('button', { name: 'Edit the connection from Home to Work' }).click()
+  const dialog = panel(page)
+  await expect(dialog).toBeVisible()
+  expect(await sideways()).toBe(false)
+  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await dialog.getByRole('button', { name: 'Save' }).scrollIntoViewIfNeeded()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('The connection is saved.')
+})
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`the views have no accessibility violation in ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto(page_)
+    await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    await expect(edge(page, /^Home to Work/)).toBeVisible()
+    await expectAccessible(page)
+
+    await page.getByRole('button', { name: 'Show as list' }).click()
+    await expect(page).toHaveURL(/view=list/)
+    await expect(page.getByRole('table', { name: 'Connections' })).toBeVisible()
+    await expectAccessible(page)
+
+    await page.getByRole('button', { name: 'Edit the connection from Home to Work' }).click()
+    await expect(panel(page)).toBeVisible()
+    await expectAccessible(page)
+  })
+}
+
+test('the empty states', async ({ page }) => {
+  await page.route('**/v1/grants', (route) => route.fulfill({ json: { items: [] } }))
+  await page.goto(page_)
+  await expect(page.getByRole('heading', { name: 'Connect a calendar account first' })).toBeVisible()
+
+  await page.unroute('**/v1/grants')
+  await page.route('**/v1/connections?*', (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  )
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'No connections yet' })).toBeVisible()
+})
+
+test('a failed load shows the error and loads again on retry', async ({ page }) => {
+  let fail = true
+  await page.route('**/v1/connections?*', (route) =>
+    fail
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { type: 'about:blank', title: 'x', status: 500, code: 'internal' },
+        })
+      : route.fallback(),
+  )
+  await page.goto(page_)
+  await expect(page.getByRole('alert')).toContainText('This could not be loaded.')
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(edge(page, /^Home to Work/)).toBeVisible()
+})
+
+test('a failed refresh keeps the graph and says the status may be old', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(page_)
+  await expect(edge(page, /^Home to Work/)).toBeVisible()
+  await page.route('**/v1/connections?*', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { type: 'about:blank', title: 'x', status: 500, code: 'internal' },
+    }),
+  )
+  await page.clock.runFor(31_000)
+  await expect(page.getByRole('alert')).toContainText('could not be refreshed')
+  await expect(edge(page, /^Home to Work/)).toBeVisible()
+  await expect(page.getByText('This could not be loaded.')).toHaveCount(0)
+})

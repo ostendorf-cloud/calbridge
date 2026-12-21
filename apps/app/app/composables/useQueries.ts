@@ -73,3 +73,56 @@ export function useConnectProvidersQuery() {
     query: async ({ signal }) => body(await $api.GET('/v1/connect/providers', { signal })).items,
   })
 }
+
+/** The root of the keys of the connections view. A change of a connection invalidates it. */
+export const connectionsKey = 'connections-graph'
+
+const connectionPageSize = 200
+const connectionPageLimit = 20
+
+/**
+ * Every connection of the organization. The graph needs all of them, so the query follows the
+ * cursor until the end, and stops at a bound so that a broken cursor cannot loop.
+ */
+export function useConnectionsQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => [connectionsKey, 'connections'],
+    query: async ({ signal }) => {
+      const items: Schemas['Connection'][] = []
+      let cursor: string | null = null
+      for (let page = 0; page < connectionPageLimit; page += 1) {
+        const result: Schemas['ConnectionPage'] = body(
+          await $api.GET('/v1/connections', {
+            params: { query: { limit: connectionPageSize, ...(cursor ? { cursor } : {}) } },
+            signal,
+          }),
+        )
+        items.push(...result.items)
+        cursor = result.next_cursor
+        if (cursor === null) break
+      }
+      return items
+    },
+    refetchOnWindowFocus: 'always',
+  })
+}
+
+/** One connection with its rules. Waits for an ID. */
+export function useConnectionQuery(id: MaybeRefOrGetter<string | null>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => [connectionsKey, 'connection', toValue(id) ?? ''],
+    enabled: () => toValue(id) !== null,
+    query: async ({ signal }) => {
+      const connectionId = toValue(id)
+      if (connectionId === null) throw new Error('No connection is selected')
+      return body(
+        await $api.GET('/v1/connections/{connection_id}', {
+          params: { path: { connection_id: connectionId } },
+          signal,
+        }),
+      )
+    },
+  })
+}

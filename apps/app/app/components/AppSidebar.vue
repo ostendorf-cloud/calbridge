@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { CalendarDays } from '@lucide/vue'
+import { CalendarDays, Waypoints } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
 
-const items = [{ to: '/calendars', icon: CalendarDays, labelKey: 'nav.calendars' }]
+const items = [
+  { to: '/calendars', icon: CalendarDays, labelKey: 'nav.calendars' },
+  { to: '/connections', icon: Waypoints, labelKey: 'nav.connections' },
+]
 
 function active(path: string): boolean {
   return route.path.startsWith(localePath(path))

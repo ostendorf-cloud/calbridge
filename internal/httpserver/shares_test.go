@@ -99,7 +99,7 @@ func TestSharesOverHTTP(t *testing.T) {
 		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
 	}
 	offered := decode[gen.Share](t, rec)
-	if offered.Side != gen.Offered || offered.State != gen.ShareStateProposed || offered.Level != gen.Busy ||
+	if offered.Side != gen.Offered || offered.State != gen.ShareStateProposed || offered.Level != gen.ShareLevelBusy ||
 		offered.ToEmail == nil || *offered.ToEmail != "ben@example.org" {
 		t.Errorf("offered = %+v", offered)
 	}
@@ -152,7 +152,7 @@ func TestSharesOverHTTP(t *testing.T) {
 		t.Errorf("the receiving side changes the level: %d", rec.Code)
 	}
 	rec = e.send(http.MethodPatch, "/v1/shares/"+id, `{"level":"title"}`, anna)
-	if rec.Code != http.StatusOK || decode[gen.Share](t, rec).Level != gen.Title {
+	if rec.Code != http.StatusOK || decode[gen.Share](t, rec).Level != gen.ShareLevelTitle {
 		t.Errorf("change the level: %d %s", rec.Code, rec.Body)
 	}
 	for range 2 { // Repeating it succeeds.

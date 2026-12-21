@@ -195,7 +195,7 @@ func New(opts Options) (http.Handler, error) {
 }
 
 // API implements every operation of the contract: the probes, the sign-in, the account, the
-// grants, sharing and the webhook of the push notifications.
+// grants, sharing, the webhook of the push notifications and the connections.
 type API struct {
 	*Server
 	*Auth
@@ -203,6 +203,7 @@ type API struct {
 	*Connect
 	*Shares
 	*Push
+	Connections
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)

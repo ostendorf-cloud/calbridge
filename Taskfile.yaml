@@ -24,6 +24,7 @@ tasks:
       - check:app-build
       - check:app-i18n
       - check:app-lint
+      - check:app-mock-e2e
       - check:app-test
       - check:app-typecheck
       - check:docs-build
@@ -167,6 +168,12 @@ tasks:
     cmds:
       - pnpm --filter @calbridge/app exec eslint .
       - pnpm --filter @calbridge/app exec prettier --check . ../../packages --ignore-path ../../.prettierignore
+
+  check:app-mock-e2e:
+    desc: Browser tests of the connections view on the mock API (apps/app/mock-api), which serves the built web app on the host, with Chromium and axe. Needs no container, because the routes of the connections answer 501 in the server
+    deps: [build:app, install:web-browsers]
+    cmds:
+      - pnpm --filter @calbridge/app exec playwright test --config playwright.mock.config.ts
 
   check:app-test:
     desc: Vitest tests of the web app
@@ -371,6 +378,23 @@ tasks:
     deps: [prepare:app]
     cmds:
       - cp apps/app/config.dev.json apps/app/public/config.json
+      - pnpm --filter @calbridge/app exec nuxt dev --host localhost --port 3000
+
+  dev:mock:
+    desc: The web app with reload on localhost:3000 against the mock API on localhost:8081, for the views whose routes the server answers with 501 (the connections). Sign-in is not needed, the mock has one account
+    deps: [dev:mock-api, dev:mock-app]
+
+  dev:mock-api:
+    desc: The mock API of the web app on 127.0.0.1:8081, with the fixtures of apps/app/mock-api
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/app exec node mock-api/server.ts
+
+  dev:mock-app:
+    desc: The web app with reload on localhost:3000, with the mock API as its API
+    deps: [prepare:app]
+    cmds:
+      - cp apps/app/config.mock.json apps/app/public/config.json
       - pnpm --filter @calbridge/app exec nuxt dev --host localhost --port 3000
 
   dev:docs:

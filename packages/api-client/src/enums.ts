@@ -29,7 +29,21 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   calendar_in_use: true,
   share_token_invalid: true,
   share_limit_reached: true,
+  not_implemented: true,
   internal: true,
+})
+
+export const connectionLevels = listOf<Schemas['ConnectionLevel']>({
+  busy: true,
+  title: true,
+  details: true,
+})
+
+export const connectionRuleActions = listOf<Schemas['ConnectionRuleAction']>({
+  skip: true,
+  busy: true,
+  title: true,
+  details: true,
 })
 
 export const fieldErrorCodes = listOf<Schemas['FieldErrorCode']>({
@@ -101,3 +115,9 @@ export const grantStatuses = listOf<Schemas['Grant']['status']>({ ok: true, need
  * code and does not close the list, so any other reason gets the generic text.
  */
 export const grantStatusReasons: string[] = ['reauthorize', 'credential_unreadable']
+
+export const grantCalendarRoles = listOf<Schemas['GrantCalendar']['access_role']>({
+  owner: true,
+  writer: true,
+  reader: true,
+})

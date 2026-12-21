@@ -27,6 +27,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.ErrorCodeRateLimited:       http.StatusTooManyRequests,
 	gen.ErrorCodeShareTokenInvalid: http.StatusBadRequest,
 	gen.ErrorCodeShareLimitReached: http.StatusTooManyRequests,
+	gen.ErrorCodeNotImplemented:    http.StatusNotImplemented,
 
 	gen.ErrorCodeIcloudCredentialRejected: http.StatusUnprocessableEntity,
 	gen.ErrorCodeIcloudAccountMismatch:    http.StatusConflict,
@@ -75,7 +76,7 @@ func (e *Error) WithCause(err error) *Error {
 
 // The errors the edge and the handlers answer with.
 var (
-	ErrNotImplemented   = &Error{Code: gen.ErrorCodeInternal, Status: http.StatusNotImplemented, Title: "This operation is not implemented yet"}
+	ErrNotImplemented   = &Error{Code: gen.ErrorCodeNotImplemented, Status: http.StatusNotImplemented, Title: "This operation is not implemented yet"}
 	ErrUnauthenticated  = &Error{Code: gen.ErrorCodeUnauthenticated, Title: "A sign-in is required"}
 	ErrRateLimited      = &Error{Code: gen.ErrorCodeRateLimited, Title: "Too many requests"}
 	ErrForbidden        = &Error{Code: gen.ErrorCodeForbidden, Title: "This action is not allowed"}

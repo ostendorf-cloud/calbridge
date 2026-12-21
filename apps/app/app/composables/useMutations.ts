@@ -70,7 +70,32 @@ export function useMutations() {
     },
   })
 
-  return { offerShare, changeLevel, endShare, acceptShare, updateAccount, setTracked, removeGrant }
+  // The answer holds the connection with its rules. It replaces the cache of the connection at
+  // once, and the list and the graph read again.
+  const updateConnection = useMutation({
+    mutation: async (input: { id: string; changes: Schemas['ConnectionUpdate'] }) =>
+      body(
+        await $api.PATCH('/v1/connections/{connection_id}', {
+          params: { path: { connection_id: input.id } },
+          body: input.changes,
+        }),
+      ),
+    onSuccess: (connection) => {
+      cache.setQueryData([connectionsKey, 'connection', connection.id], connection)
+    },
+    onSettled: () => void cache.invalidateQueries({ key: [connectionsKey, 'connections'] }),
+  })
+
+  return {
+    offerShare,
+    changeLevel,
+    endShare,
+    acceptShare,
+    updateAccount,
+    setTracked,
+    removeGrant,
+    updateConnection,
+  }
 }
 
 /**

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 )
@@ -295,13 +297,67 @@ func TestStatusTableCoversEveryCode(t *testing.T) {
 		gen.ErrorCodeUnauthenticated, gen.ErrorCodeOriginNotAllowed, gen.ErrorCodeForbidden, gen.ErrorCodeNotFound, gen.ErrorCodeValidationFailed,
 		gen.ErrorCodeConflict, gen.ErrorCodeInvalidState, gen.ErrorCodeLastIdentity, gen.ErrorCodePayloadTooLarge, gen.ErrorCodeRateLimited, gen.ErrorCodeInternal,
 		gen.ErrorCodeIcloudCredentialRejected, gen.ErrorCodeIcloudAccountMismatch, gen.ErrorCodeProviderUnavailable,
-		gen.ErrorCodeShareTokenInvalid, gen.ErrorCodeShareLimitReached, gen.ErrorCodeGrantInUse, gen.ErrorCodeCalendarInUse,
+		gen.ErrorCodeShareTokenInvalid, gen.ErrorCodeShareLimitReached, gen.ErrorCodeGrantInUse, gen.ErrorCodeCalendarInUse, gen.ErrorCodeNotImplemented,
 	} {
 		if httpserver.StatusByCode[code] == 0 {
 			t.Errorf("no status for the code %q", code)
 		}
 	}
-	if len(httpserver.StatusByCode) != 18 {
-		t.Errorf("the table has %d codes, the contract has 18", len(httpserver.StatusByCode))
+	if len(httpserver.StatusByCode) != 19 {
+		t.Errorf("the table has %d codes, the contract has 19", len(httpserver.StatusByCode))
+	}
+}
+
+// The routes of the connections are in the contract and answer 501 not_implemented. A route needs
+// a session, so the routes are checked through the router without one (401, which shows they
+// exist and are guarded) and the operations are called with a session through the handler.
+func TestConnectionRoutesAreNotImplemented(t *testing.T) {
+	t.Parallel()
+
+	const id = "0197f2a0-0000-7000-8000-000000000001"
+	var uid openapi_types.UUID
+	if err := uid.UnmarshalText([]byte(id)); err != nil {
+		t.Fatal(err)
+	}
+	connections := httpserver.Connections{}
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		call   func() error
+	}{
+		{"list", http.MethodGet, "/v1/connections", func() error {
+			_, err := connections.ListConnections(context.Background(), gen.ListConnectionsRequestObject{})
+			return err
+		}},
+		{"get", http.MethodGet, "/v1/connections/" + id, func() error {
+			_, err := connections.GetConnection(context.Background(), gen.GetConnectionRequestObject{ConnectionId: uid})
+			return err
+		}},
+		{"update", http.MethodPatch, "/v1/connections/" + id, func() error {
+			_, err := connections.UpdateConnection(context.Background(), gen.UpdateConnectionRequestObject{ConnectionId: uid})
+			return err
+		}},
+	}
+	h := newHandler(t, fakeDB{}, nil)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			header := http.Header{"Origin": {"https://app.example.com"}, "Content-Type": {"application/json"}}
+			rec := do(h, tt.method, tt.path, "api.example.com", header)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status without a session = %d, want 401: %s", rec.Code, rec.Body.String())
+			}
+
+			rec = httptest.NewRecorder()
+			httpserver.WriteProblem(rec, httptest.NewRequestWithContext(context.Background(), tt.method, tt.path, nil), tt.call())
+			if rec.Code != http.StatusNotImplemented {
+				t.Fatalf("status = %d, want 501: %s", rec.Code, rec.Body.String())
+			}
+			if p := readProblem(t, rec); p.Code != gen.ErrorCodeNotImplemented {
+				t.Errorf("code = %q, want not_implemented", p.Code)
+			}
+		})
 	}
 }
