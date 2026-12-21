@@ -73,7 +73,7 @@ func TestAcceptedSharesStopAtTheLimit(t *testing.T) {
 		t.Errorf("%d accepted shares, want 3", n)
 	}
 	// After one ends, the accept works. The token was not used up.
-	list, _ := e.Svc.List(t.Context(), b.Account, b.Org)
+	list, _ := listAll(t, e.Svc, b.Account, b.Org)
 	if err := e.Svc.End(t.Context(), b.Account, b.Org, list[len(list)-1].ID); err != nil {
 		t.Fatal(err)
 	}

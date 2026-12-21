@@ -178,9 +178,21 @@ func (m Microsoft) Enabled() bool { return m.ClientID != "" }
 
 // Google holds the settings of the sign-in with Google. The redirect address is not a
 // setting: it is APIURL plus /v1/auth/google/callback.
+//
+// The four addresses are empty by default, and the client uses the ones of Google then. A stand-in
+// provider, like the Google stub of Compose, sets them. There is no discovery, because in Compose
+// the browser and the server reach the stub under different host names.
 type Google struct {
 	ClientID     string
 	ClientSecret Secret
+	// AuthURL is where the browser signs in.
+	AuthURL string
+	// TokenURL is where the server trades the code for the ID token.
+	TokenURL string
+	// JWKSURL is where the server reads the keys that signed the ID token.
+	JWKSURL string
+	// Issuer is the `iss` of the ID token.
+	Issuer string
 }
 
 // Enabled reports whether the sign-in with Google is configured.
@@ -435,6 +447,10 @@ func (r *reader) google() Google {
 	if (g.ClientID == "") != (g.ClientSecret == "") {
 		r.fail("GOOGLE_CLIENT_ID", errors.New("and GOOGLE_CLIENT_SECRET must be set together"))
 	}
+	g.AuthURL = r.endpointURL("GOOGLE_AUTH_URL")
+	g.TokenURL = r.endpointURL("GOOGLE_TOKEN_URL")
+	g.JWKSURL = r.endpointURL("GOOGLE_JWKS_URL")
+	g.Issuer = r.endpointURL("GOOGLE_ISSUER")
 	return g
 }
 
@@ -650,6 +666,21 @@ func (r *reader) publicURL(name string) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 		r.fail(name, errors.New("must be an address like https://app.example.com"))
+		return ""
+	}
+	return v
+}
+
+// endpointURL reads the address of an endpoint of a provider: http or https, with a host and no
+// fragment. Empty is allowed and means the default of the provider.
+func (r *reader) endpointURL(name string) string {
+	v := r.value(name, "")
+	if v == "" {
+		return ""
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Fragment != "" || u.User != nil {
+		r.fail(name, errors.New("must be an address like https://accounts.example.com/token"))
 		return ""
 	}
 	return v

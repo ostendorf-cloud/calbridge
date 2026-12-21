@@ -169,3 +169,24 @@ func count(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int {
 	}
 	return n
 }
+
+// listAll walks every page of the shares of an organization, with a small page size so a walk
+// crosses pages.
+func listAll(t *testing.T, svc *share.Service, actor, org uuid.UUID) ([]share.Share, error) {
+	t.Helper()
+	var all []share.Share
+	var cursor *share.Cursor
+	for range 1000 {
+		page, err := svc.List(t.Context(), actor, org, cursor, 2)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page.Shares...)
+		if page.Next == nil {
+			return all, nil
+		}
+		cursor = page.Next
+	}
+	t.Fatal("the pages of the list do not end")
+	return nil, nil
+}

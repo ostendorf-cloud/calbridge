@@ -44,6 +44,17 @@ info:
     `GET /v1/me/identities` and removes one with
     `DELETE /v1/me/identities/{identity_id}`. The last identity of an account
     cannot be removed: the answer is `409 last_identity`.
+
+    The invitation link of the operator opens the web app at `<app>/invite#<token>`.
+    The token is in the fragment, so no server log holds it. The app removes it from
+    the address and starts the sign-in with it.
+
+    ## Sharing
+
+    An account offers a share to an e-mail address, and the person behind it accepts
+    with the link of the mail. A share is between two organizations and is never
+    changed by the other side, except to end it (decision 0005). The acting
+    organization is the personal organization of the account.
 security:
   - session: []
 servers:
@@ -60,6 +71,8 @@ tags:
     description: Sign-in and sign-out.
   - name: Me
     description: The signed-in account.
+  - name: Shares
+    description: Sharing calendars with another account.
   - name: Grants
     description: The connected calendar accounts of the organization of the session.
 paths:
@@ -374,6 +387,33 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+    patch:
+      operationId: updateMe
+      tags: [Me]
+      summary: Change the account
+      description: Changes the display name and the language of the account. A field left out stays as it is.
+      requestBody:
+        required: true
+        description: The fields to change.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMeRequest" }
+      responses:
+        "200":
+          description: The account after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /v1/me/identities:
     get:
       operationId: listIdentities
@@ -594,6 +634,165 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares:
+    get:
+      operationId: listShares
+      tags: [Shares]
+      summary: The shares of the account
+      description: |
+        Lists the shares the account offered and received, the newest first. An ended
+        share stays in the list, so the list takes a cursor.
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: How many shares a page holds. }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 256 }, description: The `next_cursor` of the page before. }
+      responses:
+        "200":
+          description: One page of shares.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharePage" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    post:
+      operationId: createShare
+      tags: [Shares]
+      summary: Offer a share
+      description: |
+        Offers to share calendars with the person behind an e-mail address, and mails
+        them a link. A limit stops the offer with `share_limit_reached`, and `limit`
+        names it.
+      requestBody:
+        required: true
+        description: The address and the level of the offer.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateShareRequest" }
+      responses:
+        "201":
+          description: The share, in the state `proposed`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Share" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: A limit of sharing is reached.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares/accept:
+    post:
+      operationId: acceptShare
+      tags: [Shares]
+      summary: Accept a share
+      description: |
+        Accepts an offer with the token of its link. An unknown, used, ended and
+        expired token answer alike with `share_token_invalid`. A client address can try
+        a limited number of tokens a minute.
+      requestBody:
+        required: true
+        description: The token of the share link.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AcceptShareRequest" }
+      responses:
+        "200":
+          description: The share, in the state `accepted`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Share" }
+        "400":
+          description: The token is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: The client tried too many tokens, or a limit of sharing is reached.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares/{id}:
+    patch:
+      operationId: updateShare
+      tags: [Shares]
+      summary: Change the level of a share
+      description: Only the offering side changes the level. For the other side the share is not found.
+      parameters:
+        - { $ref: "#/components/parameters/ShareId" }
+      requestBody:
+        required: true
+        description: The new level.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateShareRequest" }
+      responses:
+        "200":
+          description: The share after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Share" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The share does not exist for the account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The share is ended or the offer expired.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares/{id}/end:
+    post:
+      operationId: endShare
+      tags: [Shares]
+      summary: End a share
+      description: Ends the share for both sides. Repeating the call succeeds.
+      parameters:
+        - { $ref: "#/components/parameters/ShareId" }
+      responses:
+        "204":
+          description: The share is ended.
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The share does not exist for the account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 components:
   securitySchemes:
     session:
@@ -608,7 +807,91 @@ components:
       required: true
       description: The ID of the grant.
       schema: { type: string, format: uuid }
+    ShareId:
+      name: id
+      in: path
+      required: true
+      description: The ID of the share.
+      schema: { type: string, format: uuid }
   schemas:
+    Locale:
+      type: string
+      enum: [en, de]
+      description: The language of an account.
+      example: en
+    UpdateMeRequest:
+      type: object
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 100, example: Anna Example }
+        locale: { $ref: "#/components/schemas/Locale" }
+    ShareLevel:
+      type: string
+      enum: [busy, title, details]
+      description: What the other side sees of a calendar.
+      example: busy
+    ShareSide:
+      type: string
+      enum: [offered, received]
+      description: Whether the account offered the share or received it.
+      example: offered
+    ShareState:
+      type: string
+      enum: [proposed, accepted, ended, expired]
+      example: proposed
+    Share:
+      type: object
+      required: [id, side, other_name, level, state, expires_at, created_at, accepted_at, ended_at]
+      properties:
+        id: { type: string, format: uuid, example: 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61 }
+        side: { $ref: "#/components/schemas/ShareSide" }
+        other_name:
+          type: string
+          description: The name of the other side. It is empty until the offer is accepted.
+          example: Ben Example
+        to_email:
+          type: string
+          description: The address of the offer. Only the offering side sees it.
+          example: ben@example.org
+        level: { $ref: "#/components/schemas/ShareLevel" }
+        state: { $ref: "#/components/schemas/ShareState" }
+        expires_at: { type: string, format: date-time, example: "2027-01-03T12:00:00Z" }
+        created_at: { type: string, format: date-time, example: "2026-12-20T12:00:00Z" }
+        accepted_at: { type: string, format: date-time, nullable: true, example: null }
+        ended_at: { type: string, format: date-time, nullable: true, example: null }
+    SharePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Share" }
+        next_cursor: { type: string, nullable: true, example: null }
+    CreateShareRequest:
+      type: object
+      required: [email, level]
+      properties:
+        email: { type: string, minLength: 3, maxLength: 254, example: ben@example.org }
+        level: { $ref: "#/components/schemas/ShareLevel" }
+    UpdateShareRequest:
+      type: object
+      required: [level]
+      properties:
+        level: { $ref: "#/components/schemas/ShareLevel" }
+    AcceptShareRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[A-Za-z0-9_-]+$"
+          example: k3Hq0vQ1xXn4Yt5Lw2m9Rz8uVb7Cd6Ef1Gh0Ij3Kl4M
+    ShareLimit:
+      type: string
+      enum: [open_offers, accepted, offers_per_day]
+      description: The limit of sharing that stopped the action.
+      example: open_offers
     Me:
       type: object
       required: [id, display_name, locale, personal_organization_id]
@@ -777,6 +1060,7 @@ components:
         status: { type: integer, example: 503 }
         detail: { type: string }
         code: { $ref: "#/components/schemas/ErrorCode" }
+        limit: { $ref: "#/components/schemas/ShareLimit" }
         errors:
           type: array
           description: The fields that failed validation.
@@ -798,6 +1082,8 @@ components:
         - icloud_credential_rejected
         - icloud_account_mismatch
         - provider_unavailable
+        - share_token_invalid
+        - share_limit_reached
         - internal
       example: validation_failed
     FieldError:

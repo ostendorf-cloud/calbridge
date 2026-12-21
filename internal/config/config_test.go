@@ -540,6 +540,40 @@ func TestGoogle(t *testing.T) {
 	}
 }
 
+func TestGoogleStandInAddresses(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_GOOGLE_CLIENT_ID"] = "id"
+	env["CALBRIDGE_GOOGLE_CLIENT_SECRET"] = "s"
+	env["CALBRIDGE_GOOGLE_AUTH_URL"] = "http://localhost:8090/authorize"
+	env["CALBRIDGE_GOOGLE_TOKEN_URL"] = "http://stub:8090/token"
+	env["CALBRIDGE_GOOGLE_JWKS_URL"] = "http://stub:8090/jwks"
+	env["CALBRIDGE_GOOGLE_ISSUER"] = "http://localhost:8090"
+	got, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	g := got.Google
+	if g.AuthURL != "http://localhost:8090/authorize" || g.TokenURL != "http://stub:8090/token" ||
+		g.JWKSURL != "http://stub:8090/jwks" || g.Issuer != "http://localhost:8090" {
+		t.Errorf("Google = %+v", g)
+	}
+
+	for name, bad := range map[string]string{ //nolint:gosec // G101: addresses of a test, not credentials.
+		"CALBRIDGE_GOOGLE_AUTH_URL":  "localhost:8090/authorize",
+		"CALBRIDGE_GOOGLE_TOKEN_URL": "ftp://stub/token",
+		"CALBRIDGE_GOOGLE_JWKS_URL":  "http://stub/jwks#keys",
+		"CALBRIDGE_GOOGLE_ISSUER":    "http://user:pass@stub",
+	} {
+		env := validEnv()
+		env[name] = bad
+		if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), strings.TrimPrefix(name, "CALBRIDGE_")) {
+			t.Errorf("%s = %q: error = %v", name, bad, err)
+		}
+	}
+}
+
 func TestGoogleSecretStaysHidden(t *testing.T) {
 	t.Parallel()
 

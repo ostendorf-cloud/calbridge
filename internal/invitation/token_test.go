@@ -111,9 +111,9 @@ func TestLink(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct{ app, want string }{
-		{"https://app.calbridge.de", "https://app.calbridge.de/invite/TOKEN"},
-		{"https://app.calbridge.de/", "https://app.calbridge.de/invite/TOKEN"},
-		{"http://localhost:3000", "http://localhost:3000/invite/TOKEN"},
+		{"https://app.calbridge.de", "https://app.calbridge.de/invite#TOKEN"},
+		{"https://app.calbridge.de/", "https://app.calbridge.de/invite#TOKEN"},
+		{"http://localhost:3000", "http://localhost:3000/invite#TOKEN"},
 	}
 	for _, tt := range tests {
 		if got := invitation.Link(tt.app, "TOKEN"); got != tt.want {

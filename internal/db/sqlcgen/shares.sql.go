@@ -215,7 +215,7 @@ func (q *Queries) IsActiveMember(ctx context.Context, arg IsActiveMemberParams) 
 	return is_member, err
 }
 
-const listSharesForOrganization = `-- name: ListSharesForOrganization :many
+const listSharesForOrganizationPage = `-- name: ListSharesForOrganizationPage :many
 SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = $1)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = $1 THEN s.to_email ELSE '' END::text AS to_email,
@@ -223,11 +223,20 @@ SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ende
 FROM shares s
 LEFT JOIN organizations o ON o.id = CASE WHEN s.from_organization_id = $1
                                          THEN s.to_organization_id ELSE s.from_organization_id END
-WHERE s.from_organization_id = $1 OR s.to_organization_id = $1
+WHERE (s.from_organization_id = $1 OR s.to_organization_id = $1)
+  AND ($2::timestamptz IS NULL OR (s.created_at, s.id) < ($2::timestamptz, $3::uuid))
 ORDER BY s.created_at DESC, s.id DESC
+LIMIT $4
 `
 
-type ListSharesForOrganizationRow struct {
+type ListSharesForOrganizationPageParams struct {
+	OrganizationID uuid.UUID
+	CursorAt       *time.Time
+	CursorID       *uuid.UUID
+	RowLimit       int32
+}
+
+type ListSharesForOrganizationPageRow struct {
 	ID             uuid.UUID
 	Level          string
 	State          string
@@ -240,17 +249,22 @@ type ListSharesForOrganizationRow struct {
 	OtherName      string
 }
 
-// The projection one side sees. The other side's name, never its data. The address of the offer
-// is shown to the offering side only.
-func (q *Queries) ListSharesForOrganization(ctx context.Context, organizationID uuid.UUID) ([]ListSharesForOrganizationRow, error) {
-	rows, err := q.db.Query(ctx, listSharesForOrganization, organizationID)
+// The projection one side sees, the newest first, one page after the keyset cursor (created_at, id). The
+// other side's name, never its data. The address of the offer is shown to the offering side only.
+func (q *Queries) ListSharesForOrganizationPage(ctx context.Context, arg ListSharesForOrganizationPageParams) ([]ListSharesForOrganizationPageRow, error) {
+	rows, err := q.db.Query(ctx, listSharesForOrganizationPage,
+		arg.OrganizationID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListSharesForOrganizationRow{}
+	items := []ListSharesForOrganizationPageRow{}
 	for rows.Next() {
-		var i ListSharesForOrganizationRow
+		var i ListSharesForOrganizationPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Level,

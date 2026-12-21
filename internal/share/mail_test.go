@@ -87,7 +87,7 @@ func TestAFailedMailLeavesTheOffer(t *testing.T) {
 	if s.State != share.StateProposed || s.ID.String() == "" {
 		t.Errorf("the offer is not returned: %+v", s)
 	}
-	list, _ := e.Svc.List(t.Context(), a.Account, a.Org)
+	list, _ := listAll(t, e.Svc, a.Account, a.Org)
 	if len(list) != 1 || list[0].ID != s.ID {
 		t.Errorf("the offer is not stored: %+v", list)
 	}

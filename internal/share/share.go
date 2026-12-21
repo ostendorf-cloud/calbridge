@@ -9,8 +9,7 @@
 // ErrNotFound, never ErrForbidden, so an ID tells a stranger nothing. Nothing here reads or
 // changes a row of another organization, except that Accept finds an offer by its token.
 //
-// The package has no HTTP endpoints. They come with the sign-in, which gives a request its
-// acting account.
+// The endpoints are in package httpserver. The sign-in gives a request its acting account.
 package share
 
 import (
@@ -503,29 +502,49 @@ func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) erro
 	})
 }
 
-// List returns the shares of the organization, the newest first, as the organization sees them.
-func (s *Service) List(ctx context.Context, actor, orgID uuid.UUID) ([]Share, error) {
-	var rows []sqlcgen.ListSharesForOrganizationRow
+// Page is a page of shares, the newest first. Next is nil on the last page.
+type Page struct {
+	Shares []Share
+	Next   *Cursor
+}
+
+// List returns one page of the shares of the organization, the newest first, as the organization
+// sees them. A nil cursor starts at the newest share. A limit of zero means DefaultAuditPage.
+func (s *Service) List(ctx context.Context, actor, orgID uuid.UUID, cursor *Cursor, limit int) (Page, error) {
+	if limit <= 0 {
+		limit = DefaultAuditPage
+	}
+	limit = min(limit, MaxAuditPage)
+	params := sqlcgen.ListSharesForOrganizationPageParams{OrganizationID: orgID, RowLimit: int32(limit + 1)} //nolint:gosec // The limit is at most MaxAuditPage + 1.
+	if cursor != nil {
+		params.CursorAt, params.CursorID = &cursor.At, &cursor.ID
+	}
+	var rows []sqlcgen.ListSharesForOrganizationPageRow
 	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
 		if err := requireMember(ctx, q, orgID, actor); err != nil {
 			return err
 		}
 		var err error
-		rows, err = q.ListSharesForOrganization(ctx, orgID)
+		rows, err = q.ListSharesForOrganizationPage(ctx, params)
 		if err != nil {
 			return fmt.Errorf("list shares: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return Page{}, err
 	}
 	now := s.now()
-	out := make([]Share, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, project(sqlcgen.GetShareForOrganizationRow(r), now))
+	page := Page{Shares: make([]Share, 0, min(len(rows), limit))}
+	for i, r := range rows {
+		if i == limit {
+			last := page.Shares[limit-1]
+			page.Next = &Cursor{At: last.CreatedAt, ID: last.ID}
+			break
+		}
+		page.Shares = append(page.Shares, project(sqlcgen.GetShareForOrganizationRow(r), now))
 	}
-	return out, nil
+	return page, nil
 }
 
 // Audit returns one page of the audit entries of the organization, the newest first. Only the

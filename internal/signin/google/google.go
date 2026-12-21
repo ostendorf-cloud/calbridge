@@ -9,6 +9,7 @@
 package google
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -75,12 +76,15 @@ type Client struct {
 	verifier     *oidc.IDTokenVerifier
 }
 
-// New builds the client. A zero Endpoints means Google's. A nil httpClient means one with a
+// New builds the client. An address that is empty is the one of Google. A nil httpClient means one with a
 // timeout.
 func New(cfg config.Google, redirectURL string, endpoints Endpoints, httpClient *http.Client) *Client {
-	if endpoints == (Endpoints{}) {
-		endpoints = DefaultEndpoints()
-	}
+	// An address that is not set is the one of Google.
+	defaults := DefaultEndpoints()
+	endpoints.Issuer = cmp.Or(endpoints.Issuer, defaults.Issuer)
+	endpoints.AuthURL = cmp.Or(endpoints.AuthURL, defaults.AuthURL)
+	endpoints.TokenURL = cmp.Or(endpoints.TokenURL, defaults.TokenURL)
+	endpoints.JWKSURL = cmp.Or(endpoints.JWKSURL, defaults.JWKSURL)
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: requestTimeout}
 	}

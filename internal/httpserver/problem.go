@@ -64,6 +64,10 @@ func ProblemFrom(err error) gen.Problem {
 	if e.Detail != "" {
 		p.Detail = &e.Detail
 	}
+	if e.Limit != "" {
+		limit := e.Limit
+		p.Limit = &limit
+	}
 	if len(e.Fields) > 0 {
 		p.Errors = &e.Fields
 	}

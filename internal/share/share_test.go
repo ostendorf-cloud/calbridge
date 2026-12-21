@@ -4,6 +4,7 @@ package share_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -53,7 +54,7 @@ func TestHappyPath(t *testing.T) {
 	if changed.Level != share.LevelDetails || changed.State != share.StateAccepted || changed.OtherName != "Ben" {
 		t.Errorf("changed = %+v", changed)
 	}
-	seen, err := e.Svc.List(t.Context(), ben.Account, ben.Org)
+	seen, err := listAll(t, e.Svc, ben.Account, ben.Org)
 	if err != nil || len(seen) != 1 || seen[0].Level != share.LevelDetails {
 		t.Errorf("the receiving side sees %+v, %v", seen, err)
 	}
@@ -63,7 +64,7 @@ func TestHappyPath(t *testing.T) {
 		t.Fatalf("End: %v", err)
 	}
 	for _, p := range []person{anna, ben} {
-		list, err := e.Svc.List(t.Context(), p.Account, p.Org)
+		list, err := listAll(t, e.Svc, p.Account, p.Org)
 		if err != nil || len(list) != 1 || list[0].State != share.StateEnded || list[0].EndedAt == nil {
 			t.Errorf("%s sees %+v, %v", p.Name, list, err)
 		}
@@ -114,7 +115,7 @@ func TestAProposedOfferIsWithdrawnByTheOfferingSide(t *testing.T) {
 	if err := e.Svc.End(t.Context(), ben.Account, ben.Org, s.ID); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("End of a proposed offer by the addressee = %v, want ErrNotFound", err)
 	}
-	if list, err := e.Svc.List(t.Context(), ben.Account, ben.Org); err != nil || len(list) != 0 {
+	if list, err := listAll(t, e.Svc, ben.Account, ben.Org); err != nil || len(list) != 0 {
 		t.Errorf("the addressee sees %+v, %v before accepting", list, err)
 	}
 	e.Time.Advance(time.Minute)
@@ -166,12 +167,12 @@ func TestOfferExpires(t *testing.T) {
 	s, token := e.offer(t, anna, "ben@example.org", share.LevelBusy)
 
 	e.Time.Advance(14*24*time.Hour - time.Second)
-	list, _ := e.Svc.List(t.Context(), anna.Account, anna.Org)
+	list, _ := listAll(t, e.Svc, anna.Account, anna.Org)
 	if list[0].State != share.StateProposed {
 		t.Errorf("a second before the end the state is %s", list[0].State)
 	}
 	e.Time.Advance(time.Second)
-	list, _ = e.Svc.List(t.Context(), anna.Account, anna.Org)
+	list, _ = listAll(t, e.Svc, anna.Account, anna.Org)
 	if list[0].State != share.StateExpired {
 		t.Errorf("at the end the state is %s, want expired", list[0].State)
 	}
@@ -317,7 +318,7 @@ func TestTheOwnersCaseIsTwoShares(t *testing.T) {
 		t.Fatal("one share")
 	}
 	for _, p := range []person{owner, partner} {
-		list, err := e.Svc.List(t.Context(), p.Account, p.Org)
+		list, err := listAll(t, e.Svc, p.Account, p.Org)
 		if err != nil || len(list) != 2 {
 			t.Fatalf("%s: List = %+v, %v", p.Name, list, err)
 		}
@@ -333,7 +334,7 @@ func TestTheOwnersCaseIsTwoShares(t *testing.T) {
 	if err := e.Svc.End(t.Context(), partner.Account, partner.Org, work.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := e.Svc.List(t.Context(), owner.Account, owner.Org)
+	list, _ := listAll(t, e.Svc, owner.Account, owner.Org)
 	if list[0].State != share.StateAccepted || list[1].State != share.StateEnded {
 		t.Errorf("states after one end: %s, %s", list[0].State, list[1].State)
 	}
@@ -393,7 +394,7 @@ func TestAnInactiveOrNonMemberAccountIsNotFound(t *testing.T) {
 	if _, err := e.Svc.Offer(t.Context(), anna.Account, anna.Org, "ben@example.org", share.LevelBusy); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("Offer by a disabled account = %v, want ErrNotFound", err)
 	}
-	if _, err := e.Svc.List(t.Context(), anna.Account, anna.Org); !errors.Is(err, share.ErrNotFound) {
+	if _, err := listAll(t, e.Svc, anna.Account, anna.Org); !errors.Is(err, share.ErrNotFound) {
 		t.Errorf("List by a disabled account = %v, want ErrNotFound", err)
 	}
 	if n := count(t, e.Owner, `SELECT count(*) FROM shares`); n != 0 {
@@ -444,5 +445,33 @@ func TestOnlyTheHashOfTheTokenIsStored(t *testing.T) {
 	var rows int
 	if err := e.Owner.QueryRow(t.Context(), `SELECT count(*) FROM audit_events a WHERE a::text LIKE '%' || $1 || '%'`, token).Scan(&rows); err != nil || rows != 0 {
 		t.Errorf("the token shows in %d audit rows, %v", rows, err)
+	}
+}
+
+func TestListPagesWalkEveryShareOnceNewestFirst(t *testing.T) {
+	e := newEnv(t, defaultLimits)
+	anna := e.person(t, "Anna", "en")
+	for i := range 5 {
+		e.Time.Advance(time.Minute)
+		if _, err := e.Svc.Offer(t.Context(), anna.Account, anna.Org, fmt.Sprintf("p%d@example.org", i), share.LevelBusy); err != nil {
+			t.Fatalf("offer %d: %v", i, err)
+		}
+	}
+	list, err := listAll(t, e.Svc, anna.Account, anna.Org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 5 {
+		t.Fatalf("got %d shares, want 5", len(list))
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, s := range list {
+		if seen[s.ID] {
+			t.Fatalf("share %s listed twice", s.ID)
+		}
+		seen[s.ID] = true
+		if i > 0 && s.CreatedAt.After(list[i-1].CreatedAt) {
+			t.Fatalf("share %d is newer than the one before it", i)
+		}
 	}
 }

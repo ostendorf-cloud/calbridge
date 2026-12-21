@@ -200,3 +200,38 @@ func (q *Queries) LockAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, err
 	err := row.Scan(&id_2)
 	return id_2, err
 }
+
+const updateAccountProfile = `-- name: UpdateAccountProfile :one
+UPDATE accounts
+SET display_name = COALESCE($1::text, display_name),
+    locale = COALESCE($2::text, locale),
+    updated_at = $3::timestamptz
+WHERE id = $4
+RETURNING id, display_name, locale, state, created_at, updated_at
+`
+
+type UpdateAccountProfileParams struct {
+	DisplayName *string
+	Locale      *string
+	Now         time.Time
+	ID          uuid.UUID
+}
+
+func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (Account, error) {
+	row := q.db.QueryRow(ctx, updateAccountProfile,
+		arg.DisplayName,
+		arg.Locale,
+		arg.Now,
+		arg.ID,
+	)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayName,
+		&i.Locale,
+		&i.State,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
