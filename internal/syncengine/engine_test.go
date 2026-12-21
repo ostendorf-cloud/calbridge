@@ -516,6 +516,35 @@ func TestPausedAndEndingConnections(t *testing.T) {
 	}
 }
 
+func TestInvalidLevelRemovesTheCopies(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	conn := h.connect("A", "B", syncengine.LevelTitle)
+	h.w.put("A", timed("e1", "One", 1))
+	if res := h.pass(conn); res.Created != 1 {
+		t.Fatalf("first pass = %+v, want one create", res)
+	}
+
+	c := h.conns.m[conn]
+	c.Level = syncengine.Level("x")
+	h.conns.m[conn] = c
+	writes := h.w.writes()
+	res := h.pass(conn)
+	if res.Deleted != 1 || res.Created != 0 || res.Updated != 0 {
+		t.Errorf("result = %+v, want one delete only", res)
+	}
+	if len(h.w.copies("B")) != 0 {
+		t.Errorf("B = %+v", h.w.copies("B"))
+	}
+	if rows := h.store.rowsOf(conn); len(rows) != 0 {
+		t.Errorf("rows = %+v", rows)
+	}
+	if h.w.writes() != writes+1 {
+		t.Errorf("writes = %d, want only the delete after %d", h.w.writes(), writes)
+	}
+}
+
 func TestCanceledSourceEventHasNoCopy(t *testing.T) {
 	t.Parallel()
 

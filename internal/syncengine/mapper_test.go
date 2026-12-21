@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 )
 
@@ -48,6 +49,7 @@ func TestMapByLevel(t *testing.T) {
 		{"a private event is busy at every level", syncengine.LevelDetails, private, with("Busy", "", "")},
 		{"free stays free", syncengine.LevelBusy, free, func() connector.Copy { c := with("Busy", "", ""); c.Busy = connector.BusyFree; return c }()},
 		{"an empty title is busy", syncengine.LevelTitle, untitled, with("Busy", "", "")},
+		{"a blank title at details level is busy", syncengine.LevelDetails, untitled, with("Busy", "Agenda", "Room 4")},
 		{"an all-day event has no zone", syncengine.LevelBusy, allDay, func() connector.Copy {
 			c := with("Busy", "", "")
 			c.AllDay, c.TimeZone = true, ""
@@ -57,10 +59,40 @@ func TestMapByLevel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if diff := cmp.Diff(tt.want, syncengine.Map(tt.level, tt.event)); diff != "" {
+			got, ok := syncengine.Map(projection.Connection{Level: projection.Level(tt.level)}, tt.event)
+			if !ok {
+				t.Fatal("no copy")
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("copy (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestMapInvalidLevel(t *testing.T) {
+	t.Parallel()
+
+	ev := connector.Event{ID: "e1", Start: epoch, End: epoch.Add(time.Hour), Title: "Planning"}
+	if c, ok := syncengine.Map(projection.Connection{Level: projection.Level("x")}, ev); ok || c != (connector.Copy{}) {
+		t.Errorf("copy = %+v, %t, want no copy", c, ok)
+	}
+}
+
+func TestMapIgnoresFieldsThatAreNeverCopied(t *testing.T) {
+	t.Parallel()
+
+	plain := connector.Event{
+		Start: epoch, End: epoch.Add(time.Hour), Busy: connector.BusyBusy,
+		Title: "Planning", Description: "Agenda", Location: "Room 4",
+	}
+	noisy := plain
+	noisy.ID, noisy.SeriesID, noisy.Marker = "e1", "series", "marker"
+	c := projection.Connection{Level: projection.Level(syncengine.LevelDetails)}
+	want, _ := syncengine.Map(c, plain)
+	got, _ := syncengine.Map(c, noisy)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("copy (-plain +noisy):\n%s", diff)
 	}
 }
 
