@@ -88,9 +88,103 @@ export interface paths {
          *     On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
          *     session is set. The codes are the values of `SigninError`.
          *
+         *     A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+         *     instead. See that route.
+         *
          *     The route answers `404` when the server has no Google client configured.
          */
         get: operations["finishGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/microsoft/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the sign-in with Microsoft
+         * @description Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+         *     cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+         *     for 10 minutes, and redirects to Microsoft.
+         *
+         *     `invitation` is the token of an invitation. It is kept on the server and
+         *     never put into an address. Whether it is valid is decided at the callback.
+         *     A token that is not a token ends in the app with `invitation_invalid`.
+         *
+         *     The route answers `404` when the server has no Microsoft client configured.
+         */
+        get: operations["startMicrosoftSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/microsoft/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the sign-in with Microsoft
+         * @description Microsoft sends the browser here. The route always answers with a redirect to
+         *     the app and never shows an error page of its own.
+         *
+         *     On success the browser goes to `<app>/`. The route sets the session cookie
+         *     `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+         *     cookie of an earlier sign-in is revoked first.
+         *
+         *     On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+         *     session is set. The codes are the values of `SigninError`.
+         *
+         *     A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+         *     instead. See that route.
+         *
+         *     The route answers `404` when the server has no Microsoft client configured.
+         */
+        get: operations["finishMicrosoftSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/{provider}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link an identity to the account
+         * @description Starts a sign-in at the provider that adds an identity to the account of the
+         *     session. It sets the cookie `__Host-calbridge_signin` and redirects to the
+         *     provider, which returns to the `callback` route of that provider.
+         *
+         *     At the callback, the session cookie must still belong to the same account.
+         *     The browser then goes to `<app>/settings/identities?linked=<provider>`, or to
+         *     `<app>/settings/identities?error=<code>` with a code of `LinkError`. The
+         *     session is not changed. No e-mail address is compared: the person is signed
+         *     in.
+         *
+         *     The route answers `404` when the server has no client for the provider.
+         */
+        get: operations["startIdentityLink"];
         put?: never;
         post?: never;
         delete?: never;
@@ -151,13 +245,34 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The sign-in methods of the account
-         * @description Lists the identities of the account. There are at most four providers, so the list has one page and `next_cursor` is always `null`.
+         * The sign-in identities of the account
+         * @description Returns the identities of the account, the oldest first. The subject at the provider is never returned.
          */
         get: operations["listIdentities"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/identities/{identity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an identity
+         * @description Removes an identity of the account and writes the audit entry `identity.removed`.
+         *     The last identity of an account cannot be removed. Sessions stay.
+         */
+        delete: operations["deleteIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -262,45 +377,10 @@ export interface components {
          * @enum {string}
          */
         Locale: "en" | "de";
-        Me: {
-            /** Format: uuid */
-            id: string;
-            /** @example Anna Muster */
-            display_name: string;
-            /** @example de */
-            locale: string;
-            /** Format: uuid */
-            personal_organization_id: string;
-        };
         UpdateMeRequest: {
             /** @example Anna Example */
             display_name?: string;
             locale?: components["schemas"]["Locale"];
-        };
-        /**
-         * @example google
-         * @enum {string}
-         */
-        IdentityProvider: "google" | "microsoft" | "apple" | "passkey";
-        Identity: {
-            provider: components["schemas"]["IdentityProvider"];
-            /** @example anna@example.org */
-            email: string;
-            /**
-             * Format: date-time
-             * @example 2026-12-20T12:00:00Z
-             */
-            created_at: string;
-            /**
-             * Format: date-time
-             * @example 2026-12-20T12:00:00Z
-             */
-            last_used_at: string;
-        };
-        IdentityPage: {
-            items: components["schemas"]["Identity"][];
-            /** @example null */
-            next_cursor: string | null;
         };
         /**
          * @description What the other side sees of a calendar.
@@ -382,15 +462,56 @@ export interface components {
          * @enum {string}
          */
         ShareLimit: "open_offers" | "accepted" | "offers_per_day";
+        Me: {
+            /** Format: uuid */
+            id: string;
+            /** @example Anna Muster */
+            display_name: string;
+            /** @example de */
+            locale: string;
+            /** Format: uuid */
+            personal_organization_id: string;
+        };
+        /** @enum {string} */
+        IdentityProvider: "google" | "microsoft";
+        Identity: {
+            /** Format: uuid */
+            id: string;
+            /** @example google */
+            provider: string;
+            /**
+             * @description The address the provider reported at the last sign-in.
+             * @example anna@example.org
+             */
+            email: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+        };
+        IdentityList: {
+            items: components["schemas"]["Identity"][];
+            next_cursor: string | null;
+        };
+        /**
+         * @description The code of a failed link, in the query `error` of `<app>/settings/identities`.
+         *
+         *     - `identity_in_use`: the identity belongs to an account already.
+         *     - `signin_failed`: the provider refused, the link is over or does not match this
+         *       browser or this session, or the address is not verified.
+         * @example identity_in_use
+         * @enum {string}
+         */
+        LinkError: "identity_in_use" | "signin_failed";
         /**
          * @description The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
          *
          *     - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
-         *     - `invitation_email_mismatch`: the Google address is not the invited one.
+         *     - `invitation_email_mismatch`: the address of the provider is not the invited one.
          *     - `email_in_use`: an account has this address already. The person signs in
-         *       the known way and links Google there.
+         *       the known way and links it there.
          *     - `not_registered`: the identity is unknown and there is no invitation.
-         *     - `signin_failed`: Google refused, the sign-in is over or does not match
+         *     - `signin_failed`: the provider refused, the sign-in is over or does not match
          *       this browser, the address is not verified, or the account is disabled.
          * @example not_registered
          * @enum {string}
@@ -421,7 +542,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "share_token_invalid" | "share_limit_reached" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "share_token_invalid" | "share_limit_reached" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -584,6 +705,147 @@ export interface operations {
             };
         };
     };
+    startMicrosoftSignIn: {
+        parameters: {
+            query?: {
+                /** @description The token of an invitation, for a person who registers. */
+                invitation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to Microsoft, or to the app with an error. */
+            302: {
+                headers: {
+                    /** @description The address of Microsoft, or `<app>/sign-in?error=<code>`. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_signin`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Microsoft is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishMicrosoftSignIn: {
+        parameters: {
+            query?: {
+                /** @description The authorization code of Microsoft. */
+                code?: string;
+                /** @description The `state` of the start. */
+                state?: string;
+                /** @description The error code Microsoft sends when the person refuses. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the app, with or without an error code. */
+            302: {
+                headers: {
+                    /** @description `<app>/` on success, `<app>/sign-in?error=<code>` on failure. */
+                    Location?: string;
+                    /** @description The session cookie on success, and a cleared `__Host-calbridge_signin`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Microsoft is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startIdentityLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["IdentityProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the provider. */
+            302: {
+                headers: {
+                    /** @description The address of the provider. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_signin`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The sign-in with this provider is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -687,24 +949,83 @@ export interface operations {
     };
     listIdentities: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The identities. */
+            /** @description A page of identities. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IdentityPage"];
+                    "application/json": components["schemas"]["IdentityList"];
                 };
             };
-            /** @description There is no valid session. */
+            /** @description The cursor or the limit is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The identity is unknown or belongs to another account. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is the last identity of the account (`last_identity`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

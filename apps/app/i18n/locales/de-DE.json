@@ -126,9 +126,12 @@
     "signOutTitle": "Abmelden",
     "identityProvider": {
       "google": "Google",
-      "microsoft": "Microsoft",
-      "apple": "Apple",
-      "passkey": "Passkey"
+      "microsoft": "Microsoft"
+    },
+    "linkError": {
+      "identity_in_use": "Diese Identität gehört schon zu einem anderen Konto.",
+      "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
+      "unknown": "Die Verknüpfung hat nicht geklappt. Versuche es erneut."
     }
   },
   "errors": {
@@ -146,6 +149,7 @@
       "validation_failed": "Eine Eingabe ist nicht gültig.",
       "conflict": "Das hat sich zwischenzeitlich geändert. Lade neu und versuche es erneut.",
       "invalid_state": "Das ist im aktuellen Zustand nicht möglich.",
+      "last_identity": "Die letzte Anmeldemethode kann nicht entfernt werden.",
       "payload_too_large": "Die Anfrage ist zu groß.",
       "rate_limited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
       "share_token_invalid": "Dieser Freigabelink funktioniert nicht. Er ist vielleicht benutzt, beendet oder abgelaufen.",

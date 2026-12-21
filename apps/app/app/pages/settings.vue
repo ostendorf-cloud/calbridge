@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { LogOut } from '@lucide/vue'
+import { CircleAlert, LogOut } from '@lucide/vue'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -11,6 +11,14 @@ const { updateAccount } = useMutations()
 const { languages, language, mode } = useAppearance()
 const identities = useIdentitiesQuery()
 const { formatDate } = useFormat()
+const route = useRoute()
+
+// The API ends a link of an identity here, with `?error=<code>` or `?linked=<provider>`.
+const linkError = computed(() => {
+  const value = route.query.error
+  const first = Array.isArray(value) ? value[0] : value
+  return typeof first === 'string' && first !== '' ? first : null
+})
 
 useHead({ title: () => t('settings.title') })
 
@@ -27,7 +35,7 @@ async function saveName() {
     nameError.value = 'errors.field.required'
     return
   }
-  if (trimmed.length > 100) {
+  if ([...trimmed].length > 100) {
     nameError.value = 'errors.field.too_long'
     return
   }
@@ -80,7 +88,19 @@ async function signOut() {
     <section class="flex flex-col gap-4" aria-labelledby="methods-title">
       <h2 id="methods-title" class="font-semibold">{{ t('settings.methods') }}</h2>
       <p class="text-sm text-muted-foreground">{{ t('settings.methodsText') }}</p>
-      <ul v-if="identities.data.value" class="divide-y rounded-md border">
+      <UiAlert v-if="linkError" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription>{{ t(linkErrorKey(linkError)) }}</UiAlertDescription>
+      </UiAlert>
+      <div
+        v-if="identities.status.value === 'pending'"
+        class="flex flex-col gap-3"
+        role="status"
+        :aria-label="t('states.loading')"
+      >
+        <UiSkeleton class="h-14 w-full" />
+      </div>
+      <ul v-else-if="identities.data.value" class="divide-y rounded-md border">
         <li v-for="item in identities.data.value.items" :key="item.provider + item.email" class="p-3">
           <p class="font-medium">{{ t(`settings.identityProvider.${item.provider}`) }}</p>
           <p class="text-sm text-muted-foreground">

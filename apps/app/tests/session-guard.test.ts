@@ -45,6 +45,12 @@ describe('prefixedAddress', () => {
     expect(prefixedAddress('/invite', '#tok', 'de-DE')).toBe('/de-DE/invite#tok')
     expect(prefixedAddress('/shares/accept', '#tok', 'en-US')).toBe('/en-US/shares/accept#tok')
     expect(prefixedAddress('/', '', 'en-US')).toBe('/en-US')
+    expect(prefixedAddress('/settings/identities', '', 'de-DE', '?error=identity_in_use')).toBe(
+      '/de-DE/settings?error=identity_in_use',
+    )
+    expect(prefixedAddress('/settings/identities', '', 'de-DE', '?linked=microsoft')).toBe(
+      '/de-DE/settings?linked=microsoft',
+    )
     expect(prefixedAddress('/sign-in', '', 'en-US', '?error=not_registered')).toBe(
       '/en-US/sign-in?error=not_registered',
     )

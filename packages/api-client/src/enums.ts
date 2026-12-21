@@ -19,6 +19,7 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   validation_failed: true,
   conflict: true,
   invalid_state: true,
+  last_identity: true,
   payload_too_large: true,
   rate_limited: true,
   share_token_invalid: true,
@@ -55,8 +56,6 @@ export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
 export const identityProviders = listOf<Schemas['IdentityProvider']>({
   google: true,
   microsoft: true,
-  apple: true,
-  passkey: true,
 })
 
 /** The failure codes the callback puts in `?error=` of the sign-in page. They are not API error codes. */
@@ -65,5 +64,11 @@ export const signInFailures = listOf<Schemas['SigninError']>({
   invitation_email_mismatch: true,
   email_in_use: true,
   not_registered: true,
+  signin_failed: true,
+})
+
+/** The codes of a failed link, in `?error=` of the address `/settings/identities` that the API sends. */
+export const linkFailures = listOf<Schemas['LinkError']>({
+  identity_in_use: true,
   signin_failed: true,
 })

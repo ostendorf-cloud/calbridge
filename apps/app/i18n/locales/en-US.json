@@ -126,9 +126,12 @@
     "signOutTitle": "Sign out",
     "identityProvider": {
       "google": "Google",
-      "microsoft": "Microsoft",
-      "apple": "Apple",
-      "passkey": "Passkey"
+      "microsoft": "Microsoft"
+    },
+    "linkError": {
+      "identity_in_use": "This identity belongs to another account already.",
+      "signin_failed": "The sign-in did not work. Try again.",
+      "unknown": "The link did not work. Try again."
     }
   },
   "errors": {
@@ -146,6 +149,7 @@
       "validation_failed": "Some input is not valid.",
       "conflict": "This changed in the meantime. Reload and try again.",
       "invalid_state": "This is not possible in the current state.",
+      "last_identity": "The last way to sign in cannot be removed.",
       "payload_too_large": "The request is too large.",
       "rate_limited": "Too many requests. Wait a moment and try again.",
       "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
