@@ -2,7 +2,8 @@
 
 // Package microsoft is the Microsoft 365 provider of the connector interface. It
 // talks to Microsoft Graph with delegated permissions: the authorization code flow
-// with PKCE, token renewal, the calendar list and calendarView/delta.
+// with PKCE, token renewal, the calendar list and calendarView/delta. It writes copies
+// (Writer) with WriteScope and sends no invitation for a write.
 package microsoft
 
 import (
@@ -28,7 +29,7 @@ const Scopes = "offline_access User.Read Calendars.Read"
 // CallbackPath is the path of the connect endpoint that finishes a connection.
 const CallbackPath = "/v1/connect/microsoft/callback"
 
-// Provider implements connector.Authorizer and connector.Reader.
+// Provider implements connector.Authorizer, connector.Reader and connector.Writer.
 type Provider struct {
 	ClientID     string
 	ClientSecret config.Secret

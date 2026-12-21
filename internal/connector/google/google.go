@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package google is the Google Calendar provider of the connector interface. It reads
-// calendars with the read-only scope: the authorization code flow with PKCE, token renewal,
-// the calendar list and the changes of a calendar over the rolling window with sync tokens.
-// It never writes to Google.
+// calendars: the authorization code flow with PKCE, token renewal, the calendar list and the
+// changes of a calendar over the rolling window with sync tokens. It writes copies (Writer)
+// with WriteScope and sends no invitation for a write.
+//
+// Known limit: the scope calendar.events.owned lets calbridge write only in calendars the
+// person owns. A target calendar with the role writer answers 403, and the copies of its
+// connection need attention. A fallback to the wider calendar.events is not made.
 package google
 
 import (
@@ -35,7 +39,7 @@ const Scopes = "openid email " + CalendarScope
 // CallbackPath is the path of the connect endpoint that finishes a connection.
 const CallbackPath = "/v1/connect/google/callback"
 
-// Provider implements connector.Authorizer and connector.Reader.
+// Provider implements connector.Authorizer, connector.Reader and connector.Writer.
 type Provider struct {
 	ClientID     string
 	ClientSecret config.Secret
