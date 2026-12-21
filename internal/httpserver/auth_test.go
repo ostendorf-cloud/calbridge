@@ -517,6 +517,8 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 		"GET /healthz": true, "GET /readyz": true,
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
+		// The webhook of Google: the channel token is its secret. See push_test.go.
+		"POST /v1/push/google": true,
 	}
 	if len(public) != len(want) {
 		t.Errorf("public operations = %v, want %v", public, want)
