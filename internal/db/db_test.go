@@ -60,13 +60,13 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	want := []string{
-		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connections", "copies", "identities", "invitations",
+		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connections", "copies", "deleted_organizations", "identities", "invitations",
 		"organization_members", "organizations", "push_channels", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=11") {
+	if !strings.Contains(logs.String(), "applied=12") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -109,8 +109,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 16 {
-		t.Errorf("tables after up again = %v, want 16", got)
+	if got := tables(t, url); len(got) != 17 {
+		t.Errorf("tables after up again = %v, want 17", got)
 	}
 }
 
@@ -638,5 +638,50 @@ func TestConnectionConstraints(t *testing.T) {
 	var left int
 	if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM connections) + (SELECT count(*) FROM copies) + (SELECT count(*) FROM calendars)`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("rows left after the organizations were deleted: %d, %v", left, err)
+	}
+}
+
+// TestDeletingAnAccountRemovesItsRedeemedInvitation: the foreign key of invitations.used_by_account_id
+// cascades, so a plain delete of the account does not fail and leaves no address behind.
+func TestDeletingAnAccountRemovesItsRedeemedInvitation(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	account := uuid.New()
+	if err := exec(t, conn, `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', $2, $2)`, account, now); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO invitations (id, token_hash, email, expires_at, used_at, used_by_account_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`
+	if err := exec(t, conn, insert, uuid.New(), bytes.Repeat([]byte{1}, 32), "used@example.org", now.Add(time.Hour), now, account, now); err != nil {
+		t.Fatalf("insert used invitation: %v", err)
+	}
+	if err := exec(t, conn, insert, uuid.New(), bytes.Repeat([]byte{2}, 32), "open@example.org", now.Add(time.Hour), nil, nil, now); err != nil {
+		t.Fatalf("insert open invitation: %v", err)
+	}
+	if err := exec(t, conn, `DELETE FROM accounts WHERE id = $1`, account); err != nil {
+		t.Fatalf("delete account: %v", err)
+	}
+	var emails []string
+	rows, err := conn.Query(ctx, `SELECT email FROM invitations`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			t.Fatal(err)
+		}
+		emails = append(emails, email)
+	}
+	if strings.Join(emails, ",") != "open@example.org" {
+		t.Errorf("invitations after the deletion = %v, want only the open one", emails)
 	}
 }

@@ -58,6 +58,17 @@ func InOrgTx(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID, fn func(q
 	})
 }
 
+// InReadTx runs fn in one read-only transaction at the isolation level repeatable read, so every
+// query of fn sees the same state of the database. It rolls back when fn returns.
+func InReadTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	return fn(tx)
+}
+
 // IsNoRows reports whether a query found no row.
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

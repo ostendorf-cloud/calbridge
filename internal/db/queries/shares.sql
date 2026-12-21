@@ -92,3 +92,12 @@ UPDATE shares
 SET state = 'ended', ended_at = @now::timestamptz, ended_by_account_id = @account_id, updated_at = @now::timestamptz
 WHERE id = @id AND (from_organization_id = @organization_id OR to_organization_id = @organization_id)
   AND state <> 'ended';
+
+-- The shares of the organization that are not ended, for the deletion of the account.
+-- name: LockOpenSharesForOrganization :many
+SELECT id, from_organization_id, to_organization_id, state
+FROM shares
+WHERE (from_organization_id = @organization_id OR to_organization_id = @organization_id)
+  AND state <> 'ended'
+ORDER BY created_at, id
+FOR UPDATE;

@@ -488,18 +488,41 @@ func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) erro
 		if State(row.State) == StateEnded {
 			return nil
 		}
-		if _, err := q.EndShare(ctx, sqlcgen.EndShareParams{Now: now, AccountID: &actor, ID: shareID, OrganizationID: orgID}); err != nil {
-			return fmt.Errorf("end share: %w", err)
-		}
-		// The side that ends is the one named first. The other side is the one that is known.
-		other := row.ToOrganizationID
-		side := orgID
-		if row.FromOrganizationID != orgID {
-			other = &row.FromOrganizationID
-			side = *row.ToOrganizationID
-		}
-		return audit(ctx, q, now, actor, ActionEnded, shareID, side, other)
+		return endLocked(ctx, q, now, actor, orgID, shareID, row.FromOrganizationID, row.ToOrganizationID)
 	})
+}
+
+// endLocked ends a share that the caller holds locked and that is not ended yet, and writes the
+// audit entry for both sides. orgID is the side that ends it.
+func endLocked(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, orgID, shareID, from uuid.UUID, to *uuid.UUID) error {
+	if _, err := q.EndShare(ctx, sqlcgen.EndShareParams{Now: now, AccountID: &actor, ID: shareID, OrganizationID: orgID}); err != nil {
+		return fmt.Errorf("end share: %w", err)
+	}
+	// The side that ends is the one named first. The other side is the one that is known.
+	other := to
+	side := orgID
+	if from != orgID {
+		other = &from
+		side = *to
+	}
+	return audit(ctx, q, now, actor, ActionEnded, shareID, side, other)
+}
+
+// EndAll ends every share of the organization that is not ended yet, offers that nobody accepted
+// included, as the actor and inside the transaction of q. It locks the shares first. Each share
+// gets the audit entries that End writes, for both sides. It returns the number of shares it
+// ended. It does not check membership: the caller is the deletion of the account.
+func EndAll(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, orgID uuid.UUID) (int, error) {
+	rows, err := q.LockOpenSharesForOrganization(ctx, orgID)
+	if err != nil {
+		return 0, fmt.Errorf("lock open shares: %w", err)
+	}
+	for _, r := range rows {
+		if err := endLocked(ctx, q, now, actor, orgID, r.ID, r.FromOrganizationID, r.ToOrganizationID); err != nil {
+			return 0, err
+		}
+	}
+	return len(rows), nil
 }
 
 // Page is a page of shares, the newest first. Next is nil on the last page.

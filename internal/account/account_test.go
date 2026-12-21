@@ -1,0 +1,398 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package account_test
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
+)
+
+// world is three accounts. A and B share in both directions, A has an open offer to the address
+// of C, and B and C share with each other.
+type world struct {
+	A, B, C person
+	// AB is the share A offered to B, BA the share B offered to A, BC the share between B and C.
+	AB, BA, BC share.Share
+	Open       share.Share
+}
+
+func newWorld(t *testing.T, e *env) world {
+	t.Helper()
+	w := world{A: e.person(t, "Annika Zeller-Unique"), B: e.person(t, "Ben Brandt"), C: e.person(t, "Cleo Conrad")}
+	w.AB = e.shared(t, w.A, w.B)
+	w.BA = e.shared(t, w.B, w.A)
+	w.BC = e.shared(t, w.B, w.C)
+	e.Time.Advance(time.Minute)
+	w.Open, _ = e.offer(t, w.A, w.C.Email)
+	e.Time.Advance(time.Minute)
+	return w
+}
+
+// signIn gives a person two identities, a session and a sign-in under way that links an identity.
+func (e *env) signIn(t *testing.T, p person) {
+	t.Helper()
+	now := e.Time.Now()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{
+			`INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at)
+			VALUES ($1, $2, 'google', $3, $4, $5, $5), ($6, $2, 'microsoft', $7, $4, $5::timestamptz + interval '1 second', $5)`,
+			[]any{uuid.New(), p.Account, "sub-" + p.Name, p.Email, now, uuid.New(), "msub-" + p.Name},
+		},
+		{
+			`INSERT INTO sessions (id, account_id, token_hash, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $4, $4, $5)`,
+			[]any{uuid.New(), p.Account, bytes.Repeat([]byte{9}, 32), now, now.Add(time.Hour)},
+		},
+		{
+			`INSERT INTO signin_attempts (id, browser_hash, state_hash, nonce, code_verifier, provider, created_at, expires_at, link_account_id)
+			VALUES ($1, $2, $2, 'n', 'v', 'google', $3, $4, $5)`,
+			[]any{uuid.New(), bytes.Repeat([]byte{8}, 32), now, now.Add(time.Minute), p.Account},
+		},
+	} {
+		if _, err := e.Pool.Exec(t.Context(), stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("fixture: %v", err)
+		}
+	}
+}
+
+// connect gives a person a calendar account, as the connect flow does.
+func (e *env) connect(t *testing.T, p person) {
+	t.Helper()
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO calendar_grants (id, organization_id, provider, provider_account_id, provider_email, scopes,
+		credential_ciphertext, credential_nonce, credential_key_id, status, created_at, updated_at)
+		VALUES ($1, $2, 'google', 'a', 'a@example.org', '{}', '\x01', $3, 'k', 'ok', $4, $4)`,
+		uuid.New(), p.Org, bytes.Repeat([]byte{1}, 12), e.Time.Now()); err != nil {
+		t.Fatalf("fixture: %v", err)
+	}
+}
+
+func TestDeleteLeavesNoRowOfTheAccount(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	e.signIn(t, w.A)
+	if got := e.rowsOf(t, w.A); len(got) < 6 {
+		t.Fatalf("before the deletion only %v hold the account, so the walk reads too little", got)
+	}
+	if holders := e.holders(t); len(holders) < 10 {
+		t.Fatalf("the catalog walk found %d foreign keys: %v", len(holders), holders)
+	}
+	if found := e.tablesHolding(t, w.A.Name); len(found) == 0 {
+		t.Fatal("the name of A is in no table before the deletion, so the search reads too little")
+	}
+
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	if got := e.rowsOf(t, w.A); len(got) != 0 {
+		t.Errorf("rows that still hold the account or its organization: %v", got)
+	}
+	for _, needle := range []string{w.A.Name, w.A.Email, w.A.Account.String(), w.A.Org.String()} {
+		found := e.tablesHolding(t, needle)
+		// The audit rows of the other side name the organization by its ID, and the tombstone
+		// holds it. Nothing else may.
+		if needle == w.A.Org.String() {
+			if !slices.Equal(found, []string{"audit_events", "deleted_organizations"}) {
+				t.Errorf("the ID of the organization is in %v, want the audit rows of the other side and the tombstone", found)
+			}
+			continue
+		}
+		if len(found) != 0 {
+			t.Errorf("%q is still in %v", needle, found)
+		}
+	}
+	// A's own audit rows went with its organization, and nothing names the account as actor.
+	if n := count(t, e.Pool, `SELECT count(*) FROM audit_events WHERE organization_id = $1 OR actor_account_id = $2`, w.A.Org, w.A.Account); n != 0 {
+		t.Errorf("%d audit rows of A remain", n)
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM invitations WHERE email = $1`, w.A.Email); n != 0 {
+		t.Errorf("%d invitations with the address of A remain", n)
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM deleted_organizations WHERE id = $1 AND deleted_at > now() - interval '1 minute'`, w.A.Org); n != 1 {
+		t.Errorf("the tombstone is missing or wrong: %d", n)
+	}
+}
+
+func TestDeleteDoesNotTouchAnotherAccount(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	// Everything of B and C that does not involve A.
+	snapshot := func() string {
+		return dump(t, e.Pool, `SELECT 'account', a.* FROM accounts a WHERE id = ANY($1)`, []uuid.UUID{w.B.Account, w.C.Account}) +
+			dump(t, e.Pool, `SELECT 'org', o.* FROM organizations o WHERE id = ANY($1)`, []uuid.UUID{w.B.Org, w.C.Org}) +
+			dump(t, e.Pool, `SELECT 'member', m.* FROM organization_members m WHERE organization_id = ANY($1)`, []uuid.UUID{w.B.Org, w.C.Org}) +
+			dump(t, e.Pool, `SELECT 'invitation', i.* FROM invitations i WHERE used_by_account_id = ANY($1)`, []uuid.UUID{w.B.Account, w.C.Account}) +
+			dump(t, e.Pool, `SELECT 'share', s.* FROM shares s
+				WHERE from_organization_id = ANY($1) AND to_organization_id = ANY($1)`, []uuid.UUID{w.B.Org, w.C.Org}) +
+			dump(t, e.Pool, `SELECT 'audit', e.* FROM audit_events e
+				WHERE organization_id = ANY($1) AND other_organization_id IS DISTINCT FROM $2`, []uuid.UUID{w.B.Org, w.C.Org}, w.A.Org)
+	}
+	beforeSnapshot := snapshot()
+	beforeB := e.audit(t, w.B)
+	beforeC := e.audit(t, w.C)
+	sharesOfB, err := listShares(t, e.Shares, w.B.Account, w.B.Org)
+	if err != nil || len(sharesOfB) != 3 {
+		t.Fatalf("B has %d shares before, %v", len(sharesOfB), err)
+	}
+
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	if got := snapshot(); got != beforeSnapshot {
+		t.Errorf("the rows of B and C changed:\nbefore:\n%s\nafter:\n%s", beforeSnapshot, got)
+	}
+	if got := e.audit(t, w.C); len(got) != len(beforeC) {
+		t.Errorf("C has %d audit entries, had %d", len(got), len(beforeC))
+	}
+	// B has exactly one new entry for each share it had with A: share.ended, no actor, no name.
+	after := e.audit(t, w.B)
+	if len(after) != len(beforeB)+2 {
+		t.Fatalf("B has %d audit entries, had %d, want two more", len(after), len(beforeB))
+	}
+	known := map[uuid.UUID]bool{}
+	for _, entry := range beforeB {
+		known[entry.ID] = true
+	}
+	ended := map[uuid.UUID]int{}
+	for _, entry := range after {
+		if known[entry.ID] {
+			continue
+		}
+		if entry.Action != share.ActionEnded || entry.ActorAccountID != nil || entry.OtherName != "" {
+			t.Errorf("new entry = %+v, want share.ended without an actor and without a name", entry)
+		}
+		ended[entry.SubjectID]++
+	}
+	if ended[w.AB.ID] != 1 || ended[w.BA.ID] != 1 || len(ended) != 2 {
+		t.Errorf("ended entries by share = %v, want one each for %v and %v", ended, w.AB.ID, w.BA.ID)
+	}
+	// The older entries about A lost the name of A and the actor, and kept their place.
+	for _, entry := range after {
+		if entry.OtherName == w.A.Name {
+			t.Errorf("an entry still names A: %+v", entry)
+		}
+	}
+	// The shares with A are gone from the list of B, the share with C stays.
+	list, err := listShares(t, e.Shares, w.B.Account, w.B.Org)
+	if err != nil || len(list) != 1 || list[0].ID != w.BC.ID || list[0].State != share.StateAccepted {
+		t.Errorf("shares of B after = %+v, %v", list, err)
+	}
+	// A's open offer to C is gone, and C never saw it.
+	if list, err := listShares(t, e.Shares, w.C.Account, w.C.Org); err != nil || len(list) != 1 {
+		t.Errorf("shares of C after = %+v, %v", list, err)
+	}
+}
+
+func TestDeleteTwice(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	everything := func() string {
+		var out string
+		for _, table := range []string{"accounts", "organizations", "organization_members", "invitations", "shares", "audit_events", "deleted_organizations"} {
+			out += dump(t, e.Pool, "SELECT * FROM "+table) + "\n--\n"
+		}
+		return out
+	}
+	before := everything()
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); !errors.Is(err, account.ErrNotFound) {
+		t.Errorf("second Delete = %v, want ErrNotFound", err)
+	}
+	if after := everything(); after != before {
+		t.Errorf("the second deletion changed rows:\n%s\n%s", before, after)
+	}
+}
+
+func TestDeleteUnknown(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	before := dump(t, e.Pool, "SELECT * FROM audit_events") + dump(t, e.Pool, "SELECT * FROM deleted_organizations")
+	for _, id := range []uuid.UUID{uuid.New(), w.A.Org} {
+		if err := e.Accounts.Delete(t.Context(), id); !errors.Is(err, account.ErrNotFound) {
+			t.Errorf("Delete(%v) = %v, want ErrNotFound", id, err)
+		}
+	}
+	if after := dump(t, e.Pool, "SELECT * FROM audit_events") + dump(t, e.Pool, "SELECT * FROM deleted_organizations"); after != before {
+		t.Error("an unknown ID changed rows")
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM accounts`); n != 3 {
+		t.Errorf("%d accounts, want 3", n)
+	}
+}
+
+// TestDeleteWhileOffering runs an offer and the deletion of the same account at the same time,
+// many times. The offer fails or is gone with the account. No round fails for another reason, and
+// no row of the account remains.
+func TestDeleteWhileOffering(t *testing.T) {
+	e := newEnv(t)
+	for round := range 15 {
+		a := e.person(t, "Anna Round "+string(rune('A'+round)))
+		var wg sync.WaitGroup
+		var offerErr, deleteErr error
+		release := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-release
+			_, offerErr = e.Shares.Offer(t.Context(), a.Account, a.Org, "someone@example.org", share.LevelBusy)
+		}()
+		go func() {
+			defer wg.Done()
+			<-release
+			deleteErr = e.Accounts.Delete(t.Context(), a.Account)
+		}()
+		close(release)
+		wg.Wait()
+
+		if deleteErr != nil {
+			t.Fatalf("round %d: Delete = %v", round, deleteErr)
+		}
+		if offerErr != nil && !errors.Is(offerErr, share.ErrNotFound) {
+			t.Fatalf("round %d: Offer = %v, want nil or ErrNotFound", round, offerErr)
+		}
+		if got := e.rowsOf(t, a); len(got) != 0 {
+			t.Fatalf("round %d: rows of the account remain: %v", round, got)
+		}
+	}
+}
+
+func TestPurge(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	aboutA := func() int {
+		return count(t, e.Pool, `SELECT count(*) FROM audit_events WHERE other_organization_id = $1`, w.A.Org)
+	}
+	aboutC := func() int {
+		return count(t, e.Pool, `SELECT count(*) FROM audit_events WHERE organization_id = $1 AND other_organization_id = $2`, w.B.Org, w.C.Org)
+	}
+	tombstones := func() int { return count(t, e.Pool, `SELECT count(*) FROM deleted_organizations`) }
+	rows := aboutA()
+	if rows == 0 || aboutC() == 0 || tombstones() != 1 {
+		t.Fatalf("setup: %d rows about A, %d about C, %d tombstones", rows, aboutC(), tombstones())
+	}
+
+	// The tombstone carries the time of the database, so the test moves the deletion back.
+	// The retention is set in purge_deleted_organizations, and the constant must match it: this
+	// test fails when one changes without the other.
+	ageTombstones := func(d time.Duration) {
+		t.Helper()
+		if _, err := e.Pool.Exec(t.Context(), `UPDATE deleted_organizations SET deleted_at = deleted_at - make_interval(secs => $1)`, d.Seconds()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ageTombstones(account.AuditRetentionAfterDeletion - time.Hour)
+	if n, err := e.Accounts.PurgeDeleted(t.Context()); err != nil || n != 0 {
+		t.Fatalf("purge just before the retention = %d, %v, want nothing", n, err)
+	}
+	if aboutA() != rows || tombstones() != 1 {
+		t.Errorf("just before the retention: %d rows about A, %d tombstones, want %d and 1", aboutA(), tombstones(), rows)
+	}
+
+	ageTombstones(2 * time.Hour)
+	other := aboutC()
+	n, err := e.Accounts.PurgeDeleted(t.Context())
+	if err != nil || n != rows+1 {
+		t.Fatalf("purge just after the retention = %d, %v, want %d", n, err, rows+1)
+	}
+	if aboutA() != 0 || tombstones() != 0 {
+		t.Errorf("just after the retention: %d rows about A, %d tombstones, want none", aboutA(), tombstones())
+	}
+	if aboutC() != other {
+		t.Errorf("the rows of B about C changed: %d, want %d", aboutC(), other)
+	}
+	if n, err := e.Accounts.PurgeDeleted(t.Context()); err != nil || n != 0 {
+		t.Errorf("the second purge = %d, %v, want nothing", n, err)
+	}
+}
+
+func TestAccountsThatAreNotDeletedKeepTheirRowsThroughAPurge(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	before := len(e.audit(t, w.B))
+	if n, err := e.Accounts.PurgeDeleted(t.Context()); err != nil || n != 0 {
+		t.Fatalf("purge = %d, %v, want nothing", n, err)
+	}
+	if got := len(e.audit(t, w.B)); got != before {
+		t.Errorf("B has %d audit entries, had %d", got, before)
+	}
+}
+
+// TestDeleteRefusesWhileTheAccountIsConnected: a calendar account holds provider credentials, and
+// its connections hold copies in target calendars. Deleting the rows would leave both behind, so
+// the deletion refuses and changes nothing until they are removed.
+func TestDeleteRefusesWhileTheAccountIsConnected(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	e.connect(t, w.A)
+	everything := func() string {
+		var out string
+		for _, table := range []string{"accounts", "organizations", "organization_members", "invitations", "shares", "audit_events", "deleted_organizations", "calendar_grants"} {
+			out += dump(t, e.Pool, "SELECT * FROM "+table) + "\n--\n"
+		}
+		return out
+	}
+	before := everything()
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); !errors.Is(err, account.ErrConnected) {
+		t.Fatalf("Delete = %v, want ErrConnected", err)
+	}
+	if after := everything(); after != before {
+		t.Errorf("a refused deletion changed rows:\n%s\n%s", before, after)
+	}
+	// Once the calendar account is gone, the deletion runs.
+	if _, err := e.Pool.Exec(t.Context(), `DELETE FROM calendar_grants WHERE organization_id = $1`, w.A.Org); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Accounts.Delete(t.Context(), w.A.Account); err != nil {
+		t.Fatalf("Delete after the disconnect: %v", err)
+	}
+}
+
+// TestPurgeIgnoresATombstoneOfALiveOrganization: a tombstone for an organization that still exists
+// is never purged, however old, so the audit rows of that organization's partners stay.
+func TestPurgeIgnoresATombstoneOfALiveOrganization(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO deleted_organizations (id, deleted_at) VALUES ($1, now() - interval '400 days')`, w.A.Org); err != nil {
+		t.Fatal(err)
+	}
+	before := count(t, e.Pool, `SELECT count(*) FROM audit_events`)
+	if n, err := e.Accounts.PurgeDeleted(t.Context()); err != nil || n != 0 {
+		t.Fatalf("purge = %d, %v, want nothing", n, err)
+	}
+	if after := count(t, e.Pool, `SELECT count(*) FROM audit_events`); after != before {
+		t.Errorf("audit rows: %d, want %d", after, before)
+	}
+}
+
+// TestTheAPIRoleCannotForgeATombstone: the API role has no right on the table, and a purge needs
+// no argument, so it cannot erase the history of a live organization.
+func TestTheAPIRoleCannotForgeATombstone(t *testing.T) {
+	e := newEnv(t)
+	w := newWorld(t, e)
+	_, err := e.Accounts.Pool.Exec(t.Context(), `INSERT INTO deleted_organizations (id, deleted_at) VALUES ($1, now() - interval '400 days')`, w.A.Org)
+	if err == nil {
+		t.Fatal("the API role wrote a tombstone")
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Errorf("error = %v, want permission denied", err)
+	}
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Command calbridge-server is the calbridge server: `serve` (the default), `migrate`,
-// `invite`, `connector-check`, `healthcheck` and `version`.
+// `invite`, `account`, `connector-check`, `healthcheck` and `version`.
 package main
 
 import (
@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/app"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
@@ -36,6 +38,8 @@ commands:
   invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
   invite list
   invite revoke ID
+  account export ID                       write everything stored about an account as JSON
+  account delete ID --yes                 delete an account and its data
   connector-check microsoft|google [--port N] [--calendar ID]
                                           sign in once and read a calendar, for the check against a real account
   healthcheck                             call /healthz of the running server
@@ -65,12 +69,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version":
 		_, _ = fmt.Fprintln(stdout, versionLine())
 		return 0
-	case "serve", "migrate", "healthcheck", "invite", "connector-check":
+	case "serve", "migrate", "healthcheck", "invite", "account", "connector-check":
 	default:
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if command != "invite" && command != "connector-check" && len(args) > 0 {
+	if command != "invite" && command != "account" && command != "connector-check" && len(args) > 0 {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -85,7 +89,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}()
 
 	logger := slog.New(slog.NewJSONHandler(stdout, nil))
-	if command == "invite" || command == "connector-check" {
+	if command == "invite" || command == "account" || command == "connector-check" {
 		// The output of this command is for a person, so the log goes to stderr.
 		logger = slog.New(slog.NewJSONHandler(stderr, nil))
 	}
@@ -118,7 +122,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 	if err != nil {
 		return err
 	}
-	if command != "invite" {
+	if command != "invite" && command != "account" {
 		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 		logger.InfoContext(ctx, "starting", "command", command, "version", version, "revision", revision)
 	}
@@ -137,6 +141,13 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 		}
 		defer pool.Close()
 		return runInvite(ctx, &invitation.Service{Pool: pool}, cfg.AppURL, args, stdout)
+	case "account":
+		pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
+		if err != nil {
+			return fmt.Errorf("connect to database: %w", err)
+		}
+		defer pool.Close()
+		return runAccount(ctx, &account.Service{Pool: pool, Logger: logger}, args, stdout)
 	default:
 		return serve(ctx, logger, cfg, wait)
 	}
@@ -189,6 +200,11 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return server.Trigger.Run(ctx)
 	})
 	defer func() { stopTrigger(); waitTrigger() }()
+	stopPurge, waitPurge := background(ctx, "purge", logger, func(ctx context.Context) error {
+		purgeLoop(ctx, logger, &account.Service{Pool: pool, Logger: logger}, purgeInterval)
+		return nil
+	})
+	defer func() { stopPurge(); waitPurge() }()
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, server.Handler))
 	if err != nil {
@@ -219,4 +235,35 @@ func background(ctx context.Context, name string, logger *slog.Logger, fn func(c
 		}
 	}()
 	return stop, func() { <-done }
+}
+
+// purgeInterval is how often serve purges the audit rows of deleted organizations.
+const purgeInterval = time.Hour
+
+// purger is what the purge loop needs of the accounts.
+type purger interface {
+	PurgeDeleted(ctx context.Context) (int, error)
+}
+
+// purgeLoop purges once at once and then every interval, until the context ends. A failure is
+// logged and the loop goes on. Several servers can run it: a second purge finds nothing to do.
+func purgeLoop(ctx context.Context, logger *slog.Logger, svc purger, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		removed, err := svc.PurgeDeleted(ctx)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			logger.ErrorContext(ctx, "purge of deleted organizations failed", "error", err)
+		default:
+			logger.InfoContext(ctx, "purged the audit rows of deleted organizations", "removed", removed)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

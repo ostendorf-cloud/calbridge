@@ -23,6 +23,49 @@ func (q *Queries) CountAccounts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteAccount = `-- name: DeleteAccount :execrows
+DELETE FROM accounts WHERE id = $1
+`
+
+func (q *Queries) DeleteAccount(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteInvitationsUsedBy = `-- name: DeleteInvitationsUsedBy :execrows
+DELETE FROM invitations WHERE used_by_account_id = $1
+`
+
+func (q *Queries) DeleteInvitationsUsedBy(ctx context.Context, accountID *uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInvitationsUsedBy, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePersonalOrganization = `-- name: DeletePersonalOrganization :execrows
+DELETE FROM organizations
+WHERE id = $1 AND owner_account_id = $2 AND kind = 'personal'
+`
+
+type DeletePersonalOrganizationParams struct {
+	OrganizationID uuid.UUID
+	AccountID      *uuid.UUID
+}
+
+// The cascade removes the members, the shares of both sides and the audit rows of the organization.
+func (q *Queries) DeletePersonalOrganization(ctx context.Context, arg DeletePersonalOrganizationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePersonalOrganization, arg.OrganizationID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccount = `-- name: GetAccount :one
 SELECT id, display_name, locale, state, created_at, updated_at
 FROM accounts
@@ -147,6 +190,47 @@ func (q *Queries) InsertPersonalOrganization(ctx context.Context, arg InsertPers
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listInvitationsUsedBy = `-- name: ListInvitationsUsedBy :many
+SELECT email, note, created_at, expires_at, used_at
+FROM invitations
+WHERE used_by_account_id = $1
+ORDER BY created_at, id
+`
+
+type ListInvitationsUsedByRow struct {
+	Email     string
+	Note      string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
+func (q *Queries) ListInvitationsUsedBy(ctx context.Context, accountID *uuid.UUID) ([]ListInvitationsUsedByRow, error) {
+	rows, err := q.db.Query(ctx, listInvitationsUsedBy, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvitationsUsedByRow{}
+	for rows.Next() {
+		var i ListInvitationsUsedByRow
+		if err := rows.Scan(
+			&i.Email,
+			&i.Note,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.UsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOrganizationsOfAccount = `-- name: ListOrganizationsOfAccount :many

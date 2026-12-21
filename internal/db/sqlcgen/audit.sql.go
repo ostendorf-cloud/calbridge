@@ -31,7 +31,8 @@ type InsertAuditEventParams struct {
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-// The audit trail is append only: this file has no update and no delete.
+// The audit trail is append only: this file has no update and no delete. The one exception is the
+// purge of retention.sql (decision 0008).
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
 	_, err := q.db.Exec(ctx, insertAuditEvent,
 		arg.ID,

@@ -100,6 +100,19 @@ func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (C
 	return i, err
 }
 
+const countGrantsOfOrganization = `-- name: CountGrantsOfOrganization :one
+SELECT count(*) FROM calendar_grants WHERE organization_id = $1
+`
+
+// The deletion of an account refuses while the organization still has a grant: the provider
+// credentials are revoked by a later step.
+func (q *Queries) CountGrantsOfOrganization(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countGrantsOfOrganization, organizationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteGrant = `-- name: DeleteGrant :execrows
 DELETE FROM calendar_grants WHERE id = $1 AND organization_id = $2
 `

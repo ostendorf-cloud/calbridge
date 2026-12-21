@@ -29,6 +29,7 @@ Base only, with the two public sites. This version holds:
 - the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page with the shares you offered and received, and settings. It speaks English and German and has a light, a dark and a system color mode. The calendars page lists shares only, the connections come later.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
+- account deletion and export as an operator command, not yet for an account with connected calendars (decision [0008](decisions/0008-account-deletion.md)).
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
 - the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
@@ -89,6 +90,17 @@ The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so
 With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only.
 
 An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
+
+### Delete or export an account
+
+The operator deletes an account or exports what is stored about it. There is no endpoint yet.
+
+```sh
+docker compose exec api /calbridge-server account export <id> > account.json
+docker compose exec api /calbridge-server account delete <id> --yes
+```
+
+`export` writes JSON: the account, its organizations, its identities, the invitations it redeemed, its shares and its audit entries. `delete` removes the account with everything that belongs to it and cannot be undone. Without `--yes` it does nothing. It refuses while the account still has a connected calendar account or a copy in a target calendar, because the removal of copies and the revocation of tokens are not part of it yet. The other side of a share sees that the share ended. Its audit rows about the deleted account are purged 90 days after the deletion.
 
 ### Register the Microsoft app and check the connector
 
