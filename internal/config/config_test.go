@@ -479,3 +479,100 @@ func TestLoadMicrosoftNeedsTheSettings(t *testing.T) {
 		t.Errorf("LoadMicrosoft = %+v, %v", got, err)
 	}
 }
+
+func TestGoogle(t *testing.T) {
+	t.Parallel()
+
+	secretFile := t.TempDir() + "/secret"
+	if err := writeFile(secretFile, "s3cret\n"); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    config.Google
+		wantErr string
+	}{
+		{"neither", nil, config.Google{}, ""},
+		{
+			"both",
+			map[string]string{"CALBRIDGE_GOOGLE_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CLIENT_SECRET": "s"},
+			config.Google{ClientID: "id", ClientSecret: "s"},
+			"",
+		},
+		{
+			"secret from a file",
+			map[string]string{"CALBRIDGE_GOOGLE_CLIENT_ID": "id", "CALBRIDGE_GOOGLE_CLIENT_SECRET_FILE": secretFile},
+			config.Google{ClientID: "id", ClientSecret: "s3cret"},
+			"",
+		},
+		{"only id", map[string]string{"CALBRIDGE_GOOGLE_CLIENT_ID": "id"}, config.Google{}, "must be set together"},
+		{"only secret", map[string]string{"CALBRIDGE_GOOGLE_CLIENT_SECRET": "s"}, config.Google{}, "must be set together"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.Google != tt.want {
+				t.Errorf("Google = %+v, want %+v", got.Google, tt.want)
+			}
+			if got.Google.Enabled() != (tt.want.ClientID != "") {
+				t.Errorf("Enabled = %v", got.Google.Enabled())
+			}
+		})
+	}
+}
+
+func TestGoogleSecretStaysHidden(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_GOOGLE_CLIENT_ID"] = "id"
+	env["CALBRIDGE_GOOGLE_CLIENT_SECRET"] = "hunter2-secret"
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{fmt.Sprintf("%v", cfg.Google), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%#v", cfg.Google)} {
+		if strings.Contains(text, "hunter2-secret") {
+			t.Errorf("the secret shows in %q", text)
+		}
+	}
+}
+
+func TestValidateServeNeedsURLsForGoogle(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_ALLOWED_ORIGINS"] = "http://localhost:3000"
+	env["CALBRIDGE_ALLOWED_HOSTS"] = "localhost"
+	env["CALBRIDGE_GOOGLE_CLIENT_ID"] = "id"
+	env["CALBRIDGE_GOOGLE_CLIENT_SECRET"] = "s"
+	delete(env, "CALBRIDGE_APP_URL")
+	delete(env, "CALBRIDGE_API_URL")
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.ValidateServe()
+	if err == nil || !strings.Contains(err.Error(), "APP_URL") || !strings.Contains(err.Error(), "API_URL") {
+		t.Fatalf("ValidateServe = %v, want both URLs named", err)
+	}
+	cfg.AppURL, cfg.APIURL = "http://localhost:3000", "http://localhost:8080"
+	if err := cfg.ValidateServe(); err != nil {
+		t.Errorf("ValidateServe = %v", err)
+	}
+}

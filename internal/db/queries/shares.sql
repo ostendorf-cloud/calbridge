@@ -2,7 +2,7 @@
 
 -- Every query here names an organization in its WHERE clause, except the two of the accept path:
 -- LockShareByTokenHash and AcceptShare. They go through the narrow security definer functions of
--- migration 00003, because row-level security hides the offer from the receiving side until it
+-- migration 00004, because row-level security hides the offer from the receiving side until it
 -- accepts. The token is the proof there. The test TestEveryQueryNamesAnOrganization in
 -- internal/share enforces it.
 
@@ -68,14 +68,14 @@ FROM shares
 WHERE id = @id AND (from_organization_id = @organization_id OR to_organization_id = @organization_id)
 FOR UPDATE;
 
--- Accept reads an offer by its token, and the token is the proof. The function of migration 00003
+-- Accept reads an offer by its token, and the token is the proof. The function of migration 00004
 -- locks the row, so two acceptances of one token take turns.
 -- name: LockShareByTokenHash :one
 SELECT id, from_organization_id, to_organization_id, state, expires_at
 FROM lock_share_by_token_hash(@token_hash);
 
 -- Accepts the offer for the organization of the transaction (app.organization_id), which the
--- function of migration 00003 reads itself. It changes the row only while it is an open offer.
+-- function of migration 00004 reads itself. It changes the row only while it is an open offer.
 -- name: AcceptShare :exec
 SELECT accept_share(@id::uuid, @account_id::uuid, @now::timestamptz);
 

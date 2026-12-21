@@ -21,8 +21,24 @@ info:
     - The probes `/healthz` and `/readyz` answer on every host. Every other
       route is served for the configured hosts only.
 
-    This version holds the probes only. The routes of the product come with
-    the sign-in and the calendars.
+    ## Sign-in
+
+    A person signs in with Google. The browser opens `GET /v1/auth/google/start`
+    and ends, after the sign-in at Google, on `GET /v1/auth/google/callback`. The
+    server answers a session cookie, `__Host-calbridge_session`: `HttpOnly`,
+    `Secure`, `SameSite=Lax`, `Path=/`. The cookie holds a random token. The
+    server stores its hash only. A session ends after 30 days, or after 7 days
+    without use, or at sign-out.
+
+    Every route needs a session, except the probes and the two routes of the
+    sign-in, which say `security: []`. A request without a session gets `401
+    unauthenticated`. A request that writes needs an allowed `Origin`.
+
+    An invited person registers on the first sign-in: the link holds the token
+    of the invitation as `invitation`. A registered person uses the same link
+    without it. Identities are never joined by e-mail address.
+security:
+  - session: []
 servers:
   - url: "{origin}"
     description: The API of an installation.
@@ -33,10 +49,15 @@ servers:
 tags:
   - name: Health
     description: Probes for the platform.
+  - name: Auth
+    description: Sign-in and sign-out.
+  - name: Me
+    description: The signed-in account.
 paths:
   /healthz:
     get:
       operationId: getLiveness
+      security: []
       tags: [Health]
       summary: Liveness
       description: Says the process lives. It checks nothing else.
@@ -49,6 +70,7 @@ paths:
   /readyz:
     get:
       operationId: getReadiness
+      security: []
       tags: [Health]
       summary: Readiness
       description: Says the process can serve. The database must answer and the server must not be shutting down.
@@ -63,8 +85,172 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/google/start:
+    get:
+      operationId: startGoogleSignIn
+      tags: [Auth]
+      security: []
+      summary: Start the sign-in with Google
+      description: |
+        Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+        cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+        for 10 minutes, and redirects to Google.
+
+        `invitation` is the token of an invitation. It is kept on the server and
+        never put into an address. Whether it is valid is decided at the callback.
+        A token that is not a token ends in the app with `invitation_invalid`.
+
+        The route answers `404` when the server has no Google client configured.
+      parameters:
+        - name: invitation
+          in: query
+          required: false
+          description: The token of an invitation, for a person who registers.
+          schema: { type: string, maxLength: 128 }
+      responses:
+        "302":
+          description: Go to Google, or to the app with an error.
+          headers:
+            Location:
+              description: The address of Google, or `<app>/sign-in?error=<code>`.
+              schema: { type: string }
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_signin`, with `Max-Age=600`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with Google is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/google/callback:
+    get:
+      operationId: finishGoogleSignIn
+      tags: [Auth]
+      security: []
+      summary: Finish the sign-in with Google
+      description: |
+        Google sends the browser here. The route always answers with a redirect to
+        the app and never shows an error page of its own.
+
+        On success the browser goes to `<app>/`. The route sets the session cookie
+        `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+        cookie of an earlier sign-in is revoked first.
+
+        On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+        session is set. The codes are the values of `SigninError`.
+
+        The route answers `404` when the server has no Google client configured.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: The authorization code of Google.
+          schema: { type: string, maxLength: 2048 }
+        - name: state
+          in: query
+          required: false
+          description: The `state` of the start.
+          schema: { type: string, maxLength: 256 }
+        - name: error
+          in: query
+          required: false
+          description: The error code Google sends when the person refuses.
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "302":
+          description: Go to the app, with or without an error code.
+          headers:
+            Location:
+              description: "`<app>/` on success, `<app>/sign-in?error=<code>` on failure."
+              schema: { type: string }
+            Set-Cookie:
+              description: The session cookie on success, and a cleared `__Host-calbridge_signin`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with Google is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [Auth]
+      summary: Sign out
+      description: Revokes the session and clears the session cookie.
+      responses:
+        "204":
+          description: The session is over.
+          headers:
+            Set-Cookie:
+              description: The cleared session cookie.
+              schema: { type: string }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [Me]
+      summary: The signed-in account
+      description: Returns the account of the session.
+      responses:
+        "200":
+          description: The account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-calbridge_session
+      description: The session cookie. It is set at sign-in and holds a random token.
   schemas:
+    Me:
+      type: object
+      required: [id, display_name, locale, personal_organization_id]
+      properties:
+        id: { type: string, format: uuid }
+        display_name: { type: string, example: Anna Muster }
+        locale: { type: string, example: de }
+        personal_organization_id: { type: string, format: uuid }
+    SigninError:
+      type: string
+      description: |
+        The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
+
+        - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
+        - `invitation_email_mismatch`: the Google address is not the invited one.
+        - `email_in_use`: an account has this address already. The person signs in
+          the known way and links Google there.
+        - `not_registered`: the identity is unknown and there is no invitation.
+        - `signin_failed`: Google refused, the sign-in is over or does not match
+          this browser, the address is not verified, or the account is disabled.
+      enum:
+        - invitation_invalid
+        - invitation_email_mismatch
+        - email_in_use
+        - not_registered
+        - signin_failed
+      example: not_registered
     Status:
       type: object
       required: [status]

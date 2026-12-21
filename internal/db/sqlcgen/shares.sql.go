@@ -23,7 +23,7 @@ type AcceptShareParams struct {
 }
 
 // Accepts the offer for the organization of the transaction (app.organization_id), which the
-// function of migration 00003 reads itself. It changes the row only while it is an open offer.
+// function of migration 00004 reads itself. It changes the row only while it is an open offer.
 func (q *Queries) AcceptShare(ctx context.Context, arg AcceptShareParams) error {
 	_, err := q.db.Exec(ctx, acceptShare, arg.ID, arg.AccountID, arg.Now)
 	return err
@@ -204,7 +204,7 @@ type IsActiveMemberParams struct {
 // SPDX-License-Identifier: Elastic-2.0
 // Every query here names an organization in its WHERE clause, except the two of the accept path:
 // LockShareByTokenHash and AcceptShare. They go through the narrow security definer functions of
-// migration 00003, because row-level security hides the offer from the receiving side until it
+// migration 00004, because row-level security hides the offer from the receiving side until it
 // accepts. The token is the proof there. The test TestEveryQueryNamesAnOrganization in
 // internal/share enforces it.
 // True when the account is an active member of the organization.
@@ -298,7 +298,7 @@ type LockShareByTokenHashRow struct {
 	ExpiresAt          time.Time
 }
 
-// Accept reads an offer by its token, and the token is the proof. The function of migration 00003
+// Accept reads an offer by its token, and the token is the proof. The function of migration 00004
 // locks the row, so two acceptances of one token take turns.
 func (q *Queries) LockShareByTokenHash(ctx context.Context, tokenHash []byte) (LockShareByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, lockShareByTokenHash, tokenHash)

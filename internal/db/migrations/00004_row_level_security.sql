@@ -47,7 +47,7 @@ CREATE POLICY audit_events_write ON audit_events
 CREATE FUNCTION lock_share_by_token_hash(p_token_hash bytea) RETURNS SETOF shares
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$ SELECT * FROM shares WHERE token_hash = p_token_hash FOR UPDATE $$;
 -- +goose StatementEnd
 
@@ -56,7 +56,7 @@ AS $$ SELECT * FROM shares WHERE token_hash = p_token_hash FOR UPDATE $$;
 CREATE FUNCTION accept_share(p_id uuid, p_account_id uuid, p_now timestamptz) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, public, pg_temp
 AS $$
 BEGIN
     IF app_organization_id() IS NULL THEN
@@ -76,12 +76,14 @@ GRANT EXECUTE ON FUNCTION lock_share_by_token_hash(bytea) TO calbridge_api;
 GRANT EXECUTE ON FUNCTION accept_share(uuid, uuid, timestamptz) TO calbridge_api;
 
 GRANT USAGE ON SCHEMA public TO calbridge_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, organizations, organization_members, invitations, shares TO calbridge_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON accounts, organizations, organization_members, invitations, shares,
+    identities, sessions, signin_attempts TO calbridge_api;
 GRANT SELECT, INSERT ON audit_events TO calbridge_api;
 
 -- +goose Down
 REVOKE ALL ON audit_events FROM calbridge_api;
-REVOKE ALL ON accounts, organizations, organization_members, invitations, shares FROM calbridge_api;
+REVOKE ALL ON accounts, organizations, organization_members, invitations, shares,
+    identities, sessions, signin_attempts FROM calbridge_api;
 REVOKE USAGE ON SCHEMA public FROM calbridge_api;
 REVOKE EXECUTE ON FUNCTION accept_share(uuid, uuid, timestamptz) FROM calbridge_api;
 REVOKE EXECUTE ON FUNCTION lock_share_by_token_hash(bytea) FROM calbridge_api;

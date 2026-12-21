@@ -367,7 +367,7 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 	}
 	now := s.now()
 	var accepted Share
-	err = db.InTxWith(ctx, s.Pool, func(tx pgx.Tx) error {
+	err = db.InPgxTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
 		account, err := q.GetAccount(ctx, actor)
 		if db.IsNoRows(err) || (err == nil && account.State != "active") {

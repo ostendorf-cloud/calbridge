@@ -82,6 +82,9 @@ type Config struct {
 	// Microsoft holds the settings of the Microsoft 365 connector. The zero value means
 	// the connector is off.
 	Microsoft Microsoft
+	// Google holds the settings of the sign-in with Google. The zero value means the
+	// sign-in is off.
+	Google Google
 }
 
 // Bounds of the share settings.
@@ -130,6 +133,16 @@ type Microsoft struct {
 
 // Enabled reports whether the connector is configured.
 func (m Microsoft) Enabled() bool { return m.ClientID != "" }
+
+// Google holds the settings of the sign-in with Google. The redirect address is not a
+// setting: it is APIURL plus /v1/auth/google/callback.
+type Google struct {
+	ClientID     string
+	ClientSecret Secret
+}
+
+// Enabled reports whether the sign-in with Google is configured.
+func (g Google) Enabled() bool { return g.ClientID != "" }
 
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
@@ -181,6 +194,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.APIURL = r.publicURL("API_URL")
 
 	cfg.Microsoft = r.microsoft()
+	cfg.Google = r.google()
 
 	drain, err := time.ParseDuration(r.value("SHUTDOWN_DRAIN_DELAY", "0s"))
 	if err != nil || drain < 0 || drain > MaxDrainDelay {
@@ -256,10 +270,30 @@ func (c Config) ValidateServe() error {
 	if len(c.AllowedHosts) == 0 {
 		errs = append(errs, fmt.Errorf("%sALLOWED_HOSTS: at least one host is required", Prefix))
 	}
+	if c.Google.Enabled() {
+		if c.AppURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPP_URL: is required when the sign-in with Google is on", Prefix))
+		}
+		if c.APIURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Google is on", Prefix))
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
 	return nil
+}
+
+// google reads the two settings of the sign-in with Google. They are optional together.
+func (r *reader) google() Google {
+	g := Google{
+		ClientID:     r.value("GOOGLE_CLIENT_ID", ""),
+		ClientSecret: Secret(r.secret("GOOGLE_CLIENT_SECRET")),
+	}
+	if (g.ClientID == "") != (g.ClientSecret == "") {
+		r.fail("GOOGLE_CLIENT_ID", errors.New("and GOOGLE_CLIENT_SECRET must be set together"))
+	}
+	return g
 }
 
 // microsoft reads the three settings of the connector. They are optional together.

@@ -1,5 +1,5 @@
 # region gitignore-sync
-# stacks: core, agents, git, go, python, dotenv, vscode, intellij, macos, vim, linux, mise
+# stacks: core, agents, git, node, go, python, playwright, nuxt, dotenv, vscode, intellij, macos, vim, linux, mise
 # ─────────────────────────────────────────
 
 # region core@v1
@@ -25,6 +25,18 @@
 *_REMOTE_*.txt
 # endregion
 
+# region node@v1
+node_modules
+dist
+coverage
+/logs
+*.log
+*.tsbuildinfo
+.eslintcache
+.npm
+*.tgz
+# endregion
+
 # region go@v1
 *.exe
 *.test
@@ -40,6 +52,20 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+# endregion
+
+# region playwright@v1
+test-results/
+playwright-report/
+blob-report/
+.last-run.json
+# endregion
+
+# region nuxt@v1
+.nuxt
+.output
+.nitro
+.data
 # endregion
 
 # region dotenv@v1

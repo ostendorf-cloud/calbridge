@@ -10,6 +10,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for ErrorCode.
@@ -92,6 +94,33 @@ func (e FieldErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for SigninError.
+const (
+	EmailInUse              SigninError = "email_in_use"
+	InvitationEmailMismatch SigninError = "invitation_email_mismatch"
+	InvitationInvalid       SigninError = "invitation_invalid"
+	NotRegistered           SigninError = "not_registered"
+	SigninFailed            SigninError = "signin_failed"
+)
+
+// Valid indicates whether the value is a known member of the SigninError enum.
+func (e SigninError) Valid() bool {
+	switch e {
+	case EmailInUse:
+		return true
+	case InvitationEmailMismatch:
+		return true
+	case InvitationInvalid:
+		return true
+	case NotRegistered:
+		return true
+	case SigninFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusStatus.
 const (
 	Ok    StatusStatus = "ok"
@@ -128,6 +157,17 @@ type FieldError struct {
 // FieldErrorCode Example: required
 type FieldErrorCode string
 
+// Me defines model for Me.
+type Me struct {
+	// DisplayName Example: Anna Muster
+	DisplayName string             `json:"display_name"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// Locale Example: de
+	Locale                 string             `json:"locale"`
+	PersonalOrganizationId openapi_types.UUID `json:"personal_organization_id"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Stable and machine readable.
@@ -149,6 +189,19 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// SigninError The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
+//
+//   - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
+//   - `invitation_email_mismatch`: the Google address is not the invited one.
+//   - `email_in_use`: an account has this address already. The person signs in
+//     the known way and links Google there.
+//   - `not_registered`: the identity is unknown and there is no invitation.
+//   - `signin_failed`: Google refused, the sign-in is over or does not match
+//     this browser, the address is not verified, or the account is disabled.
+//
+// Example: not_registered
+type SigninError string
+
 // Status defines model for Status.
 type Status struct {
 	// Status Example: ok
@@ -158,6 +211,24 @@ type Status struct {
 // StatusStatus Example: ok
 type StatusStatus string
 
+// FinishGoogleSignInParams defines parameters for FinishGoogleSignIn.
+type FinishGoogleSignInParams struct {
+	// Code The authorization code of Google.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State The `state` of the start.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error The error code Google sends when the person refuses.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// StartGoogleSignInParams defines parameters for StartGoogleSignIn.
+type StartGoogleSignInParams struct {
+	// Invitation The token of an invitation, for a person who registers.
+	Invitation *string `form:"invitation,omitempty" json:"invitation,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetLiveness Liveness
@@ -166,6 +237,18 @@ type ServerInterface interface {
 	// GetReadiness Readiness
 	// (GET /readyz)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
+	// FinishGoogleSignIn Finish the sign-in with Google
+	// (GET /v1/auth/google/callback)
+	FinishGoogleSignIn(w http.ResponseWriter, r *http.Request, params FinishGoogleSignInParams)
+	// StartGoogleSignIn Start the sign-in with Google
+	// (GET /v1/auth/google/start)
+	StartGoogleSignIn(w http.ResponseWriter, r *http.Request, params StartGoogleSignInParams)
+	// Logout Sign out
+	// (POST /v1/auth/logout)
+	Logout(w http.ResponseWriter, r *http.Request)
+	// GetMe The signed-in account
+	// (GET /v1/me)
+	GetMe(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -196,6 +279,126 @@ func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetReadiness(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishGoogleSignIn operation middleware
+func (siw *ServerInterfaceWrapper) FinishGoogleSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishGoogleSignInParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishGoogleSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartGoogleSignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartGoogleSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartGoogleSignInParams
+
+	// ------------- Optional query parameter "invitation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "invitation", r.URL.Query(), &params.Invitation, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "invitation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartGoogleSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Logout operation middleware
+func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Logout(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -327,6 +530,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetLiveness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/start", wrapper.StartGoogleSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/callback", wrapper.FinishGoogleSignIn)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 
 	return m
 }
@@ -387,6 +594,220 @@ func (response GetReadiness503ApplicationProblemPlusJSONResponse) VisitGetReadin
 	return err
 }
 
+type FinishGoogleSignInRequestObject struct {
+	Params FinishGoogleSignInParams
+}
+
+type FinishGoogleSignInResponseObject interface {
+	VisitFinishGoogleSignInResponse(w http.ResponseWriter) error
+}
+
+type FinishGoogleSignIn302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type FinishGoogleSignIn302Response struct {
+	Headers FinishGoogleSignIn302ResponseHeaders
+}
+
+func (response FinishGoogleSignIn302Response) VisitFinishGoogleSignInResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishGoogleSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishGoogleSignIn404ApplicationProblemPlusJSONResponse) VisitFinishGoogleSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGoogleSignIn429ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishGoogleSignIn429ApplicationProblemPlusJSONResponse) VisitFinishGoogleSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGoogleSignInRequestObject struct {
+	Params StartGoogleSignInParams
+}
+
+type StartGoogleSignInResponseObject interface {
+	VisitStartGoogleSignInResponse(w http.ResponseWriter) error
+}
+
+type StartGoogleSignIn302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartGoogleSignIn302Response struct {
+	Headers StartGoogleSignIn302ResponseHeaders
+}
+
+func (response StartGoogleSignIn302Response) VisitStartGoogleSignInResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartGoogleSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartGoogleSignIn404ApplicationProblemPlusJSONResponse) VisitStartGoogleSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGoogleSignIn429ApplicationProblemPlusJSONResponse Problem
+
+func (response StartGoogleSignIn429ApplicationProblemPlusJSONResponse) VisitStartGoogleSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogoutRequestObject struct {
+}
+
+type LogoutResponseObject interface {
+	VisitLogoutResponse(w http.ResponseWriter) error
+}
+
+type Logout204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type Logout204Response struct {
+	Headers Logout204ResponseHeaders
+}
+
+func (response Logout204Response) VisitLogoutResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type Logout401ApplicationProblemPlusJSONResponse Problem
+
+func (response Logout401ApplicationProblemPlusJSONResponse) VisitLogoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetLiveness Liveness
@@ -395,6 +816,18 @@ type StrictServerInterface interface {
 	// GetReadiness Readiness
 	// (GET /readyz)
 	GetReadiness(ctx context.Context, request GetReadinessRequestObject) (GetReadinessResponseObject, error)
+	// FinishGoogleSignIn Finish the sign-in with Google
+	// (GET /v1/auth/google/callback)
+	FinishGoogleSignIn(ctx context.Context, request FinishGoogleSignInRequestObject) (FinishGoogleSignInResponseObject, error)
+	// StartGoogleSignIn Start the sign-in with Google
+	// (GET /v1/auth/google/start)
+	StartGoogleSignIn(ctx context.Context, request StartGoogleSignInRequestObject) (StartGoogleSignInResponseObject, error)
+	// Logout Sign out
+	// (POST /v1/auth/logout)
+	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// GetMe The signed-in account
+	// (GET /v1/me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -487,32 +920,158 @@ func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// FinishGoogleSignIn operation middleware
+func (sh *strictHandler) FinishGoogleSignIn(w http.ResponseWriter, r *http.Request, params FinishGoogleSignInParams) {
+	var request FinishGoogleSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishGoogleSignIn(ctx, request.(FinishGoogleSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishGoogleSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishGoogleSignInResponseObject); ok {
+		if err := validResponse.VisitFinishGoogleSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartGoogleSignIn operation middleware
+func (sh *strictHandler) StartGoogleSignIn(w http.ResponseWriter, r *http.Request, params StartGoogleSignInParams) {
+	var request StartGoogleSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartGoogleSignIn(ctx, request.(StartGoogleSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartGoogleSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartGoogleSignInResponseObject); ok {
+		if err := validResponse.VisitStartGoogleSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Logout operation middleware
+func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var request LogoutRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Logout(ctx, request.(LogoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Logout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LogoutResponseObject); ok {
+		if err := validResponse.VisitLogoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"zFbBjts2EP2VAdNbHdmJERT1bbtJWgMpsEg2p+7CpqWRxCw1VMiRHTfwvxdDSrIdb5NFT71JoyH55s2b",
-	"J35VuWtaR0gc1OKrCnmNjY6Pb7x3/toVKC8Fhtyblo0jtVAfWG8sgqYCGp3XhhA86kKCmZoopK5Ri79U",
-	"R7rjGolNrhkLNVHOm8rQihyvtLVuF4Ol8xtTFEhqouRL6TqS+FZbU2g5clVqY2Nu7qi0Jmc1UYZiwiqw",
-	"ZlQT1eq9dbpYsXMrq30lMa8ZV9Y0Jh1viNGTtup+ovCLblqLavHoObxv5VNgb6hSh4l6a9AWkRKho/Wu",
-	"Rc8GI1N5T9JPHku1UM+mR06nPaHT4/pI6WGiCmRtrKy7OKyUZPlyBImNJF8AO0yUx8+d8VgI42nhJCG6",
-	"H7Pd5hPmfF7G0NmhWeM2R2ZL5xstVEdKHVX9Y6idl7DreOXKlddUYd+7jsznDs/5Pdn5otIb7zYWm//G",
-	"6VPpRMkLlzK+rREiYwG41gyp+3DUg4jZMDbh6d2V83oA2nu9l3dRaBfO+vlqNh/zRJUVppWGLZ4lRpAB",
-	"/dbkCCYAOY6ztn+MzRQ4Xa03ruPFxmp6+KF44tcBw4j6O2L6MNZ13ruTentxOTk9wT6Thvsxqn6zy/Ml",
-	"0VDpHu/r1c0SXAlcI+TabrwpqsQj+uyO7ujZM7h2tBVzchQk8hyWrwNoj/Dx4/L19pcMbk2DKfL+7TXM",
-	"5/NfwRB8vL3OJPsKrAkMrB8wwDqazDpa4jrvfHA+vXjkzlOAddRRn0D4hVd9VnZHcB6RNq+ps3YNjmIF",
-	"VgeGVleYDiaIio55um2t2KtxNG3TMP38KThaw85wDRpC8uq1dHHdAxd+MTBsXLGXXTRD4wLDC/jT/BZz",
-	"BtWhB49lF4SH82X99nF+Es2O2OucoXCYdEq66RFDbg0SAzuL4skBOnogt6Nh/oSWISSikSHsMIxYpDSh",
-	"eVqjtlz/3RM5jZqKb2GHXvjCLfo91C5wBm/is+MavbDsXcdxiGJlBZTOD8hLU3Uei7gugCO7jyq5rU2A",
-	"LfpgHEHtklOMaGJahBd3DoPgWu+KLmfIXYORpzuScDAVPTcUkfe6RCq0lyrVRFmTI4U4v0KcWqg30neT",
-	"w7v0BV5mMzVRnbdqoWrmNiym091ul2HKy3I3TZsYqqZ98Pmw7dFd1HEgrm6W8qNNBaqFepHNspmkuhZJ",
-	"t0Yt1DybZfP4e+U6zvTQAnmukB+5Hej9SFOOIYA1WwwZLBnyGvOHKI7aUAVoQ7wwiHlECS8LtVC/I78z",
-	"WyQMIbpGaB2F5CwvZ7P0cyBGikef6l90f7zE/Mize/eKPnLpH+fYoyuFrmm036uFOoHHugpiU39EUtS9",
-	"JPaqfDpBuaakyaSmQrPe6IDQdIEHaQ+q6acyfpIh2yCEumMWPgu3o0f5fI+6MP8PQo+1is5ezebfOf/U",
-	"0J6OY7hT/AuQkd3RpxLDE+jtoGfYhG+JPRfBKaeXKpDUuI/Ev/OD0gSGAmtrxxtHGvCv6a58iBdhb8TE",
-	"Y8dSOImq1J3lEzPQrcnG4c4KVI82ottYk4MuCo9h9Kyrm6UUeLgfi/kW9E0yvcE0W6tZLoiCuPervvrD",
-	"/eGfAQA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

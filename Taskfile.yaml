@@ -21,6 +21,11 @@ tasks:
       - check:commit-signatures
       - check:commit-signoff
       - check:commit-subjects
+      - check:docs-build
+      - check:docs-links
+      - check:docs-lint
+      - check:docs-test
+      - check:docs-typecheck
       - check:fuzz
       - check:generate
       - check:gitignore
@@ -29,8 +34,15 @@ tasks:
       - check:go-vuln
       - check:image-build
       - check:image-run
+      - check:landing-build
+      - check:landing-e2e
+      - check:landing-i18n
+      - check:landing-lint
+      - check:landing-test
+      - check:landing-typecheck
       - check:license-headers
       - check:license-spdx
+      - check:privacy
       - check:scripts-lint
       - check:scripts-test
       - check:spelling
@@ -121,9 +133,81 @@ tasks:
       - task: image
 
   check:image-run:
-    desc: Starts the built images as they ship, waits until they are healthy, makes an invitation with the command of the image, then stops them. Uses free ports and its own project, so it runs next to task dev.
+    desc: Starts the built images as they ship, waits until they are healthy, makes an invitation with the command of the image, loads both languages of the landing page and the docs site, then stops them. Uses free ports and its own project, so it runs next to task dev.
     cmds:
       - python scripts/image_run.py "{{.COMPOSE}}"
+
+  check:docs-build:
+    desc: The documentation site exports as static files in apps/docs/.output/public
+    cmds:
+      - task: build:docs
+
+  check:docs-lint:
+    desc: ESLint and Prettier of the documentation site
+    deps: [prepare:docs]
+    cmds:
+      - pnpm --filter @calbridge/docs exec eslint .
+      - pnpm --filter @calbridge/docs exec prettier --check . --ignore-path ../../.prettierignore
+
+  check:docs-links:
+    desc: After a build, the report of duxt has no error and no warning, so no link is broken and every page has a title and a description, and both languages have the same pages and the same front matter
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @calbridge/docs exec node scripts/check-links.ts
+      - pnpm --filter @calbridge/docs exec node scripts/check-i18n.ts
+
+  check:docs-test:
+    desc: Unit tests of the documentation site, which run on the host
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/docs exec node --test tests/*.test.ts
+
+  check:docs-typecheck:
+    desc: Type check of the scripts and the tests of the documentation site
+    deps: [prepare:docs]
+    cmds:
+      - pnpm --filter @calbridge/docs exec tsc -p .
+
+  check:landing-build:
+    desc: The landing page builds as static files
+    cmds:
+      - task: build:landing
+
+  check:landing-e2e:
+    desc: Browser tests of the generated landing page, served by a small file server on the host, in both languages, both color modes and at 1440 and 360 pixels, with an accessibility scan
+    deps: [build:landing, install:web-browsers]
+    cmds:
+      - pnpm --filter @calbridge/landing exec playwright test
+
+  check:landing-i18n:
+    desc: Both languages of the landing page have the same keys, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/landing exec node scripts/check-i18n.ts
+
+  check:landing-lint:
+    desc: ESLint and Prettier of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @calbridge/landing exec eslint .
+      - pnpm --filter @calbridge/landing exec prettier --check . --ignore-path ../../.prettierignore
+
+  check:landing-test:
+    desc: Vitest tests of the settings, the head, the files for search engines and the choice of the language
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/landing exec vitest run
+
+  check:landing-typecheck:
+    desc: Type check of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @calbridge/landing exec vue-tsc --noEmit
+
+  check:privacy:
+    desc: privacy.yaml names every origin of the policies of the sites and every storage key their configuration names
+    cmds:
+      - python scripts/check_privacy.py
 
   check:scripts-lint:
     desc: Lint and format check of the Python scripts
@@ -147,11 +231,12 @@ tasks:
       - python scripts/check_wording.py
 
   fmt:
-    desc: Format the Go code and the Python scripts
+    desc: Format the Go code, the Python scripts and the web workspace
     cmds:
       - golangci-lint fmt ./...
       - ruff format .
       - ruff check --fix .
+      - task: fmt:web
 
   fix:license-headers:
     desc: Add the missing SPDX line to every source file, in the comment style of its type
@@ -177,6 +262,8 @@ tasks:
   build:
     desc: Build every component
     deps:
+      - build:docs
+      - build:landing
       - build:server
 
   build:server:
@@ -188,11 +275,85 @@ tasks:
     desc: Build every container image through Compose
     deps:
       - image:api
+      - image:docs
+      - image:landing
 
   image:api:
     desc: Build the image of the API
     cmds:
       - "{{.COMPOSE}} --profile app build api"
+
+  install:web:
+    desc: Install the packages of the web workspace from the lockfile
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  prepare:docs:
+    desc: Generate the types and the ESLint config of the documentation site
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/docs exec nuxt prepare
+
+  prepare:landing:
+    desc: Generate the types and the ESLint config of the landing page
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/landing exec nuxt prepare
+
+  install:web-browsers:
+    desc: Install the browser of the end to end tests, with its system packages in CI
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/landing exec playwright install {{if .CI}}--with-deps {{end}}chromium
+
+  dev:docs:
+    desc: Start the documentation site with reload on 127.0.0.1, port 3100 unless DOCS_PORT says otherwise. The pages of Guides that are drafts show up here and in no build
+    deps: [install:web]
+    vars:
+      DOCS_PORT: '{{.DOCS_PORT | default "3100"}}'
+    cmds:
+      - pnpm --filter @calbridge/docs exec nuxt dev --host 127.0.0.1 --port {{.DOCS_PORT}}
+
+  dev:landing:
+    desc: Start the landing page with reload on 127.0.0.1, port 3200 unless LANDING_PORT says otherwise. The addresses on the page are the defaults, set CALBRIDGE_DOCS_URL and the others to change them
+    deps: [prepare:landing]
+    vars:
+      LANDING_PORT: '{{.LANDING_PORT | default "3200"}}'
+    cmds:
+      - pnpm --filter @calbridge/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
+  build:docs:
+    desc: Build the documentation site as static files in apps/docs/.output/public
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/docs exec nuxt generate
+
+  build:landing:
+    desc: Build the landing page as static files in apps/landing/.output/public
+    run: once
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @calbridge/landing exec nuxt generate
+
+  landing:og-images:
+    desc: Draw the pictures for link previews (1200 by 630 pixels, one for each language) into apps/landing/public/og
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @calbridge/landing exec node scripts/og-image.ts
+
+  fmt:web:
+    desc: Format the web workspace with Prettier and fix what ESLint can fix
+    deps: [prepare:docs, prepare:landing]
+    cmds:
+      - pnpm --filter @calbridge/landing exec prettier --write . --ignore-path ../../.prettierignore
+      - pnpm --filter @calbridge/docs exec prettier --write . --ignore-path ../../.prettierignore
+      - pnpm --filter @calbridge/landing exec eslint --fix .
+      - pnpm --filter @calbridge/docs exec eslint --fix .
 
   dev:
     desc: PostgreSQL and the migrations through Compose, the server on the host with reload
@@ -209,6 +370,16 @@ tasks:
       - "{{.COMPOSE}} up --detach --build postgres"
       - "{{.COMPOSE}} run --rm --build migrate"
       - air
+
+  image:docs:
+    desc: Build the image of the documentation site
+    cmds:
+      - "{{.COMPOSE}} --profile app build docs"
+
+  image:landing:
+    desc: Build the image of the landing page
+    cmds:
+      - "{{.COMPOSE}} --profile app build landing"
 
   up:
     desc: Build the images and run the whole application through Compose
@@ -228,7 +399,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf bin tmp .tmp
+      - rm -rf bin tmp .tmp apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report
 
   release:next:
     desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.

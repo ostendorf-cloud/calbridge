@@ -19,6 +19,8 @@ task up      # build the image and run the API with PostgreSQL
 task down    # stop
 ```
 
+The landing page and the documentation need `task install:web` once. `task dev:landing` serves the landing page on `http://127.0.0.1:3200`, `task dev:docs` serves the documentation on `http://127.0.0.1:3100`. `task up` serves both as images on the same ports.
+
 The API listens on `http://localhost:8080`. The settings are in `.env.example`. `task dev` and `compose.yaml` set the values for local use.
 
 ## Checks
@@ -29,7 +31,7 @@ task check
 
 Each check is its own task named `check:<name>`. CI runs one job per check, named like the check. Each job is a required status of `main`.
 
-`check:go-test` runs the database tests against a real PostgreSQL. It starts one through Compose. `CALBRIDGE_TEST_DATABASE_URL` points the tests at a server you already run, and the role needs the right to create databases and roles (`CREATEDB` and `CREATEROLE`), because the tests create the role `calbridge_api`. Without a container engine and without that variable the database tests skip with a message. When the variable `CI` is set, a missing engine fails the run, so CI never skips them. `check:image-build` and `check:image-run` need a container engine as well. On a machine without one, only CI runs these three. A local volume that existed before row-level security has no role `calbridge_api`: remove it once with `docker compose down --volumes` (`task reset`).
+`check:go-test` runs the database tests against a real PostgreSQL. It starts one through Compose. `CALBRIDGE_TEST_DATABASE_URL` points the tests at a server you already run, and the role needs the right to create databases and roles (`CREATEDB` and `CREATEROLE`), because the tests create the role `calbridge_api`. Without a container engine and without that variable the database tests skip with a message. When the variable `CI` is set, a missing engine fails the run, so CI never skips them. `check:image-build` and `check:image-run` need a container engine as well. The browser tests of the landing page (`check:landing-e2e`) run on the host against the generated files and need no container. On a machine without one, only CI runs these three. A local volume that existed before row-level security has no role `calbridge_api`: remove it once with `docker compose down --volumes` (`task reset`).
 
 `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
 
@@ -47,7 +49,7 @@ Choices that bind later changes are records in `decisions/`. Read the accepted o
 
 ## Releases
 
-Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then publishes the image `ghcr.io/<owner>/calbridge-api` for `linux/amd64`, signed with keyless `cosign`, with an SBOM. `latest` moves only on a stable release. The multi-platform build comes with the deployment.
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then publishes the images `ghcr.io/<owner>/calbridge-api`, `calbridge-landing` and `calbridge-docs` for `linux/amd64`, signed with keyless `cosign`, with an SBOM. `latest` moves only on a stable release. The multi-platform build comes with the deployment.
 
 `task release:next` shows the next version. Releases start once the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues exist. Until then the release job is skipped.
 

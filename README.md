@@ -21,15 +21,17 @@ Accounts are by invitation. The data model separates every account's data from t
 
 ## 🚧 Status
 
-Base only. This version holds:
+Base only, with the two public sites. This version holds:
 
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
-- the invitation model and the operator command that creates, lists and revokes invitations.
+- the invitation model and the operator command that creates, lists and revokes invitations,
+- the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
+- the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 
-Not there yet: Microsoft push notifications, writing events, sign-in, the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: Microsoft push notifications, writing events, the pages of the web app and the sync engine. The connector returns tokens and cursors as values, and a later step stores them. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -41,6 +43,15 @@ task dev      # PostgreSQL and the migrations through Compose, the API on the ho
 task up       # the built image through Compose
 task check    # every check
 ```
+
+The sites need Node and pnpm, which mise installs too. Run `task install:web` once, then:
+
+```sh
+task dev:landing   # the landing page with reload, http://127.0.0.1:3200/en-US
+task dev:docs      # the documentation with reload, http://127.0.0.1:3100
+```
+
+`task up` builds both sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
 
 The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
 
@@ -72,6 +83,16 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 ```
 
 `--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
+
+### Register the Google app
+
+1. In the Google Cloud console, create an OAuth client of type "Web application".
+2. Add the redirect `<CALBRIDGE_API_URL>/v1/auth/google/callback`.
+3. Use the scopes `openid email profile`.
+4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Both or neither. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Google routes answer `404`.
+5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are `invitation_invalid`, `invitation_email_mismatch`, `email_in_use`, `not_registered` and `signin_failed`.
+
+An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
 
 ## 📄 License
 

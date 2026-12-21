@@ -65,6 +65,8 @@ func (e *Error) WithCause(err error) *Error {
 // The errors the edge and the handlers answer with.
 var (
 	ErrNotImplemented   = &Error{Code: gen.Internal, Status: http.StatusNotImplemented, Title: "This operation is not implemented yet"}
+	ErrUnauthenticated  = &Error{Code: gen.Unauthenticated, Title: "A sign-in is required"}
+	ErrRateLimited      = &Error{Code: gen.RateLimited, Title: "Too many requests"}
 	ErrForbidden        = &Error{Code: gen.Forbidden, Title: "This action is not allowed"}
 	ErrNotFound         = &Error{Code: gen.NotFound, Title: "The resource does not exist"}
 	ErrMethodNotAllowed = &Error{Code: gen.NotFound, Status: http.StatusMethodNotAllowed, Title: "The method is not allowed for this resource"}
