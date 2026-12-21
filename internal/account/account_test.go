@@ -48,7 +48,7 @@ func (e *env) signIn(t *testing.T, p person) {
 	}{
 		{
 			`INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at)
-			VALUES ($1, $2, 'google', $3, $4, $5, $5), ($6, $2, 'microsoft', $7, $4, $5, $5)`,
+			VALUES ($1, $2, 'google', $3, $4, $5, $5), ($6, $2, 'microsoft', $7, $4, $5::timestamptz + interval '1 second', $5)`,
 			[]any{uuid.New(), p.Account, "sub-" + p.Name, p.Email, now, uuid.New(), "msub-" + p.Name},
 		},
 		{
