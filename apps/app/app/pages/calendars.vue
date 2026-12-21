@@ -12,7 +12,15 @@ const router = useRouter()
 const { query, items } = useSharesQuery()
 const grantsQuery = useGrantsQuery()
 const providersQuery = useConnectProvidersQuery()
-const { changeLevel, endShare, setTracked, removeGrant } = useMutations()
+const {
+  changeLevel,
+  endShare,
+  setTracked,
+  removeGrant,
+  connectICloud,
+  replaceICloudCredential,
+  updateGrant,
+} = useMutations()
 
 useHead({ title: () => t('calendars.title') })
 
@@ -20,6 +28,7 @@ const status = useViewState(query, () => items.value.length)
 const grants = computed(() => grantsQuery.data.value ?? [])
 const grantsStatus = useViewState(grantsQuery, () => grants.value.length)
 const providers = computed(() => providersQuery.data.value ?? [])
+const iCloudName = computed(() => providerName('icloud'))
 const connectLink = (provider: string) => connectStartUrl($settings.api_url, provider)
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
 
@@ -71,6 +80,54 @@ async function track(grant: Schemas['Grant'], calendar: Schemas['GrantCalendar']
     notify.error(failureText(error))
   }
 }
+
+const iCloudOpen = ref(false)
+const replacingGrant = ref<Schemas['Grant'] | null>(null)
+
+function askToConnectICloud() {
+  replacingGrant.value = null
+  iCloudOpen.value = true
+}
+
+function askToReplace(grant: Schemas['Grant']) {
+  replacingGrant.value = grant
+  iCloudOpen.value = true
+}
+
+// The dialog awaits this and shows the failure itself. The password goes to the request and nowhere else.
+async function sendICloud(input: Schemas['ICloudCredentials']): Promise<Schemas['Grant']> {
+  const grant = replacingGrant.value
+  return grant
+    ? replaceICloudCredential.mutateAsync({ grant: grant.id, credentials: input })
+    : connectICloud.mutateAsync(input)
+}
+
+function iCloudConnected() {
+  notify.success(t('grants.connected', { provider: iCloudName.value }))
+}
+
+function iCloudReplaced() {
+  notify.success(t('icloud.replaced'))
+}
+
+async function changeInterval(grant: Schemas['Grant'], seconds: number) {
+  try {
+    await updateGrant.mutateAsync({ grant: grant.id, poll_interval_seconds: seconds })
+    const label = pollIntervalLabel(seconds)
+    notify.success(t('pollInterval.changed', { email: grant.email, interval: t(label.key, label.n) }))
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
+
+const grantsBusy = computed(
+  () =>
+    setTracked.isLoading.value ||
+    removeGrant.isLoading.value ||
+    connectICloud.isLoading.value ||
+    replaceICloudCredential.isLoading.value ||
+    updateGrant.isLoading.value,
+)
 
 function askToEnd(share: Schemas['Share']) {
   ending.value = share
@@ -140,11 +197,14 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         <p class="text-muted-foreground">
           {{ providers.length > 0 ? t('grants.emptyText') : t('grants.noProviders') }}
         </p>
-        <div v-if="providers.length > 0" class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2">
           <UiButton v-for="provider in providers" :key="provider" as-child>
             <a :href="connectLink(provider)"
               ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
             >
+          </UiButton>
+          <UiButton :variant="providers.length > 0 ? 'outline' : 'default'" @click="askToConnectICloud">
+            <Plus aria-hidden="true" />{{ t('grants.connect', { provider: iCloudName }) }}
           </UiButton>
         </div>
       </div>
@@ -153,15 +213,20 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         <GrantList
           :grants="grants"
           :providers="providers"
-          :busy="setTracked.isLoading.value || removeGrant.isLoading.value"
+          :busy="grantsBusy"
           @track="track"
           @remove="askToRemove"
+          @replace="askToReplace"
+          @interval="changeInterval"
         />
-        <div v-if="providers.length > 0" class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2">
           <UiButton v-for="provider in providers" :key="provider" variant="outline" size="sm" as-child>
             <a :href="connectLink(provider)"
               ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
             >
+          </UiButton>
+          <UiButton variant="outline" size="sm" @click="askToConnectICloud">
+            <Plus aria-hidden="true" />{{ t('grants.connect', { provider: iCloudName }) }}
           </UiButton>
         </div>
       </template>
@@ -227,6 +292,13 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
     </template>
 
     <OfferShareDialog v-model:open="offerOpen" />
+    <ICloudDialog
+      v-model:open="iCloudOpen"
+      :grant="replacingGrant"
+      :submit="sendICloud"
+      @connected="iCloudConnected"
+      @replaced="iCloudReplaced"
+    />
     <ConfirmDialog
       v-model:open="removeOpen"
       :title="t('grants.removeTitle', { email: removing?.email ?? '' })"

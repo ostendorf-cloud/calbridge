@@ -13,9 +13,26 @@ export function connectErrorKey(code: string | null | undefined): string {
   return code && knownFailures.includes(code) ? `grants.connectError.${code}` : 'grants.connectError.unknown'
 }
 
-/** The message key of the reason a grant needs attention. An unknown or missing reason gets the generic text. */
-export function statusReasonKey(reason: string | null | undefined): string {
-  return reason && statusReasons.includes(reason) ? `grants.reason.${reason}` : 'grants.reason.unknown'
+// The reasons that have their own text for a provider, because the way to fix them is another one.
+const providerReasons: Record<string, readonly string[]> = {
+  icloud: ['reauthorize', 'credential_unreadable'],
+}
+
+/**
+ * The message key of the reason a grant needs attention. A provider with its own text for the
+ * reason gets it, the others and an unknown or missing reason get the generic text.
+ */
+export function statusReasonKey(reason: string | null | undefined, provider?: string): string {
+  if (!reason || !statusReasons.includes(reason)) return 'grants.reason.unknown'
+  if (provider && Object.hasOwn(providerReasons, provider) && providerReasons[provider]?.includes(reason)) {
+    return `grants.reason.${provider}.${reason}`
+  }
+  return `grants.reason.${reason}`
+}
+
+/** Whether the person replaces the password of the grant: an iCloud account that needs attention. */
+export function canReplacePassword(grant: Pick<Schemas['Grant'], 'provider' | 'status'>): boolean {
+  return grant.provider === 'icloud' && grant.status === 'needs_attention'
 }
 
 /**

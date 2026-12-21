@@ -81,7 +81,7 @@
     "title": "Connected calendars",
     "emptyTitle": "No calendar account connected",
     "emptyText": "Connect an account of your calendar provider. Then choose which of its calendars calbridge reads.",
-    "noProviders": "This server has no calendar provider switched on. The operator sets one up in the server settings.",
+    "noProviders": "Google and Microsoft 365 are not set up on this server. You can connect an iCloud account.",
     "connect": "Connect {provider}",
     "connectAgain": "Connect again",
     "connected": "The {provider} account is connected.",
@@ -97,7 +97,11 @@
     "reason": {
       "reauthorize": "{provider} no longer accepts the access. Connect the account again.",
       "credential_unreadable": "The server cannot read the stored access. Connect the account again.",
-      "unknown": "Something stops calbridge from reading this account. Connect the account again."
+      "unknown": "Something stops calbridge from reading this account. Connect the account again.",
+      "icloud": {
+        "reauthorize": "iCloud no longer accepts the app-specific password. Create a new one at appleid.apple.com and replace it.",
+        "credential_unreadable": "The server cannot read the stored app-specific password. Create a new one at appleid.apple.com and replace it."
+      }
     },
     "connectError": {
       "connect_failed": "The account could not be connected. Try again.",
@@ -114,7 +118,8 @@
     "removeTitle": "Remove {email}?",
     "removeText": "calbridge stops reading its calendars and forgets the access. Nothing changes at {provider}. To revoke the access there, use the account settings of {provider}.",
     "removeConfirm": "Remove account",
-    "removed": "The account is removed."
+    "removed": "The account is removed.",
+    "replacePassword": "Replace password"
   },
   "shares": {
     "unnamed": "Waiting for an answer",
@@ -342,5 +347,36 @@
       "maxBelowLevel": "The highest level cannot be below the level."
     },
     "refreshFailed": "The status could not be refreshed. What you see may be out of date."
+  },
+  "icloud": {
+    "connectTitle": "Connect iCloud",
+    "connectText": "calbridge reads and writes your iCloud calendars with an app-specific password.",
+    "replaceTitle": "Replace the password",
+    "replaceText": "Enter a new app-specific password for this iCloud account.",
+    "connectSubmit": "Connect",
+    "replaceSubmit": "Replace password",
+    "twoFactor": "Two-factor authentication must be on for your Apple Account.",
+    "create": "Create the password at appleid.apple.com under \"Sign-In and Security\", \"App-Specific Passwords\".",
+    "revoked": "If you change the password of your Apple Account, Apple revokes it. calbridge then needs a new one.",
+    "help": "How Apple explains app-specific passwords",
+    "helpUrl": "https://support.apple.com/en-us/102654",
+    "appleId": "Apple ID",
+    "appleIdFixed": "This is the account that is connected. It cannot change.",
+    "password": "App-specific password",
+    "passwordHint": "Four groups of four letters, for example abcd-efgh-ijkl-mnop.",
+    "interval": "Read every",
+    "replaced": "The password is replaced. calbridge reads the account again at the next round.",
+    "errors": {
+      "provider_unavailable": "iCloud did not answer. Try again in a few minutes.",
+      "rate_limited": "Too many attempts. Wait a few minutes, then try again."
+    }
+  },
+  "pollInterval": {
+    "minutes": "{n} minute | {n} minutes",
+    "hours": "{n} hour | {n} hours",
+    "server": "Interval of the server",
+    "label": "Read every",
+    "hint": "From 5 minutes to 24 hours.",
+    "changed": "calbridge now reads {email} every {interval}."
   }
 }

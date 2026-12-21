@@ -4,16 +4,31 @@ import { TriangleAlert, Trash2 } from '@lucide/vue'
 import type { Schemas } from '@calbridge/api-client'
 
 // The connected calendar accounts, each with its calendars. A calendar is read when its switch is on.
-// An account that needs attention says why and links to the connect again.
+// An account that needs attention says why and links to the connect again, or for iCloud offers
+// to replace the password. Each account has the interval at which it is read.
 defineProps<{ grants: Schemas['Grant'][]; providers: readonly string[]; busy?: boolean }>()
 const emit = defineEmits<{
   track: [grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean]
   remove: [grant: Schemas['Grant']]
+  replace: [grant: Schemas['Grant']]
+  interval: [grant: Schemas['Grant'], seconds: number]
 }>()
 const { t } = useI18n()
 const { $settings } = useNuxtApp()
 
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
+
+const intervalOptions = (grant: Schemas['Grant']) =>
+  pollIntervalChoices(grant.poll_interval_seconds).map((choice) => ({
+    value: choice.value,
+    label: choice.label ? t(choice.label.key, choice.label.n) : t('pollInterval.server'),
+  }))
+
+// The option of the server is no value to send, so only a step of the select changes the interval.
+function changeInterval(grant: Schemas['Grant'], value: string) {
+  const seconds = Number(value)
+  if (value !== '' && isValidPollInterval(seconds)) emit('interval', grant, seconds)
+}
 </script>
 
 <template>
@@ -24,6 +39,15 @@ const providerName = (provider: string) => t(`grants.provider.${provider}`)
           <p class="truncate font-medium">{{ grant.email }}</p>
           <p class="text-sm text-muted-foreground">{{ providerName(grant.provider) }}</p>
         </div>
+        <SelectField
+          :model-value="grant.poll_interval_seconds === null ? '' : String(grant.poll_interval_seconds)"
+          :label="t('pollInterval.label')"
+          :hint="t('pollInterval.hint')"
+          :options="intervalOptions(grant)"
+          class="w-full sm:w-56"
+          :disabled="busy"
+          @update:model-value="changeInterval(grant, $event)"
+        />
         <UiBadge :variant="grant.status === 'ok' ? 'secondary' : 'destructive'">
           <TriangleAlert v-if="grant.status !== 'ok'" aria-hidden="true" />
           {{ t(`grants.status.${grant.status}`) }}
@@ -44,9 +68,16 @@ const providerName = (provider: string) => t(`grants.provider.${provider}`)
         class="flex flex-wrap items-center gap-3 border-t bg-destructive/10 p-3 text-sm"
       >
         <p class="flex-1">
-          {{ t(statusReasonKey(grant.status_reason), { provider: providerName(grant.provider) }) }}
+          {{
+            t(statusReasonKey(grant.status_reason, grant.provider), {
+              provider: providerName(grant.provider),
+            })
+          }}
         </p>
-        <UiButton v-if="canConnectAgain(grant, providers)" as-child size="sm">
+        <UiButton v-if="canReplacePassword(grant)" size="sm" :disabled="busy" @click="emit('replace', grant)">
+          {{ t('grants.replacePassword') }}
+        </UiButton>
+        <UiButton v-else-if="canConnectAgain(grant, providers)" as-child size="sm">
           <a :href="connectStartUrl($settings.api_url, grant.provider)">{{ t('grants.connectAgain') }}</a>
         </UiButton>
       </div>

@@ -170,7 +170,7 @@ tasks:
       - pnpm --filter @calbridge/app exec prettier --check . ../../packages --ignore-path ../../.prettierignore
 
   check:app-mock-e2e:
-    desc: Browser tests of the connections view on the mock API (apps/app/mock-api), which serves the built web app on the host, with Chromium and axe. Needs no container, because the routes of the connections answer 501 in the server
+    desc: Browser tests of the connections view and the iCloud connect on the mock API (apps/app/mock-api), which serves the built web app on the host, with Chromium and axe. Needs no container, because the routes of the connections answer 501 in the server and iCloud is not reachable
     deps: [build:app, install:web-browsers]
     cmds:
       - pnpm --filter @calbridge/app exec playwright test --config playwright.mock.config.ts

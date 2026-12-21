@@ -21,9 +21,12 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@nuxt/eslint": "1.17.0",
+    "@nuxt/test-utils": "4.5.0",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
+    "@vue/test-utils": "2.6.0",
     "eslint": "10.17.0",
+    "happy-dom": "21.0.4",
     "prettier": "3.10.3",
     "typescript": "5.9.3",
     "vitest": "5.1.2",

@@ -62,6 +62,34 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
   })
 
+  const connectICloud = useMutation({
+    mutation: async (input: Schemas['ICloudCredentials']) =>
+      body(await $api.POST('/v1/grants/icloud', { body: input })),
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
+  const replaceICloudCredential = useMutation({
+    mutation: async (input: { grant: string; credentials: Schemas['ICloudCredentials'] }) =>
+      body(
+        await $api.PUT('/v1/grants/icloud/{grant_id}/credential', {
+          params: { path: { grant_id: input.grant } },
+          body: input.credentials,
+        }),
+      ),
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
+  const updateGrant = useMutation({
+    mutation: async (input: { grant: string; poll_interval_seconds: number }) =>
+      body(
+        await $api.PATCH('/v1/grants/{grant_id}', {
+          params: { path: { grant_id: input.grant } },
+          body: { poll_interval_seconds: input.poll_interval_seconds },
+        }),
+      ),
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
   const updateAccount = useMutation({
     mutation: async (changes: Schemas['UpdateMeRequest']) =>
       body(await $api.PATCH('/v1/me', { body: changes })),
@@ -94,6 +122,9 @@ export function useMutations() {
     updateAccount,
     setTracked,
     removeGrant,
+    connectICloud,
+    replaceICloudCredential,
+    updateGrant,
     updateConnection,
   }
 }

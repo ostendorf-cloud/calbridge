@@ -14,6 +14,8 @@ const props = withDefaults(
     min?: number
     max?: number
     autocomplete?: string
+    readonly?: boolean
+    spellcheck?: boolean
   }>(),
   {
     error: undefined,
@@ -26,6 +28,8 @@ const props = withDefaults(
     min: undefined,
     max: undefined,
     autocomplete: 'off',
+    readonly: false,
+    spellcheck: undefined,
   },
 )
 
@@ -49,6 +53,8 @@ const describedBy = computed(
       :min="min"
       :max="max"
       :disabled="disabled"
+      :readonly="readonly"
+      :spellcheck="spellcheck"
       :class="mono ? 'font-mono' : undefined"
       :autocomplete="autocomplete"
       :aria-required="required ? 'true' : undefined"

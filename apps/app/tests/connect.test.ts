@@ -5,6 +5,7 @@ import { connectFailures, grantStatusReasons } from '@calbridge/api-client'
 import {
   calendarColor,
   canConnectAgain,
+  canReplacePassword,
   connectErrorKey,
   connectResult,
   connectStartUrl,
@@ -28,6 +29,20 @@ describe('the message of the reason a grant needs attention', () => {
     for (const reason of grantStatusReasons) expect(statusReasonKey(reason)).toBe(`grants.reason.${reason}`)
     expect(statusReasonKey('reauthorize')).toBe('grants.reason.reauthorize')
     expect(statusReasonKey('credential_unreadable')).toBe('grants.reason.credential_unreadable')
+  })
+
+  it('has the key of the provider where it has its own text', () => {
+    expect(statusReasonKey('reauthorize', 'icloud')).toBe('grants.reason.icloud.reauthorize')
+    expect(statusReasonKey('credential_unreadable', 'icloud')).toBe(
+      'grants.reason.icloud.credential_unreadable',
+    )
+  })
+
+  it('falls back to the generic key for a provider without its own text', () => {
+    expect(statusReasonKey('reauthorize', 'microsoft')).toBe('grants.reason.reauthorize')
+    expect(statusReasonKey('reauthorize', 'constructor')).toBe('grants.reason.reauthorize')
+    expect(statusReasonKey('forbidden', 'icloud')).toBe('grants.reason.unknown')
+    expect(statusReasonKey(null, 'icloud')).toBe('grants.reason.unknown')
   })
 
   it('has the generic key for another reason or none', () => {
@@ -95,6 +110,18 @@ describe('canConnectAgain', () => {
     expect(canConnectAgain({ provider: 'icloud', status: 'needs_attention' }, [...both, 'icloud'])).toBe(
       false,
     )
+  })
+})
+
+describe('canReplacePassword', () => {
+  it.each([
+    ['icloud', 'needs_attention', true],
+    ['icloud', 'ok', false],
+    ['google', 'needs_attention', false],
+    ['microsoft', 'needs_attention', false],
+    ['google', 'ok', false],
+  ] as const)('%s with status %s is %s', (provider, status, expected) => {
+    expect(canReplacePassword({ provider, status })).toBe(expected)
   })
 })
 

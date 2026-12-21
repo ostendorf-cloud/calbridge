@@ -8,8 +8,9 @@ const props = withDefaults(
     error?: string
     hint?: string
     required?: boolean
+    disabled?: boolean
   }>(),
-  { error: undefined, hint: undefined, required: false },
+  { error: undefined, hint: undefined, required: false, disabled: false },
 )
 
 const model = defineModel<string>({ required: true })
@@ -28,6 +29,7 @@ const describedBy = computed(
       :id="id"
       v-model="model"
       class="w-full"
+      :disabled="disabled"
       :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"
