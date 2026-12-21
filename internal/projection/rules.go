@@ -143,7 +143,13 @@ func isWeekend(e Event) bool {
 			loc = l
 		}
 	}
-	d := e.Start.In(loc).Weekday()
+	start := e.Start.In(loc)
+	if e.AllDay {
+		// A connector gives the date of an all-day event as midnight UTC. A zone west of
+		// UTC would move it to the day before.
+		start = e.Start.UTC()
+	}
+	d := start.Weekday()
 	return d == time.Saturday || d == time.Sunday
 }
 
@@ -158,7 +164,7 @@ func hasWord(title, word string) bool {
 
 // Decide returns the level of the copy of e, or false when no copy is written. The order: a
 // matching skip wins; else the lowest matching lowering rule; else the highest matching raising
-// rule, capped at MaxLevel, and never for a private event; else Level. An invalid connection
+// rule, capped at MaxLevel; else Level. A private event is busy whatever the result. An invalid connection
 // skips.
 func Decide(c Connection, e Event) (Level, bool) {
 	if c.Validate() != nil {
@@ -180,21 +186,26 @@ func Decide(c Connection, e Event) (Level, bool) {
 				lowest = l
 			}
 		case l.rank() > c.Level.rank():
-			if !e.Private && l.rank() > highest.rank() {
+			if l.rank() > highest.rank() {
 				highest = l
 			}
 		}
 	}
+	level := c.Level
 	switch {
 	case lowest != "":
-		return lowest, true
+		level = lowest
 	case highest != "":
-		if highest.rank() > c.max().rank() {
-			highest = c.max()
+		level = highest
+		if level.rank() > c.max().rank() {
+			level = c.max()
 		}
-		return highest, true
 	}
-	return c.Level, true
+	// An event marked private shows as busy at every level (decision 0006).
+	if e.Private {
+		level = LevelBusy
+	}
+	return level, true
 }
 
 // Apply decides and projects: the copy to write, or false for no copy.

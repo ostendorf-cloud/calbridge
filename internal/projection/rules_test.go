@@ -80,8 +80,21 @@ func TestDecide(t *testing.T) {
 		{"highest raise wins", conn(L, D, word("sync", projection.ActionTitle), word("team", projection.ActionDetails)), ev(nil), D, true},
 		{"skip beats raise", conn(T, D, word("sync", projection.ActionDetails), skipAllDay), ev(func(e *projection.Event) { e.AllDay = true }), "", false},
 		{"skip beats lower", conn(T, "", word("sync", projection.ActionBusy), skipPrivate), ev(func(e *projection.Event) { e.Private = true }), "", false},
-		{"raise does not apply to private", conn(T, D, word("sync", projection.ActionDetails)), ev(func(e *projection.Event) { e.Private = true }), T, true},
-		{"lower applies to private", conn(T, "", word("sync", projection.ActionBusy)), ev(func(e *projection.Event) { e.Private = true }), L, true},
+		{"raise does not apply to private", conn(T, D, word("sync", projection.ActionDetails)), ev(func(e *projection.Event) { e.Private = true }), L, true},
+		{"private is busy at title", conn(T, ""), ev(func(e *projection.Event) { e.Private = true }), L, true},
+		{"private is busy at details", conn(D, ""), ev(func(e *projection.Event) { e.Private = true }), L, true},
+		{"all-day Saturday in New York is a weekend", conn(T, "", skipWeekend), ev(func(e *projection.Event) {
+			e.AllDay, e.TimeZone = true, "America/New_York"
+			e.Start = time.Date(2026, 3, 7, 0, 0, 0, 0, time.UTC)
+		}), "", false},
+		{"all-day Monday in New York is kept", conn(T, "", skipWeekend), ev(func(e *projection.Event) {
+			e.AllDay, e.TimeZone = true, "America/New_York"
+			e.Start = time.Date(2026, 3, 9, 0, 0, 0, 0, time.UTC)
+		}), T, true},
+		{"all-day Sunday in Berlin is a weekend", conn(T, "", skipWeekend), ev(func(e *projection.Event) {
+			e.AllDay, e.TimeZone = true, "Europe/Berlin"
+			e.Start = time.Date(2026, 3, 8, 0, 0, 0, 0, time.UTC)
+		}), "", false},
 		{"word matches whole word, any case", conn(D, "", word("lunch", projection.ActionBusy)), ev(func(e *projection.Event) { e.Title = "Lunch break" }), L, true},
 		{"word in upper case", conn(D, "", word("LUNCH", projection.ActionBusy)), ev(func(e *projection.Event) { e.Title = "team-lunch!" }), L, true},
 		{"word is not a prefix", conn(D, "", word("lunch", projection.ActionBusy)), ev(func(e *projection.Event) { e.Title = "Lunchroom" }), D, true},
