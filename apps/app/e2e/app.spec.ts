@@ -334,13 +334,15 @@ test('a Microsoft 365 account is connected, a calendar is turned on and the acco
   await expect(calendars.getByText('Holidays', { exact: true })).toBeVisible()
   await expectAccessible(page)
 
-  const read = section.getByRole('switch', { name: 'Read Calendar' })
-  await expect(read).not.toBeChecked()
-  await read.click()
-  await expect(read).toBeChecked()
+  // The default calendar is read from the start. Another one is off until the person turns it on.
+  await expect(section.getByRole('switch', { name: 'Read Calendar' })).toBeChecked()
+  const holidays = section.getByRole('switch', { name: 'Read Holidays' })
+  await expect(holidays).not.toBeChecked()
+  await holidays.click()
+  await expect(holidays).toBeChecked()
   await page.reload()
   await expect(
-    page.getByRole('region', { name: 'Connected calendars' }).getByRole('switch', { name: 'Read Calendar' }),
+    page.getByRole('region', { name: 'Connected calendars' }).getByRole('switch', { name: 'Read Holidays' }),
   ).toBeChecked()
 
   await page.getByRole('button', { name: `Remove ${email}` }).click()
