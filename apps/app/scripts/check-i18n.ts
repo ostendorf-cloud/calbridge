@@ -38,6 +38,12 @@ const families: Family[] = [
   { prefix: 'grants.provider', values: contract.grantProviders },
   { prefix: 'grants.status', values: contract.grantStatuses },
   { prefix: 'grants.reason', values: contract.grantStatusReasons, extra: ['unknown'] },
+  { prefix: 'connections.level', values: contract.connectionLevels },
+  { prefix: 'connections.action', values: contract.connectionRuleActions },
+  { prefix: 'connections.provider', values: contract.grantProviders },
+  { prefix: 'connections.grantStatus', values: contract.grantStatuses },
+  { prefix: 'connections.role', values: contract.grantCalendarRoles },
+  { prefix: 'connections.health', values: ['ok', 'syncing', 'needs_attention', 'paused', 'ending'] },
 ]
 
 async function walk(dir: string): Promise<string[]> {

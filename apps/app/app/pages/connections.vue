@@ -1,0 +1,118 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { CircleAlert, LayoutList, Workflow } from '@lucide/vue'
+
+const { t } = useI18n()
+const localePath = useLocalePath()
+
+useHead({ title: () => t('connections.title') })
+
+const grants = useGrantsQuery()
+const connections = useConnectionsQuery()
+usePolling(() => {
+  void grants.refetch()
+  void connections.refetch()
+})
+
+const grantItems = computed(() => grants.data.value ?? [])
+const connectionItems = computed(() => connections.data.value ?? [])
+const graph = computed(() => buildGraph(grantItems.value, connectionItems.value))
+const rows = computed(() => connectionRows(grantItems.value, connectionItems.value))
+
+// The state of the page lives in the address: `?view=graph|list` and `?connection=<id>`.
+const viewParam = useQueryParam('view')
+const selected = useQueryParam('connection')
+const phone = ref(false)
+onMounted(() => {
+  const media = window.matchMedia('(max-width: 639px)')
+  phone.value = media.matches
+  const update = (event: MediaQueryListEvent) => (phone.value = event.matches)
+  media.addEventListener('change', update)
+  onBeforeUnmount(() => media.removeEventListener('change', update))
+})
+const view = computed<'graph' | 'list'>(() => {
+  if (viewParam.value === 'graph' || viewParam.value === 'list') return viewParam.value
+  return phone.value ? 'list' : 'graph'
+})
+
+const status = computed<'loading' | 'error' | 'empty-accounts' | 'empty-connections' | 'content'>(() => {
+  if (grants.status.value === 'pending' || connections.status.value === 'pending') return 'loading'
+  if (grants.status.value === 'error' || connections.status.value === 'error') return 'error'
+  if (grantItems.value.length === 0) return 'empty-accounts'
+  if (rows.value.length === 0) return 'empty-connections'
+  return 'content'
+})
+
+const chosen = computed(() => rows.value.find((row) => row.id === selected.value))
+
+function retry() {
+  void grants.refetch()
+  void connections.refetch()
+}
+</script>
+
+<template>
+  <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
+    <header class="flex flex-col gap-2">
+      <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
+      <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
+    </header>
+
+    <div
+      v-if="status === 'loading'"
+      class="flex flex-col gap-3"
+      role="status"
+      :aria-label="t('states.loading')"
+    >
+      <UiSkeleton class="h-14 w-full" />
+      <UiSkeleton class="h-64 w-full" />
+    </div>
+
+    <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
+      <CircleAlert />
+      <UiAlertDescription class="flex flex-wrap items-center gap-3">
+        {{ t('states.error') }}
+        <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
+      </UiAlertDescription>
+    </UiAlert>
+
+    <section
+      v-else-if="status === 'empty-accounts'"
+      class="flex flex-col items-start gap-3 rounded-md border p-6"
+    >
+      <h2 class="font-semibold">{{ t('connections.empty.noAccountsTitle') }}</h2>
+      <p class="text-muted-foreground">{{ t('connections.empty.noAccountsText') }}</p>
+      <UiButton as-child variant="outline"
+        ><NuxtLink :to="localePath('/calendars')">{{ t('nav.calendars') }}</NuxtLink></UiButton
+      >
+    </section>
+
+    <section
+      v-else-if="status === 'empty-connections'"
+      class="flex flex-col items-start gap-3 rounded-md border p-6"
+    >
+      <h2 class="font-semibold">{{ t('connections.empty.noConnectionsTitle') }}</h2>
+      <p class="text-muted-foreground">{{ t('connections.empty.noConnectionsText') }}</p>
+    </section>
+
+    <template v-else>
+      <div>
+        <UiButton v-if="view === 'graph'" variant="outline" @click="viewParam = 'list'">
+          <LayoutList />{{ t('connections.view.showList') }}
+        </UiButton>
+        <UiButton v-else variant="outline" @click="viewParam = 'graph'">
+          <Workflow />{{ t('connections.view.showGraph') }}
+        </UiButton>
+      </div>
+      <ConnectionsConnectionGraph v-if="view === 'graph'" :graph="graph" @select="selected = $event" />
+      <ConnectionsConnectionList v-else :rows="rows" @select="selected = $event" />
+    </template>
+
+    <ConnectionsConnectionPanel
+      :connection-id="selected"
+      :source-name="chosen?.sourceName ?? ''"
+      :target-name="chosen?.targetName ?? ''"
+      @close="selected = null"
+    />
+  </div>
+</template>
