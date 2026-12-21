@@ -278,6 +278,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the connected calendar accounts
+         * @description Returns the connected accounts of the personal organization of the session, with
+         *     their calendars and their state. A grant with `status` `needs_attention` waits
+         *     for the person: its `status_reason` says why. A secret is never returned.
+         */
+        get: operations["listGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants/icloud": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect an iCloud account
+         * @description Connects an iCloud account with an Apple ID and an app-specific password. The
+         *     server checks both with a live CalDAV discovery on iCloud before it stores
+         *     anything, and reads the calendars. The password is stored encrypted and never
+         *     returned.
+         *
+         *     An account that is connected already gets the new password, is `ok` again and
+         *     keeps its poll interval unless `poll_interval_seconds` is given.
+         *
+         *     - `icloud_credential_rejected`: iCloud refuses the Apple ID or the password. Nothing is stored.
+         *     - `provider_unavailable`: iCloud did not answer, or answered with an error. Nothing is stored.
+         */
+        post: operations["createICloudGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants/icloud/{grant_id}/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the password of an iCloud account
+         * @description Replaces the Apple ID and the app-specific password of a grant, for a person
+         *     whose password iCloud rejected. The same check runs as at connect. The new
+         *     credential has to belong to the same iCloud account as the grant
+         *     (`icloud_account_mismatch`). On success the grant is `ok` again, its
+         *     `status_reason` is empty and the poller reads it at the next round.
+         */
+        put: operations["replaceICloudCredential"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the settings of a grant
+         * @description Changes how often the poller reads the calendars of a grant.
+         */
+        patch: operations["updateGrant"];
+        trace?: never;
+    };
     "/v1/shares": {
         parameters: {
             query?: never;
@@ -472,6 +567,82 @@ export interface components {
             /** Format: uuid */
             personal_organization_id: string;
         };
+        ICloudCredentials: {
+            /**
+             * @description The Apple ID, an e-mail address.
+             * @example anna@icloud.com
+             */
+            apple_id: string;
+            /**
+             * Format: password
+             * @description An app-specific password. Create it at appleid.apple.com under Sign-In and
+             *     Security. The account needs two-factor authentication. Changing the Apple
+             *     password revokes it.
+             */
+            app_password: string;
+            /**
+             * @description How often the calendars are read. The default is 900 (15 minutes).
+             * @example 900
+             */
+            poll_interval_seconds?: number;
+        };
+        GrantUpdate: {
+            /**
+             * @description How often the calendars are read, from 5 minutes to 24 hours.
+             * @example 900
+             */
+            poll_interval_seconds: number;
+        };
+        GrantList: {
+            items: components["schemas"]["Grant"][];
+        };
+        Grant: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            provider: "google" | "microsoft" | "icloud";
+            /**
+             * @description The address of the connected account. For iCloud, the Apple ID.
+             * @example anna@icloud.com
+             */
+            email: string;
+            /**
+             * @description A grant that needs attention is not read until the person acts.
+             * @enum {string}
+             */
+            status: "ok" | "needs_attention";
+            /**
+             * @description A code, `null` while the status is `ok`. `reauthorize` means the provider
+             *     rejected the credential, and for iCloud the person replaces the password.
+             *     `credential_unreadable` means the server cannot open the stored credential.
+             * @example reauthorize
+             */
+            status_reason: string | null;
+            /**
+             * @description How often the calendars are read. `null` means the interval of the server.
+             * @example 900
+             */
+            poll_interval_seconds: number | null;
+            /** Format: date-time */
+            created_at: string;
+            calendars: components["schemas"]["GrantCalendar"][];
+        };
+        GrantCalendar: {
+            /** Format: uuid */
+            id: string;
+            /** @example Home */
+            name: string;
+            /** @example #FF2968 */
+            color: string;
+            /** @enum {string} */
+            access_role: "owner" | "writer" | "reader";
+            tracked: boolean;
+            /**
+             * @description The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
+             * @example forbidden
+             */
+            last_error_code: string | null;
+        };
         /** @enum {string} */
         IdentityProvider: "google" | "microsoft";
         Identity: {
@@ -542,7 +713,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "share_token_invalid" | "share_limit_reached" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "share_token_invalid" | "share_limit_reached" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -557,6 +728,8 @@ export interface components {
     };
     responses: never;
     parameters: {
+        /** @description The ID of the grant. */
+        GrantId: string;
         /** @description The ID of the share. */
         ShareId: string;
     };
@@ -1026,6 +1199,233 @@ export interface operations {
             };
             /** @description It is the last identity of the account (`last_identity`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantList"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createICloudGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The Apple ID, the app-specific password and, optionally, how often to read. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ICloudCredentials"];
+            };
+        };
+        responses: {
+            /** @description The grant with its calendars. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description iCloud refuses the Apple ID or the password (`icloud_credential_rejected`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description iCloud is not available (`provider_unavailable`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replaceICloudCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the grant. */
+                grant_id: components["parameters"]["GrantId"];
+            };
+            cookie?: never;
+        };
+        /** @description The Apple ID and the new app-specific password. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ICloudCredentials"];
+            };
+        };
+        responses: {
+            /** @description The grant with its calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no iCloud grant with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The credential belongs to another iCloud account (`icloud_account_mismatch`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description iCloud refuses the Apple ID or the password (`icloud_credential_rejected`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description iCloud is not available (`provider_unavailable`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the grant. */
+                grant_id: components["parameters"]["GrantId"];
+            };
+            cookie?: never;
+        };
+        /** @description The new read interval. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantUpdate"];
+            };
+        };
+        responses: {
+            /** @description The grant with its calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no grant with this ID. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
