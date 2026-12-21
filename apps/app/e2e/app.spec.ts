@@ -10,9 +10,12 @@ test('the root and the unprefixed paths go to the language of the person', async
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
   await expectAccessible(page)
 
-  // The old path of an invitation is not redirected: it answers 404.
-  const response = await page.goto('/invite/some-token')
-  expect(response?.status()).toBe(404)
+  // The old path of an invitation is not redirected, and the invitation is not opened. The app
+  // is served as a shell for every path, so what counts is what the person sees: no page of
+  // the invitation. A person without a session gets the sign-in page.
+  await page.goto('/invite/some-token')
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
+  await expect(page.getByText('You are invited')).toHaveCount(0)
 })
 
 test('the language switch keeps the page and the choice survives a reload', async ({ page }) => {
@@ -202,3 +205,80 @@ async function expectLegalLinks(page: Page): Promise<void> {
     'https://simon-ostendorf.de/privacy',
   )
 }
+
+test('an invitation for another address makes no account', async ({ page }) => {
+  const invited = uniqueEmail('invited')
+  const other = uniqueEmail('other')
+  const invitation = createInvitation(invited)
+
+  await page.goto(`${invitation.path}${invitation.hash}`)
+  await page.getByRole('button', { name: 'Sign in with Google' }).click()
+  await approveAtGoogle(page, other)
+  await expect(page).toHaveURL(/\/en-US\/sign-in\?error=invitation_email_mismatch$/)
+  await expect(page.getByRole('alert')).toContainText('invitation is for another e-mail address')
+  await expectAccessible(page)
+
+  // No account was made for the other address: it is not registered.
+  await page.getByRole('button', { name: 'Sign in with Google' }).click()
+  await approveAtGoogle(page, other)
+  await expect(page).toHaveURL(/\/en-US\/sign-in\?error=not_registered$/)
+})
+
+test('the settings keep the name, the language and the color mode, and list the identity', async ({
+  page,
+}) => {
+  const email = uniqueEmail('settings')
+  await signUp(page, createInvitation(email), email)
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
+  await expect(page).toHaveURL(/\/en-US\/settings$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await expectAccessible(page)
+
+  await page.getByLabel('Display name').fill('Anna Beispiel')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Display name')).toHaveValue('Anna Beispiel')
+
+  const methods = page.getByRole('region', { name: 'Sign-in methods' })
+  await expect(methods.getByText('Google')).toBeVisible()
+  await expect(methods.getByText(email)).toBeVisible()
+
+  await page.getByLabel('Color mode').selectOption('dark')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.reload()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expectAccessible(page)
+
+  await page.getByLabel('Language').selectOption('de-DE')
+  await expect(page).toHaveURL(/\/de-DE\/settings$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
+  await expectAccessible(page)
+  // The language is part of the account, so it is still German after a reload.
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
+})
+
+test('a person signs out and signs in again without an invitation', async ({ page }) => {
+  const email = uniqueEmail('again')
+  await signUp(page, createInvitation(email), email)
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+
+  await page.getByRole('button', { name: 'Sign in with Google' }).click()
+  await approveAtGoogle(page, email)
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
+})
+
+test('the end of an identity link shows its message on the settings page', async ({ page }) => {
+  const email = uniqueEmail('link')
+  await signUp(page, createInvitation(email), email)
+  // The API sends the browser here without a locale when a link of an identity ends.
+  await page.goto('/settings/identities?error=identity_in_use')
+  await expect(page).toHaveURL(/\/en-US\/settings\?error=identity_in_use$/)
+  await expect(page.getByRole('alert')).toContainText('belongs to another account')
+  await expectAccessible(page)
+})
