@@ -28,4 +28,4 @@ calbridge reads calendars of Microsoft 365 first, then Google and CalDAV. Each p
 
 - The sync engine, the Google provider and the CalDAV provider build against `internal/connector` alone.
 - A provider hides its own retry and throttling rules and reports only the final code.
-- Writing events needs a `Writer` interface and its own record.
+- Writing events needs a `Writer` interface and its own record. Amended by [0006](0006-copy-writer.md).
