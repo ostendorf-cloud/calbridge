@@ -81,3 +81,18 @@ func TestPollerFollowsTheConnectors(t *testing.T) {
 		})
 	}
 }
+
+func TestAppHandsTheSyncLimitsOver(t *testing.T) {
+	t.Parallel()
+
+	got, err := app.New(app.Options{Config: config.Config{SyncRatePerGrant: 2.5, SyncBurstPerGrant: 7}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if got.SyncLimits.PerSecond != 2.5 || got.SyncLimits.Burst != 7 {
+		t.Errorf("SyncLimits = %+v", got.SyncLimits)
+	}
+	if got.CopyMetrics == nil {
+		t.Error("CopyMetrics is nil")
+	}
+}

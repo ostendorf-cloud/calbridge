@@ -62,3 +62,36 @@ calbridge_sync_passes_total{provider="google",result="reauthorize"} 1
 		t.Error("a second RegisterSync on the same registry succeeded")
 	}
 }
+
+func TestCopiesMetrics(t *testing.T) {
+	t.Parallel()
+
+	reg := prometheus.NewRegistry()
+	copies, err := metrics.RegisterCopies(reg)
+	if err != nil {
+		t.Fatalf("RegisterCopies: %v", err)
+	}
+	copies.ObserveWrite("google", "create", "ok")
+	copies.ObserveWrite("google", "create", "ok")
+	copies.ObserveWrite("microsoft", "delete", "forbidden")
+	copies.ObserveRateLimited("google")
+	want := `
+# HELP calbridge_copy_writes_total Writes of copies to a target calendar by provider, operation and result.
+# TYPE calbridge_copy_writes_total counter
+calbridge_copy_writes_total{op="create",provider="google",result="ok"} 2
+calbridge_copy_writes_total{op="delete",provider="microsoft",result="forbidden"} 1
+# HELP calbridge_provider_rate_limited_total Answers of a provider that told the engine to slow down, by provider.
+# TYPE calbridge_provider_rate_limited_total counter
+calbridge_provider_rate_limited_total{provider="google"} 1
+`
+	if err := testutil.GatherAndCompare(reg, strings.NewReader(want),
+		"calbridge_copy_writes_total", "calbridge_provider_rate_limited_total"); err != nil {
+		t.Error(err)
+	}
+	var none *metrics.Copies
+	none.ObserveWrite("google", "create", "ok") // does not panic
+	none.ObserveRateLimited("google")
+	if _, err := metrics.RegisterCopies(reg); err == nil {
+		t.Error("a second RegisterCopies on the same registry succeeded")
+	}
+}

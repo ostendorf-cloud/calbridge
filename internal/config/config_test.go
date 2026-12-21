@@ -37,15 +37,16 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := config.Config{
-		ListenAddr:   ":8080",
-		MetricsAddr:  ":9090",
-		DatabaseURL:  "postgres://db:5432/c",
-		DatabaseWait: time.Minute,
-		LogLevel:     slog.LevelInfo,
-		Share:        defaultShare,
-		SMTP:         config.SMTP{Port: 587},
-		Microsoft:    config.Microsoft{Tenant: "common"},
-		SyncInterval: 5 * time.Minute,
+		ListenAddr:       ":8080",
+		MetricsAddr:      ":9090",
+		DatabaseURL:      "postgres://db:5432/c",
+		DatabaseWait:     time.Minute,
+		LogLevel:         slog.LevelInfo,
+		Share:            defaultShare,
+		SMTP:             config.SMTP{Port: 587},
+		Microsoft:        config.Microsoft{Tenant: "common"},
+		SyncInterval:     5 * time.Minute,
+		SyncRatePerGrant: 5, SyncBurstPerGrant: 10,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -84,6 +85,7 @@ func TestLoadValues(t *testing.T) {
 		SMTP:               config.SMTP{Port: 587},
 		Microsoft:          config.Microsoft{Tenant: "common"},
 		SyncInterval:       5 * time.Minute,
+		SyncRatePerGrant:   5, SyncBurstPerGrant: 10,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -781,6 +783,54 @@ func TestSyncInterval(t *testing.T) {
 			}
 			if err != nil || got.SyncInterval != tt.want {
 				t.Errorf("SyncInterval = %v, %v, want %v", got.SyncInterval, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestSyncRateAndBurstPerGrant(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		key     string
+		value   string
+		rate    float64
+		burst   int
+		wantBad bool
+	}{
+		{"defaults", "", "", 5, 10, false},
+		{"rate", "CALBRIDGE_SYNC_RATE_PER_GRANT", "2.5", 2.5, 10, false},
+		{"lowest rate", "CALBRIDGE_SYNC_RATE_PER_GRANT", "0.1", 0.1, 10, false},
+		{"highest rate", "CALBRIDGE_SYNC_RATE_PER_GRANT", "50", 50, 10, false},
+		{"rate too low", "CALBRIDGE_SYNC_RATE_PER_GRANT", "0.09", 0, 0, true},
+		{"rate too high", "CALBRIDGE_SYNC_RATE_PER_GRANT", "50.1", 0, 0, true},
+		{"rate zero", "CALBRIDGE_SYNC_RATE_PER_GRANT", "0", 0, 0, true},
+		{"rate not a number", "CALBRIDGE_SYNC_RATE_PER_GRANT", "fast", 0, 0, true},
+		{"rate NaN", "CALBRIDGE_SYNC_RATE_PER_GRANT", "NaN", 0, 0, true},
+		{"burst", "CALBRIDGE_SYNC_BURST_PER_GRANT", "25", 5, 25, false},
+		{"lowest burst", "CALBRIDGE_SYNC_BURST_PER_GRANT", "1", 5, 1, false},
+		{"highest burst", "CALBRIDGE_SYNC_BURST_PER_GRANT", "100", 5, 100, false},
+		{"burst zero", "CALBRIDGE_SYNC_BURST_PER_GRANT", "0", 0, 0, true},
+		{"burst too high", "CALBRIDGE_SYNC_BURST_PER_GRANT", "101", 0, 0, true},
+		{"burst not whole", "CALBRIDGE_SYNC_BURST_PER_GRANT", "2.5", 0, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			if tt.key != "" {
+				env[tt.key] = tt.value
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantBad {
+				if err == nil || !strings.Contains(err.Error(), tt.key) {
+					t.Fatalf("error = %v, want one that names %s", err, tt.key)
+				}
+				return
+			}
+			if err != nil || got.SyncRatePerGrant != tt.rate || got.SyncBurstPerGrant != tt.burst {
+				t.Errorf("rate = %v, burst = %v, %v, want %v and %v", got.SyncRatePerGrant, got.SyncBurstPerGrant, err, tt.rate, tt.burst)
 			}
 		})
 	}
