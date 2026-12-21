@@ -60,13 +60,6 @@ func (w *Worker) logger() *slog.Logger {
 	return slog.Default()
 }
 
-func (w *Worker) passTimeout() time.Duration {
-	if w.PassTimeout > 0 {
-		return w.PassTimeout
-	}
-	return DefaultPassTimeout
-}
-
 // Run ticks at once and then every Interval until ctx ends. It returns nil then.
 func (w *Worker) Run(ctx context.Context) error {
 	if w.Interval <= 0 {
@@ -110,16 +103,54 @@ func (w *Worker) Tick(ctx context.Context) {
 	}
 }
 
-// passOne claims the next connection and passes or ends it. It reports false when none is left.
-// The error is one of the database: the outcome of the pass is logged.
+// passOne claims the next connection that is active or ending and passes or ends it. It reports
+// false when none is left. The error is one of the database: the outcome of the pass is logged.
 func (w *Worker) passOne(ctx context.Context, skip []uuid.UUID) (uuid.UUID, bool, error) {
-	tx, err := w.Pool.Begin(ctx)
+	p := Passer{Pool: w.Pool, Engine: w.Engine, PassTimeout: w.PassTimeout, Logger: w.Logger}
+	return p.PassOne(ctx, func(ctx context.Context, q *sqlcgen.Queries) (sqlcgen.Connection, error) {
+		return q.ClaimConnection(ctx, append([]uuid.UUID{}, skip...))
+	})
+}
+
+// ClaimFunc locks the next connection to pass in the transaction of q. It returns pgx.ErrNoRows
+// when none is left.
+type ClaimFunc func(ctx context.Context, q *sqlcgen.Queries) (sqlcgen.Connection, error)
+
+// Passer passes one claimed connection. The sync worker and the push trigger share it, so both
+// lock, time and log a pass the same way.
+type Passer struct {
+	Pool   *pgxpool.Pool
+	Engine *syncengine.Engine
+	// PassTimeout bounds one connection. The default is DefaultPassTimeout.
+	PassTimeout time.Duration
+	Logger      *slog.Logger
+}
+
+func (p *Passer) logger() *slog.Logger {
+	if p.Logger != nil {
+		return p.Logger
+	}
+	return slog.Default()
+}
+
+func (p *Passer) passTimeout() time.Duration {
+	if p.PassTimeout > 0 {
+		return p.PassTimeout
+	}
+	return DefaultPassTimeout
+}
+
+// PassOne claims a connection with claim and passes or ends it, in one transaction that holds the
+// lock of the row. It reports false when claim found none. The error is one of the database: the
+// outcome of the pass is logged.
+func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool, error) {
+	tx, err := p.Pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("begin transaction: %w", err)
 	}
 	rollback := func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
 	q := sqlcgen.New(tx)
-	row, err := q.ClaimConnection(ctx, append([]uuid.UUID{}, skip...))
+	row, err := claim(ctx, q)
 	if errors.Is(err, pgx.ErrNoRows) {
 		rollback()
 		return uuid.Nil, false, nil
@@ -135,16 +166,16 @@ func (w *Worker) passOne(ctx context.Context, skip []uuid.UUID) (uuid.UUID, bool
 	}
 
 	started := time.Now()
-	pctx, cancel := context.WithTimeout(ctx, w.passTimeout())
+	pctx, cancel := context.WithTimeout(ctx, p.passTimeout())
 	var (
 		res       syncengine.Result
 		passErr   error
 		remaining bool
 	)
 	if row.State == string(syncengine.ConnectionEnding) {
-		remaining, passErr = w.Engine.End(pctx, row.ID)
+		remaining, passErr = p.Engine.End(pctx, row.ID)
 	} else {
-		res, passErr = w.Engine.Pass(pctx, row.ID)
+		res, passErr = p.Engine.Pass(pctx, row.ID)
 	}
 	cancel()
 
@@ -164,21 +195,21 @@ func (w *Worker) passOne(ctx context.Context, skip []uuid.UUID) (uuid.UUID, bool
 		// The server is stopping: the connection is due next time.
 		return row.ID, true, nil
 	}
-	w.log(ctx, row, res, remaining, passErr, time.Since(started))
+	p.log(ctx, row, res, remaining, passErr, time.Since(started))
 	return row.ID, true, nil
 }
 
-func (w *Worker) log(ctx context.Context, row sqlcgen.Connection, res syncengine.Result, remaining bool, err error, took time.Duration) {
+func (p *Passer) log(ctx context.Context, row sqlcgen.Connection, res syncengine.Result, remaining bool, err error, took time.Duration) {
 	if err != nil {
-		w.logger().ErrorContext(ctx, "copies pass failed", "connection", row.ID, "state", row.State,
+		p.logger().ErrorContext(ctx, "copies pass failed", "connection", row.ID, "state", row.State,
 			"code", syncengine.CodeOf(err), "error", err, "duration_ms", took.Milliseconds())
 		return
 	}
 	if row.State == string(syncengine.ConnectionEnding) {
-		w.logger().InfoContext(ctx, "copies removed", "connection", row.ID, "remaining", remaining,
+		p.logger().InfoContext(ctx, "copies removed", "connection", row.ID, "remaining", remaining,
 			"duration_ms", took.Milliseconds())
 		return
 	}
-	w.logger().InfoContext(ctx, "copies passed", "connection", row.ID, "created", res.Created,
+	p.logger().InfoContext(ctx, "copies passed", "connection", row.ID, "created", res.Created,
 		"updated", res.Updated, "deleted", res.Deleted, "duration_ms", took.Milliseconds())
 }
