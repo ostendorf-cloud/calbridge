@@ -22,11 +22,6 @@ export function heroScreenName(locale: string, mode: HeroMode, width: HeroWidth)
   return `hero-${locale}-${mode}-${width}.webp`
 }
 
-/** The path of a screenshot below the site, without the base path. */
-export function heroScreenPath(locale: string, mode: HeroMode, width: HeroWidth): string {
-  return `/${heroDirectory}/${heroScreenName(locale, mode, width)}`
-}
-
 /** The size of the file in pixels: the viewport times the device scale. */
 export function heroScreenSize(width: HeroWidth): { width: number; height: number } {
   const { width: w, height: h, scale } = heroViewports[width]

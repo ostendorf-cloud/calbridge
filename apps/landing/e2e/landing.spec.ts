@@ -179,12 +179,14 @@ for (const { locale, heading } of pages) {
       })
     }
 
-    const alt = {
-      'en-US':
-        'The connections view of calbridge with example accounts: calendars of three accounts and the connections between them',
-      'de-DE':
-        'Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen',
-    }[locale]
+    const alt = (
+      {
+        'en-US':
+          'The connections view of calbridge with example accounts: calendars of three accounts and the connections between them',
+        'de-DE':
+          'Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen',
+      } as Record<string, string>
+    )[locale]!
 
     for (const scheme of ['light', 'dark'] as const) {
       for (const [width, height] of [
@@ -222,8 +224,7 @@ for (const { locale, heading } of pages) {
       const before = await shown.boundingBox()
       expect(before!.height).toBeGreaterThan(0)
       await expect.poll(() => held.length).toBeGreaterThan(0)
-      await page.unroute('**/screens/*', { behavior: 'ignoreErrors' })
-      for (const route of held) await route.continue().catch(() => {})
+      for (const route of held) await route.continue()
       await expect(shown).toHaveJSProperty('complete', true)
       const after = await shown.boundingBox()
       expect(Math.abs(after!.width - before!.width)).toBeLessThanOrEqual(1)
