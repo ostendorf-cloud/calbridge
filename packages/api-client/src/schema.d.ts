@@ -1760,6 +1760,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Too many credential checks for this account. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description iCloud is not available (`provider_unavailable`). */
             502: {
                 headers: {
@@ -1835,6 +1844,15 @@ export interface operations {
             };
             /** @description iCloud refuses the Apple ID or the password (`icloud_credential_rejected`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many credential checks for this account. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

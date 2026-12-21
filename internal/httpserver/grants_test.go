@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -262,6 +263,8 @@ func TestCreateICloudGrantErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			// Every case starts a new rate limit window: the cases are not about the limit.
+			*g.now = g.now.Add(time.Minute)
 			rec := g.do(http.MethodPost, "/v1/grants/icloud", tc.body, session)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
@@ -442,4 +445,96 @@ func TestGrantRoutesAreOffWithoutAStore(t *testing.T) {
 	if rec := g.do(http.MethodGet, "/v1/grants", nil, session); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
 	}
+}
+
+func TestRateLimitOnTheICloudCredentialChecks(t *testing.T) {
+	t.Parallel()
+
+	post := func(g *grantEnv, session *http.Cookie) *httptest.ResponseRecorder {
+		return g.do(http.MethodPost, "/v1/grants/icloud", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword}, session)
+	}
+	put := func(g *grantEnv, session *http.Cookie) *httptest.ResponseRecorder {
+		return g.do(http.MethodPut, "/v1/grants/icloud/"+uuid.NewString()+"/credential", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword}, session)
+	}
+	wantLimited := func(t *testing.T, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429: %s", rec.Code, rec.Body.String())
+		}
+		if p := readProblem(t, rec); p.Code != gen.ErrorCodeRateLimited {
+			t.Errorf("code = %q", p.Code)
+		}
+		if got := rec.Header().Get("Retry-After"); got != "60" {
+			t.Errorf("Retry-After = %q", got)
+		}
+	}
+
+	t.Run("POST", func(t *testing.T) {
+		t.Parallel()
+		g := newGrantEnv(t)
+		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		for i := range httpserver.DefaultConnectRateLimit {
+			if got := post(g, session).Code; got != http.StatusCreated {
+				t.Fatalf("request %d: status = %d", i+1, got)
+			}
+		}
+		calls := g.icloud.calls
+		wantLimited(t, post(g, session))
+		if g.icloud.calls != calls {
+			t.Errorf("iCloud was called for a refused request")
+		}
+		// The PUT route shares the counter, whatever the grant ID.
+		wantLimited(t, put(g, session))
+		// The list is not limited.
+		if got := g.do(http.MethodGet, "/v1/grants", nil, session).Code; got != http.StatusOK {
+			t.Errorf("list: status = %d, want 200", got)
+		}
+		// A new window starts after a minute.
+		*g.now = g.now.Add(time.Minute)
+		if got := post(g, session).Code; got != http.StatusCreated {
+			t.Errorf("after the window: status = %d, want 201", got)
+		}
+	})
+
+	t.Run("PUT with two grant IDs", func(t *testing.T) {
+		t.Parallel()
+		g := newGrantEnv(t)
+		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		for i := range httpserver.DefaultConnectRateLimit {
+			if got := put(g, session).Code; got != http.StatusNotFound {
+				t.Fatalf("request %d: status = %d, want 404", i+1, got)
+			}
+		}
+		wantLimited(t, post(g, session))
+	})
+
+	t.Run("accounts and sessions", func(t *testing.T) {
+		t.Parallel()
+		g := newGrantEnv(t)
+		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		second := g.secondSession(t)
+		for range httpserver.DefaultConnectRateLimit {
+			post(g, session)
+		}
+		wantLimited(t, post(g, session))
+		if got := post(g, second).Code; got != http.StatusCreated {
+			t.Errorf("second account: status = %d, want 201", got)
+		}
+		// Requests without a session are refused before they are counted.
+		for range httpserver.DefaultConnectRateLimit + 1 {
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/grants/icloud", strings.NewReader("{}"))
+			r.Host, r.RemoteAddr = apiHost, "192.0.2.10:4444"
+			r.Header.Set("Origin", appURL)
+			r.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			g.h.ServeHTTP(rec, r)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("no session: status = %d, want 401", rec.Code)
+			}
+		}
+		*g.now = g.now.Add(time.Minute)
+		if got := post(g, second).Code; got != http.StatusCreated {
+			t.Errorf("second account after unauthenticated requests: status = %d, want 201", got)
+		}
+	})
 }
