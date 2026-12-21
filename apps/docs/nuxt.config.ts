@@ -7,15 +7,15 @@ import { legalUrls, siteUrl } from './site'
 // which the file server replaces when it starts. The favicon link uses it too.
 const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 
-// The documentation site of calbridge. It extends the duxt layer and reads its pages from the
-// docs folder at the root of the repository.
+// The documentation site of calbridge. It extends the duxt layer and the layer of the API
+// reference, and reads its pages from the docs folder at the root of the repository.
 export default defineNuxtConfig({
   appConfig: {
     duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   telemetry: false,
