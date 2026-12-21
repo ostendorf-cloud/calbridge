@@ -101,7 +101,9 @@ func (p *Poller) Tick(ctx context.Context) {
 	for ctx.Err() == nil {
 		// A calendar read in the last half interval is fresh. The ticks of one replica are an
 		// Interval apart and the pass of the last tick ended a little after it began.
-		opts.DueBefore = p.now().Add(-p.Interval / 2)
+		opts.Now = p.now()
+		opts.DueBefore = opts.Now.Add(-p.Interval / 2)
+		opts.Slack = p.Interval / 2
 		id, ok, err := p.passOne(ctx, opts)
 		if (!ok && err == nil) || id == uuid.Nil {
 			// Nothing is due, or the database failed before a grant was claimed. The next tick tries again.

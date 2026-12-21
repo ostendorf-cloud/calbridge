@@ -35,6 +35,12 @@ const (
 	StatusNeedsAttention = "needs_attention"
 )
 
+// The bounds of the read interval of a grant.
+const (
+	MinPollInterval = 5 * time.Minute
+	MaxPollInterval = 24 * time.Hour
+)
+
 // ReasonCredentialUnreadable is the status reason of a grant whose credential does not open:
 // its key is gone or the row was changed. The other reasons are the codes of the connector.
 const ReasonCredentialUnreadable = "credential_unreadable" //nolint:gosec // A status code, not a credential.
@@ -45,6 +51,10 @@ var (
 	ErrNotFound = errors.New("calendar: not found")
 	// ErrCredentialUnreadable means the credential of a grant does not open.
 	ErrCredentialUnreadable = errors.New("calendar: the credential cannot be read")
+	// ErrAccountMismatch means a new credential belongs to another provider account than the grant.
+	ErrAccountMismatch = errors.New("calendar: the credential belongs to another account")
+	// ErrInterval means a read interval outside MinPollInterval and MaxPollInterval.
+	ErrInterval = errors.New("calendar: the interval is out of range")
 	// ErrGrantNeedsAttention means the person has to connect the grant again.
 	ErrGrantNeedsAttention = errors.New("calendar: the grant needs attention")
 )
@@ -67,6 +77,7 @@ func (s *Store) now() time.Time {
 // credentialDoc is what is sealed for a grant. It is built here only: config.Secret marshals as
 // [redacted], so the tokens are plain strings in this one place.
 type credentialDoc struct {
+	Username     string    `json:"username,omitempty"`
 	AccessToken  string    `json:"access_token"`
 	RefreshToken string    `json:"refresh_token"`
 	Expiry       time.Time `json:"expiry"`
@@ -83,6 +94,7 @@ type cursorDoc struct {
 
 func (s *Store) sealCredential(org, grant uuid.UUID, cred connector.Credential) (ciphertext, nonce []byte, keyID string, err error) {
 	doc, err := json.Marshal(credentialDoc{
+		Username:     cred.Username,
 		AccessToken:  cred.AccessToken.Reveal(),
 		RefreshToken: cred.RefreshToken.Reveal(),
 		Expiry:       cred.Expiry.UTC(),
@@ -106,6 +118,7 @@ func (s *Store) openCredential(row sqlcgen.CalendarGrant) (connector.Credential,
 		return connector.Credential{}, ErrCredentialUnreadable
 	}
 	return connector.Credential{
+		Username:     c.Username,
 		AccessToken:  config.Secret(c.AccessToken),
 		RefreshToken: config.Secret(c.RefreshToken),
 		Expiry:       c.Expiry,
@@ -150,15 +163,49 @@ func scopesOrEmpty(s []string) []string {
 // sealed. The later connect flow calls it. A known account of the organization gets the new
 // credential and is ok again: that is how a person who has to reauthorize connects again.
 func (s *Store) CreateGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential) (uuid.UUID, error) {
+	return s.CreateGrantWith(ctx, org, account, provider, acc, cred, GrantOptions{})
+}
+
+// GrantOptions are the optional settings of a new connect.
+type GrantOptions struct {
+	// PollInterval is the read interval. Zero means none: a new grant takes DefaultPollInterval
+	// and a known one keeps its own.
+	PollInterval time.Duration
+	// DefaultPollInterval is the interval of a new grant when PollInterval is zero. Zero means
+	// the interval of the server.
+	DefaultPollInterval time.Duration
+}
+
+// pollSeconds returns the interval in seconds, or nil for none. A value out of range is an error.
+func pollSeconds(d time.Duration) (*int32, error) {
+	if d == 0 {
+		return nil, nil //nolint:nilnil // No interval is a valid answer.
+	}
+	if d < MinPollInterval || d > MaxPollInterval {
+		return nil, ErrInterval
+	}
+	n := int32(d / time.Second) //nolint:gosec // Between 300 and 86400.
+	return &n, nil
+}
+
+// CreateGrantWith is CreateGrant with options.
+func (s *Store) CreateGrantWith(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential, opts GrantOptions) (uuid.UUID, error) {
+	explicit, err := pollSeconds(opts.PollInterval)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	fallback, err := pollSeconds(opts.DefaultPollInterval)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	if acc.ID == "" {
 		return uuid.Nil, errors.New("calendar: the account has no ID")
 	}
 	var id uuid.UUID
-	var err error
 	// Two connects of one account at once: the loser sees the unique violation and goes the
 	// update way.
 	for range 2 {
-		id, err = s.createGrant(ctx, org, account, provider, acc, cred)
+		id, err = s.createGrant(ctx, org, account, provider, acc, cred, explicit, fallback)
 		if !db.IsUniqueViolation(err, "calendar_grants_account_key") {
 			break
 		}
@@ -166,7 +213,7 @@ func (s *Store) CreateGrant(ctx context.Context, org, account uuid.UUID, provide
 	return id, err
 }
 
-func (s *Store) createGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential) (uuid.UUID, error) {
+func (s *Store) createGrant(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential, explicit, fallback *int32) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
 		now := s.now()
@@ -191,16 +238,21 @@ func (s *Store) createGrant(ctx context.Context, org, account uuid.UUID, provide
 			if err := q.ReconnectGrant(ctx, sqlcgen.ReconnectGrantParams{
 				ID: id, OrganizationID: org, ConnectedByAccountID: by, ProviderEmail: acc.Email,
 				Scopes: scopesOrEmpty(cred.Scopes), CredentialCiphertext: ciphertext, CredentialNonce: nonce,
-				CredentialKeyID: keyID, Now: now,
+				CredentialKeyID: keyID, Now: now, PollIntervalSeconds: explicit,
 			}); err != nil {
 				return fmt.Errorf("update the grant: %w", err)
 			}
 			return nil
 		}
+		interval := explicit
+		if interval == nil {
+			interval = fallback
+		}
 		if err := q.InsertGrant(ctx, sqlcgen.InsertGrantParams{
 			ID: id, OrganizationID: org, ConnectedByAccountID: by, Provider: provider,
 			ProviderAccountID: acc.ID, ProviderEmail: acc.Email, Scopes: scopesOrEmpty(cred.Scopes),
 			CredentialCiphertext: ciphertext, CredentialNonce: nonce, CredentialKeyID: keyID, Now: now,
+			PollIntervalSeconds: interval,
 		}); err != nil {
 			return fmt.Errorf("insert the grant: %w", err)
 		}
@@ -225,6 +277,8 @@ type Grant struct {
 	StatusReason string
 	// CredentialKeyID names the key that sealed the credential.
 	CredentialKeyID string
+	// PollInterval is the read interval of the grant. Zero means the interval of the server.
+	PollInterval time.Duration
 }
 
 func grantOf(row sqlcgen.CalendarGrant) Grant {
@@ -235,6 +289,9 @@ func grantOf(row sqlcgen.CalendarGrant) Grant {
 	}
 	if row.StatusReason != nil {
 		g.StatusReason = *row.StatusReason
+	}
+	if row.PollIntervalSeconds != nil {
+		g.PollInterval = time.Duration(*row.PollIntervalSeconds) * time.Second
 	}
 	return g
 }
@@ -348,6 +405,14 @@ type ClaimOptions struct {
 	Skip []uuid.UUID
 	// DueBefore: a tracked calendar read before this time is due.
 	DueBefore time.Time
+	// Now and Slack decide the grants with an interval of their own: a calendar is due when it
+	// was read that interval before Now plus Slack.
+	Now   time.Time
+	Slack time.Duration
+}
+
+func slackSeconds(d time.Duration) int32 {
+	return int32(min(max(d, 0)/time.Second, 1<<30)) //nolint:gosec // Bounded on the line.
 }
 
 // Claim locks the next due grant and calls fn with it inside one transaction. Another replica
@@ -364,7 +429,7 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 	skip := append([]uuid.UUID{}, opts.Skip...)
 	for {
 		row, err := q.ClaimDueGrant(ctx, sqlcgen.ClaimDueGrantParams{
-			Providers: opts.Providers, Skip: skip, DueBefore: opts.DueBefore,
+			Providers: opts.Providers, Skip: skip, DueBefore: opts.DueBefore, Now: opts.Now, SlackSeconds: slackSeconds(opts.Slack),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			rollback()
@@ -381,7 +446,8 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 		}
 		// Another replica may have read the grant between the claim and the lock.
 		due, err := q.GrantIsDue(ctx, sqlcgen.GrantIsDueParams{
-			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore,
+			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore, Now: opts.Now,
+			SlackSeconds: slackSeconds(opts.Slack),
 		})
 		if err != nil {
 			rollback()
@@ -466,20 +532,39 @@ func (w *Work) NeedsAttention(ctx context.Context, reason string) error {
 // its tracked flag and takes the name, the color and the role. A calendar that left the list
 // stays.
 func (w *Work) SyncCalendars(ctx context.Context, calendars []connector.Calendar) error {
-	now := w.store.now()
+	return syncCalendars(ctx, w.q, w.row.OrganizationID, w.row.ID, calendars, w.store.now())
+}
+
+func syncCalendars(ctx context.Context, q *sqlcgen.Queries, org, grant uuid.UUID, calendars []connector.Calendar, now time.Time) error {
 	for i, c := range calendars {
 		id, err := uuid.NewV7()
 		if err != nil {
 			return fmt.Errorf("make a calendar ID: %w", err)
 		}
-		if err := w.q.UpsertCalendar(ctx, sqlcgen.UpsertCalendarParams{
-			ID: id, OrganizationID: w.row.OrganizationID, GrantID: w.row.ID, ProviderCalendarID: c.ID,
+		if err := q.UpsertCalendar(ctx, sqlcgen.UpsertCalendarParams{
+			ID: id, OrganizationID: org, GrantID: grant, ProviderCalendarID: c.ID,
 			DisplayName: c.Name, Color: c.Color, AccessRole: string(c.Role), Tracked: i == 0, Now: now,
 		}); err != nil {
 			return fmt.Errorf("store a calendar: %w", err)
 		}
 	}
 	return nil
+}
+
+// SyncCalendars stores the calendar list of a grant, outside a pass, with the rules of
+// Work.SyncCalendars. The connect flow calls it with the calendars its check found. ErrNotFound
+// when the organization has no such grant.
+func (s *Store) SyncCalendars(ctx context.Context, org, grant uuid.UUID, calendars []connector.Calendar) error {
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		if _, err := q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: grant, OrganizationID: org}); err != nil {
+			return err
+		}
+		return syncCalendars(ctx, q, org, grant, calendars, s.now())
+	})
+	if db.IsNoRows(err) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // Tracked is a calendar the poller reads.
@@ -538,4 +623,145 @@ func (w *Work) SaveSyncError(ctx context.Context, calendarID uuid.UUID, code con
 		return fmt.Errorf("store the sync error: %w", err)
 	}
 	return nil
+}
+
+// ReplaceCredential gives a grant a new credential and sets it ok again. It is for a person who
+// replaces a password the provider rejected. The account of the new credential has to be the
+// account of the grant: ErrAccountMismatch otherwise, and ErrNotFound when the organization has
+// no such grant. The poll interval stays.
+func (s *Store) ReplaceCredential(ctx context.Context, org, account, grant uuid.UUID, acc connector.Account, cred connector.Credential) error {
+	return db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		row, err := q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: grant, OrganizationID: org})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("read the grant: %w", err)
+		}
+		if row.ProviderAccountID != acc.ID {
+			return ErrAccountMismatch
+		}
+		ciphertext, nonce, keyID, err := s.sealCredential(org, grant, cred)
+		if err != nil {
+			return err
+		}
+		by := &account
+		if err := q.ReconnectGrant(ctx, sqlcgen.ReconnectGrantParams{
+			ID: grant, OrganizationID: org, ConnectedByAccountID: by, ProviderEmail: acc.Email,
+			Scopes: scopesOrEmpty(cred.Scopes), CredentialCiphertext: ciphertext, CredentialNonce: nonce,
+			CredentialKeyID: keyID, Now: s.now(),
+		}); err != nil {
+			return fmt.Errorf("update the grant: %w", err)
+		}
+		return nil
+	})
+}
+
+// SetPollInterval sets the read interval of a grant. ErrInterval for a value out of range, and
+// ErrNotFound when the organization has no such grant.
+func (s *Store) SetPollInterval(ctx context.Context, org, grant uuid.UUID, d time.Duration) error {
+	secs, err := pollSeconds(d)
+	if err != nil {
+		return err
+	}
+	if secs == nil {
+		return ErrInterval
+	}
+	var n int64
+	err = db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		var err error
+		n, err = q.SetGrantPollInterval(ctx, sqlcgen.SetGrantPollIntervalParams{
+			ID: grant, OrganizationID: org, PollIntervalSeconds: *secs, Now: s.now(),
+		})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("set the interval: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListedCalendar is a calendar of a grant with the state of its last pass.
+type ListedCalendar struct {
+	ID                 uuid.UUID
+	ProviderCalendarID string
+	Name               string
+	Color              string
+	AccessRole         string
+	Tracked            bool
+	// LastErrorCode is the code of the last failed pass, empty when it worked.
+	LastErrorCode string
+	LastSyncedAt  *time.Time
+}
+
+// GrantView is a grant with its calendars, without any secret.
+type GrantView struct {
+	Grant     Grant
+	CreatedAt time.Time
+	Calendars []ListedCalendar
+}
+
+// ListGrants returns the grants of the organization with their calendars.
+func (s *Store) ListGrants(ctx context.Context, org uuid.UUID) ([]GrantView, error) {
+	return s.views(ctx, org, nil)
+}
+
+// GetGrantView returns one grant with its calendars, or ErrNotFound.
+func (s *Store) GetGrantView(ctx context.Context, org, id uuid.UUID) (GrantView, error) {
+	v, err := s.views(ctx, org, &id)
+	if err != nil {
+		return GrantView{}, err
+	}
+	if len(v) == 0 {
+		return GrantView{}, ErrNotFound
+	}
+	return v[0], nil
+}
+
+func (s *Store) views(ctx context.Context, org uuid.UUID, only *uuid.UUID) ([]GrantView, error) {
+	var out []GrantView
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		var rows []sqlcgen.CalendarGrant
+		if only != nil {
+			row, err := q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: *only, OrganizationID: org})
+			if db.IsNoRows(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			rows = []sqlcgen.CalendarGrant{row}
+		} else {
+			var err error
+			if rows, err = q.ListGrants(ctx, org); err != nil {
+				return err
+			}
+		}
+		cals, err := q.ListCalendarViews(ctx, sqlcgen.ListCalendarViewsParams{OrganizationID: org, GrantID: only})
+		if err != nil {
+			return err
+		}
+		byGrant := map[uuid.UUID][]ListedCalendar{}
+		for _, c := range cals {
+			v := ListedCalendar{
+				ID: c.ID, ProviderCalendarID: c.ProviderCalendarID, Name: c.DisplayName, Color: c.Color,
+				AccessRole: c.AccessRole, Tracked: c.Tracked, LastSyncedAt: c.LastSyncedAt,
+			}
+			if c.LastErrorCode != nil {
+				v.LastErrorCode = *c.LastErrorCode
+			}
+			byGrant[c.GrantID] = append(byGrant[c.GrantID], v)
+		}
+		for _, r := range rows {
+			out = append(out, GrantView{Grant: grantOf(r), CreatedAt: r.CreatedAt, Calendars: byGrant[r.ID]})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the grants: %w", err)
+	}
+	return out, nil
 }

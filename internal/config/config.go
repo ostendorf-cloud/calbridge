@@ -124,6 +124,11 @@ type Config struct {
 	SyncBurstPerGrant int
 }
 
+// ICloudEnabled reports whether the iCloud connector is on. It needs no client of its own: a
+// person signs in with an Apple ID and an app-specific password. It needs the encryption keys,
+// like every connector, so it is on when the keys are set.
+func (c Config) ICloudEnabled() bool { return len(c.Encryption.Keys) > 0 }
+
 // Bounds of the share settings.
 const (
 	MinShareOfferTTL = time.Hour

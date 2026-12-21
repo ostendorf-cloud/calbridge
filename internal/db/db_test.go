@@ -66,7 +66,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=8") {
+	if !strings.Contains(logs.String(), "applied=9") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -426,6 +426,7 @@ func TestCalendarConstraints(t *testing.T) {
 		{"a grant that needs attention", []any{uuid.New(), org, "microsoft", "sub-1", nonce, "k1", "needs_attention", reason("reauthorize"), now}, true},
 		{"an unreadable credential", []any{uuid.New(), org, "google", "sub-2", nonce, "k1", "needs_attention", reason("credential_unreadable"), now}, true},
 		{"the same account twice", []any{uuid.New(), org, "google", "sub-1", nonce, "k1", "ok", (*string)(nil), now}, false},
+		{"an iCloud grant", []any{uuid.New(), org, "icloud", "/1234/principal/", nonce, "k1", "ok", (*string)(nil), now}, true},
 		{"an unknown provider", []any{uuid.New(), org, "apple", "sub-3", nonce, "k1", "ok", (*string)(nil), now}, false},
 		{"an empty account ID", []any{uuid.New(), org, "google", "", nonce, "k1", "ok", (*string)(nil), now}, false},
 		{"a short nonce", []any{uuid.New(), org, "google", "sub-4", []byte{1}, "k1", "ok", (*string)(nil), now}, false},
@@ -442,6 +443,22 @@ func TestCalendarConstraints(t *testing.T) {
 		}
 		if !tt.ok && err == nil {
 			t.Errorf("%s: the insert succeeded", tt.name)
+		}
+	}
+
+	// The read interval of a grant: none, or between 5 minutes and 24 hours.
+	for _, tt := range []struct {
+		seconds any
+		ok      bool
+	}{
+		{nil, true}, {300, true}, {900, true}, {86400, true}, {299, false}, {0, false}, {86401, false}, {-1, false},
+	} {
+		err := exec(t, conn, `UPDATE calendar_grants SET poll_interval_seconds = $2 WHERE id = $1`, good, tt.seconds)
+		if tt.ok && err != nil {
+			t.Errorf("interval %v: refused: %v", tt.seconds, err)
+		}
+		if !tt.ok && err == nil {
+			t.Errorf("interval %v: accepted", tt.seconds)
 		}
 	}
 

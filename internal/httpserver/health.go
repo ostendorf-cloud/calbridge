@@ -22,7 +22,7 @@ type Server struct {
 
 // GetLiveness says the process lives. It checks nothing else.
 func (*Server) GetLiveness(context.Context, gen.GetLivenessRequestObject) (gen.GetLivenessResponseObject, error) {
-	return gen.GetLiveness200JSONResponse{Status: gen.Ok}, nil
+	return gen.GetLiveness200JSONResponse{Status: gen.StatusStatusOk}, nil
 }
 
 // GetReadiness says the process can serve: the database answers and the
@@ -42,7 +42,7 @@ func (s *Server) GetReadiness(ctx context.Context, _ gen.GetReadinessRequestObje
 			return nil, ErrServiceNotReady.WithCause(err)
 		}
 	}
-	return gen.GetReadiness200JSONResponse{Status: gen.Ready}, nil
+	return gen.GetReadiness200JSONResponse{Status: gen.StatusStatusReady}, nil
 }
 
 // Healthcheck calls /healthz of the server that listens on listenAddr. It is

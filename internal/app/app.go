@@ -14,6 +14,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	calendargoogle "github.com/ostendorf-cloud/calbridge/internal/connector/google"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/icloud"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
@@ -80,15 +81,20 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register the copy metrics: %w", err)
 	}
-	pl, worker, err := newSync(o, syncMetrics, copyMetrics)
+	icloudProvider := icloud.New()
+	pl, worker, store, err := newSync(o, icloudProvider, syncMetrics, copyMetrics)
 	if err != nil {
 		return nil, err
 	}
 	var database httpserver.Pinger
 	var signIn *signin.Service
+	var grants *httpserver.Grants
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
+		if store != nil && o.Config.ICloudEnabled() {
+			grants = &httpserver.Grants{Store: store, ICloud: icloudProvider, Organizations: signIn}
+		}
 	}
 	// A nil pointer in the interface would be a client that is not there, so set it only when on.
 	var googleClient httpserver.GoogleClient
@@ -110,6 +116,7 @@ func New(o Options) (*App, error) {
 		Google:         googleClient,
 		Microsoft:      microsoftClient,
 		AppURL:         o.Config.AppURL,
+		Grants:         grants,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
@@ -121,7 +128,7 @@ func New(o Options) (*App, error) {
 
 // connectors are the provider connectors that are configured, by the name stored in a grant. Each
 // one reads and writes, so the poller and the sync engine share them.
-func connectors(cfg config.Config) map[string]syncengine.Connector {
+func connectors(cfg config.Config, icloudProvider *icloud.Provider) map[string]syncengine.Connector {
 	out := map[string]syncengine.Connector{}
 	if cfg.GoogleCalendar.Enabled() {
 		out["google"] = calendargoogle.New(cfg.GoogleCalendar, cfg.APIURL+calendargoogle.CallbackPath)
@@ -129,20 +136,23 @@ func connectors(cfg config.Config) map[string]syncengine.Connector {
 	if cfg.Microsoft.Enabled() {
 		out["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
 	}
+	if cfg.ICloudEnabled() {
+		out["icloud"] = icloudProvider
+	}
 	return out
 }
 
 // newSync builds the poller and the sync worker for the connectors that are configured, over one
 // keyring and one calendar store. Both are nil when there is no connector, or no database.
-func newSync(o Options, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) (*poller.Poller, *syncworker.Worker, error) {
+func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) (*poller.Poller, *syncworker.Worker, *calendar.Store, error) {
 	cfg := o.Config
-	conns := connectors(cfg)
+	conns := connectors(cfg, icloudProvider)
 	if len(conns) == 0 || o.Pool == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
 	if err != nil {
-		return nil, nil, fmt.Errorf("build the keyring: %w", err)
+		return nil, nil, nil, fmt.Errorf("build the keyring: %w", err)
 	}
 	store := &calendar.Store{Pool: o.Pool, Keys: keys}
 	providers := make(map[string]poller.Provider, len(conns))
@@ -165,5 +175,5 @@ func newSync(o Options, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) 
 		Metrics:     copyMetrics,
 	}
 	worker := &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger}
-	return pl, worker, nil
+	return pl, worker, store, nil
 }

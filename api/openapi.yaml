@@ -60,6 +60,8 @@ tags:
     description: Sign-in and sign-out.
   - name: Me
     description: The signed-in account.
+  - name: Grants
+    description: The connected calendar accounts of the organization of the session.
 paths:
   /healthz:
     get:
@@ -434,6 +436,164 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/grants:
+    get:
+      operationId: listGrants
+      tags: [Grants]
+      summary: List the connected calendar accounts
+      description: |
+        Returns the connected accounts of the personal organization of the session, with
+        their calendars and their state. A grant with `status` `needs_attention` waits
+        for the person: its `status_reason` says why. A secret is never returned.
+      responses:
+        "200":
+          description: The grants.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantList" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/grants/icloud:
+    post:
+      operationId: createICloudGrant
+      tags: [Grants]
+      summary: Connect an iCloud account
+      description: |
+        Connects an iCloud account with an Apple ID and an app-specific password. The
+        server checks both with a live CalDAV discovery on iCloud before it stores
+        anything, and reads the calendars. The password is stored encrypted and never
+        returned.
+
+        An account that is connected already gets the new password, is `ok` again and
+        keeps its poll interval unless `poll_interval_seconds` is given.
+
+        - `icloud_credential_rejected`: iCloud refuses the Apple ID or the password. Nothing is stored.
+        - `provider_unavailable`: iCloud did not answer, or answered with an error. Nothing is stored.
+      requestBody:
+        required: true
+        description: The Apple ID, the app-specific password and, optionally, how often to read.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ICloudCredentials" }
+      responses:
+        "201":
+          description: The grant with its calendars.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: iCloud refuses the Apple ID or the password (`icloud_credential_rejected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: iCloud is not available (`provider_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/grants/icloud/{grant_id}/credential:
+    put:
+      operationId: replaceICloudCredential
+      tags: [Grants]
+      summary: Replace the password of an iCloud account
+      description: |
+        Replaces the Apple ID and the app-specific password of a grant, for a person
+        whose password iCloud rejected. The same check runs as at connect. The new
+        credential has to belong to the same iCloud account as the grant
+        (`icloud_account_mismatch`). On success the grant is `ok` again, its
+        `status_reason` is empty and the poller reads it at the next round.
+      parameters:
+        - $ref: "#/components/parameters/GrantId"
+      requestBody:
+        required: true
+        description: The Apple ID and the new app-specific password.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ICloudCredentials" }
+      responses:
+        "200":
+          description: The grant with its calendars.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no iCloud grant with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The credential belongs to another iCloud account (`icloud_account_mismatch`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: iCloud refuses the Apple ID or the password (`icloud_credential_rejected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "502":
+          description: iCloud is not available (`provider_unavailable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/grants/{grant_id}:
+    patch:
+      operationId: updateGrant
+      tags: [Grants]
+      summary: Change the settings of a grant
+      description: Changes how often the poller reads the calendars of a grant.
+      parameters:
+        - $ref: "#/components/parameters/GrantId"
+      requestBody:
+        required: true
+        description: The new read interval.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrantUpdate" }
+      responses:
+        "200":
+          description: The grant with its calendars.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Grant" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no grant with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 components:
   securitySchemes:
     session:
@@ -441,6 +601,13 @@ components:
       in: cookie
       name: __Host-calbridge_session
       description: The session cookie. It is set at sign-in and holds a random token.
+  parameters:
+    GrantId:
+      name: grant_id
+      in: path
+      required: true
+      description: The ID of the grant.
+      schema: { type: string, format: uuid }
   schemas:
     Me:
       type: object
@@ -450,6 +617,98 @@ components:
         display_name: { type: string, example: Anna Muster }
         locale: { type: string, example: de }
         personal_organization_id: { type: string, format: uuid }
+    ICloudCredentials:
+      type: object
+      required: [apple_id, app_password]
+      additionalProperties: false
+      properties:
+        apple_id:
+          type: string
+          maxLength: 254
+          description: The Apple ID, an e-mail address.
+          example: anna@icloud.com
+        app_password:
+          type: string
+          format: password
+          writeOnly: true
+          maxLength: 128
+          description: |
+            An app-specific password. Create it at appleid.apple.com under Sign-In and
+            Security. The account needs two-factor authentication. Changing the Apple
+            password revokes it.
+        poll_interval_seconds:
+          type: integer
+          minimum: 300
+          maximum: 86400
+          description: How often the calendars are read. The default is 900 (15 minutes).
+          example: 900
+    GrantUpdate:
+      type: object
+      required: [poll_interval_seconds]
+      additionalProperties: false
+      properties:
+        poll_interval_seconds:
+          type: integer
+          minimum: 300
+          maximum: 86400
+          description: How often the calendars are read, from 5 minutes to 24 hours.
+          example: 900
+    GrantList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Grant" }
+    Grant:
+      type: object
+      required: [id, provider, email, status, status_reason, poll_interval_seconds, created_at, calendars]
+      properties:
+        id: { type: string, format: uuid }
+        provider:
+          type: string
+          enum: [google, microsoft, icloud]
+        email:
+          type: string
+          description: The address of the connected account. For iCloud, the Apple ID.
+          example: anna@icloud.com
+        status:
+          type: string
+          enum: [ok, needs_attention]
+          description: A grant that needs attention is not read until the person acts.
+        status_reason:
+          type: string
+          nullable: true
+          description: |
+            A code, `null` while the status is `ok`. `reauthorize` means the provider
+            rejected the credential, and for iCloud the person replaces the password.
+            `credential_unreadable` means the server cannot open the stored credential.
+          example: reauthorize
+        poll_interval_seconds:
+          type: integer
+          nullable: true
+          description: How often the calendars are read. `null` means the interval of the server.
+          example: 900
+        created_at: { type: string, format: date-time }
+        calendars:
+          type: array
+          items: { $ref: "#/components/schemas/GrantCalendar" }
+    GrantCalendar:
+      type: object
+      required: [id, name, color, access_role, tracked, last_error_code]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Home }
+        color: { type: string, example: "#FF2968" }
+        access_role:
+          type: string
+          enum: [owner, writer, reader]
+        tracked: { type: boolean }
+        last_error_code:
+          type: string
+          nullable: true
+          description: The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
+          example: forbidden
     IdentityProvider:
       type: string
       enum: [google, microsoft]
@@ -536,6 +795,9 @@ components:
         - invalid_state
         - payload_too_large
         - rate_limited
+        - icloud_credential_rejected
+        - icloud_account_mismatch
+        - provider_unavailable
         - internal
       example: validation_failed
     FieldError:
