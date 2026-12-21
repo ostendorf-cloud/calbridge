@@ -86,7 +86,16 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: [connectionsKey, 'connections'] }),
   })
 
-  return { offerShare, changeLevel, endShare, acceptShare, updateAccount, setTracked, removeGrant, updateConnection }
+  return {
+    offerShare,
+    changeLevel,
+    endShare,
+    acceptShare,
+    updateAccount,
+    setTracked,
+    removeGrant,
+    updateConnection,
+  }
 }
 
 /**
