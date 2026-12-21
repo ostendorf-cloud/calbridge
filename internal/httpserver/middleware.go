@@ -340,11 +340,13 @@ func isWebsocketUpgrade(r *http.Request) bool {
 
 // originMiddleware rejects a writing request and a websocket upgrade without
 // an allowed Origin. A writing request with an Authorization header, which
-// is how an API token comes, needs none.
-func originMiddleware(origins []string) Middleware {
+// is how an API token comes, needs none. A request to one of the exempt paths
+// needs none either: they are called by a server of another service, which
+// sends no Origin, and authenticate the request by a secret of their own.
+func originMiddleware(origins []string, exempt ...string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if needsOrigin(r) && !slices.Contains(origins, strings.ToLower(r.Header.Get("Origin"))) {
+			if needsOrigin(r) && !slices.Contains(exempt, r.URL.Path) && !slices.Contains(origins, strings.ToLower(r.Header.Get("Origin"))) {
 				WriteProblem(w, r, ErrOriginNotAllowed)
 				return
 			}
