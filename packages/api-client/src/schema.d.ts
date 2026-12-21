@@ -193,6 +193,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a sign-in with a passkey
+         * @description Starts a sign-in with a discoverable passkey: the options carry no list of
+         *     credentials, so the device offers the passkeys it has for this site. It sets the
+         *     cookie `__Host-calbridge_passkey`, which binds the ceremony to this browser for 5
+         *     minutes. The body is empty.
+         */
+        post: operations["startPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/passkey/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a sign-in with a passkey
+         * @description Checks the answer of the device and opens a session. A passkey sign-in never
+         *     creates an account and never redeems an invitation. Every failure gives the same
+         *     `401 signin_failed`, so the answer does not say whether the passkey is known: the
+         *     passkey is unknown, the signature is wrong, the ceremony is missing, used or
+         *     over, the account is disabled, or the counter of the passkey went back. A session
+         *     of the browser ends before the new one begins.
+         */
+        post: operations["finishPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/google": {
         parameters: {
             query?: never;
@@ -279,6 +327,7 @@ export interface paths {
         /**
          * The sign-in identities of the account
          * @description Returns the identities of the account, the oldest first. The subject at the provider is never returned.
+         *     Add at least two passkeys, on different devices, so losing one does not lock you out.
          */
         get: operations["listIdentities"];
         put?: never;
@@ -305,6 +354,54 @@ export interface paths {
          *     The last identity of an account cannot be removed. Sessions stay.
          */
         delete: operations["deleteIdentity"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/passkeys/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start adding a passkey
+         * @description Starts the registration of a passkey for the account of the session. The options
+         *     ask for a resident key and for user verification, and exclude the passkeys the
+         *     account has. It sets the cookie `__Host-calbridge_passkey`, which binds the
+         *     ceremony to this browser for 5 minutes. The body is empty.
+         *
+         *     Add at least two passkeys, on different devices, so losing one does not lock you out.
+         */
+        post: operations["startPasskeyRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/passkeys/registration/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish adding a passkey
+         * @description Checks the answer of the device and adds the passkey as an identity of the
+         *     account, with the audit entry `identity.added`. The ceremony is used up whatever
+         *     the outcome. The session must still be the one that started it. The identity has
+         *     an empty `email`.
+         */
+        post: operations["finishPasskeyRegistration"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -753,8 +850,8 @@ export interface components {
             id: string;
             /**
              * @description What happened. The known values are `share.offered`, `share.accepted`,
-             *     `share.level_changed`, `share.ended`, `share.expired`, `identity.added` and
-             *     `identity.removed`. Later versions may add values, so a client shows any other
+             *     `share.level_changed`, `share.ended`, `share.expired`, `identity.added`,
+             *     `identity.removed` and `identity.passkey_counter_rejected`. Later versions may add values, so a client shows any other
              *     value in a generic way.
              * @example share.offered
              */
@@ -994,10 +1091,13 @@ export interface components {
         Identity: {
             /** Format: uuid */
             id: string;
-            /** @example google */
+            /**
+             * @description `google`, `microsoft` or `passkey`.
+             * @example google
+             */
             provider: string;
             /**
-             * @description The address the provider reported at the last sign-in.
+             * @description The address the provider reported at the last sign-in. Empty for the provider `passkey`.
              * @example anna@example.org
              */
             email: string;
@@ -1009,6 +1109,17 @@ export interface components {
         IdentityList: {
             items: components["schemas"]["Identity"][];
             next_cursor: string | null;
+        };
+        /** @description The options for the browser, as the WebAuthn library writes them. A client hands `publicKey` to `PublicKeyCredential.parseCreationOptionsFromJSON` or `parseRequestOptionsFromJSON`. */
+        PasskeyOptions: {
+            /** @description The JSON form of the public key options. */
+            publicKey: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description The JSON form of a public key credential, as `PublicKeyCredential.toJSON()` returns it. The server reads the fields the WebAuthn specification names. */
+        PasskeyCredential: {
+            [key: string]: unknown;
         };
         /**
          * @description The code of a failed link, in the query `error` of `<app>/settings/identities`.
@@ -1029,7 +1140,8 @@ export interface components {
          *       the known way and links it there.
          *     - `not_registered`: the identity is unknown and there is no invitation.
          *     - `signin_failed`: the provider refused, the sign-in is over or does not match
-         *       this browser, the address is not verified, or the account is disabled.
+         *       this browser, the address is not verified, or the account is disabled. A sign-in
+         *       with a passkey fails with this code too, as the `code` of `401`.
          * @example not_registered
          * @enum {string}
          */
@@ -1059,7 +1171,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "not_implemented" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "identity_in_use" | "signin_failed" | "passkey_invalid" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "not_implemented" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -1367,6 +1479,80 @@ export interface operations {
             };
         };
     };
+    startPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options for `navigator.credentials.get`. */
+            200: {
+                headers: {
+                    /** @description The cookie `__Host-calbridge_passkey`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The credential, as `PublicKeyCredential.toJSON()` returns it. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyCredential"];
+            };
+        };
+        responses: {
+            /** @description Signed in. The session cookie is set and the cookie of the ceremony is cleared. */
+            204: {
+                headers: {
+                    /** @description The session cookie and the cleared cookie of the ceremony. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in failed (`signin_failed`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     receiveGooglePush: {
         parameters: {
             query?: never;
@@ -1601,6 +1787,109 @@ export interface operations {
             };
             /** @description It is the last identity of the account (`last_identity`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startPasskeyRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options for `navigator.credentials.create`. */
+            200: {
+                headers: {
+                    /** @description The cookie `__Host-calbridge_passkey`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptions"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishPasskeyRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The credential, as `PublicKeyCredential.toJSON()` returns it. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyCredential"];
+            };
+        };
+        responses: {
+            /** @description The new identity. */
+            201: {
+                headers: {
+                    /** @description The cleared cookie of the ceremony. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identity"];
+                };
+            };
+            /** @description The answer is not valid, or the ceremony is missing, over, used or not this session's (`passkey_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The passkey belongs to an account already (`identity_in_use`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

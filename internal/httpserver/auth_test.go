@@ -72,13 +72,27 @@ type authEnv struct {
 	logs      *bytes.Buffer
 	now       *time.Time
 	mail      *mailtest.Recorder
+	// url is the address of the database as its owner.
+	url string
+}
+
+// owner opens a pool as the owner of the tables, for changes the API role may not make.
+func (e *authEnv) owner(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, err := pgxpool.New(t.Context(), e.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
 }
 
 type authOption func(*httpserver.Options)
 
 func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	t.Helper()
-	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(dbtest.NewMigrated(t)))
+	url := dbtest.NewMigrated(t)
+	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(url))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +125,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now, mail: recorder}
+	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now, mail: recorder, url: url}
 }
 
 // syncWriter makes a buffer safe for the log lines of concurrent requests.
@@ -519,6 +533,8 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 		// The webhook of Google: the channel token is its secret. See push_test.go.
 		"POST /v1/push/google": true,
+		// The sign-in with a passkey. The ceremony cookie and the signature are its proof.
+		"POST /v1/auth/passkey/start": true, "POST /v1/auth/passkey/finish": true,
 		// The callback of a connect needs the session too, but answers a redirect without one.
 		"GET /v1/connect/{provider}/callback": true,
 	}

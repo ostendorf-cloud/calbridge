@@ -23,6 +23,9 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.ErrorCodeGrantInUse:        http.StatusConflict,
 	gen.ErrorCodeCalendarInUse:     http.StatusConflict,
 	gen.ErrorCodeLastIdentity:      http.StatusConflict,
+	gen.ErrorCodeIdentityInUse:     http.StatusConflict,
+	gen.ErrorCodeSigninFailed:      http.StatusUnauthorized,
+	gen.ErrorCodePasskeyInvalid:    http.StatusBadRequest,
 	gen.ErrorCodePayloadTooLarge:   http.StatusRequestEntityTooLarge,
 	gen.ErrorCodeRateLimited:       http.StatusTooManyRequests,
 	gen.ErrorCodeShareTokenInvalid: http.StatusBadRequest,
@@ -90,6 +93,9 @@ var (
 	ErrValidation       = &Error{Code: gen.ErrorCodeValidationFailed, Title: "The request is not valid"}
 	ErrConflict         = &Error{Code: gen.ErrorCodeConflict, Title: "The resource changed in the meantime"}
 	ErrLastIdentity     = &Error{Code: gen.ErrorCodeLastIdentity, Title: "The last identity of an account cannot be removed"}
+	ErrIdentityInUse    = &Error{Code: gen.ErrorCodeIdentityInUse, Title: "The passkey belongs to an account already"}
+	ErrSigninFailed     = &Error{Code: gen.ErrorCodeSigninFailed, Title: "The sign-in failed"}
+	ErrPasskeyInvalid   = &Error{Code: gen.ErrorCodePasskeyInvalid, Title: "The passkey could not be added"}
 	ErrInvalidState     = &Error{Code: gen.ErrorCodeInvalidState, Title: "The action is not valid in the current state"}
 	ErrShareTokenBad    = &Error{Code: gen.ErrorCodeShareTokenInvalid, Title: "The link of the share does not work"}
 	ErrShareLimit       = &Error{Code: gen.ErrorCodeShareLimitReached, Title: "A limit of sharing is reached"}
