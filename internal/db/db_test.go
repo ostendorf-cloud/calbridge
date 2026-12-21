@@ -61,7 +61,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	}
 	want := []string{
 		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connections", "copies", "identities", "invitations",
-		"organization_members", "organizations", "sessions", "shares", "signin_attempts",
+		"organization_members", "organizations", "push_channels", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
@@ -109,8 +109,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 14 {
-		t.Errorf("tables after up again = %v, want 14", got)
+	if got := tables(t, url); len(got) != 15 {
+		t.Errorf("tables after up again = %v, want 15", got)
 	}
 }
 

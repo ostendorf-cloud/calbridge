@@ -135,6 +135,18 @@ type OrganizationMember struct {
 	CreatedAt      time.Time
 }
 
+type PushChannel struct {
+	ID                 uuid.UUID
+	OrganizationID     uuid.UUID
+	CalendarID         uuid.UUID
+	Provider           string
+	ProviderResourceID string
+	TokenHash          []byte
+	ExpiresAt          time.Time
+	RenewAt            time.Time
+	CreatedAt          time.Time
+}
+
 type Session struct {
 	ID         uuid.UUID
 	AccountID  uuid.UUID
