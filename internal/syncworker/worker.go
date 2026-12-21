@@ -3,9 +3,9 @@
 // Package syncworker runs the sync engine on a fixed interval: every tick passes each active
 // connection once, ends the connections that are ending, sweeps the copies that waited too long
 // and then lets the deletion of accounts go on (Deletions): an account that is deleted ends its
-// connections, and this worker removes their copies before the account goes. The unit of work is a connection. Replicas never pass one connection at the same
-// time: its row is locked in a transaction that spans the pass, and the engine works in its own
-// transactions meanwhile.
+// connections, and this worker removes their copies before the account goes. The unit of work is
+// a connection. Replicas never pass one connection at the same time: its row is locked in a
+// transaction that spans the pass, and the engine works in its own transactions meanwhile.
 //
 // Within one replica, Pass and Sweep never run at once. Across replicas, Pass is locked per
 // connection and Sweep is not: it may touch a connection that another replica is passing. Both
