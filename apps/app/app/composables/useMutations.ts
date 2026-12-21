@@ -62,22 +62,38 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
   })
 
-  const connectICloud = useMutation({
-    mutation: async (input: Schemas['ICloudCredentials']) =>
-      body(await $api.POST('/v1/grants/icloud', { body: input })),
-    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
-  })
+  // The two requests with a password are no `useMutation`: Pinia Colada keeps the variables of a
+  // mutation in its store until the page is left, and the password must not be there. They are plain
+  // functions, and the password is only an argument of the request.
+  const connecting = ref(false)
+  const replacing = ref(false)
 
-  const replaceICloudCredential = useMutation({
-    mutation: async (input: { grant: string; credentials: Schemas['ICloudCredentials'] }) =>
-      body(
+  async function connectICloud(input: Schemas['ICloudCredentials']) {
+    connecting.value = true
+    try {
+      return body(await $api.POST('/v1/grants/icloud', { body: input }))
+    } finally {
+      connecting.value = false
+      void cache.invalidateQueries({ key: ['grants'] })
+    }
+  }
+
+  async function replaceICloudCredential(grant: string, credentials: Schemas['ICloudCredentials']) {
+    replacing.value = true
+    try {
+      return body(
         await $api.PUT('/v1/grants/icloud/{grant_id}/credential', {
-          params: { path: { grant_id: input.grant } },
-          body: input.credentials,
+          params: { path: { grant_id: grant } },
+          body: credentials,
         }),
-      ),
-    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
-  })
+      )
+    } finally {
+      replacing.value = false
+      void cache.invalidateQueries({ key: ['grants'] })
+    }
+  }
+
+  const iCloudBusy = computed(() => connecting.value || replacing.value)
 
   const updateGrant = useMutation({
     mutation: async (input: { grant: string; poll_interval_seconds: number }) =>
@@ -124,6 +140,7 @@ export function useMutations() {
     removeGrant,
     connectICloud,
     replaceICloudCredential,
+    iCloudBusy,
     updateGrant,
     updateConnection,
   }

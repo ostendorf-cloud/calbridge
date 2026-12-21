@@ -19,6 +19,7 @@ const {
   removeGrant,
   connectICloud,
   replaceICloudCredential,
+  iCloudBusy,
   updateGrant,
 } = useMutations()
 
@@ -94,12 +95,11 @@ function askToReplace(grant: Schemas['Grant']) {
   iCloudOpen.value = true
 }
 
-// The dialog awaits this and shows the failure itself. The password goes to the request and nowhere else.
+// The dialog awaits this and shows the failure itself. The two functions are no mutations, so the
+// password is not kept in the mutation cache.
 async function sendICloud(input: Schemas['ICloudCredentials']): Promise<Schemas['Grant']> {
   const grant = replacingGrant.value
-  return grant
-    ? replaceICloudCredential.mutateAsync({ grant: grant.id, credentials: input })
-    : connectICloud.mutateAsync(input)
+  return grant ? replaceICloudCredential(grant.id, input) : connectICloud(input)
 }
 
 function iCloudConnected() {
@@ -124,8 +124,7 @@ const grantsBusy = computed(
   () =>
     setTracked.isLoading.value ||
     removeGrant.isLoading.value ||
-    connectICloud.isLoading.value ||
-    replaceICloudCredential.isLoading.value ||
+    iCloudBusy.value ||
     updateGrant.isLoading.value,
 )
 

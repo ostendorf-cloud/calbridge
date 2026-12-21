@@ -377,6 +377,7 @@
     "server": "Interval of the server",
     "label": "Read every",
     "hint": "From 5 minutes to 24 hours.",
-    "changed": "calbridge now reads {email} every {interval}."
+    "changed": "calbridge now reads {email} every {interval}.",
+    "seconds": "{n} second | {n} seconds"
   }
 }

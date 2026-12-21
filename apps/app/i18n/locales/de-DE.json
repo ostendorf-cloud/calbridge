@@ -364,7 +364,7 @@
     "appleIdFixed": "Das ist das verbundene Konto. Es lässt sich nicht ändern.",
     "password": "App-spezifisches Passwort",
     "passwordHint": "Vier Gruppen mit je vier Buchstaben, zum Beispiel abcd-efgh-ijkl-mnop.",
-    "interval": "Lesen alle",
+    "interval": "Abrufintervall",
     "replaced": "Das Passwort ist ersetzt. calbridge liest das Konto in der nächsten Runde wieder.",
     "errors": {
       "provider_unavailable": "iCloud hat nicht geantwortet. Versuche es in ein paar Minuten noch einmal.",
@@ -375,8 +375,9 @@
     "minutes": "{n} Minute | {n} Minuten",
     "hours": "{n} Stunde | {n} Stunden",
     "server": "Intervall des Servers",
-    "label": "Lesen alle",
+    "label": "Abrufintervall",
     "hint": "Von 5 Minuten bis 24 Stunden.",
-    "changed": "calbridge liest {email} jetzt im Abstand von {interval}."
+    "changed": "calbridge liest {email} jetzt im Abstand von {interval}.",
+    "seconds": "{n} Sekunde | {n} Sekunden"
   }
 }

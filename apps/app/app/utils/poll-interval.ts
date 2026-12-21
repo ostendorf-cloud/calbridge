@@ -11,7 +11,8 @@ export const pollIntervalOptions: readonly number[] = [300, 900, 1800, 3600, 720
 /** The message key of an interval and the count the text needs. The text comes from the locale files. */
 export function pollIntervalLabel(seconds: number): { key: string; n: number } {
   if (seconds % 3600 === 0) return { key: 'pollInterval.hours', n: seconds / 3600 }
-  return { key: 'pollInterval.minutes', n: Math.round(seconds / 60) }
+  if (seconds % 60 === 0) return { key: 'pollInterval.minutes', n: seconds / 60 }
+  return { key: 'pollInterval.seconds', n: seconds }
 }
 
 /** Whether the API accepts the interval: a whole number from 300 to 86400. */

@@ -8,9 +8,9 @@ import { changingConnectionId, failingConnectionId, makeConnections, makeGrants,
 
 // A small stand-in for the API while the routes of the connections answer 501. It also answers the
 // routes of the iCloud connect, the replace of its password and the read interval of a grant, so the
-// browser tests need no iCloud. It serves the fixtures with the types of the contract, so the app uses the generated client unchanged and
-// moves to the real API by the address in /config.json. Never ships: it only runs in `task dev:mock`
-// and in the browser tests.
+// browser tests need no iCloud. It serves the fixtures with the types of the contract, so the app
+// uses the generated client unchanged and moves to the real API by the address in /config.json.
+// Never ships: it only runs in `task dev:mock` and in the browser tests.
 
 const port = Number(process.env.MOCK_API_PORT ?? 8081)
 // With a directory, the server also serves the built app from it, with the shell for every path that

@@ -40,6 +40,8 @@ describe('pollIntervalLabel', () => {
     [3600, 'pollInterval.hours', 1],
     [86400, 'pollInterval.hours', 24],
     [5400, 'pollInterval.minutes', 90],
+    [330, 'pollInterval.seconds', 330],
+    [301, 'pollInterval.seconds', 301],
   ])('%s seconds', (seconds, key, n) => {
     expect(pollIntervalLabel(seconds)).toEqual({ key, n })
   })
