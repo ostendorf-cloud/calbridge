@@ -394,7 +394,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IdentityList" }
         "400":
-          description: The cursor is not valid.
+          description: The cursor or the limit is not valid.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }

@@ -1861,11 +1861,11 @@ var swaggerSpec = []string{
 	"Hp51F3hOM+nBBZ1HpwPNpj7SI+zP8SXi+xdQePq/dzOE5d2rAF+8q+kcWZK3RwD9oG8p4aAn+Sng88Av",
 	"tEIbOYv0Fn7PQ0hv4ZAkA65HX2QhNeiaOys5lMpb6Mqk4x1OEk/bPUjIr+D8oyoyMNZXC91x8pruGgyC",
 	"A9wDuIPmODtkI5V0YWx7UvQAhu/F9HQgv4dCGax5XVi8LxVjbC9KvE/xfIZPQvqn4UWq+3h8AX9B81Nq",
-	"Qv+bWtq74TqiMOdtXbrhpFfc2edGQMe65uYOJppfuA1REfyQxp9iU/1DwE4dC7AwZmTuZHEXWfvrUbDr",
-	"T4BTc50Jy0BavP4Wxkz80eHER51HDhyzwXljrGoTPwwzlu/GQqvXRP5F+5cHD8dVHQ4cDa0euj96c+on",
-	"te69tbCz6F869hi7yad0/9K1O0bf922fNRZxJTI7prRdK/hT0j8B/+d943WW1DWkgaX2c+fOjbdfblDN",
-	"XOJxqADl75jh/NJYXhTNPV93vP6D+wuRe/o/EC3wHhbpq2vuuaTmKD6vxKSJsCf04WW4cFWvCpHux/vn",
-	"VxfIgfubZpP7RF+56ytN5lRwi7Y2aU3Uny8efk657lzoa67OtOPO69FRoyFIZxiGVjf3/zMA",
+	"Qv+bWtq74TqiMOdtXbrhpFfc2edGQMe6cDiOJNVc48Gs8ws3KKqIH1L/UwysfyLY6WYBFsYszh0z7sJs",
+	"fz2KfP1xcGquM2EZSIt34cKYiT9HnPgQ9MjpYzY4fIwlbuKHYcby3Vic9ZrIv2j//+DhIKvDgaNx1kOX",
+	"SW9O/b7WvcQWdhb9SwciY9f6lO7fwHZn6vuO7rMGJq5eZseUtmsFf0r6x+H/vG+8zpK6hjSw1H4i3bn+",
+	"9ssNqpnLQg5Vo/yFM5xfGsuLorn0687af3D/J3JPfw6iBV7KIn11zT3/1JzL55WYNOH2hL7CDBeu6lUh",
+	"0v3g//zqAjlwf9Nscp/oK3eXpUmjCm7R1iatifrDxsNvK9ed233NPZp23Hk9Omo0HukMwzjr5v5/BgA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
