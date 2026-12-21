@@ -386,14 +386,35 @@
   "audit": {
     "someone": "jemand",
     "action": {
-      "share_offered": "Du hast angeboten, Kalender mit {name} zu teilen. | Die Gegenseite hat angeboten, Kalender mit {name} zu teilen.",
-      "share_accepted": "Du hast die Freigabe mit {name} angenommen. | {name} hat die Freigabe angenommen.",
-      "share_level_changed": "Du hast geändert, wie viel die Freigabe mit {name} zeigt. | Die Gegenseite hat geändert, wie viel die Freigabe mit {name} zeigt.",
-      "share_ended": "Du hast die Freigabe mit {name} beendet. | {name} hat die Freigabe beendet.",
-      "share_expired": "Das Angebot an {name} ist abgelaufen. | Das Angebot an {name} ist abgelaufen.",
-      "identity_added": "Du hast eine Anmeldeart hinzugefügt. | Eine Anmeldeart wurde hinzugefügt.",
-      "identity_removed": "Du hast eine Anmeldeart entfernt. | Eine Anmeldeart wurde entfernt.",
-      "other": "Etwas anderes ist passiert. | Etwas anderes ist passiert."
+      "share_offered": {
+        "you": "Du hast angeboten, Kalender mit {name} zu teilen.",
+        "other": "{name} hat angeboten, Kalender mit dir zu teilen."
+      },
+      "share_accepted": {
+        "you": "Du hast die Freigabe mit {name} angenommen.",
+        "other": "{name} hat die Freigabe angenommen."
+      },
+      "share_level_changed": {
+        "you": "Du hast geändert, wie viel die Freigabe mit {name} zeigt.",
+        "other": "{name} hat geändert, wie viel die Freigabe zeigt."
+      },
+      "share_ended": {
+        "you": "Du hast die Freigabe mit {name} beendet.",
+        "other": "{name} hat die Freigabe beendet."
+      },
+      "share_expired": {
+        "you": "Das Angebot an {name} ist abgelaufen.",
+        "other": "Das Angebot von {name} ist abgelaufen."
+      },
+      "identity_added": {
+        "you": "Du hast eine Anmeldeart hinzugefügt.",
+        "other": "Eine Anmeldeart wurde hinzugefügt."
+      },
+      "identity_removed": {
+        "you": "Du hast eine Anmeldeart entfernt.",
+        "other": "Eine Anmeldeart wurde entfernt."
+      },
+      "other": "Etwas anderes ist passiert."
     }
   }
 }

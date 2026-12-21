@@ -386,14 +386,35 @@
   "audit": {
     "someone": "someone",
     "action": {
-      "share_offered": "You offered to share calendars with {name}. | The other side offered to share calendars with {name}.",
-      "share_accepted": "You accepted the share with {name}. | {name} accepted the share.",
-      "share_level_changed": "You changed how much the share with {name} shows. | The other side changed how much the share with {name} shows.",
-      "share_ended": "You ended the share with {name}. | {name} ended the share.",
-      "share_expired": "The offer to {name} expired. | The offer to {name} expired.",
-      "identity_added": "You added a sign-in method. | A sign-in method was added.",
-      "identity_removed": "You removed a sign-in method. | A sign-in method was removed.",
-      "other": "Something else happened. | Something else happened."
+      "share_offered": {
+        "you": "You offered to share calendars with {name}.",
+        "other": "{name} offered to share calendars with you."
+      },
+      "share_accepted": {
+        "you": "You accepted the share with {name}.",
+        "other": "{name} accepted the share."
+      },
+      "share_level_changed": {
+        "you": "You changed how much the share with {name} shows.",
+        "other": "{name} changed how much the share shows."
+      },
+      "share_ended": {
+        "you": "You ended the share with {name}.",
+        "other": "{name} ended the share."
+      },
+      "share_expired": {
+        "you": "The offer to {name} expired.",
+        "other": "The offer from {name} expired."
+      },
+      "identity_added": {
+        "you": "You added a sign-in method.",
+        "other": "A sign-in method was added."
+      },
+      "identity_removed": {
+        "you": "You removed a sign-in method.",
+        "other": "A sign-in method was removed."
+      },
+      "other": "Something else happened."
     }
   }
 }

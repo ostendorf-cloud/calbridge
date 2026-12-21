@@ -49,13 +49,8 @@ async function saveName() {
   }
 }
 
-// The text has two forms: the first for what the person did, the second for the other side.
 function auditText(entry: Schemas['AuditEntry']): string {
-  return t(
-    auditMessageKey(entry.action),
-    { name: entry.other_name || t('audit.someone') },
-    entry.by_you ? 1 : 2,
-  )
+  return t(auditMessageKey(entry.action, entry.by_you), { name: entry.other_name || t('audit.someone') })
 }
 
 async function signOut() {

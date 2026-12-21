@@ -16,15 +16,19 @@ describe('the message of an audit action', () => {
       'identity.removed',
     ])
     for (const action of knownAuditActions) {
-      const key = auditMessageKey(action)
-      expect(key).toBe(`audit.action.${action.replace('.', '_')}`)
-      expect(en.audit.action).toHaveProperty(key.slice('audit.action.'.length))
+      const base = `audit.action.${action.replace('.', '_')}`
+      expect(auditMessageKey(action, true)).toBe(`${base}.you`)
+      expect(auditMessageKey(action, false)).toBe(`${base}.other`)
+      for (const side of ['you', 'other']) {
+        const [group, name] = [base.split('.')[2]!, side]
+        expect(en.audit.action).toHaveProperty([group, name])
+      }
     }
   })
 
   it('has the generic key for an unknown action', () => {
     for (const action of ['share.paused', '', 'constructor', 'toString', '__proto__']) {
-      expect(auditMessageKey(action)).toBe('audit.action.other')
+      for (const byYou of [true, false]) expect(auditMessageKey(action, byYou)).toBe('audit.action.other')
     }
   })
 })
