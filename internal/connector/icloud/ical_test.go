@@ -36,10 +36,9 @@ func TestParseCalendar(t *testing.T) {
 		"END:VTIMEZONE",
 	}
 	tests := []struct {
-		name      string
-		data      string
-		want      []connector.Event // ID, Start, End, AllDay, Title, Marker, Canceled, TimeZone are compared
-		recurring bool
+		name string
+		data string
+		want []connector.Event // ID, Start, End, AllDay, Title, Marker, Canceled, TimeZone are compared
 	}{
 		{
 			name: "single event",
@@ -108,7 +107,6 @@ func TestParseCalendar(t *testing.T) {
 			data: object("BEGIN:VEVENT", "UID:s", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "RRULE:FREQ=WEEKLY;COUNT=5",
 				"EXDATE:20261229T100000Z", "SUMMARY:Weekly", "END:VEVENT",
 				"BEGIN:VEVENT", "UID:s", "RECURRENCE-ID:20270105T100000Z", "DTSTART:20270105T140000Z", "DTEND:20270105T150000Z", "SUMMARY:Moved", "END:VEVENT"),
-			recurring: true,
 			want: []connector.Event{
 				{ID: href + "#2026-12-22T10:00:00Z", Start: at("2026-12-22T10:00:00Z"), End: at("2026-12-22T11:00:00Z"), Title: "Weekly"},
 				{ID: href + "#2027-01-05T10:00:00Z", Start: at("2027-01-05T14:00:00Z"), End: at("2027-01-05T15:00:00Z"), Title: "Moved"},
@@ -120,16 +118,14 @@ func TestParseCalendar(t *testing.T) {
 			name: "series in a zone keeps the wall clock over the change of the clocks",
 			data: object(append(append([]string{}, berlin...),
 				"BEGIN:VEVENT", "UID:s", "DTSTART;TZID=Europe/Berlin:20270320T100000", "DTEND;TZID=Europe/Berlin:20270320T110000", "RRULE:FREQ=WEEKLY;COUNT=2;INTERVAL=2", "SUMMARY:Z", "END:VEVENT")...),
-			recurring: true,
 			want: []connector.Event{
 				{ID: href + "#2027-03-20T09:00:00Z", Start: at("2027-03-20T09:00:00Z"), End: at("2027-03-20T10:00:00Z"), Title: "Z", TimeZone: "Europe/Berlin"},
 				{ID: href + "#2027-04-03T08:00:00Z", Start: at("2027-04-03T08:00:00Z"), End: at("2027-04-03T09:00:00Z"), Title: "Z", TimeZone: "Europe/Berlin"},
 			},
 		},
 		{
-			name:      "daily all-day series with a count",
-			data:      object("BEGIN:VEVENT", "UID:s", "DTSTART;VALUE=DATE:20261224", "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:D", "END:VEVENT"),
-			recurring: true,
+			name: "daily all-day series with a count",
+			data: object("BEGIN:VEVENT", "UID:s", "DTSTART;VALUE=DATE:20261224", "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:D", "END:VEVENT"),
 			want: []connector.Event{
 				{ID: href + "#2026-12-24T00:00:00Z", Start: at("2026-12-24T00:00:00Z"), End: at("2026-12-25T00:00:00Z"), AllDay: true, Title: "D"},
 				{ID: href + "#2026-12-25T00:00:00Z", Start: at("2026-12-25T00:00:00Z"), End: at("2026-12-26T00:00:00Z"), AllDay: true, Title: "D"},
@@ -137,9 +133,8 @@ func TestParseCalendar(t *testing.T) {
 			},
 		},
 		{
-			name:      "endless series is cut at the window",
-			data:      object("BEGIN:VEVENT", "UID:s", "DTSTART:20200101T100000Z", "DTEND:20200101T110000Z", "RRULE:FREQ=MONTHLY", "SUMMARY:M", "END:VEVENT"),
-			recurring: true,
+			name: "endless series is cut at the window",
+			data: object("BEGIN:VEVENT", "UID:s", "DTSTART:20200101T100000Z", "DTEND:20200101T110000Z", "RRULE:FREQ=MONTHLY", "SUMMARY:M", "END:VEVENT"),
 			want: func() []connector.Event {
 				var out []connector.Event
 				for y, mo := 2026, 12; ; {
@@ -158,9 +153,8 @@ func TestParseCalendar(t *testing.T) {
 			}(),
 		},
 		{
-			name:      "RDATE adds an occurrence",
-			data:      object("BEGIN:VEVENT", "UID:s", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "RDATE:20261230T100000Z", "SUMMARY:R", "END:VEVENT"),
-			recurring: true,
+			name: "RDATE adds an occurrence",
+			data: object("BEGIN:VEVENT", "UID:s", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "RDATE:20261230T100000Z", "SUMMARY:R", "END:VEVENT"),
 			want: []connector.Event{
 				{ID: href + "#2026-12-22T10:00:00Z", Start: at("2026-12-22T10:00:00Z"), End: at("2026-12-22T11:00:00Z"), Title: "R"},
 				{ID: href + "#2026-12-30T10:00:00Z", Start: at("2026-12-30T10:00:00Z"), End: at("2026-12-30T11:00:00Z"), Title: "R"},
@@ -169,12 +163,9 @@ func TestParseCalendar(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, recurring, err := parseCalendar(href, tc.data, win)
+			got, err := parseCalendar(href, tc.data, win)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if recurring != tc.recurring {
-				t.Errorf("recurring = %v, want %v", recurring, tc.recurring)
 			}
 			if len(got) != len(tc.want) {
 				t.Fatalf("got %d events, want %d: %+v", len(got), len(tc.want), got)
@@ -212,7 +203,7 @@ func TestParseCalendar(t *testing.T) {
 }
 
 func TestParseCalendarDetails(t *testing.T) {
-	got, _, err := parseCalendar("/h/e.ics", object("BEGIN:VEVENT", "UID:1", "DTSTART:20261222T100000Z", "DTEND:20261222T113000Z",
+	got, err := parseCalendar("/h/e.ics", object("BEGIN:VEVENT", "UID:1", "DTSTART:20261222T100000Z", "DTEND:20261222T113000Z",
 		"SUMMARY:Plan", "LOCATION:Room 1", "DESCRIPTION:Line one\\nLine two", "END:VEVENT"), win)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%v, %d", err, len(got))
@@ -223,11 +214,11 @@ func TestParseCalendarDetails(t *testing.T) {
 }
 
 func TestParseCalendarBadInput(t *testing.T) {
-	if _, _, err := parseCalendar("/h/e.ics", "not an object", win); err == nil {
+	if _, err := parseCalendar("/h/e.ics", "not an object", win); err == nil {
 		t.Error("garbage was accepted")
 	}
 	// An event with a date that cannot be read is left out, the next one stays.
-	got, _, err := parseCalendar("/h/e.ics", object(
+	got, err := parseCalendar("/h/e.ics", object(
 		"BEGIN:VEVENT", "UID:1", "DTSTART:garbage", "SUMMARY:Bad", "END:VEVENT",
 		"BEGIN:VEVENT", "UID:2", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "SUMMARY:Good", "END:VEVENT"), win)
 	if err != nil || len(got) != 1 || got[0].Title != "Good" {
@@ -277,7 +268,7 @@ func TestBuildCopy(t *testing.T) {
 				}
 			}
 			// What the connector writes, it reads back as a copy.
-			evs, _, err := parseCalendar("/h/copy-9.ics", s, win)
+			evs, err := parseCalendar("/h/copy-9.ics", s, win)
 			if err != nil || len(evs) != 1 || evs[0].Marker != "copy-9" {
 				t.Errorf("read back: %+v, %v", evs, err)
 			}
@@ -307,7 +298,7 @@ func TestBuildCopyShapes(t *testing.T) {
 func TestParseCalendarBoundsTheExpansion(t *testing.T) {
 	// A rule that would produce an occurrence every second since 2010 is left out, and so fast.
 	start := time.Now()
-	got, _, err := parseCalendar("/h/e.ics", object(
+	got, err := parseCalendar("/h/e.ics", object(
 		"BEGIN:VEVENT", "UID:1", "DTSTART:20100101T100000Z", "DTEND:20100101T100001Z", "RRULE:FREQ=SECONDLY", "SUMMARY:Flood", "END:VEVENT",
 		"BEGIN:VEVENT", "UID:2", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "SUMMARY:Normal", "END:VEVENT"), win)
 	if err != nil {
@@ -321,7 +312,7 @@ func TestParseCalendarBoundsTheExpansion(t *testing.T) {
 	}
 
 	// An endless daily series is cut at maxOccurrences.
-	got, _, err = parseCalendar("/h/e.ics", object("BEGIN:VEVENT", "UID:1", "DTSTART:20261222T100000Z", "DTEND:20261222T100500Z", "RRULE:FREQ=HOURLY", "SUMMARY:H", "END:VEVENT"), win)
+	got, err = parseCalendar("/h/e.ics", object("BEGIN:VEVENT", "UID:1", "DTSTART:20261222T100000Z", "DTEND:20261222T100500Z", "RRULE:FREQ=HOURLY", "SUMMARY:H", "END:VEVENT"), win)
 	if err != nil || len(got) != maxOccurrences {
 		t.Errorf("got %d events, %v, want %d", len(got), err, maxOccurrences)
 	}
@@ -334,7 +325,7 @@ func FuzzParseCalendar(f *testing.F) {
 		"BEGIN:VEVENT", "UID:s", "RECURRENCE-ID;TZID=Europe/Berlin:20261229T100000", "DTSTART:20261229T120000Z", "END:VEVENT"))
 	f.Fuzz(func(t *testing.T, data string) {
 		// Any input is an error or a list of events. It never panics and never takes long.
-		events, _, err := parseCalendar("/h/e.ics", data, win)
+		events, err := parseCalendar("/h/e.ics", data, win)
 		if err != nil && len(events) != 0 {
 			t.Errorf("an error with %d events", len(events))
 		}

@@ -45,12 +45,11 @@ const busyTitle = "Busy"
 
 // parseCalendar reads the events of one calendar object into occurrences inside the window. The
 // result lives in memory only. href is the ID of the resource: it is the SeriesID of every
-// event, and the ID of an event that does not recur. recurring reports whether the resource
-// holds a series, so the caller knows to drop the stale occurrences of it.
-func parseCalendar(href, data string, w connector.Window) (events []connector.Event, recurring bool, err error) {
+// event, and the ID of an event that does not recur.
+func parseCalendar(href, data string, w connector.Window) ([]connector.Event, error) {
 	cal, err := ical.NewDecoder(strings.NewReader(data)).Decode()
 	if err != nil {
-		return nil, false, errors.New("icloud: not an iCalendar object")
+		return nil, errors.New("icloud: not an iCalendar object")
 	}
 	zones := newZones(cal)
 
@@ -58,6 +57,7 @@ func parseCalendar(href, data string, w connector.Window) (events []connector.Ev
 		master    *ical.Component
 		overrides []*ical.Component
 	}
+	var events []connector.Event
 	var order []string
 	groups := map[string]*group{}
 	for _, c := range cal.Children {
@@ -80,12 +80,6 @@ func parseCalendar(href, data string, w connector.Window) (events []connector.Ev
 
 	for _, uid := range order {
 		g := groups[uid]
-		if g.master != nil && (g.master.Props.Get(ical.PropRecurrenceRule) != nil || g.master.Props.Get(ical.PropRecurrenceDates) != nil) {
-			recurring = true
-		}
-		if len(g.overrides) > 0 {
-			recurring = true
-		}
 		evs, err := expand(href, g.master, g.overrides, zones, w)
 		if err != nil {
 			// One event that cannot be read does not stop the others.
@@ -93,7 +87,7 @@ func parseCalendar(href, data string, w connector.Window) (events []connector.Ev
 		}
 		events = append(events, evs...)
 	}
-	return events, recurring, nil
+	return events, nil
 }
 
 func expand(href string, master *ical.Component, overrides []*ical.Component, zones *zones, w connector.Window) ([]connector.Event, error) {

@@ -247,8 +247,8 @@ func TestChangesSyncCollection(t *testing.T) {
 	for _, r := range ch.Removed {
 		removed[r] = true
 	}
-	if !removed[calPath+"old.ics"] || !removed[calPath+"series.ics"] || removed[calPath+"new.ics"] {
-		t.Errorf("removed = %v: want the deleted resource and the changed series", ch.Removed)
+	if len(removed) != 3 || !removed[calPath+"old.ics"] || !removed[calPath+"series.ics"] || !removed[calPath+"new.ics"] {
+		t.Errorf("removed = %v: want the deleted resource and every changed resource", ch.Removed)
 	}
 	if f.reports("calendar-query") != 0 || f.reports("calendar-multiget") != 1 {
 		t.Error("an incremental pass reads the changed resources with one multiget and no query")
@@ -259,6 +259,32 @@ func TestChangesSyncCollection(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(ch.Next.Token), &tok); err != nil || tok.CTag != "ctag-2" || tok.SyncToken != "tok-2" {
 		t.Errorf("next token = %+v, %v", tok, err)
+	}
+}
+
+// A series that is edited into a single event, and an object that no longer reads, must not leave
+// their old occurrences with the caller: the path of each is in Removed.
+func TestChangesSeriesBecomesSingleEvent(t *testing.T) {
+	f, c := newHome(t)
+	c.ctag = "ctag-2"
+	c.events["was-series.ics"] = fakeEvent{etag: `"2"`, data: eventICS("uid-s", "Single now")}
+	c.events["broken.ics"] = fakeEvent{etag: `"3"`, data: "this is not iCalendar"}
+	c.sync = func(string) *fakeSync {
+		return &fakeSync{token: "tok-2", changed: []string{"was-series.ics", "broken.ics"}}
+	}
+	ch, err := f.provider().Changes(t.Context(), testCred(), calPath, syncCursor(t, "ctag-1", "tok-1", testNow), testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.Events) != 1 || ch.Events[0].ID != calPath+"was-series.ics" {
+		t.Errorf("events = %+v, want the one single event", ch.Events)
+	}
+	removed := map[string]bool{}
+	for _, r := range ch.Removed {
+		removed[r] = true
+	}
+	if len(removed) != 2 || !removed[calPath+"was-series.ics"] || !removed[calPath+"broken.ics"] {
+		t.Errorf("removed = %v: want both changed paths, so the old occurrences are dropped", ch.Removed)
 	}
 }
 

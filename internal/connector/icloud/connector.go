@@ -14,9 +14,9 @@
 // The ID of a calendar is its path on the CalDAV host. The home set can live on a partition
 // host (pNN-caldav.icloud.com), so every call finds the home again and never keeps a host.
 // The ID of an event is the path of its resource, and an occurrence of a series adds
-// "#" and its start. SeriesID is the path of the resource. Changes lists in Removed the path of
-// every resource that is gone, and the path of every changed resource that holds a series: the
-// caller drops what it knows of these paths first and then adds Events.
+// "#" and its start. SeriesID is the path of the resource. In an incremental pass, Removed lists
+// the path of every resource that is gone and of every resource that changed: the caller drops
+// what it knows of these paths first and then adds Events. A full pass has no Removed.
 package icloud
 
 import (
@@ -274,18 +274,16 @@ func (p *Provider) Changes(ctx context.Context, cred connector.Credential, calen
 		case err != nil:
 			return connector.Changes{}, err
 		default:
+			// Every changed resource is dropped by the caller and then added again from Events: an
+			// edit can remove occurrences, turn a series into one event, or leave an object that
+			// no longer reads.
 			removed = append(removed, res.deleted...)
+			removed = append(removed, res.changed...)
 			next.SyncToken = res.token
 			if len(res.changed) > 0 {
 				resources, err = p.multiget(ctx, cred, cal, res.changed)
 				if err != nil {
 					return connector.Changes{}, err
-				}
-			}
-			// A changed resource may be gone from the answer of the multiget: treat it as deleted.
-			for _, h := range res.changed {
-				if !slices.ContainsFunc(resources, func(r resource) bool { return r.href == h }) {
-					removed = append(removed, h)
 				}
 			}
 		}
@@ -301,15 +299,12 @@ func (p *Provider) Changes(ctx context.Context, cred connector.Credential, calen
 
 	var events []connector.Event
 	for _, r := range resources {
-		evs, recurring, err := parseCalendar(r.href, r.data, window)
+		evs, err := parseCalendar(r.href, r.data, window)
 		if err != nil {
 			// One object that cannot be read does not stop the others.
 			continue
 		}
 		events = append(events, evs...)
-		if !full && (recurring || len(evs) == 0) {
-			removed = append(removed, r.href)
-		}
 	}
 	token, err := json.Marshal(next)
 	if err != nil {
