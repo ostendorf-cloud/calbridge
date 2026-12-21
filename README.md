@@ -34,6 +34,7 @@ Base only, with the two public sites. This version holds:
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
 - the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
+- the sign-in with a passkey (WebAuthn): a signed-in person adds passkeys, and a passkey signs in without a provider. It never registers an account. The relying party ID is the host of `CALBRIDGE_APP_URL`, and the origins are `CALBRIDGE_ALLOWED_ORIGINS`.
 
 - the Google calendar connector, which reads with the read-only scope: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
 - the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
