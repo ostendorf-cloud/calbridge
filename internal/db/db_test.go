@@ -60,13 +60,13 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	want := []string{
-		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connections", "copies", "identities", "invitations",
+		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connections", "copies", "identities", "invitations",
 		"organization_members", "organizations", "push_channels", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=10") {
+	if !strings.Contains(logs.String(), "applied=11") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -109,8 +109,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 15 {
-		t.Errorf("tables after up again = %v, want 15", got)
+	if got := tables(t, url); len(got) != 16 {
+		t.Errorf("tables after up again = %v, want 16", got)
 	}
 }
 

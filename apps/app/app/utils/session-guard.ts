@@ -8,7 +8,14 @@ export type Account = Schemas['Me']
 export const publicPaths = ['/sign-in', '/invite', '/shares/accept'] as const
 
 /** The pages that exist without a locale. The app takes them to the same page under a locale. */
-export const unprefixedPaths = ['/', '/sign-in', '/invite', '/shares/accept', '/settings/identities'] as const
+export const unprefixedPaths = [
+  '/',
+  '/sign-in',
+  '/invite',
+  '/shares/accept',
+  '/settings/identities',
+  '/calendars',
+] as const
 
 export interface GuardDeps {
   /** The active locale code, for example `en-US`. */

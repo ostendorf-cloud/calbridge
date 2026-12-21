@@ -53,6 +53,9 @@ type Options struct {
 	AppURL string
 	// Grants answers the routes of the connected calendar accounts. Without it they answer 404.
 	Grants *Grants
+	// Connect answers the routes that connect a calendar account at a provider. Without it they
+	// answer 404.
+	Connect *Connect
 	// AuthRateLimit is how many requests a client address may make to a route of the
 	// sign-in in one minute. The default is DefaultAuthRateLimit.
 	AuthRateLimit int
@@ -113,11 +116,12 @@ func New(opts Options) (http.Handler, error) {
 
 	if opts.API == nil {
 		opts.API = &API{
-			Server: &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
-			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
-			Grants: opts.Grants,
-			Shares: &Shares{Service: opts.Shares, SignIn: opts.SignIn},
-			Push:   &Push{Receiver: opts.Push},
+			Server:  &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
+			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
+			Grants:  opts.Grants,
+			Connect: opts.Connect,
+			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
+			Push:    &Push{Receiver: opts.Push},
 		}
 	}
 	var sessions Authenticator
@@ -181,7 +185,9 @@ func New(opts Options) (http.Handler, error) {
 		sessionMiddleware(sessions, publicPatterns(spec), pattern),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
-			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept"),
+			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept",
+			"/v1/connect/google/start", "/v1/connect/google/callback",
+			"/v1/connect/microsoft/start", "/v1/connect/microsoft/callback"),
 		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, pushPaths...),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
 		pushBodyMiddleware(pushPaths...),
@@ -194,6 +200,7 @@ type API struct {
 	*Server
 	*Auth
 	*Grants
+	*Connect
 	*Shares
 	*Push
 }

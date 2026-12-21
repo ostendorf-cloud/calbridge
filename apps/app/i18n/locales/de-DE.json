@@ -76,6 +76,45 @@
     "received": "Mit dir geteilt",
     "receivedEmpty": "Niemand hat Kalender mit dir geteilt."
   },
+  "grants": {
+    "title": "Verbundene Kalender",
+    "emptyTitle": "Kein Kalenderkonto verbunden",
+    "emptyText": "Verbinde ein Konto deines Kalenderanbieters. Danach wählst du, welche Kalender calbridge liest.",
+    "noProviders": "Auf diesem Server ist kein Kalenderanbieter eingerichtet. Das richtet der Betreiber in den Servereinstellungen ein.",
+    "connect": "{provider} verbinden",
+    "connectAgain": "Erneut verbinden",
+    "connected": "Das {provider}-Konto ist verbunden.",
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft 365",
+      "icloud": "iCloud"
+    },
+    "status": {
+      "ok": "Verbunden",
+      "needs_attention": "Braucht Aufmerksamkeit"
+    },
+    "reason": {
+      "reauthorize": "{provider} akzeptiert den Zugriff nicht mehr. Verbinde das Konto erneut.",
+      "credential_unreadable": "Der Server kann den gespeicherten Zugriff nicht lesen. Verbinde das Konto erneut.",
+      "unknown": "Etwas hindert calbridge daran, dieses Konto zu lesen. Verbinde das Konto erneut."
+    },
+    "connectError": {
+      "connect_failed": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal.",
+      "provider_unavailable": "Der Anbieter hat die Kalender des Kontos nicht geliefert. Versuche es später noch einmal.",
+      "unknown": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal."
+    },
+    "calendarsOf": "Kalender von {email}",
+    "noCalendars": "Für dieses Konto wurden keine Kalender gefunden.",
+    "track": "{name} lesen",
+    "readOnly": "Nur lesen",
+    "readFailed": "Das letzte Lesen ist fehlgeschlagen.",
+    "remove": "Entfernen",
+    "removeLabel": "{email} entfernen",
+    "removeTitle": "{email} entfernen?",
+    "removeText": "calbridge liest die Kalender nicht mehr und vergisst den Zugriff. Bei {provider} ändert sich nichts. Um den Zugriff dort zu widerrufen, nutze die Kontoeinstellungen von {provider}.",
+    "removeConfirm": "Konto entfernen",
+    "removed": "Das Konto ist entfernt."
+  },
   "shares": {
     "unnamed": "Wartet auf eine Antwort",
     "levelLabel": "Stufe: {level}",
@@ -155,6 +194,8 @@
       "icloud_credential_rejected": "iCloud hat die Apple-ID oder das app-spezifische Passwort nicht akzeptiert.",
       "icloud_account_mismatch": "Diese Apple-ID gehört nicht zum verbundenen Konto.",
       "provider_unavailable": "Der Kalenderanbieter hat nicht geantwortet. Versuche es später erneut.",
+      "grant_in_use": "Eine Verbindung nutzt einen Kalender dieses Kontos. Beende zuerst die Verbindung.",
+      "calendar_in_use": "Eine Verbindung nutzt diesen Kalender. Beende zuerst die Verbindung.",
       "share_token_invalid": "Dieser Freigabelink funktioniert nicht. Er ist vielleicht benutzt, beendet oder abgelaufen.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "internal": "Der Server ist ausgefallen. Versuche es später erneut.",

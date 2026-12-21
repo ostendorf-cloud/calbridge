@@ -16,10 +16,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/config"
@@ -45,6 +47,9 @@ const (
 // its key is gone or the row was changed. The other reasons are the codes of the connector.
 const ReasonCredentialUnreadable = "credential_unreadable" //nolint:gosec // A status code, not a credential.
 
+// foreignKeyViolation is the SQLSTATE of a foreign key that stops a delete.
+const foreignKeyViolation = "23503"
+
 // The errors of the store.
 var (
 	// ErrNotFound is the answer for a grant that does not exist for the organization.
@@ -57,6 +62,8 @@ var (
 	ErrInterval = errors.New("calendar: the interval is out of range")
 	// ErrGrantNeedsAttention means the person has to connect the grant again.
 	ErrGrantNeedsAttention = errors.New("calendar: the grant needs attention")
+	// ErrInUse means a connection uses the calendar, or a calendar of the grant.
+	ErrInUse = errors.New("calendar: a connection uses it")
 )
 
 // Store is the database side of the connected accounts.
@@ -65,6 +72,8 @@ type Store struct {
 	Keys *secretbox.Keyring
 	// Now is the clock. The default is time.Now.
 	Now func() time.Time
+	// Random is the source of the tokens of a connect. The default is the system source.
+	Random io.Reader
 }
 
 func (s *Store) now() time.Time {
@@ -796,4 +805,70 @@ func (s *Store) views(ctx context.Context, org uuid.UUID, only *uuid.UUID) ([]Gr
 		return nil, fmt.Errorf("read the grants: %w", err)
 	}
 	return out, nil
+}
+
+// SetTracked sets whether the poller reads a calendar of a grant. ErrNotFound when the
+// organization has no such calendar in the grant, and ErrInUse when a connection uses the
+// calendar and it would no longer be read.
+func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, tracked bool) error {
+	var n int64
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		if !tracked {
+			inUse, err := q.CalendarInUse(ctx, sqlcgen.CalendarInUseParams{OrganizationID: org, GrantID: grant, CalendarID: calendar})
+			if err != nil {
+				return err
+			}
+			if inUse {
+				return ErrInUse
+			}
+		}
+		var err error
+		n, err = q.SetCalendarTracked(ctx, sqlcgen.SetCalendarTrackedParams{
+			ID: calendar, GrantID: grant, OrganizationID: org, Tracked: tracked,
+		})
+		return err
+	})
+	if errors.Is(err, ErrInUse) {
+		return ErrInUse
+	}
+	if err != nil {
+		return fmt.Errorf("set tracked: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteGrant removes a grant with its calendars and sync state. ErrNotFound when the
+// organization has no such grant, and ErrInUse when a connection uses one of its calendars. The
+// token is not revoked at the provider.
+func (s *Store) DeleteGrant(ctx context.Context, org, grant uuid.UUID) error {
+	var n int64
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		inUse, err := q.CalendarsOfGrantInUse(ctx, sqlcgen.CalendarsOfGrantInUseParams{OrganizationID: org, GrantID: grant})
+		if err != nil {
+			return err
+		}
+		if inUse {
+			return ErrInUse
+		}
+		n, err = q.DeleteGrant(ctx, sqlcgen.DeleteGrantParams{ID: grant, OrganizationID: org})
+		return err
+	})
+	if errors.Is(err, ErrInUse) {
+		return ErrInUse
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+		// A connection was made between the check and the delete.
+		return ErrInUse
+	}
+	if err != nil {
+		return fmt.Errorf("delete grant: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

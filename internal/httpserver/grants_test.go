@@ -59,13 +59,14 @@ func (f *fakeICloud) Connect(_ context.Context, appleID string, password config.
 type grantEnv struct {
 	*authEnv
 	icloud *fakeICloud
+	ms     *fakeConnect
 	store  *calendar.Store
 }
 
 func newGrantEnv(t *testing.T) *grantEnv {
 	t.Helper()
 	f := &fakeICloud{}
-	g := &grantEnv{icloud: f}
+	g := &grantEnv{icloud: f, ms: &fakeConnect{}}
 	keys, err := secretbox.New("a", map[string][]byte{"a": bytes.Repeat([]byte{7}, secretbox.KeySize)})
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +74,10 @@ func newGrantEnv(t *testing.T) *grantEnv {
 	g.authEnv = newAuthEnv(t, func(o *httpserver.Options) {
 		g.store = &calendar.Store{Pool: o.SignIn.Pool, Keys: keys}
 		o.Grants = &httpserver.Grants{Store: g.store, ICloud: f, Organizations: o.SignIn}
+		o.Connect = &httpserver.Connect{
+			Store: g.store, Organizations: o.SignIn, Sessions: o.SignIn, AppURL: appURL,
+			Providers: map[string]httpserver.ConnectProvider{"microsoft": g.ms},
+		}
 	})
 	return g
 }
@@ -243,17 +248,17 @@ func TestCreateICloudGrantErrors(t *testing.T) {
 		code   gen.ErrorCode
 		field  string
 	}{
-		{"password iCloud refuses", map[string]any{"apple_id": "anna@icloud.example", "app_password": "wrong"}, 422, gen.IcloudCredentialRejected, ""},
-		{"iCloud down", map[string]any{"apple_id": "anna@icloud.example", "app_password": downPassword}, 502, gen.ProviderUnavailable, ""},
-		{"no password", map[string]any{"apple_id": "anna@icloud.example"}, 400, gen.ValidationFailed, "app_password"},
-		{"empty password", map[string]any{"apple_id": "anna@icloud.example", "app_password": ""}, 400, gen.ValidationFailed, "app_password"},
-		{"password too long", map[string]any{"apple_id": "anna@icloud.example", "app_password": strings.Repeat("x", 129)}, 400, gen.ValidationFailed, "app_password"},
-		{"no Apple ID", map[string]any{"app_password": goodPassword}, 400, gen.ValidationFailed, "apple_id"},
-		{"Apple ID that is no address", map[string]any{"apple_id": "anna", "app_password": goodPassword}, 400, gen.ValidationFailed, "apple_id"},
-		{"interval too short", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "poll_interval_seconds": 299}, 400, gen.ValidationFailed, "poll_interval_seconds"},
-		{"interval too long", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "poll_interval_seconds": 86401}, 400, gen.ValidationFailed, "poll_interval_seconds"},
-		{"a field the contract does not name", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "extra": 1}, 400, gen.ValidationFailed, ""},
-		{"not JSON", "{", 400, gen.ValidationFailed, ""},
+		{"password iCloud refuses", map[string]any{"apple_id": "anna@icloud.example", "app_password": "wrong"}, 422, gen.ErrorCodeIcloudCredentialRejected, ""},
+		{"iCloud down", map[string]any{"apple_id": "anna@icloud.example", "app_password": downPassword}, 502, gen.ErrorCodeProviderUnavailable, ""},
+		{"no password", map[string]any{"apple_id": "anna@icloud.example"}, 400, gen.ErrorCodeValidationFailed, "app_password"},
+		{"empty password", map[string]any{"apple_id": "anna@icloud.example", "app_password": ""}, 400, gen.ErrorCodeValidationFailed, "app_password"},
+		{"password too long", map[string]any{"apple_id": "anna@icloud.example", "app_password": strings.Repeat("x", 129)}, 400, gen.ErrorCodeValidationFailed, "app_password"},
+		{"no Apple ID", map[string]any{"app_password": goodPassword}, 400, gen.ErrorCodeValidationFailed, "apple_id"},
+		{"Apple ID that is no address", map[string]any{"apple_id": "anna", "app_password": goodPassword}, 400, gen.ErrorCodeValidationFailed, "apple_id"},
+		{"interval too short", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "poll_interval_seconds": 299}, 400, gen.ErrorCodeValidationFailed, "poll_interval_seconds"},
+		{"interval too long", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "poll_interval_seconds": 86401}, 400, gen.ErrorCodeValidationFailed, "poll_interval_seconds"},
+		{"a field the contract does not name", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "extra": 1}, 400, gen.ErrorCodeValidationFailed, ""},
+		{"not JSON", "{", 400, gen.ErrorCodeValidationFailed, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -317,21 +322,21 @@ func TestReplaceICloudCredential(t *testing.T) {
 
 	t.Run("a wrong password", func(t *testing.T) {
 		rec := g.do(http.MethodPut, target, body("wrong"), session)
-		if rec.Code != 422 || readProblem(t, rec).Code != gen.IcloudCredentialRejected {
+		if rec.Code != 422 || readProblem(t, rec).Code != gen.ErrorCodeIcloudCredentialRejected {
 			t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
 		}
 		stays("wrong password")
 	})
 	t.Run("iCloud down", func(t *testing.T) {
 		rec := g.do(http.MethodPut, target, body(downPassword), session)
-		if rec.Code != 502 || readProblem(t, rec).Code != gen.ProviderUnavailable {
+		if rec.Code != 502 || readProblem(t, rec).Code != gen.ErrorCodeProviderUnavailable {
 			t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
 		}
 		stays("iCloud down")
 	})
 	t.Run("another iCloud account", func(t *testing.T) {
 		rec := g.do(http.MethodPut, target, body(otherPassword), session)
-		if rec.Code != 409 || readProblem(t, rec).Code != gen.IcloudAccountMismatch {
+		if rec.Code != 409 || readProblem(t, rec).Code != gen.ErrorCodeIcloudAccountMismatch {
 			t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
 		}
 		stays("another account")
@@ -358,7 +363,7 @@ func TestReplaceICloudCredential(t *testing.T) {
 	})
 	t.Run("an unknown grant", func(t *testing.T) {
 		rec := g.do(http.MethodPut, "/v1/grants/icloud/"+uuid.NewString()+"/credential", body(goodPassword), session)
-		if rec.Code != 404 || readProblem(t, rec).Code != gen.NotFound {
+		if rec.Code != 404 || readProblem(t, rec).Code != gen.ErrorCodeNotFound {
 			t.Fatalf("answer = %d %s", rec.Code, rec.Body.String())
 		}
 	})
@@ -408,7 +413,7 @@ func TestUpdateGrantInterval(t *testing.T) {
 	}
 	for _, secs := range []int{299, 0, -5, 86401} {
 		rec := g.do(http.MethodPatch, target, map[string]any{"poll_interval_seconds": secs}, session)
-		if rec.Code != http.StatusBadRequest || readProblem(t, rec).Code != gen.ValidationFailed {
+		if rec.Code != http.StatusBadRequest || readProblem(t, rec).Code != gen.ErrorCodeValidationFailed {
 			t.Errorf("%d: answer = %d %s", secs, rec.Code, rec.Body.String())
 		}
 	}

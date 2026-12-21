@@ -51,6 +51,9 @@ describe('prefixedAddress', () => {
     expect(prefixedAddress('/settings/identities', '', 'de-DE', '?linked=microsoft')).toBe(
       '/de-DE/settings?linked=microsoft',
     )
+    expect(prefixedAddress('/calendars', '', 'de-DE', '?connected=microsoft')).toBe(
+      '/de-DE/calendars?connected=microsoft',
+    )
     expect(prefixedAddress('/sign-in', '', 'en-US', '?error=not_registered')).toBe(
       '/en-US/sign-in?error=not_registered',
     )
@@ -59,6 +62,7 @@ describe('prefixedAddress', () => {
   it('leaves every other path alone, old paths included', () => {
     expect(prefixedAddress('/invite/abc', '', 'en-US')).toBeNull()
     expect(prefixedAddress('/en-US/invite', '', 'en-US')).toBeNull()
-    expect(prefixedAddress('/calendars', '', 'en-US')).toBeNull()
+    expect(prefixedAddress('/calendars/old', '', 'en-US')).toBeNull()
+    expect(prefixedAddress('/settings', '', 'en-US')).toBeNull()
   })
 })

@@ -71,6 +71,17 @@ type CalendarSyncState struct {
 	EventsInWindow      int32
 }
 
+type ConnectAttempt struct {
+	ID           uuid.UUID
+	BrowserHash  []byte
+	StateHash    []byte
+	CodeVerifier string
+	Provider     string
+	AccountID    uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
 type Connection struct {
 	ID                 uuid.UUID
 	OrganizationID     uuid.UUID

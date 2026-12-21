@@ -310,6 +310,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connect/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the providers a calendar account can be connected at
+         * @description Returns the providers the server has a client for, so the app shows a button for
+         *     each. A provider the operator did not configure is not listed.
+         */
+        get: operations["listConnectProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connect a calendar account
+         * @description Starts the connect of a calendar account at the provider for the personal
+         *     organization of the session. It sets the cookie `__Host-calbridge_connect`
+         *     and redirects to the provider, which returns to the `callback` route. The
+         *     browser opens this route itself: it is a redirect, not a call of a script.
+         *
+         *     The route answers `404` when the server has no client for the provider.
+         */
+        get: operations["startConnect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the connect of a calendar account
+         * @description The provider sends the browser here. The route always answers with a redirect to
+         *     the app and never shows an error page of its own. It needs the connect cookie
+         *     and the session of the account that started the connect.
+         *
+         *     On success it stores the account with its calendars and the browser goes to
+         *     `<app>/calendars?connected=<provider>`. The first calendar of a new account is
+         *     tracked. An account that is connected already keeps its grant and gets the new
+         *     credential.
+         *
+         *     On a failure the browser goes to `<app>/calendars?connect_error=<code>` with a
+         *     code of `ConnectError`, and nothing is stored. The text of the provider never
+         *     reaches the app. In both cases the cookie `__Host-calbridge_connect` is cleared.
+         *
+         *     The route answers `404` when the server has no client for the provider.
+         */
+        get: operations["finishConnect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/grants": {
         parameters: {
             query?: never;
@@ -395,7 +474,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove a connected account
+         * @description Removes the grant with its calendars and its read state. The token is not revoked
+         *     at the provider: the person does that in the account settings of the provider.
+         *
+         *     The answer is `409 grant_in_use` while a connection uses a calendar of the grant.
+         */
+        delete: operations["deleteGrant"];
         options?: never;
         head?: never;
         /**
@@ -403,6 +489,29 @@ export interface paths {
          * @description Changes how often the poller reads the calendars of a grant.
          */
         patch: operations["updateGrant"];
+        trace?: never;
+    };
+    "/v1/grants/{grant_id}/calendars/{calendar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Choose whether a calendar is read
+         * @description Sets `tracked` of one calendar of a grant. Only a tracked calendar is read.
+         *
+         *     The answer is `409 calendar_in_use` when the request untracks a calendar a
+         *     connection uses.
+         */
+        patch: operations["updateGrantCalendar"];
         trace?: never;
     };
     "/v1/shares": {
@@ -676,6 +785,26 @@ export interface components {
             last_error_code: string | null;
         };
         /** @enum {string} */
+        ConnectProvider: "google" | "microsoft";
+        ConnectProviderList: {
+            items: components["schemas"]["ConnectProvider"][];
+        };
+        /**
+         * @description The code of a failed connect, in the query `connect_error` of `<app>/calendars`.
+         *
+         *     - `connect_failed`: the provider refused or the person canceled, the connect is
+         *       over or does not match this browser or this session, or the provider did not
+         *       give a credential.
+         *     - `provider_unavailable`: the provider did not list the calendars of the account.
+         *       Nothing is stored.
+         * @example connect_failed
+         * @enum {string}
+         */
+        ConnectError: "connect_failed" | "provider_unavailable";
+        GrantCalendarUpdate: {
+            tracked: boolean;
+        };
+        /** @enum {string} */
         IdentityProvider: "google" | "microsoft";
         Identity: {
             /** Format: uuid */
@@ -745,7 +874,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "share_token_invalid" | "share_limit_reached" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -1294,6 +1423,135 @@ export interface operations {
             };
         };
     };
+    listConnectProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectProviderList"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["ConnectProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the provider. */
+            302: {
+                headers: {
+                    /** @description The address of the provider. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_connect`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server has no client for this provider. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishConnect: {
+        parameters: {
+            query?: {
+                /** @description The authorization code of the provider. */
+                code?: string;
+                /** @description The `state` of the start. */
+                state?: string;
+                /** @description The error code the provider sends when the person refuses. */
+                error?: string;
+            };
+            header?: never;
+            path: {
+                provider: components["schemas"]["ConnectProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the app, with a result. */
+            302: {
+                headers: {
+                    /** @description `<app>/calendars?connected=<provider>` on success, `<app>/calendars?connect_error=<code>` on failure. */
+                    Location?: string;
+                    /** @description The cleared cookie `__Host-calbridge_connect`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The server has no client for this provider. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listGrants: {
         parameters: {
             query?: never;
@@ -1466,6 +1724,54 @@ export interface operations {
             };
         };
     };
+    deleteGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the grant. */
+                grant_id: components["parameters"]["GrantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The grant is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no grant with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A connection uses a calendar of the grant. The code is `grant_in_use`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     updateGrant: {
         parameters: {
             query?: never;
@@ -1512,6 +1818,72 @@ export interface operations {
             };
             /** @description There is no grant with this ID. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateGrantCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the grant. */
+                grant_id: components["parameters"]["GrantId"];
+                /** @description The ID of the calendar. */
+                calendar_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The new value. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantCalendarUpdate"];
+            };
+        };
+        responses: {
+            /** @description The grant with its calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Grant"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such calendar in a grant of the organization. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A connection uses the calendar. The code is `calendar_in_use`. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

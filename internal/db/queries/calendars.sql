@@ -143,3 +143,26 @@ LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = 
 WHERE c.organization_id = @organization_id
   AND (sqlc.narg('grant_id')::uuid IS NULL OR c.grant_id = sqlc.narg('grant_id')::uuid)
 ORDER BY c.created_at, c.id;
+
+-- name: SetCalendarTracked :execrows
+UPDATE calendars
+SET tracked = @tracked
+WHERE id = @id AND grant_id = @grant_id AND organization_id = @organization_id;
+
+-- name: DeleteGrant :execrows
+DELETE FROM calendar_grants WHERE id = @id AND organization_id = @organization_id;
+
+-- Whether a connection uses a calendar of the grant, as source or as target.
+-- name: CalendarsOfGrantInUse :one
+SELECT EXISTS (
+    SELECT 1 FROM connections x
+    JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
+    WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND x.organization_id = @organization_id
+)::boolean AS in_use;
+
+-- name: CalendarInUse :one
+SELECT EXISTS (
+    SELECT 1 FROM connections x
+    JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
+    WHERE x.organization_id = @organization_id AND c.id = @calendar_id AND c.grant_id = @grant_id
+)::boolean AS in_use;

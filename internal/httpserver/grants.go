@@ -5,6 +5,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,9 +26,11 @@ const connectTimeout = 45 * time.Second
 
 // The errors of the grant routes. Their titles are fixed text and never hold what iCloud said.
 var (
-	ErrICloudCredentialRejected = &Error{Code: gen.IcloudCredentialRejected, Title: "iCloud refused the Apple ID or the app-specific password"}
-	ErrICloudAccountMismatch    = &Error{Code: gen.IcloudAccountMismatch, Title: "The credential belongs to another iCloud account"}
-	ErrProviderUnavailable      = &Error{Code: gen.ProviderUnavailable, Title: "The provider did not answer"}
+	ErrICloudCredentialRejected = &Error{Code: gen.ErrorCodeIcloudCredentialRejected, Title: "iCloud refused the Apple ID or the app-specific password"}
+	ErrICloudAccountMismatch    = &Error{Code: gen.ErrorCodeIcloudAccountMismatch, Title: "The credential belongs to another iCloud account"}
+	ErrGrantInUse               = &Error{Code: gen.ErrorCodeGrantInUse, Title: "A connection uses a calendar of this account"}
+	ErrCalendarInUse            = &Error{Code: gen.ErrorCodeCalendarInUse, Title: "A connection uses this calendar"}
+	ErrProviderUnavailable      = &Error{Code: gen.ErrorCodeProviderUnavailable, Title: "The provider did not answer"}
 )
 
 // GrantStore is the part of calendar.Store the routes use.
@@ -38,6 +41,8 @@ type GrantStore interface {
 	ListGrants(ctx context.Context, org uuid.UUID) ([]calendar.GrantView, error)
 	GetGrantView(ctx context.Context, org, id uuid.UUID) (calendar.GrantView, error)
 	SyncCalendars(ctx context.Context, org, grant uuid.UUID, calendars []connector.Calendar) error
+	SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, tracked bool) error
+	DeleteGrant(ctx context.Context, org, grant uuid.UUID) error
 }
 
 // ICloudConnector checks an Apple ID and an app-specific password with a live discovery.
@@ -192,6 +197,48 @@ func (g *Grants) UpdateGrant(ctx context.Context, req gen.UpdateGrantRequestObje
 		return nil, ErrInternal.WithCause(err)
 	}
 	return gen.UpdateGrant200JSONResponse(grantOf(view)), nil
+}
+
+// UpdateGrantCalendar sets whether a calendar of a grant is read.
+func (g *Grants) UpdateGrantCalendar(ctx context.Context, req gen.UpdateGrantCalendarRequestObject) (gen.UpdateGrantCalendarResponseObject, error) {
+	_, org, err := g.org(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, problem.Invalid(problem.Field("body", gen.Required))
+	}
+	switch err := g.Store.SetTracked(ctx, org, req.GrantId, req.CalendarId, req.Body.Tracked); {
+	case errors.Is(err, calendar.ErrNotFound):
+		return nil, ErrNotFound
+	case errors.Is(err, calendar.ErrInUse):
+		return nil, ErrCalendarInUse
+	case err != nil:
+		return nil, ErrInternal.WithCause(err)
+	}
+	view, err := g.Store.GetGrantView(ctx, org, req.GrantId)
+	if err != nil {
+		return nil, ErrInternal.WithCause(err)
+	}
+	return gen.UpdateGrantCalendar200JSONResponse(grantOf(view)), nil
+}
+
+// DeleteGrant removes a connected account with its calendars.
+func (g *Grants) DeleteGrant(ctx context.Context, req gen.DeleteGrantRequestObject) (gen.DeleteGrantResponseObject, error) {
+	_, org, err := g.org(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch err := g.Store.DeleteGrant(ctx, org, req.GrantId); {
+	case errors.Is(err, calendar.ErrNotFound):
+		return nil, ErrNotFound
+	case errors.Is(err, calendar.ErrInUse):
+		return nil, ErrGrantInUse
+	case err != nil:
+		return nil, ErrInternal.WithCause(err)
+	}
+	loggerFrom(ctx).InfoContext(ctx, "grant removed", slog.String("result", "ok"), slog.String("grant_id", req.GrantId.String()))
+	return gen.DeleteGrant204Response{}, nil
 }
 
 // checkICloudBody validates the fields of the credential and returns them in the form the

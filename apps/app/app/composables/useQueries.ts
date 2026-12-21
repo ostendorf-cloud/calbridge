@@ -55,3 +55,21 @@ export function useIdentitiesQuery() {
     query: async ({ signal }) => body(await $api.GET('/v1/me/identities', { signal })),
   })
 }
+
+/** The connected calendar accounts of the person with their calendars. */
+export function useGrantsQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['grants'],
+    query: async ({ signal }) => body(await $api.GET('/v1/grants', { signal })).items,
+  })
+}
+
+/** The providers the server can connect a calendar account at. */
+export function useConnectProvidersQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['connect-providers'],
+    query: async ({ signal }) => body(await $api.GET('/v1/connect/providers', { signal })).items,
+  })
+}

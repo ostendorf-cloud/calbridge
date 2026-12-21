@@ -9,7 +9,7 @@ function body<T>(result: { data?: T }): T {
   return result.data
 }
 
-/** The changes of shares and of the account. Each one refreshes the lists it touches. */
+/** The changes of shares, of the connected calendar accounts and of the account. Each one refreshes the lists it touches. */
 export function useMutations() {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
@@ -44,6 +44,24 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: ['shares'] }),
   })
 
+  const setTracked = useMutation({
+    mutation: async (input: { grant: string; calendar: string; tracked: boolean }) =>
+      body(
+        await $api.PATCH('/v1/grants/{grant_id}/calendars/{calendar_id}', {
+          params: { path: { grant_id: input.grant, calendar_id: input.calendar } },
+          body: { tracked: input.tracked },
+        }),
+      ),
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
+  const removeGrant = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/grants/{grant_id}', { params: { path: { grant_id: id } } })
+    },
+    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+  })
+
   const updateAccount = useMutation({
     mutation: async (changes: Schemas['UpdateMeRequest']) =>
       body(await $api.PATCH('/v1/me', { body: changes })),
@@ -52,7 +70,7 @@ export function useMutations() {
     },
   })
 
-  return { offerShare, changeLevel, endShare, acceptShare, updateAccount }
+  return { offerShare, changeLevel, endShare, acceptShare, updateAccount, setTracked, removeGrant }
 }
 
 /**

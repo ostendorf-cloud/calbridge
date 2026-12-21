@@ -137,7 +137,7 @@ func TestSharesOverHTTP(t *testing.T) {
 			t.Fatalf("accept %d: %d %s", i, rec.Code, rec.Body)
 		}
 		p := decode[gen.Problem](t, rec)
-		if p.Code != gen.ShareTokenInvalid {
+		if p.Code != gen.ErrorCodeShareTokenInvalid {
 			t.Errorf("code = %q", p.Code)
 		}
 		if i == 0 {
@@ -194,7 +194,7 @@ func TestShareValidationAndLimit(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("over the limit: %d %s", rec.Code, rec.Body)
 	}
-	if p := decode[gen.Problem](t, rec); p.Code != gen.ShareLimitReached || p.Limit == nil || *p.Limit != gen.ShareLimitOpenOffers {
+	if p := decode[gen.Problem](t, rec); p.Code != gen.ErrorCodeShareLimitReached || p.Limit == nil || *p.Limit != gen.ShareLimitOpenOffers {
 		t.Errorf("problem = %+v", p)
 	}
 	if rec := e.send(http.MethodPost, "/v1/shares/accept", `{"token":"has space"}`, anna); rec.Code != http.StatusBadRequest {
