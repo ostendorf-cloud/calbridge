@@ -13,7 +13,7 @@ import (
 )
 
 const claimChannelGrant = `-- name: ClaimChannelGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at FROM claim_channel_grant($1::uuid[], $2::timestamptz)
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_channel_grant($1::uuid[], $2::timestamptz)
 `
 
 type ClaimChannelGrantParams struct {
@@ -41,6 +41,7 @@ func (q *Queries) ClaimChannelGrant(ctx context.Context, arg ClaimChannelGrantPa
 		&i.StatusReason,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PollIntervalSeconds,
 	)
 	return i, err
 }
