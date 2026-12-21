@@ -246,6 +246,13 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 		return res, err
 	}
 
+	// The copies that are to go are removed first. This needs the target only, so it also works
+	// while the source is gone, which is the usual reason for a sweep. A source event that is
+	// still there gets a new copy below.
+	if _, err := e.drain(ctx, conn); err != nil {
+		return res, targetFailure(err)
+	}
+
 	source, err := e.list(ctx, conn.Source, srcProv, now)
 	if err != nil {
 		return res, err
@@ -254,29 +261,11 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	// Both calendars were read: a copy that waited for this is fine again.
-	if _, err := e.Store.SetState(ctx, conn.OrganizationID, conn.ID, []State{StateNeedsAttention}, StateSynced, now); err != nil {
-		return res, fmt.Errorf("mark the copies synced: %w", err)
-	}
-	rows, err := e.Store.List(ctx, conn.OrganizationID, conn.ID)
+	live, err := e.Store.List(ctx, conn.OrganizationID, conn.ID)
 	if err != nil {
 		return res, err
 	}
 	target := byMarker(targetEvents)
-
-	// The copies that are to go are removed first, and a source event that is still there gets
-	// a new copy below.
-	var live []Copy
-	for _, row := range rows {
-		if row.State != StateRemoving {
-			live = append(live, row)
-			continue
-		}
-		if err := e.remove(ctx, conn, tgtProv, row, target); err != nil {
-			return res, targetFailure(err)
-		}
-		res.Deleted++
-	}
 
 	byKey := make(map[string]Copy, len(live))
 	for _, row := range live {
@@ -331,6 +320,11 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 			return res, targetFailure(err)
 		}
 		res.Deleted++
+	}
+	// Every read and write worked: a copy that waited for this is fine again. This comes last,
+	// so a target that refuses writes does not start the grace period again on every pass.
+	if _, err := e.Store.SetState(ctx, conn.OrganizationID, conn.ID, []State{StateNeedsAttention}, StateSynced, now); err != nil {
+		return res, fmt.Errorf("mark the copies synced: %w", err)
 	}
 	return res, nil
 }

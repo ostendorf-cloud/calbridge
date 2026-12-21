@@ -606,3 +606,65 @@ func TestLogsAndErrorsCarryNoContent(t *testing.T) {
 		t.Error("the engine logged nothing")
 	}
 }
+
+func TestSweepDeleteIsRetriedWhileTheSourceStaysGone(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	conn := h.connect("A", "B", syncengine.LevelBusy)
+	h.w.put("A", timed("e1", "One", 1))
+	h.pass(conn)
+
+	h.w.fail("list", "A", &connector.Error{Code: connector.CodeNotFound}, -1)
+	if _, err := h.e.Pass(context.Background(), conn); err == nil {
+		t.Fatal("Pass succeeded")
+	}
+	// The first sweep after the grace period fails to delete once.
+	h.w.fail("delete", "B", &connector.Error{Code: connector.CodeUnavailable}, 1)
+	h.advance(15 * 24 * time.Hour)
+	if err := h.e.Sweep(context.Background(), h.now); err == nil {
+		t.Fatal("Sweep succeeded although a delete failed")
+	}
+	if h.store.states(conn)[syncengine.StateRemoving] != 1 || len(h.w.copies("B")) != 1 {
+		t.Fatalf("states = %v, copies = %d", h.store.states(conn), len(h.w.copies("B")))
+	}
+
+	// The source stays gone. A later pass still finishes the delete.
+	h.advance(24 * time.Hour)
+	_, _ = h.e.Pass(context.Background(), conn)
+	_ = h.e.Sweep(context.Background(), h.now)
+	if len(h.w.events("B")) != 0 || len(h.store.rowsOf(conn)) != 0 {
+		t.Errorf("B = %d events, rows = %d: the copy stays for as long as the source is gone", len(h.w.events("B")), len(h.store.rowsOf(conn)))
+	}
+}
+
+func TestTargetThatRefusesWritesReachesTheGracePeriod(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	conn := h.connect("A", "B", syncengine.LevelTitle)
+	h.w.put("A", timed("e1", "One", 1))
+	h.pass(conn)
+
+	// The target can be read but not written: every update is forbidden.
+	h.w.fail("update", "B", &connector.Error{Code: connector.CodeForbidden}, -1)
+	for day := range 20 {
+		h.w.put("A", timed("e1", fmt.Sprintf("One, change %d", day), 1))
+		_, err := h.e.Pass(context.Background(), conn)
+		if got := syncengine.CodeOf(err); got != syncengine.CodeTargetNotOwned {
+			t.Fatalf("day %d: code = %q (%v)", day, got, err)
+		}
+		if day == 5 {
+			if err := h.e.Sweep(context.Background(), h.now); err != nil || len(h.w.copies("B")) != 1 {
+				t.Fatalf("day 5: the copy must stay: %v", err)
+			}
+		}
+		h.advance(24 * time.Hour)
+	}
+	if err := h.e.Sweep(context.Background(), h.now); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if len(h.w.events("B")) != 0 || len(h.store.rowsOf(conn)) != 0 {
+		t.Errorf("B = %d events, rows = %d: the grace period must run out", len(h.w.events("B")), len(h.store.rowsOf(conn)))
+	}
+}
