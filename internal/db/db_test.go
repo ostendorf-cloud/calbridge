@@ -66,7 +66,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=15") {
+	if !strings.Contains(logs.String(), "applied=16") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -375,7 +375,10 @@ func TestSignInConstraints(t *testing.T) {
 	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 1), make([]byte, 31), "google", now); err == nil {
 		t.Error("signin_attempts accepted a short state hash")
 	}
-	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 2), make([]byte, 32), "apple", now); err == nil {
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 4), make([]byte, 32), "apple", now); err != nil {
+		t.Errorf("signin_attempts refused an apple attempt: %v", err)
+	}
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 2), make([]byte, 32), "passkey", now); err == nil {
 		t.Error("signin_attempts accepted a provider that has no sign-in yet")
 	}
 	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 3), make([]byte, 32), "microsoft", now); err != nil {

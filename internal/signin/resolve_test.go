@@ -208,7 +208,7 @@ func TestResolveConcurrentRedemptionsMakeOneAccount(t *testing.T) {
 	}
 }
 
-var providers = []string{signin.ProviderGoogle, signin.ProviderMicrosoft}
+var providers = []string{signin.ProviderGoogle, signin.ProviderMicrosoft, signin.ProviderApple}
 
 func TestResolveForEveryProvider(t *testing.T) {
 	t.Parallel()
@@ -277,6 +277,8 @@ func TestResolveRefusesATakeover(t *testing.T) {
 	tests := []struct{ name, owner, attacker string }{
 		{"microsoft on google", signin.ProviderGoogle, signin.ProviderMicrosoft},
 		{"google on microsoft", signin.ProviderMicrosoft, signin.ProviderGoogle},
+		{"apple on google", signin.ProviderGoogle, signin.ProviderApple},
+		{"google on apple", signin.ProviderApple, signin.ProviderGoogle},
 	}
 	for _, tt := range tests {
 		for _, withInvitation := range []bool{false, true} {
@@ -328,5 +330,58 @@ func TestTheSameSubjectUnderTwoProvidersIsTwoIdentities(t *testing.T) {
 	again, _, err := e.svc.SignIn(t.Context(), signin.ProviderMicrosoft, claimsFor("same-sub", "bob@example.org"), "")
 	if err != nil || again != second {
 		t.Errorf("microsoft sign-in = %v, %v, want %v", again, err, second)
+	}
+}
+
+func TestResolveAppleRelayAddressIsNeverMatchedByEmail(t *testing.T) {
+	t.Parallel()
+
+	const relay = "x@privaterelay.appleid.com"
+	e := newEnv(t)
+	// An account owns the relay address, through an invitation made for exactly that address.
+	if _, err := e.resolve(t, claimsFor("g-1", relay), e.invite(t, relay)); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new Apple subject with that relay address and no invitation: not registered, and not
+	// "e-mail in use", which would tell who holds the address.
+	apple := signin.Claims{Subject: "apple-1", Email: relay, Relay: true}
+	err := e.resolveRolledBack(t, apple, "")
+	if !errors.Is(err, signin.ErrNotRegistered) {
+		t.Errorf("relay without invitation: error = %v, want ErrNotRegistered", err)
+	}
+	// The same address as a real address still is in use.
+	plain := signin.Claims{Subject: "apple-2", Email: relay}
+	if err := e.resolveRolledBack(t, plain, ""); !errors.Is(err, signin.ErrEmailInUse) {
+		t.Errorf("non-relay with the same address: error = %v, want ErrEmailInUse", err)
+	}
+	// An invitation for another address does not fit the relay address.
+	err = e.resolveRolledBack(t, apple, e.invite(t, "anna@example.org"))
+	if !errors.Is(err, invitation.ErrEmailMismatch) {
+		t.Errorf("relay with an invitation for another address: error = %v, want ErrEmailMismatch", err)
+	}
+}
+
+func TestResolveAppleKnownSubjectSignsIn(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	claims := signin.Claims{Subject: "apple-1", Email: "anna@example.org"}
+	first, err := e.resolveWith(t, signin.ProviderApple, claims, e.invite(t, "anna@example.org"))
+	if err != nil {
+		t.Fatalf("register with Apple: %v", err)
+	}
+	// Later Apple sends a relay address for the same subject: the subject is the key.
+	claims.Email, claims.Relay = "abc@privaterelay.appleid.com", true
+	second, err := e.resolveWith(t, signin.ProviderApple, claims, "")
+	if err != nil {
+		t.Fatalf("sign in with Apple: %v", err)
+	}
+	if second != first {
+		t.Errorf("account = %s, want %s", second, first)
+	}
+	var provider string
+	if err := e.owner.QueryRow(t.Context(), "SELECT provider FROM identities").Scan(&provider); err != nil || provider != "apple" {
+		t.Errorf("identity provider = %q, %v, want apple", provider, err)
 	}
 }
