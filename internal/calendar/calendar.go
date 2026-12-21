@@ -420,17 +420,51 @@ func slackSeconds(d time.Duration) int32 {
 // returns nil and rolls back otherwise. It returns the ID of the grant, and false when no grant
 // is due.
 func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx context.Context, w *Work) error) (uuid.UUID, bool, error) {
+	return s.claim(ctx, opts.Skip, fn, func(ctx context.Context, q *sqlcgen.Queries, skip []uuid.UUID) (sqlcgen.CalendarGrant, error) {
+		return q.ClaimDueGrant(ctx, sqlcgen.ClaimDueGrantParams{
+			Providers: opts.Providers, Skip: skip, DueBefore: opts.DueBefore, Now: opts.Now, SlackSeconds: slackSeconds(opts.Slack),
+		})
+	}, func(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.CalendarGrant) (bool, error) {
+		// Another replica may have read the grant between the claim and the lock.
+		return q.GrantIsDue(ctx, sqlcgen.GrantIsDueParams{
+			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore, Now: opts.Now, SlackSeconds: slackSeconds(opts.Slack),
+		})
+	})
+}
+
+// ChannelOptions say which grant has push channel work.
+type ChannelOptions struct {
+	// Skip are grants this round has handled already.
+	Skip []uuid.UUID
+	// Now is the time a channel is due for renewal by.
+	Now time.Time
+}
+
+// ClaimForChannels is Claim for the grants of Google that have push channel work: a calendar
+// without a channel, a channel to renew or a channel to stop. It takes the lock of the poller, so
+// the keeper of the channels and the poller never hold one grant at once. fn decides what to do
+// from the state it reads under the lock.
+func (s *Store) ClaimForChannels(ctx context.Context, opts ChannelOptions, fn func(ctx context.Context, w *Work) error) (uuid.UUID, bool, error) {
+	return s.claim(ctx, opts.Skip, fn, func(ctx context.Context, q *sqlcgen.Queries, skip []uuid.UUID) (sqlcgen.CalendarGrant, error) {
+		return q.ClaimChannelGrant(ctx, sqlcgen.ClaimChannelGrantParams{Skip: skip, Now: opts.Now})
+	}, nil)
+}
+
+// claim locks the grant that next returns and calls fn with it in one transaction. stillDue, when
+// set, is asked once the organization is set: a grant that is not due any more is skipped.
+func (s *Store) claim(ctx context.Context, skipped []uuid.UUID, fn func(ctx context.Context, w *Work) error,
+	next func(ctx context.Context, q *sqlcgen.Queries, skip []uuid.UUID) (sqlcgen.CalendarGrant, error),
+	stillDue func(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.CalendarGrant) (bool, error),
+) (uuid.UUID, bool, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, false, fmt.Errorf("begin transaction: %w", err)
 	}
 	rollback := func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
 	q := sqlcgen.New(tx)
-	skip := append([]uuid.UUID{}, opts.Skip...)
+	skip := append([]uuid.UUID{}, skipped...)
 	for {
-		row, err := q.ClaimDueGrant(ctx, sqlcgen.ClaimDueGrantParams{
-			Providers: opts.Providers, Skip: skip, DueBefore: opts.DueBefore, Now: opts.Now, SlackSeconds: slackSeconds(opts.Slack),
-		})
+		row, err := next(ctx, q, skip)
 		if errors.Is(err, pgx.ErrNoRows) {
 			rollback()
 			return uuid.Nil, false, nil
@@ -444,18 +478,16 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 			rollback()
 			return row.ID, false, err
 		}
-		// Another replica may have read the grant between the claim and the lock.
-		due, err := q.GrantIsDue(ctx, sqlcgen.GrantIsDueParams{
-			ID: row.ID, OrganizationID: row.OrganizationID, DueBefore: opts.DueBefore, Now: opts.Now,
-			SlackSeconds: slackSeconds(opts.Slack),
-		})
-		if err != nil {
-			rollback()
-			return row.ID, false, fmt.Errorf("check the grant: %w", err)
-		}
-		if !due {
-			skip = append(skip, row.ID)
-			continue
+		if stillDue != nil {
+			due, err := stillDue(ctx, q, row)
+			if err != nil {
+				rollback()
+				return row.ID, false, fmt.Errorf("check the grant: %w", err)
+			}
+			if !due {
+				skip = append(skip, row.ID)
+				continue
+			}
 		}
 		if err := fn(ctx, &Work{store: s, q: q, row: row}); err != nil {
 			rollback()

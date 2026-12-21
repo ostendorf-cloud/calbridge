@@ -355,7 +355,7 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 			}
 		}},
 		{"without a setting no table shows a row", nil, func(t *testing.T, tx pgx.Tx) {
-			for _, table := range []string{"organization_members", "shares", "audit_events", "connections"} {
+			for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "push_channels"} {
 				if n := countRows(t, tx, `SELECT count(*) FROM `+table); n != 0 { //nolint:gosec // The names are the constants above.
 					t.Errorf("%s shows %d rows without a setting", table, n)
 				}
@@ -412,7 +412,7 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		for _, table := range []string{"organization_members", "shares", "audit_events", "connections"} {
+		for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "push_channels"} {
 			var n int
 			if err := api.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 { //nolint:gosec // The names are the constants above.
 				t.Errorf("%s shows %d rows after a committed transaction, %v", table, n, err)

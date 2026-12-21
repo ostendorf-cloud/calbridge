@@ -157,6 +157,12 @@ func (l *limiter) allow(client string) bool {
 // rateLimitMiddleware limits the requests to the given paths for each client address. The
 // address is the one of the connection.
 func rateLimitMiddleware(l *limiter, paths ...string) Middleware {
+	return rateLimitMiddlewareFunc(l, nil, paths...)
+}
+
+// rateLimitMiddlewareFunc is rateLimitMiddleware that calls onLimited, when it is set, for every
+// request it refuses.
+func rateLimitMiddlewareFunc(l *limiter, onLimited func(), paths ...string) Middleware {
 	limited := map[string]bool{}
 	for _, p := range paths {
 		limited[p] = true
@@ -169,6 +175,9 @@ func rateLimitMiddleware(l *limiter, paths ...string) Middleware {
 					host = r.RemoteAddr
 				}
 				if !l.allow(host) {
+					if onLimited != nil {
+						onLimited()
+					}
 					e := *ErrRateLimited
 					e.Header = http.Header{"Retry-After": {"60"}}
 					WriteProblem(w, r, &e)

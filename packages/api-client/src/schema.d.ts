@@ -193,6 +193,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/push/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a push notification of Google Calendar
+         * @description The webhook that Google calls when a watched calendar changes. A notification
+         *     has no body: the headers name the channel and the state. It needs no session
+         *     and no `Origin`. The channel token is the secret.
+         *
+         *     The route answers `204` with an empty body for every notification: a valid one,
+         *     an unknown or forged one, an expired one and one that could not be checked. The
+         *     answer tells a caller nothing. A valid notification starts a sync pass of the
+         *     connections that copy from the calendar. Polling stays the floor and finds
+         *     every change anyway.
+         *
+         *     The body is at most 4 KiB. The route answers `429` above 600 requests a minute
+         *     from one address, and `404` when push notifications are off
+         *     (`CALBRIDGE_GOOGLE_PUSH`).
+         */
+        post: operations["receiveGooglePush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1001,6 +1033,60 @@ export interface operations {
             };
             /** @description The sign-in with this provider is off. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    receiveGooglePush: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ID of the channel. */
+                "X-Goog-Channel-ID"?: string;
+                /** @description The token of the channel, which calbridge chose when it opened the channel. */
+                "X-Goog-Channel-Token"?: string;
+                /** @description The opaque ID of the watched resource. */
+                "X-Goog-Resource-ID"?: string;
+                /** @description `sync` for the first message of a channel, `exists` or `not_exists` for a change. */
+                "X-Goog-Resource-State"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification is received. The answer is the same whatever the notification is. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Push notifications are off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is larger than 4 KiB. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

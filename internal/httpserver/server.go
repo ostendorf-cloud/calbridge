@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
@@ -55,6 +56,14 @@ type Options struct {
 	// AuthRateLimit is how many requests a client address may make to a route of the
 	// sign-in in one minute. The default is DefaultAuthRateLimit.
 	AuthRateLimit int
+	// Push handles the notifications of the webhook /v1/push/google. Nil means push notifications
+	// are off: the route answers 404, and it needs no Origin only when it is on.
+	Push PushReceiver
+	// PushRateLimit is how many requests a client address may make to the webhook in one minute.
+	// The default is DefaultPushRateLimit.
+	PushRateLimit int
+	// PushMetrics counts the requests the rate limit refuses. It is optional.
+	PushMetrics *metrics.Push
 	// Now is the clock of the rate limit. The default is the wall clock.
 	Now func() time.Time
 	// NewID makes a request ID. The default is a UUIDv7.
@@ -86,6 +95,9 @@ func New(opts Options) (http.Handler, error) {
 	if opts.AuthRateLimit == 0 {
 		opts.AuthRateLimit = DefaultAuthRateLimit
 	}
+	if opts.PushRateLimit == 0 {
+		opts.PushRateLimit = DefaultPushRateLimit
+	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -105,6 +117,7 @@ func New(opts Options) (http.Handler, error) {
 			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
 			Grants: opts.Grants,
 			Shares: &Shares{Service: opts.Shares, SignIn: opts.SignIn},
+			Push:   &Push{Receiver: opts.Push},
 		}
 	}
 	var sessions Authenticator
@@ -146,6 +159,16 @@ func New(opts Options) (http.Handler, error) {
 		return p
 	}
 	authLimit := newLimiter(opts.AuthRateLimit, time.Minute, opts.Now)
+	pushLimit := newLimiter(opts.PushRateLimit, time.Minute, opts.Now)
+	// Google sends no Origin, so the webhook is exempt from the check, and only while it is on:
+	// with push off the path is as unknown as any other.
+	// The same goes for its body limit and its rate limit: with push off a request is as unknown as
+	// on any other path.
+	var originExempt, pushPaths []string
+	if opts.Push != nil {
+		originExempt = append(originExempt, pushPath)
+		pushPaths = append(pushPaths, pushPath)
+	}
 
 	return chain(router,
 		requestIDMiddleware(opts.Logger, opts.NewID),
@@ -154,22 +177,25 @@ func New(opts Options) (http.Handler, error) {
 		securityHeadersMiddleware(),
 		hostMiddleware(opts.AllowedHosts),
 		corsMiddleware(opts.AllowedOrigins),
-		originMiddleware(opts.AllowedOrigins),
+		originMiddleware(opts.AllowedOrigins, originExempt...),
 		sessionMiddleware(sessions, publicPatterns(spec), pattern),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
 			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept"),
+		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, pushPaths...),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
+		pushBodyMiddleware(pushPaths...),
 	), nil
 }
 
 // API implements every operation of the contract: the probes, the sign-in, the account, the
-// grants and sharing.
+// grants, sharing and the webhook of the push notifications.
 type API struct {
 	*Server
 	*Auth
 	*Grants
 	*Shares
+	*Push
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)
