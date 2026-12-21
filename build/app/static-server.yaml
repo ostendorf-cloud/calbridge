@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Elastic-2.0
+mode: spa
+
+variables:
+  # The origin of the API, which the browser calls. The app loads it from /config.json.
+  api_url: {type: url, required: true}
+  # The imprint and the privacy policy, hosted by the operator.
+  imprint_url: {type: url, required: true}
+  privacy_url: {type: url, required: true}
+
+runtime_config:
+  path: /config.json
+  variables: [api_url, imprint_url, privacy_url]
+
+csp:
+  # The calls of the app. The browser leaves for the sign-in of Google by a navigation, which the policy does not limit.
+  connect: ["${api_url}"]
+
+# No search engine may index the app.
+robots:
+  noindex: true
+
+cache:
+  immutable: [_nuxt/]
+  revalidate: [_nuxt/builds/]

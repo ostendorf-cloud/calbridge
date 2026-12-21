@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Elastic-2.0
 #
 # The local environment. The credentials below are for local use only.
-# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, landing page 3200, docs 3100.
-# The web app is not part of this file yet. The address of the app below is where it will run.
+# Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, web app 3000, landing page 3200,
+# docs 3100, Google stub 8090. The Google stub stands in for Google sign-in. It is for local runs and
+# tests only.
 
 x-api-environment: &api-environment
   CALBRIDGE_DATABASE_URL: postgres://calbridge_api:calbridge_api@postgres:5432/calbridge?sslmode=disable
@@ -13,6 +14,16 @@ x-api-environment: &api-environment
   CALBRIDGE_APP_URL: http://localhost:${APP_PORT:-3000}
   CALBRIDGE_API_URL: http://localhost:${API_PORT:-8080}
   CALBRIDGE_LOG_LEVEL: info
+  # The browser tests sign in many times from one address, so the limit of the sign-in is higher here.
+  CALBRIDGE_AUTH_RATE_LIMIT: 200
+  # The Google stub stands in for Google. The browser reaches it as localhost, the API reaches it by
+  # its service name. There is no discovery, so every address is set.
+  CALBRIDGE_GOOGLE_CLIENT_ID: calbridge-local
+  CALBRIDGE_GOOGLE_CLIENT_SECRET: calbridge-local-secret
+  CALBRIDGE_GOOGLE_AUTH_URL: http://localhost:${GOOGLE_STUB_PORT:-8090}/authorize
+  CALBRIDGE_GOOGLE_TOKEN_URL: http://google-stub:8090/token
+  CALBRIDGE_GOOGLE_JWKS_URL: http://google-stub:8090/jwks
+  CALBRIDGE_GOOGLE_ISSUER: http://localhost:${GOOGLE_STUB_PORT:-8090}
   # A key for local use only, so the server starts with a connector. Never use it anywhere else.
   CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
   CALBRIDGE_ENCRYPTION_KEY_ID: development
@@ -38,6 +49,27 @@ services:
       - ./build/postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U calbridge -d calbridge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # A fake Google. It signs in anyone who types an e-mail address, so it is never a production service.
+  google-stub:
+    image: calbridge-google-stub:local
+    build:
+      context: .
+      dockerfile: build/google-stub/Containerfile
+    environment:
+      STUB_LISTEN_ADDR: ":8090"
+      STUB_ISSUER: http://localhost:${GOOGLE_STUB_PORT:-8090}
+      STUB_CLIENT_ID: calbridge-local
+      STUB_CLIENT_SECRET: calbridge-local-secret
+      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/auth/google/callback
+    read_only: true
+    ports:
+      - "127.0.0.1:${GOOGLE_STUB_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "/google-stub", "healthcheck"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -76,6 +108,37 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      google-stub:
+        condition: service_healthy
+
+  app:
+    profiles: [app]
+    image: calbridge-app:local
+    build:
+      context: .
+      dockerfile: build/app/Containerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        REVISION: ${REVISION:-unknown}
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":3000"
+      # The address the browser calls, so it names the published port of the API.
+      STATIC_SERVER_VAR_API_URL: http://localhost:${API_PORT:-8080}
+      # The links to the imprint and the privacy policy, hosted elsewhere.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_LOG_LEVEL: info
+    read_only: true
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      api:
+        condition: service_healthy
 
   docs:
     profiles: [app]
