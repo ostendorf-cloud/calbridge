@@ -3,7 +3,8 @@
 // Package signin decides who may sign in and keeps the sessions. It follows
 // decisions/0003-accounts-identities-organizations.md: an identity belongs to one account, and
 // identities are never merged by e-mail address. ResolveSignIn is the one place that decides
-// registration.
+// registration, and ResolveSignIn and LinkIdentity are the only writers of identities. Removing
+// the last identity of an account is refused (decisions/0006).
 //
 // Tokens (the browser token of a sign-in, the state, the nonce and the session token) are 32
 // random bytes in base64url, made and checked like the token of an invitation. Only the SHA-256
@@ -41,8 +42,13 @@ const (
 	touchInterval = time.Hour
 )
 
-// ProviderGoogle is the provider of the sign-in with Google.
-const ProviderGoogle = "google"
+// The providers of the sign-in.
+const (
+	// ProviderGoogle is the provider of the sign-in with Google.
+	ProviderGoogle = "google"
+	// ProviderMicrosoft is the provider of the sign-in with Microsoft.
+	ProviderMicrosoft = "microsoft"
+)
 
 // The errors of the sign-in. The HTTP layer maps them to the codes the app shows.
 var (
@@ -58,6 +64,12 @@ var (
 	ErrNotRegistered = errors.New("signin: not registered")
 	// ErrUnauthenticated is the error of a session token that is not valid.
 	ErrUnauthenticated = errors.New("signin: no valid session")
+	// ErrIdentityInUse is the error of a link whose identity belongs to another account.
+	ErrIdentityInUse = errors.New("signin: the identity belongs to another account")
+	// ErrLastIdentity is the error of removing the last identity of an account.
+	ErrLastIdentity = errors.New("signin: the last identity cannot be removed")
+	// ErrNotFound is the error of an identity that is unknown or belongs to another account.
+	ErrNotFound = errors.New("signin: not found")
 )
 
 // Claims is what a provider vouches for after a sign-in.
@@ -115,12 +127,24 @@ type Attempt struct {
 	Nonce           string
 	Verifier        string
 	InvitationToken string
+	// LinkAccountID is the account that links an identity. It is uuid.Nil for a sign-in.
+	LinkAccountID uuid.UUID
 }
 
 // Start begins a sign-in. It deletes the attempts that are over and stores a new one. The
 // invitation token, which may be empty, is checked for its shape only: whether it is valid is
 // decided at the callback, in ResolveSignIn.
 func (s *Service) Start(ctx context.Context, provider, invitationToken string) (Started, error) {
+	return s.start(ctx, provider, invitationToken, uuid.Nil)
+}
+
+// StartLink begins the link of an identity to the account. The callback must come back with a
+// session of the same account.
+func (s *Service) StartLink(ctx context.Context, provider string, accountID uuid.UUID) (Started, error) {
+	return s.start(ctx, provider, "", accountID)
+}
+
+func (s *Service) start(ctx context.Context, provider, invitationToken string, linkAccountID uuid.UUID) (Started, error) {
 	if invitationToken != "" {
 		if _, err := invitation.ParseToken(invitationToken); err != nil {
 			return Started{}, invitation.ErrInvalid
@@ -148,13 +172,17 @@ func (s *Service) Start(ctx context.Context, provider, invitationToken string) (
 	if invitationToken != "" {
 		invite = &invitationToken
 	}
+	var link *uuid.UUID
+	if linkAccountID != uuid.Nil {
+		link = &linkAccountID
+	}
 	q := sqlcgen.New(s.Pool)
 	if err := q.DeleteExpiredSigninAttempts(ctx, now); err != nil {
 		return Started{}, fmt.Errorf("delete expired sign-ins: %w", err)
 	}
 	if err := q.InsertSigninAttempt(ctx, sqlcgen.InsertSigninAttemptParams{
 		ID: id, BrowserHash: browserHash, StateHash: stateHash, Nonce: nonce, CodeVerifier: started.Verifier,
-		InvitationToken: invite, Provider: provider, Now: now, ExpiresAt: now.Add(AttemptLifetime),
+		InvitationToken: invite, Provider: provider, LinkAccountID: link, Now: now, ExpiresAt: now.Add(AttemptLifetime),
 	}); err != nil {
 		return Started{}, fmt.Errorf("insert sign-in: %w", err)
 	}
@@ -184,6 +212,9 @@ func (s *Service) Take(ctx context.Context, provider, browserToken, state string
 	a := Attempt{Nonce: row.Nonce, Verifier: row.CodeVerifier}
 	if row.InvitationToken != nil {
 		a.InvitationToken = *row.InvitationToken
+	}
+	if row.LinkAccountID != nil {
+		a.LinkAccountID = *row.LinkAccountID
 	}
 	return a, nil
 }
@@ -242,12 +273,163 @@ func (s *Service) ResolveSignIn(ctx context.Context, tx pgx.Tx, provider string,
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("make id: %w", err)
 	}
-	if _, err := q.InsertIdentity(ctx, sqlcgen.InsertIdentityParams{
-		ID: id, AccountID: redeemed.AccountID, Provider: provider, Subject: claims.Subject, Email: claims.Email, Now: now,
-	}); err != nil {
-		return uuid.Nil, fmt.Errorf("insert identity: %w", err)
+	if err := s.addIdentity(ctx, tx, redeemed.AccountID, id, provider, claims); err != nil {
+		return uuid.Nil, err
 	}
 	return redeemed.AccountID, nil
+}
+
+// addIdentity inserts the identity and writes its audit entry into the personal organization of
+// the account. It sets the organization of the transaction, so row-level security lets the
+// entry in.
+func (s *Service) addIdentity(ctx context.Context, tx pgx.Tx, accountID, id uuid.UUID, provider string, claims Claims) error {
+	now := s.now()
+	q := sqlcgen.New(tx)
+	if _, err := q.InsertIdentity(ctx, sqlcgen.InsertIdentityParams{
+		ID: id, AccountID: accountID, Provider: provider, Subject: claims.Subject, Email: claims.Email, Now: now,
+	}); err != nil {
+		return fmt.Errorf("insert identity: %w", err)
+	}
+	return s.auditIdentity(ctx, tx, accountID, id, "identity.added")
+}
+
+func (s *Service) auditIdentity(ctx context.Context, tx pgx.Tx, accountID, identityID uuid.UUID, action string) error {
+	q := sqlcgen.New(tx)
+	org, err := q.GetPersonalOrganizationOfAccount(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("read personal organization: %w", err)
+	}
+	if err := db.SetOrganization(ctx, tx, org.ID); err != nil {
+		return err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("make id: %w", err)
+	}
+	if err := q.InsertAuditEvent(ctx, sqlcgen.InsertAuditEventParams{
+		ID: id, OrganizationID: org.ID, ActorAccountID: &accountID, Action: action,
+		SubjectType: "identity", SubjectID: identityID, At: s.now(),
+	}); err != nil {
+		return fmt.Errorf("write audit entry: %w", err)
+	}
+	return nil
+}
+
+// LinkIdentity adds the identity to the account, inside the transaction tx of the caller. It
+// never compares e-mail addresses: the person is signed in, and that is the proof. An identity
+// that is on the account already is touched and nothing else happens. An identity of another
+// account is ErrIdentityInUse and nothing is written.
+func (s *Service) LinkIdentity(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, provider string, claims Claims) error {
+	q := sqlcgen.New(tx)
+	known, err := q.GetIdentityByProviderSubject(ctx, sqlcgen.GetIdentityByProviderSubjectParams{
+		Provider: provider, Subject: claims.Subject,
+	})
+	switch {
+	case err == nil:
+		if known.AccountID != accountID {
+			return ErrIdentityInUse
+		}
+		if err := q.TouchIdentity(ctx, sqlcgen.TouchIdentityParams{ID: known.ID, Email: claims.Email, Now: s.now()}); err != nil {
+			return fmt.Errorf("touch identity: %w", err)
+		}
+		return nil
+	case !db.IsNoRows(err):
+		return fmt.Errorf("read identity: %w", err)
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("make id: %w", err)
+	}
+	err = s.addIdentity(ctx, tx, accountID, id, provider, claims)
+	if db.IsUniqueViolation(err, "identities_provider_subject_key") {
+		return ErrIdentityInUse
+	}
+	return err
+}
+
+// Link runs LinkIdentity in one transaction.
+func (s *Service) Link(ctx context.Context, provider string, claims Claims, accountID uuid.UUID) error {
+	return db.InPgxTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		return s.LinkIdentity(ctx, tx, accountID, provider, claims)
+	})
+}
+
+// Identity is a sign-in identity of an account. The subject stays inside.
+type Identity struct {
+	ID         uuid.UUID
+	Provider   string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
+// IdentityCursor is the position after the last identity of a page.
+type IdentityCursor struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// IdentityPage is a page of identities. Next is nil on the last page.
+type IdentityPage struct {
+	Items []Identity
+	Next  *IdentityCursor
+}
+
+// ListIdentities returns up to limit identities of the account, the oldest first, after the
+// cursor, which may be nil.
+func (s *Service) ListIdentities(ctx context.Context, accountID uuid.UUID, limit int, cursor *IdentityCursor) (IdentityPage, error) {
+	// One row more than the page tells whether another page follows.
+	p := sqlcgen.ListIdentitiesOfAccountParams{AccountID: accountID, RowLimit: int32(limit) + 1} //nolint:gosec // G115: the contract bounds the limit.
+	if cursor != nil {
+		p.CursorAt, p.CursorID = &cursor.At, &cursor.ID
+	}
+	rows, err := sqlcgen.New(s.Pool).ListIdentitiesOfAccount(ctx, p)
+	if err != nil {
+		return IdentityPage{}, fmt.Errorf("list identities: %w", err)
+	}
+	var page IdentityPage
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[limit-1]
+		page.Next = &IdentityCursor{At: last.CreatedAt, ID: last.ID}
+	}
+	page.Items = make([]Identity, 0, len(rows))
+	for _, r := range rows {
+		page.Items = append(page.Items, Identity{ID: r.ID, Provider: r.Provider, Email: r.Email, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt})
+	}
+	return page, nil
+}
+
+// RemoveIdentity removes an identity of the account. It locks the account first, so two
+// parallel removals see each other's result. An identity that is unknown or of another account
+// is ErrNotFound, and the last identity of the account is ErrLastIdentity.
+func (s *Service) RemoveIdentity(ctx context.Context, accountID, identityID uuid.UUID) error {
+	return db.InPgxTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if _, err := q.LockAccount(ctx, accountID); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock account: %w", err)
+		}
+		if _, err := q.GetIdentityOfAccount(ctx, sqlcgen.GetIdentityOfAccountParams{ID: identityID, AccountID: accountID}); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("read identity: %w", err)
+		}
+		n, err := q.CountIdentitiesOfAccount(ctx, accountID)
+		if err != nil {
+			return fmt.Errorf("count identities: %w", err)
+		}
+		if n <= 1 {
+			return ErrLastIdentity
+		}
+		if err := q.DeleteIdentity(ctx, sqlcgen.DeleteIdentityParams{ID: identityID, AccountID: accountID}); err != nil {
+			return fmt.Errorf("delete identity: %w", err)
+		}
+		return s.auditIdentity(ctx, tx, accountID, identityID, "identity.removed")
+	})
 }
 
 // SignIn resolves the sign-in and opens a session in one transaction. It returns the account

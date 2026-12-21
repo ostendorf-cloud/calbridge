@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
@@ -28,6 +29,7 @@ const (
 	Forbidden        ErrorCode = "forbidden"
 	Internal         ErrorCode = "internal"
 	InvalidState     ErrorCode = "invalid_state"
+	LastIdentity     ErrorCode = "last_identity"
 	NotFound         ErrorCode = "not_found"
 	OriginNotAllowed ErrorCode = "origin_not_allowed"
 	PayloadTooLarge  ErrorCode = "payload_too_large"
@@ -46,6 +48,8 @@ func (e ErrorCode) Valid() bool {
 	case Internal:
 		return true
 	case InvalidState:
+		return true
+	case LastIdentity:
 		return true
 	case NotFound:
 		return true
@@ -94,27 +98,63 @@ func (e FieldErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for IdentityProvider.
+const (
+	Google    IdentityProvider = "google"
+	Microsoft IdentityProvider = "microsoft"
+)
+
+// Valid indicates whether the value is a known member of the IdentityProvider enum.
+func (e IdentityProvider) Valid() bool {
+	switch e {
+	case Google:
+		return true
+	case Microsoft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkError.
+const (
+	LinkErrorIdentityInUse LinkError = "identity_in_use"
+	LinkErrorSigninFailed  LinkError = "signin_failed"
+)
+
+// Valid indicates whether the value is a known member of the LinkError enum.
+func (e LinkError) Valid() bool {
+	switch e {
+	case LinkErrorIdentityInUse:
+		return true
+	case LinkErrorSigninFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SigninError.
 const (
-	EmailInUse              SigninError = "email_in_use"
-	InvitationEmailMismatch SigninError = "invitation_email_mismatch"
-	InvitationInvalid       SigninError = "invitation_invalid"
-	NotRegistered           SigninError = "not_registered"
-	SigninFailed            SigninError = "signin_failed"
+	SigninErrorEmailInUse              SigninError = "email_in_use"
+	SigninErrorInvitationEmailMismatch SigninError = "invitation_email_mismatch"
+	SigninErrorInvitationInvalid       SigninError = "invitation_invalid"
+	SigninErrorNotRegistered           SigninError = "not_registered"
+	SigninErrorSigninFailed            SigninError = "signin_failed"
 )
 
 // Valid indicates whether the value is a known member of the SigninError enum.
 func (e SigninError) Valid() bool {
 	switch e {
-	case EmailInUse:
+	case SigninErrorEmailInUse:
 		return true
-	case InvitationEmailMismatch:
+	case SigninErrorInvitationEmailMismatch:
 		return true
-	case InvitationInvalid:
+	case SigninErrorInvitationInvalid:
 		return true
-	case NotRegistered:
+	case SigninErrorNotRegistered:
 		return true
-	case SigninFailed:
+	case SigninErrorSigninFailed:
 		return true
 	default:
 		return false
@@ -157,6 +197,39 @@ type FieldError struct {
 // FieldErrorCode Example: required
 type FieldErrorCode string
 
+// Identity defines model for Identity.
+type Identity struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Email The address the provider reported at the last sign-in.
+	//
+	// Example: anna@example.org
+	Email      string             `json:"email"`
+	Id         openapi_types.UUID `json:"id"`
+	LastUsedAt time.Time          `json:"last_used_at"`
+
+	// Provider Example: google
+	Provider string `json:"provider"`
+}
+
+// IdentityList defines model for IdentityList.
+type IdentityList struct {
+	Items      []Identity `json:"items"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// IdentityProvider defines model for IdentityProvider.
+type IdentityProvider string
+
+// LinkError The code of a failed link, in the query `error` of `<app>/settings/identities`.
+//
+//   - `identity_in_use`: the identity belongs to an account already.
+//   - `signin_failed`: the provider refused, the link is over or does not match this
+//     browser or this session, or the address is not verified.
+//
+// Example: identity_in_use
+type LinkError string
+
 // Me defines model for Me.
 type Me struct {
 	// DisplayName Example: Anna Muster
@@ -192,11 +265,11 @@ type Problem struct {
 // SigninError The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
 //
 //   - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
-//   - `invitation_email_mismatch`: the Google address is not the invited one.
+//   - `invitation_email_mismatch`: the address of the provider is not the invited one.
 //   - `email_in_use`: an account has this address already. The person signs in
-//     the known way and links Google there.
+//     the known way and links it there.
 //   - `not_registered`: the identity is unknown and there is no invitation.
-//   - `signin_failed`: Google refused, the sign-in is over or does not match
+//   - `signin_failed`: the provider refused, the sign-in is over or does not match
 //     this browser, the address is not verified, or the account is disabled.
 //
 // Example: not_registered
@@ -229,6 +302,30 @@ type StartGoogleSignInParams struct {
 	Invitation *string `form:"invitation,omitempty" json:"invitation,omitempty"`
 }
 
+// FinishMicrosoftSignInParams defines parameters for FinishMicrosoftSignIn.
+type FinishMicrosoftSignInParams struct {
+	// Code The authorization code of Microsoft.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State The `state` of the start.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error The error code Microsoft sends when the person refuses.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// StartMicrosoftSignInParams defines parameters for StartMicrosoftSignIn.
+type StartMicrosoftSignInParams struct {
+	// Invitation The token of an invitation, for a person who registers.
+	Invitation *string `form:"invitation,omitempty" json:"invitation,omitempty"`
+}
+
+// ListIdentitiesParams defines parameters for ListIdentities.
+type ListIdentitiesParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetLiveness Liveness
@@ -246,9 +343,24 @@ type ServerInterface interface {
 	// Logout Sign out
 	// (POST /v1/auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request)
+	// FinishMicrosoftSignIn Finish the sign-in with Microsoft
+	// (GET /v1/auth/microsoft/callback)
+	FinishMicrosoftSignIn(w http.ResponseWriter, r *http.Request, params FinishMicrosoftSignInParams)
+	// StartMicrosoftSignIn Start the sign-in with Microsoft
+	// (GET /v1/auth/microsoft/start)
+	StartMicrosoftSignIn(w http.ResponseWriter, r *http.Request, params StartMicrosoftSignInParams)
+	// StartIdentityLink Link an identity to the account
+	// (GET /v1/auth/{provider}/link)
+	StartIdentityLink(w http.ResponseWriter, r *http.Request, provider IdentityProvider)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListIdentities The sign-in identities of the account
+	// (GET /v1/me/identities)
+	ListIdentities(w http.ResponseWriter, r *http.Request, params ListIdentitiesParams)
+	// DeleteIdentity Remove an identity
+	// (DELETE /v1/me/identities/{identity_id})
+	DeleteIdentity(w http.ResponseWriter, r *http.Request, identityId openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -394,11 +506,201 @@ func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// FinishMicrosoftSignIn operation middleware
+func (siw *ServerInterfaceWrapper) FinishMicrosoftSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishMicrosoftSignInParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishMicrosoftSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartMicrosoftSignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartMicrosoftSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartMicrosoftSignInParams
+
+	// ------------- Optional query parameter "invitation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "invitation", r.URL.Query(), &params.Invitation, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "invitation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartMicrosoftSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartIdentityLink operation middleware
+func (siw *ServerInterfaceWrapper) StartIdentityLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider IdentityProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartIdentityLink(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIdentities operation middleware
+func (siw *ServerInterfaceWrapper) ListIdentities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIdentitiesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIdentities(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIdentity operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIdentity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "identity_id" -------------
+	var identityId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "identity_id", r.PathValue("identity_id"), &identityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "identity_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIdentity(w, r, identityId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -532,8 +834,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadiness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/start", wrapper.StartGoogleSignIn)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/google/callback", wrapper.FinishGoogleSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/microsoft/start", wrapper.StartMicrosoftSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/microsoft/callback", wrapper.FinishMicrosoftSignIn)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/{provider}/link", wrapper.StartIdentityLink)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/identities", wrapper.ListIdentities)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/identities/{identity_id}", wrapper.DeleteIdentity)
 
 	return m
 }
@@ -773,6 +1080,224 @@ func (response Logout401ApplicationProblemPlusJSONResponse) VisitLogoutResponse(
 	return err
 }
 
+type FinishMicrosoftSignInRequestObject struct {
+	Params FinishMicrosoftSignInParams
+}
+
+type FinishMicrosoftSignInResponseObject interface {
+	VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error
+}
+
+type FinishMicrosoftSignIn302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type FinishMicrosoftSignIn302Response struct {
+	Headers FinishMicrosoftSignIn302ResponseHeaders
+}
+
+func (response FinishMicrosoftSignIn302Response) VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishMicrosoftSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishMicrosoftSignIn404ApplicationProblemPlusJSONResponse) VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishMicrosoftSignIn429ApplicationProblemPlusJSONResponse Problem
+
+func (response FinishMicrosoftSignIn429ApplicationProblemPlusJSONResponse) VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMicrosoftSignInRequestObject struct {
+	Params StartMicrosoftSignInParams
+}
+
+type StartMicrosoftSignInResponseObject interface {
+	VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error
+}
+
+type StartMicrosoftSignIn302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartMicrosoftSignIn302Response struct {
+	Headers StartMicrosoftSignIn302ResponseHeaders
+}
+
+func (response StartMicrosoftSignIn302Response) VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartMicrosoftSignIn404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartMicrosoftSignIn404ApplicationProblemPlusJSONResponse) VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMicrosoftSignIn429ApplicationProblemPlusJSONResponse Problem
+
+func (response StartMicrosoftSignIn429ApplicationProblemPlusJSONResponse) VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIdentityLinkRequestObject struct {
+	Provider IdentityProvider `json:"provider"`
+}
+
+type StartIdentityLinkResponseObject interface {
+	VisitStartIdentityLinkResponse(w http.ResponseWriter) error
+}
+
+type StartIdentityLink302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartIdentityLink302Response struct {
+	Headers StartIdentityLink302ResponseHeaders
+}
+
+func (response StartIdentityLink302Response) VisitStartIdentityLinkResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartIdentityLink401ApplicationProblemPlusJSONResponse Problem
+
+func (response StartIdentityLink401ApplicationProblemPlusJSONResponse) VisitStartIdentityLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIdentityLink404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartIdentityLink404ApplicationProblemPlusJSONResponse) VisitStartIdentityLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIdentityLink429ApplicationProblemPlusJSONResponse Problem
+
+func (response StartIdentityLink429ApplicationProblemPlusJSONResponse) VisitStartIdentityLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -808,6 +1333,114 @@ func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type ListIdentitiesRequestObject struct {
+	Params ListIdentitiesParams
+}
+
+type ListIdentitiesResponseObject interface {
+	VisitListIdentitiesResponse(w http.ResponseWriter) error
+}
+
+type ListIdentities200JSONResponse IdentityList
+
+func (response ListIdentities200JSONResponse) VisitListIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentities400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentities400ApplicationProblemPlusJSONResponse) VisitListIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentities401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentities401ApplicationProblemPlusJSONResponse) VisitListIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityRequestObject struct {
+	IdentityId openapi_types.UUID `json:"identity_id"`
+}
+
+type DeleteIdentityResponseObject interface {
+	VisitDeleteIdentityResponse(w http.ResponseWriter) error
+}
+
+type DeleteIdentity204Response struct {
+}
+
+func (response DeleteIdentity204Response) VisitDeleteIdentityResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIdentity401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentity401ApplicationProblemPlusJSONResponse) VisitDeleteIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentity404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentity404ApplicationProblemPlusJSONResponse) VisitDeleteIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentity409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentity409ApplicationProblemPlusJSONResponse) VisitDeleteIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetLiveness Liveness
@@ -825,9 +1458,24 @@ type StrictServerInterface interface {
 	// Logout Sign out
 	// (POST /v1/auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// FinishMicrosoftSignIn Finish the sign-in with Microsoft
+	// (GET /v1/auth/microsoft/callback)
+	FinishMicrosoftSignIn(ctx context.Context, request FinishMicrosoftSignInRequestObject) (FinishMicrosoftSignInResponseObject, error)
+	// StartMicrosoftSignIn Start the sign-in with Microsoft
+	// (GET /v1/auth/microsoft/start)
+	StartMicrosoftSignIn(ctx context.Context, request StartMicrosoftSignInRequestObject) (StartMicrosoftSignInResponseObject, error)
+	// StartIdentityLink Link an identity to the account
+	// (GET /v1/auth/{provider}/link)
+	StartIdentityLink(ctx context.Context, request StartIdentityLinkRequestObject) (StartIdentityLinkResponseObject, error)
 	// GetMe The signed-in account
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListIdentities The sign-in identities of the account
+	// (GET /v1/me/identities)
+	ListIdentities(ctx context.Context, request ListIdentitiesRequestObject) (ListIdentitiesResponseObject, error)
+	// DeleteIdentity Remove an identity
+	// (DELETE /v1/me/identities/{identity_id})
+	DeleteIdentity(ctx context.Context, request DeleteIdentityRequestObject) (DeleteIdentityResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -996,6 +1644,84 @@ func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// FinishMicrosoftSignIn operation middleware
+func (sh *strictHandler) FinishMicrosoftSignIn(w http.ResponseWriter, r *http.Request, params FinishMicrosoftSignInParams) {
+	var request FinishMicrosoftSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishMicrosoftSignIn(ctx, request.(FinishMicrosoftSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishMicrosoftSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishMicrosoftSignInResponseObject); ok {
+		if err := validResponse.VisitFinishMicrosoftSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartMicrosoftSignIn operation middleware
+func (sh *strictHandler) StartMicrosoftSignIn(w http.ResponseWriter, r *http.Request, params StartMicrosoftSignInParams) {
+	var request StartMicrosoftSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartMicrosoftSignIn(ctx, request.(StartMicrosoftSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartMicrosoftSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartMicrosoftSignInResponseObject); ok {
+		if err := validResponse.VisitStartMicrosoftSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartIdentityLink operation middleware
+func (sh *strictHandler) StartIdentityLink(w http.ResponseWriter, r *http.Request, provider IdentityProvider) {
+	var request StartIdentityLinkRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartIdentityLink(ctx, request.(StartIdentityLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartIdentityLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartIdentityLinkResponseObject); ok {
+		if err := validResponse.VisitStartIdentityLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1020,58 +1746,126 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListIdentities operation middleware
+func (sh *strictHandler) ListIdentities(w http.ResponseWriter, r *http.Request, params ListIdentitiesParams) {
+	var request ListIdentitiesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIdentities(ctx, request.(ListIdentitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIdentities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIdentitiesResponseObject); ok {
+		if err := validResponse.VisitListIdentitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIdentity operation middleware
+func (sh *strictHandler) DeleteIdentity(w http.ResponseWriter, r *http.Request, identityId openapi_types.UUID) {
+	var request DeleteIdentityRequestObject
+
+	request.IdentityId = identityId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIdentity(ctx, request.(DeleteIdentityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIdentity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIdentityResponseObject); ok {
+		if err := validResponse.VisitDeleteIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -850,3 +850,86 @@ func TestValidateServeKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestSigninMicrosoft(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    config.SigninMicrosoft
+		wantErr string
+	}{
+		{"neither", nil, config.SigninMicrosoft{}, ""},
+		{
+			"both",
+			map[string]string{"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s"},
+			config.SigninMicrosoft{ClientID: "id", ClientSecret: "s"},
+			"",
+		},
+		{"only id", map[string]string{"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "id"}, config.SigninMicrosoft{}, "must be set together"},
+		{"only secret", map[string]string{"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s"}, config.SigninMicrosoft{}, "must be set together"},
+		{
+			"the id of the connector",
+			map[string]string{
+				"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "same", "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s",
+				"CALBRIDGE_MICROSOFT_CLIENT_ID": "same", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "t",
+			},
+			config.SigninMicrosoft{}, "must differ from MICROSOFT_CLIENT_ID",
+		},
+		{
+			"another id than the connector",
+			map[string]string{
+				"CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID": "one", "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET": "s",
+				"CALBRIDGE_MICROSOFT_CLIENT_ID": "two", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "t",
+			},
+			config.SigninMicrosoft{ClientID: "one", ClientSecret: "s"}, "",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			got, err := config.Load(lookup(env))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.SigninMicrosoft != tt.want || got.SigninMicrosoft.Enabled() != (tt.want.ClientID != "") {
+				t.Errorf("SigninMicrosoft = %+v, want %+v", got.SigninMicrosoft, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateServeNeedsURLsForSigninMicrosoft(t *testing.T) {
+	t.Parallel()
+
+	env := validEnv()
+	env["CALBRIDGE_ALLOWED_ORIGINS"] = "http://localhost:3000"
+	env["CALBRIDGE_ALLOWED_HOSTS"] = "localhost"
+	env["CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID"] = "id"
+	env["CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET"] = "s"
+	delete(env, "CALBRIDGE_APP_URL")
+	delete(env, "CALBRIDGE_API_URL")
+	cfg, err := config.Load(lookup(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = cfg.ValidateServe()
+	if err == nil || !strings.Contains(err.Error(), "APP_URL") || !strings.Contains(err.Error(), "API_URL") {
+		t.Fatalf("ValidateServe = %v, want both URLs named", err)
+	}
+	cfg.AppURL, cfg.APIURL = "http://localhost:3000", "http://localhost:8080"
+	if err := cfg.ValidateServe(); err != nil {
+		t.Errorf("ValidateServe = %v", err)
+	}
+}

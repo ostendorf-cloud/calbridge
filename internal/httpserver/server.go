@@ -42,6 +42,8 @@ type Options struct {
 	SignIn *signin.Service
 	// Google is the client of the sign-in with Google. Nil means the sign-in is off.
 	Google GoogleClient
+	// Microsoft is the client of the sign-in with Microsoft. Nil means the sign-in is off.
+	Microsoft MicrosoftClient
 	// AppURL is the address of the web app, where every sign-in ends.
 	AppURL string
 	// AuthRateLimit is how many requests a client address may make to a route of the
@@ -94,7 +96,7 @@ func New(opts Options) (http.Handler, error) {
 	if opts.API == nil {
 		opts.API = &API{
 			Server: &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
-			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, AppURL: opts.AppURL},
+			Auth:   &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, AppURL: opts.AppURL},
 		}
 	}
 	var sessions Authenticator
@@ -146,7 +148,9 @@ func New(opts Options) (http.Handler, error) {
 		corsMiddleware(opts.AllowedOrigins),
 		originMiddleware(opts.AllowedOrigins),
 		sessionMiddleware(sessions, publicPatterns(spec), pattern),
-		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback"),
+		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
+			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
+			"/v1/auth/google/link", "/v1/auth/microsoft/link"),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
 	), nil
 }

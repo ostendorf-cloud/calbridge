@@ -293,13 +293,13 @@ func TestStatusTableCoversEveryCode(t *testing.T) {
 
 	for _, code := range []gen.ErrorCode{
 		gen.Unauthenticated, gen.OriginNotAllowed, gen.Forbidden, gen.NotFound, gen.ValidationFailed,
-		gen.Conflict, gen.InvalidState, gen.PayloadTooLarge, gen.RateLimited, gen.Internal,
+		gen.Conflict, gen.InvalidState, gen.LastIdentity, gen.PayloadTooLarge, gen.RateLimited, gen.Internal,
 	} {
 		if httpserver.StatusByCode[code] == 0 {
 			t.Errorf("no status for the code %q", code)
 		}
 	}
-	if len(httpserver.StatusByCode) != 10 {
-		t.Errorf("the table has %d codes, the contract has 10", len(httpserver.StatusByCode))
+	if len(httpserver.StatusByCode) != 11 {
+		t.Errorf("the table has %d codes, the contract has 11", len(httpserver.StatusByCode))
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
+	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 )
 
 // Options are the inputs of the server.
@@ -84,6 +85,10 @@ func New(o Options) (*App, error) {
 	if o.Config.Google.Enabled() {
 		googleClient = google.New(o.Config.Google, o.Config.APIURL+"/v1/auth/google/callback", google.Endpoints{}, nil)
 	}
+	var microsoftClient httpserver.MicrosoftClient
+	if o.Config.SigninMicrosoft.Enabled() {
+		microsoftClient = signinmicrosoft.New(o.Config.SigninMicrosoft, o.Config.APIURL+"/v1/auth/microsoft/callback", signinmicrosoft.Endpoints{}, nil)
+	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         o.Logger,
 		Metrics:        m,
@@ -93,6 +98,7 @@ func New(o Options) (*App, error) {
 		Lifecycle:      lifecycle,
 		SignIn:         signIn,
 		Google:         googleClient,
+		Microsoft:      microsoftClient,
 		AppURL:         o.Config.AppURL,
 	})
 	if err != nil {
