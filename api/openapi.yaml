@@ -23,20 +23,27 @@ info:
 
     ## Sign-in
 
-    A person signs in with Google. The browser opens `GET /v1/auth/google/start`
-    and ends, after the sign-in at Google, on `GET /v1/auth/google/callback`. The
+    A person signs in with Google or Microsoft. The browser opens
+    `GET /v1/auth/google/start` or `GET /v1/auth/microsoft/start` and ends, after
+    the sign-in at the provider, on the `callback` route of that provider. The
     server answers a session cookie, `__Host-calbridge_session`: `HttpOnly`,
     `Secure`, `SameSite=Lax`, `Path=/`. The cookie holds a random token. The
     server stores its hash only. A session ends after 30 days, or after 7 days
     without use, or at sign-out.
 
-    Every route needs a session, except the probes and the two routes of the
+    Every route needs a session, except the probes and the routes of the
     sign-in, which say `security: []`. A request without a session gets `401
     unauthenticated`. A request that writes needs an allowed `Origin`.
 
     An invited person registers on the first sign-in: the link holds the token
     of the invitation as `invitation`. A registered person uses the same link
     without it. Identities are never joined by e-mail address.
+
+    A signed-in person links another identity with
+    `GET /v1/auth/{provider}/link`, lists the identities with
+    `GET /v1/me/identities` and removes one with
+    `DELETE /v1/me/identities/{identity_id}`. The last identity of an account
+    cannot be removed: the answer is `409 last_identity`.
 security:
   - session: []
 servers:
@@ -144,6 +151,9 @@ paths:
         On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
         session is set. The codes are the values of `SigninError`.
 
+        A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+        instead. See that route.
+
         The route answers `404` when the server has no Google client configured.
       parameters:
         - name: code
@@ -173,6 +183,152 @@ paths:
               schema: { type: string }
         "404":
           description: The sign-in with Google is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/microsoft/start:
+    get:
+      operationId: startMicrosoftSignIn
+      tags: [Auth]
+      security: []
+      summary: Start the sign-in with Microsoft
+      description: |
+        Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+        cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+        for 10 minutes, and redirects to Microsoft.
+
+        `invitation` is the token of an invitation. It is kept on the server and
+        never put into an address. Whether it is valid is decided at the callback.
+        A token that is not a token ends in the app with `invitation_invalid`.
+
+        The route answers `404` when the server has no Microsoft client configured.
+      parameters:
+        - name: invitation
+          in: query
+          required: false
+          description: The token of an invitation, for a person who registers.
+          schema: { type: string, maxLength: 128 }
+      responses:
+        "302":
+          description: Go to Microsoft, or to the app with an error.
+          headers:
+            Location:
+              description: The address of Microsoft, or `<app>/sign-in?error=<code>`.
+              schema: { type: string }
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_signin`, with `Max-Age=600`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with Microsoft is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/microsoft/callback:
+    get:
+      operationId: finishMicrosoftSignIn
+      tags: [Auth]
+      security: []
+      summary: Finish the sign-in with Microsoft
+      description: |
+        Microsoft sends the browser here. The route always answers with a redirect to
+        the app and never shows an error page of its own.
+
+        On success the browser goes to `<app>/`. The route sets the session cookie
+        `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+        cookie of an earlier sign-in is revoked first.
+
+        On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+        session is set. The codes are the values of `SigninError`.
+
+        A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+        instead. See that route.
+
+        The route answers `404` when the server has no Microsoft client configured.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: The authorization code of Microsoft.
+          schema: { type: string, maxLength: 2048 }
+        - name: state
+          in: query
+          required: false
+          description: The `state` of the start.
+          schema: { type: string, maxLength: 256 }
+        - name: error
+          in: query
+          required: false
+          description: The error code Microsoft sends when the person refuses.
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "302":
+          description: Go to the app, with or without an error code.
+          headers:
+            Location:
+              description: "`<app>/` on success, `<app>/sign-in?error=<code>` on failure."
+              schema: { type: string }
+            Set-Cookie:
+              description: The session cookie on success, and a cleared `__Host-calbridge_signin`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with Microsoft is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/{provider}/link:
+    get:
+      operationId: startIdentityLink
+      tags: [Auth]
+      summary: Link an identity to the account
+      description: |
+        Starts a sign-in at the provider that adds an identity to the account of the
+        session. It sets the cookie `__Host-calbridge_signin` and redirects to the
+        provider, which returns to the `callback` route of that provider.
+
+        At the callback, the session cookie must still belong to the same account.
+        The browser then goes to `<app>/settings/identities?linked=<provider>`, or to
+        `<app>/settings/identities?error=<code>` with a code of `LinkError`. The
+        session is not changed. No e-mail address is compared: the person is signed
+        in.
+
+        The route answers `404` when the server has no client for the provider.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/IdentityProvider" }
+      responses:
+        "302":
+          description: Go to the provider.
+          headers:
+            Location:
+              description: The address of the provider.
+              schema: { type: string }
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_signin`, with `Max-Age=600`.
+              schema: { type: string }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The sign-in with this provider is off.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -216,6 +372,68 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/me/identities:
+    get:
+      operationId: listIdentities
+      tags: [Me]
+      summary: The sign-in identities of the account
+      description: Returns the identities of the account, the oldest first. The subject at the provider is never returned.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "200":
+          description: A page of identities.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityList" }
+        "400":
+          description: The cursor or the limit is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/me/identities/{identity_id}:
+    delete:
+      operationId: deleteIdentity
+      tags: [Me]
+      summary: Remove an identity
+      description: |
+        Removes an identity of the account and writes the audit entry `identity.removed`.
+        The last identity of an account cannot be removed. Sessions stay.
+      parameters:
+        - name: identity_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: The identity is removed.
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The identity is unknown or belongs to another account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: It is the last identity of the account (`last_identity`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 components:
   securitySchemes:
     session:
@@ -232,17 +450,49 @@ components:
         display_name: { type: string, example: Anna Muster }
         locale: { type: string, example: de }
         personal_organization_id: { type: string, format: uuid }
+    IdentityProvider:
+      type: string
+      enum: [google, microsoft]
+    Identity:
+      type: object
+      required: [id, provider, email, created_at, last_used_at]
+      properties:
+        id: { type: string, format: uuid }
+        provider: { type: string, example: google }
+        email: { type: string, description: The address the provider reported at the last sign-in., example: anna@example.org }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+    IdentityList:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Identity" }
+        next_cursor: { type: string, nullable: true }
+    LinkError:
+      type: string
+      description: |
+        The code of a failed link, in the query `error` of `<app>/settings/identities`.
+
+        - `identity_in_use`: the identity belongs to an account already.
+        - `signin_failed`: the provider refused, the link is over or does not match this
+          browser or this session, or the address is not verified.
+      enum:
+        - identity_in_use
+        - signin_failed
+      example: identity_in_use
     SigninError:
       type: string
       description: |
         The code of a failed sign-in, in the query `error` of `<app>/sign-in`.
 
         - `invitation_invalid`: the invitation is unknown, revoked, used or expired.
-        - `invitation_email_mismatch`: the Google address is not the invited one.
+        - `invitation_email_mismatch`: the address of the provider is not the invited one.
         - `email_in_use`: an account has this address already. The person signs in
-          the known way and links Google there.
+          the known way and links it there.
         - `not_registered`: the identity is unknown and there is no invitation.
-        - `signin_failed`: Google refused, the sign-in is over or does not match
+        - `signin_failed`: the provider refused, the sign-in is over or does not match
           this browser, the address is not verified, or the account is disabled.
       enum:
         - invitation_invalid
@@ -280,6 +530,7 @@ components:
         - origin_not_allowed
         - forbidden
         - not_found
+        - last_identity
         - validation_failed
         - conflict
         - invalid_state

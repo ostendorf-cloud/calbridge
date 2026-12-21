@@ -148,4 +148,5 @@ type SigninAttempt struct {
 	Provider        string
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
+	LinkAccountID   *uuid.UUID
 }

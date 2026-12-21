@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 )
 
 const (
@@ -60,12 +61,13 @@ func (f *fakeGoogle) Exchange(_ context.Context, code, verifier, nonce string) (
 }
 
 type authEnv struct {
-	h      http.Handler
-	pool   *pgxpool.Pool
-	inv    *invitation.Service
-	google *fakeGoogle
-	logs   *bytes.Buffer
-	now    *time.Time
+	h         http.Handler
+	pool      *pgxpool.Pool
+	inv       *invitation.Service
+	google    *fakeGoogle
+	microsoft *fakeMicrosoft
+	logs      *bytes.Buffer
+	now       *time.Time
 }
 
 type authOption func(*httpserver.Options)
@@ -79,6 +81,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	t.Cleanup(pool.Close)
 	inv := &invitation.Service{Pool: pool}
 	fg := &fakeGoogle{t: t, claims: google.Claims{Subject: "sub-1", Email: "anna@example.org", Name: "Anna Muster", Locale: "en"}}
+	fm := &fakeMicrosoft{claims: microsoft.Claims{Subject: "m-1", Email: "anna@work.example", Name: "Anna Muster"}}
 	logs := &bytes.Buffer{}
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	o := httpserver.Options{
@@ -88,6 +91,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 		AllowedHosts:   []string{apiHost},
 		SignIn:         &signin.Service{Pool: pool, Invitations: inv},
 		Google:         fg,
+		Microsoft:      fm,
 		AppURL:         appURL,
 		Now:            func() time.Time { return now },
 	}
@@ -98,7 +102,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &authEnv{h: h, pool: pool, inv: inv, google: fg, logs: logs, now: &now}
+	return &authEnv{h: h, pool: pool, inv: inv, google: fg, microsoft: fm, logs: logs, now: &now}
 }
 
 // syncWriter makes a buffer safe for the log lines of concurrent requests.
@@ -326,7 +330,7 @@ func TestCallbackFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := newAuthEnv(t)
-			wantError(t, tt.run(t, e), gen.SigninFailed)
+			wantError(t, tt.run(t, e), gen.SigninErrorSigninFailed)
 		})
 	}
 }
@@ -341,24 +345,24 @@ func TestCallbackMapsRefusalsToCodes(t *testing.T) {
 		setup func(t *testing.T, e *authEnv) string // returns the invitation token
 		want  gen.SigninError
 	}{
-		{"not registered", func(*testing.T, *authEnv) string { return "" }, gen.NotRegistered},
-		{"wrong address", func(t *testing.T, e *authEnv) string { return e.invite(t, "other@example.org") }, gen.InvitationEmailMismatch},
+		{"not registered", func(*testing.T, *authEnv) string { return "" }, gen.SigninErrorNotRegistered},
+		{"wrong address", func(t *testing.T, e *authEnv) string { return e.invite(t, "other@example.org") }, gen.SigninErrorInvitationEmailMismatch},
 		{"unknown token", func(_ *testing.T, _ *authEnv) string {
 			tok, _, _ := invitation.NewToken(zeros{})
 			return tok
-		}, gen.InvitationInvalid},
+		}, gen.SigninErrorInvitationInvalid},
 		{"email in use", func(t *testing.T, e *authEnv) string {
 			e.signIn(t, e.invite(t, "anna@example.org"))
 			e.google.claims.Subject = "sub-2"
 			return ""
-		}, gen.EmailInUse},
+		}, gen.SigninErrorEmailInUse},
 		{"disabled account", func(t *testing.T, e *authEnv) string {
 			e.signIn(t, e.invite(t, "anna@example.org"))
 			if _, err := e.pool.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
 				t.Fatal(err)
 			}
 			return ""
-		}, gen.SigninFailed},
+		}, gen.SigninErrorSigninFailed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -380,7 +384,7 @@ func TestStartWithAMalformedInvitation(t *testing.T) {
 
 	e := newAuthEnv(t)
 	rec := e.req(http.MethodGet, "/v1/auth/google/start?invitation=nope", nil)
-	wantError(t, rec, gen.InvitationInvalid)
+	wantError(t, rec, gen.SigninErrorInvitationInvalid)
 	if c := cookieNamed(rec, httpserver.AttemptCookie); c != nil && c.MaxAge >= 0 {
 		t.Error("an attempt cookie was set")
 	}
@@ -503,6 +507,7 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 	want := map[string]bool{
 		"GET /healthz": true, "GET /readyz": true,
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
+		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 	}
 	if len(public) != len(want) {
 		t.Errorf("public operations = %v, want %v", public, want)

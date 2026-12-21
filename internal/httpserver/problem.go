@@ -27,6 +27,7 @@ type Error = problem.Error
 var (
 	ErrNotImplemented   = problem.ErrNotImplemented
 	ErrNotFound         = problem.ErrNotFound
+	ErrLastIdentity     = problem.ErrLastIdentity
 	ErrUnauthenticated  = problem.ErrUnauthenticated
 	ErrRateLimited      = problem.ErrRateLimited
 	ErrForbidden        = problem.ErrForbidden

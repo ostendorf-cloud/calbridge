@@ -64,7 +64,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=5") {
+	if !strings.Contains(logs.String(), "applied=6") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -304,6 +304,15 @@ func TestShareConstraints(t *testing.T) {
 		}
 	}
 
+	for _, action := range []string{"identity.added", "identity.removed"} {
+		if err := exec(t, conn, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at) VALUES ($1, $2, $3, 'identity', $4, $5)`, uuid.New(), orgs[0], action, uuid.New(), now); err != nil {
+			t.Errorf("an audit event with the action %q was refused: %v", action, err)
+		}
+	}
+	if err := exec(t, conn, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at) VALUES ($1, $2, 'identity.added', 'session', $3, $4)`, uuid.New(), orgs[0], uuid.New(), now); err == nil {
+		t.Error("an audit event with an unknown subject type was accepted")
+	}
+
 	// Deleting an organization removes its shares and audit events, but the history of the
 	// other side stays.
 	if err := exec(t, conn, `DELETE FROM organizations WHERE id = $1`, orgs[0]); err != nil {
@@ -364,8 +373,11 @@ func TestSignInConstraints(t *testing.T) {
 	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 1), make([]byte, 31), "google", now); err == nil {
 		t.Error("signin_attempts accepted a short state hash")
 	}
-	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 2), make([]byte, 32), "microsoft", now); err == nil {
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 2), make([]byte, 32), "apple", now); err == nil {
 		t.Error("signin_attempts accepted a provider that has no sign-in yet")
+	}
+	if err := exec(t, conn, attempt, uuid.New(), append(make([]byte, 31), 3), make([]byte, 32), "microsoft", now); err != nil {
+		t.Errorf("signin_attempts refused microsoft: %v", err)
 	}
 
 	if err := exec(t, conn, `DELETE FROM accounts WHERE id = $1`, account); err != nil {

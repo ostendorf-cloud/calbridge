@@ -4,6 +4,7 @@ package signin_test
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"testing"
@@ -204,5 +205,128 @@ func TestResolveConcurrentRedemptionsMakeOneAccount(t *testing.T) {
 	}
 	if got := e.count(t, "accounts"); got != 1 {
 		t.Errorf("accounts = %d, want 1", got)
+	}
+}
+
+var providers = []string{signin.ProviderGoogle, signin.ProviderMicrosoft}
+
+func TestResolveForEveryProvider(t *testing.T) {
+	t.Parallel()
+
+	for _, provider := range providers {
+		t.Run(provider, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			account := e.register(t, provider, "sub-1", "anna@example.org")
+			if got := e.audit(t); len(got) != 1 || got[0] != "identity.added" {
+				t.Errorf("audit = %v, want one identity.added", got)
+			}
+			var org, actor, subject string
+			if err := e.owner.QueryRow(t.Context(),
+				"SELECT a.organization_id::text, a.actor_account_id::text, a.subject_id::text FROM audit_events a").Scan(&org, &actor, &subject); err != nil {
+				t.Fatal(err)
+			}
+			var wantOrg, wantIdentity string
+			if err := e.owner.QueryRow(t.Context(), "SELECT id::text FROM organizations WHERE owner_account_id = $1 AND kind = 'personal'", account).Scan(&wantOrg); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.owner.QueryRow(t.Context(), "SELECT id::text FROM identities").Scan(&wantIdentity); err != nil {
+				t.Fatal(err)
+			}
+			if org != wantOrg || actor != account.String() || subject != wantIdentity {
+				t.Errorf("audit entry = %s %s %s, want %s %s %s", org, actor, subject, wantOrg, account, wantIdentity)
+			}
+
+			// A known identity signs in, refreshes its address and writes no audit entry.
+			e.clk.Advance(time.Hour)
+			again, _, err := e.svc.SignIn(t.Context(), provider, claimsFor("sub-1", "anna.new@example.org"), "")
+			if err != nil || again != account {
+				t.Fatalf("known sign-in = %v, %v", again, err)
+			}
+			var email string
+			if err := e.owner.QueryRow(t.Context(), "SELECT email FROM identities").Scan(&email); err != nil || email != "anna.new@example.org" {
+				t.Errorf("email = %q, %v", email, err)
+			}
+			if got := e.count(t, "audit_events"); got != 1 {
+				t.Errorf("audit entries = %d, want 1", got)
+			}
+
+			// Disabled, and not registered.
+			if _, err := e.owner.Exec(t.Context(), "UPDATE accounts SET state = 'disabled'"); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := e.svc.SignIn(t.Context(), provider, claimsFor("sub-1", "anna@example.org"), ""); !errors.Is(err, signin.ErrNotAllowed) {
+				t.Errorf("disabled: %v, want ErrNotAllowed", err)
+			}
+			if _, _, err := e.svc.SignIn(t.Context(), provider, claimsFor("sub-2", "bob@example.org"), ""); !errors.Is(err, signin.ErrNotRegistered) {
+				t.Errorf("no invitation: %v, want ErrNotRegistered", err)
+			}
+			if _, _, err := e.svc.SignIn(t.Context(), provider, claimsFor("sub-2", "bob@example.org"), "x"); !errors.Is(err, invitation.ErrInvalid) {
+				t.Errorf("bad invitation: %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+// TestResolveRefusesATakeover: an unknown identity of one provider with the address of an account
+// of the other provider gets ErrEmailInUse, with or without an invitation, and nothing is
+// written.
+func TestResolveRefusesATakeover(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, owner, attacker string }{
+		{"microsoft on google", signin.ProviderGoogle, signin.ProviderMicrosoft},
+		{"google on microsoft", signin.ProviderMicrosoft, signin.ProviderGoogle},
+	}
+	for _, tt := range tests {
+		for _, withInvitation := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s invitation=%v", tt.name, withInvitation), func(t *testing.T) {
+				t.Parallel()
+				e := newEnv(t)
+				e.register(t, tt.owner, "owner-sub", "anna@example.org")
+				token := ""
+				if withInvitation {
+					token = e.invite(t, "anna@example.org")
+				}
+				before := map[string]int{}
+				tables := []string{"accounts", "identities", "sessions", "audit_events"}
+				for _, table := range tables {
+					before[table] = e.count(t, table)
+				}
+				_, _, err := e.svc.SignIn(t.Context(), tt.attacker, claimsFor("attacker-sub", "anna@example.org"), token)
+				if !errors.Is(err, signin.ErrEmailInUse) {
+					t.Fatalf("error = %v, want ErrEmailInUse", err)
+				}
+				for _, table := range tables {
+					if got := e.count(t, table); got != before[table] {
+						t.Errorf("%s = %d, want %d", table, got, before[table])
+					}
+				}
+				if withInvitation {
+					var unused int
+					if err := e.owner.QueryRow(t.Context(), "SELECT count(*) FROM invitations WHERE used_by_account_id IS NULL").Scan(&unused); err != nil || unused != 1 {
+						t.Errorf("unused invitations = %d, %v, want 1", unused, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestTheSameSubjectUnderTwoProvidersIsTwoIdentities(t *testing.T) {
+	t.Parallel()
+
+	e := newEnv(t)
+	first := e.register(t, signin.ProviderGoogle, "same-sub", "anna@example.org")
+	second := e.register(t, signin.ProviderMicrosoft, "same-sub", "bob@example.org")
+	if first == second {
+		t.Fatal("two providers with one subject share an account")
+	}
+	if got := e.count(t, "identities"); got != 2 {
+		t.Errorf("identities = %d, want 2", got)
+	}
+	again, _, err := e.svc.SignIn(t.Context(), signin.ProviderMicrosoft, claimsFor("same-sub", "bob@example.org"), "")
+	if err != nil || again != second {
+		t.Errorf("microsoft sign-in = %v, %v, want %v", again, err, second)
 	}
 }

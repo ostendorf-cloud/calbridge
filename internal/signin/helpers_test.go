@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
@@ -104,4 +105,43 @@ func (e *env) resolveRolledBack(t *testing.T, claims signin.Claims, token string
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	_, err = e.svc.ResolveSignIn(t.Context(), tx, signin.ProviderGoogle, claims, token)
 	return err
+}
+
+// register makes an account through an invitation and returns its ID.
+func (e *env) register(t *testing.T, provider, subject, email string) uuid.UUID {
+	t.Helper()
+	id, _, err := e.svc.SignIn(t.Context(), provider, claimsFor(subject, email), e.invite(t, email))
+	if err != nil {
+		t.Fatalf("register %s: %v", email, err)
+	}
+	return id
+}
+
+// audit returns the actions of the audit entries of the identity subject, oldest first.
+func (e *env) audit(t *testing.T) []string {
+	t.Helper()
+	rows, err := e.owner.Query(t.Context(), "SELECT action FROM audit_events ORDER BY at, id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// identityCount is the number of identities of the account.
+func (e *env) identityCount(t *testing.T, account uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := e.owner.QueryRow(t.Context(), "SELECT count(*) FROM identities WHERE account_id = $1", account).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

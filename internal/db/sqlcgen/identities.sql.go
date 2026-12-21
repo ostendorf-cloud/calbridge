@@ -12,6 +12,31 @@ import (
 	"github.com/google/uuid"
 )
 
+const countIdentitiesOfAccount = `-- name: CountIdentitiesOfAccount :one
+SELECT count(*) FROM identities WHERE account_id = $1
+`
+
+func (q *Queries) CountIdentitiesOfAccount(ctx context.Context, accountID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countIdentitiesOfAccount, accountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteIdentity = `-- name: DeleteIdentity :exec
+DELETE FROM identities WHERE id = $1 AND account_id = $2
+`
+
+type DeleteIdentityParams struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) DeleteIdentity(ctx context.Context, arg DeleteIdentityParams) error {
+	_, err := q.db.Exec(ctx, deleteIdentity, arg.ID, arg.AccountID)
+	return err
+}
+
 const existsAccountWithEmail = `-- name: ExistsAccountWithEmail :one
 SELECT (EXISTS (SELECT 1 FROM invitations WHERE email = $1::text AND used_by_account_id IS NOT NULL)
     OR EXISTS (SELECT 1 FROM identities WHERE email = $1::text))::boolean AS found
@@ -41,6 +66,32 @@ type GetIdentityByProviderSubjectParams struct {
 // SPDX-License-Identifier: Elastic-2.0
 func (q *Queries) GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (Identity, error) {
 	row := q.db.QueryRow(ctx, getIdentityByProviderSubject, arg.Provider, arg.Subject)
+	var i Identity
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Provider,
+		&i.Subject,
+		&i.Email,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
+const getIdentityOfAccount = `-- name: GetIdentityOfAccount :one
+SELECT id, account_id, provider, subject, email, created_at, last_used_at
+FROM identities
+WHERE id = $1 AND account_id = $2
+`
+
+type GetIdentityOfAccountParams struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) GetIdentityOfAccount(ctx context.Context, arg GetIdentityOfAccountParams) (Identity, error) {
+	row := q.db.QueryRow(ctx, getIdentityOfAccount, arg.ID, arg.AccountID)
 	var i Identity
 	err := row.Scan(
 		&i.ID,
@@ -89,6 +140,62 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 		&i.LastUsedAt,
 	)
 	return i, err
+}
+
+const listIdentitiesOfAccount = `-- name: ListIdentitiesOfAccount :many
+SELECT id, provider, email, created_at, last_used_at
+FROM identities
+WHERE account_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) > ($2::timestamptz, $3::uuid))
+ORDER BY created_at, id
+LIMIT $4
+`
+
+type ListIdentitiesOfAccountParams struct {
+	AccountID uuid.UUID
+	CursorAt  *time.Time
+	CursorID  *uuid.UUID
+	RowLimit  int32
+}
+
+type ListIdentitiesOfAccountRow struct {
+	ID         uuid.UUID
+	Provider   string
+	Email      string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
+func (q *Queries) ListIdentitiesOfAccount(ctx context.Context, arg ListIdentitiesOfAccountParams) ([]ListIdentitiesOfAccountRow, error) {
+	rows, err := q.db.Query(ctx, listIdentitiesOfAccount,
+		arg.AccountID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIdentitiesOfAccountRow{}
+	for rows.Next() {
+		var i ListIdentitiesOfAccountRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Provider,
+			&i.Email,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchIdentity = `-- name: TouchIdentity :exec
