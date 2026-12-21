@@ -5,7 +5,7 @@ import type { Schemas } from '@calbridge/api-client'
 
 // The connected calendar accounts, each with its calendars. A calendar is read when its switch is on.
 // An account that needs attention says why and links to the connect again.
-defineProps<{ grants: Schemas['Grant'][]; busy?: boolean }>()
+defineProps<{ grants: Schemas['Grant'][]; providers: readonly string[]; busy?: boolean }>()
 const emit = defineEmits<{
   track: [grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean]
   remove: [grant: Schemas['Grant']]
@@ -46,7 +46,7 @@ const providerName = (provider: string) => t(`grants.provider.${provider}`)
         <p class="flex-1">
           {{ t(statusReasonKey(grant.status_reason), { provider: providerName(grant.provider) }) }}
         </p>
-        <UiButton v-if="canConnectAgain(grant)" as-child size="sm">
+        <UiButton v-if="canConnectAgain(grant, providers)" as-child size="sm">
           <a :href="connectStartUrl($settings.api_url, grant.provider)">{{ t('grants.connectAgain') }}</a>
         </UiButton>
       </div>

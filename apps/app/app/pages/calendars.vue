@@ -152,6 +152,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
       <template v-else>
         <GrantList
           :grants="grants"
+          :providers="providers"
           :busy="setTracked.isLoading.value || removeGrant.isLoading.value"
           @track="track"
           @remove="askToRemove"

@@ -3,6 +3,7 @@
 package calendar_test
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 	"time"
@@ -255,5 +256,22 @@ func TestDeleteGrantInUse(t *testing.T) {
 		if _, err := e.Store.GetGrantView(t.Context(), p.Org, g); err != nil {
 			t.Errorf("%s: the grant is gone: %v", name, err)
 		}
+	}
+}
+
+func TestDeleteGrantWithPushChannel(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	grant, cals := grantWithCalendars(t, e, p, "a")
+	if _, err := e.Pool.Exec(t.Context(), `INSERT INTO push_channels (id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at)
+		VALUES ($1, $2, $3, 'google', 'res-1', $4, $5, $5, $5)`, uuid.New(), p.Org, cals[0].ID, bytes.Repeat([]byte{1}, 32), testNow.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Store.DeleteGrant(t.Context(), p.Org, grant); err != nil {
+		t.Fatalf("DeleteGrant: %v", err)
+	}
+	var n int
+	if err := e.Pool.QueryRow(t.Context(), `SELECT count(*) FROM push_channels`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("push channels left = %d, %v", n, err)
 	}
 }

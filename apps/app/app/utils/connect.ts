@@ -18,9 +18,19 @@ export function statusReasonKey(reason: string | null | undefined): string {
   return reason && statusReasons.includes(reason) ? `grants.reason.${reason}` : 'grants.reason.unknown'
 }
 
-/** Whether the person can start the connect from the grant again, which a rejected credential needs. */
-export function canConnectAgain(grant: Pick<Schemas['Grant'], 'provider' | 'status'>): boolean {
-  return grant.status === 'needs_attention' && knownProviders.includes(grant.provider)
+/**
+ * Whether the person can start the connect from the grant again: the grant needs attention and the
+ * server has a client for its provider. `providers` is the list of `GET /v1/connect/providers`.
+ */
+export function canConnectAgain(
+  grant: Pick<Schemas['Grant'], 'provider' | 'status'>,
+  providers: readonly string[],
+): boolean {
+  return (
+    grant.status === 'needs_attention' &&
+    knownProviders.includes(grant.provider) &&
+    providers.includes(grant.provider)
+  )
 }
 
 /** The address that starts the connect. The browser opens it, because the answer is a redirect. */

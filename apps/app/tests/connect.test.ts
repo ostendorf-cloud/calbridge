@@ -78,14 +78,23 @@ describe('connectStartUrl', () => {
 })
 
 describe('canConnectAgain', () => {
-  it('is true for an account of a browser provider that needs attention', () => {
-    expect(canConnectAgain({ provider: 'microsoft', status: 'needs_attention' })).toBe(true)
-    expect(canConnectAgain({ provider: 'google', status: 'needs_attention' })).toBe(true)
+  const both = ['google', 'microsoft']
+
+  it('is true for an account that needs attention at a provider the server has', () => {
+    expect(canConnectAgain({ provider: 'microsoft', status: 'needs_attention' }, both)).toBe(true)
+    expect(canConnectAgain({ provider: 'google', status: 'needs_attention' }, ['google'])).toBe(true)
+  })
+
+  it('is false for a provider the server does not have', () => {
+    expect(canConnectAgain({ provider: 'google', status: 'needs_attention' }, ['microsoft'])).toBe(false)
+    expect(canConnectAgain({ provider: 'microsoft', status: 'needs_attention' }, [])).toBe(false)
   })
 
   it('is false for a good account and for iCloud, which has no browser connect', () => {
-    expect(canConnectAgain({ provider: 'microsoft', status: 'ok' })).toBe(false)
-    expect(canConnectAgain({ provider: 'icloud', status: 'needs_attention' })).toBe(false)
+    expect(canConnectAgain({ provider: 'microsoft', status: 'ok' }, both)).toBe(false)
+    expect(canConnectAgain({ provider: 'icloud', status: 'needs_attention' }, [...both, 'icloud'])).toBe(
+      false,
+    )
   })
 })
 
