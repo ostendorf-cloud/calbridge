@@ -69,7 +69,7 @@ task dev:docs      # the documentation with reload, http://127.0.0.1:3100
 
 `task up` builds the sites as images and serves them on the same ports. The pages of the documentation are in [`docs/`](docs).
 
-Use `localhost` for the web app, the API and the stub, and no other host name: the session cookie is bound to the host. The web app listens on `http://localhost:3000`, the Google stub on `http://localhost:8090`, the Microsoft stub on `http://localhost:8091` and PostgreSQL on 5432. The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. The settings are in [`.env.example`](.env.example).
+Use `localhost` for the web app, the API and the stub, and no other host name: the session cookie is bound to the host. The web app listens on `http://localhost:3000`, the Google stub on `http://localhost:8090`, the Microsoft stub on `http://localhost:8091` and PostgreSQL on 5432. The API listens on `http://localhost:8080`: `GET /healthz`, `GET /readyz` and, on port 9090, `GET /metrics`. Every setting is in the [reference](docs/04.reference/1.settings.md), and [`.env.example`](.env.example) lists them with their comments.
 
 ### Create an invitation
 
@@ -90,7 +90,7 @@ The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so
 
 With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only. With the same commands, "Connect Microsoft 365" on the calendars page opens the Microsoft stub, which accepts any e-mail address and lists two calendars, `Calendar` and `Holidays`.
 
-An invitation is valid for 14 days unless `--ttl` says otherwise (at most 90 days).
+The flags of `invite create` are in the [reference of the commands](docs/04.reference/2.commands.md).
 
 ### Delete or export an account
 
@@ -115,7 +115,7 @@ docker compose exec api /calbridge-server account delete <id> --yes
 go run ./cmd/server connector-check microsoft --calendar <id>
 ```
 
-`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the default calendar of the account.
+The flags `--port` and `--calendar` are in the [reference of the commands](docs/04.reference/2.commands.md#connector-check).
 
 ### Register the Google app
 
@@ -123,7 +123,7 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 2. Add the redirect `<CALBRIDGE_API_URL>/v1/auth/google/callback`.
 3. Use the scopes `openid email profile`.
 4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Both or neither. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Google routes answer `404`.
-5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are `invitation_invalid`, `invitation_email_mismatch`, `email_in_use`, `not_registered` and `signin_failed`.
+5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are in the [reference of the errors](docs/04.reference/3.errors.md).
 
 An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
 
@@ -139,7 +139,7 @@ An address that an account owns already is never joined to a second identity at 
 go run ./cmd/server connector-check google --calendar <id>
 ```
 
-`--port` changes the port of the redirect (default 8765). Without `--calendar` the check reads the primary calendar.
+The flags `--port` and `--calendar` are in the [reference of the commands](docs/04.reference/2.commands.md#connector-check).
 
 A grant connected before the connect flows asked for writing, or one where the person unticked writing, stays a reader. It reads and syncs but is never written to, and a pass that would write ends with `write_not_granted`. Connecting the same account again replaces the grant.
 

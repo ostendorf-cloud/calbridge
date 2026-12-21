@@ -16,6 +16,17 @@ export default defineAppConfig({
         locales: ['en-US', { locale: 'de-DE', path: 'docs/de' }],
         // The build reads no git history, so a build in a container and one in a checkout agree.
         history: false,
+        // The API reference comes from the contract of the server, never from a copy of it. The path
+        // is relative to the root of the repository.
+        generated: [
+          {
+            type: 'openapi',
+            path: 'api/openapi.yaml',
+            label: 'API',
+            navigation: 'sections',
+            icon: 'lucide:braces',
+          },
+        ],
       },
     ],
     sections: [
@@ -25,6 +36,16 @@ export default defineAppConfig({
         icon: 'lucide:rocket',
       },
       { label: { 'en-US': 'Concepts', 'de-DE': 'Konzepte' }, to: '/concepts', icon: 'lucide:lightbulb' },
+      {
+        label: { 'en-US': 'Reference', 'de-DE': 'Referenz' },
+        to: '/reference',
+        icon: 'lucide:book-marked',
+      },
+      {
+        label: { 'en-US': 'Operations', 'de-DE': 'Betrieb' },
+        to: '/operations',
+        icon: 'lucide:server-cog',
+      },
       // The Guides section joins this list with its first published page. Until then its pages are drafts.
     ],
     navigation: [
