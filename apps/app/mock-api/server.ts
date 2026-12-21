@@ -4,7 +4,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
 import type { Schemas } from '@calbridge/api-client'
-import { changingConnectionId, failingConnectionId, makeConnections, makeGrants, me } from './fixtures.ts'
+import {
+  changingConnectionId,
+  failingConnectionId,
+  makeAuditEntries,
+  makeConnections,
+  makeGrants,
+  me,
+} from './fixtures.ts'
 
 // A small stand-in for the API while the routes of the connections answer 501. It also answers the
 // routes of the iCloud connect, the replace of its password and the read interval of a grant, so the
@@ -55,9 +62,11 @@ async function serveStatic(pathname: string, res: ServerResponse) {
 
 let grants = makeGrants()
 let connections = makeConnections()
+let auditEntries = makeAuditEntries()
 let listReads = 0
 
 function reset() {
+  auditEntries = makeAuditEntries()
   grants = makeGrants()
   connections = makeConnections()
   listReads = 0
@@ -327,6 +336,36 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       send(res, 200, connection)
       return
     }
+  }
+  if (req.method === 'PUT' && path === '/__mock/audit-entries') {
+    // A test sets the entries the list answers with, for example none.
+    const body = await readJson(req)
+    auditEntries = Array.isArray(body) ? (body as Schemas['AuditEntry'][]) : makeAuditEntries()
+    send(res, 200, { status: 'ok' })
+    return
+  }
+  if (req.method === 'GET' && path === '/v1/audit-entries') {
+    const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 50) || 50, 1), 200)
+    const offset = Number(url.searchParams.get('cursor') ?? 0) || 0
+    const items = auditEntries.slice(offset, offset + limit)
+    const next = offset + limit < auditEntries.length ? String(offset + limit) : null
+    send(res, 200, { items, next_cursor: next })
+    return
+  }
+  if (req.method === 'GET' && path === '/v1/me/identities') {
+    send(res, 200, {
+      items: [
+        {
+          id: me.id,
+          provider: 'google',
+          email: 'anna@example.org',
+          created_at: '2026-01-02T10:00:00Z',
+          last_used_at: '2026-12-20T09:00:00Z',
+        },
+      ],
+      next_cursor: null,
+    })
+    return
   }
   if (req.method === 'GET' && path === '/v1/shares') {
     send(res, 200, { items: [], next_cursor: null })

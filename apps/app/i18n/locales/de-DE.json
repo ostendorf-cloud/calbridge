@@ -177,7 +177,10 @@
       "identity_in_use": "Diese Identität gehört schon zu einem anderen Konto.",
       "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
       "unknown": "Die Verknüpfung hat nicht geklappt. Versuche es erneut."
-    }
+    },
+    "activity": "Aktivität",
+    "activityText": "Was mit deinen Freigaben und Anmeldearten passiert ist, das Neueste zuerst.",
+    "activityEmpty": "Noch keine Aktivität."
   },
   "errors": {
     "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
@@ -379,5 +382,18 @@
     "hint": "Von 5 Minuten bis 24 Stunden.",
     "changed": "calbridge liest {email} jetzt im Abstand von {interval}.",
     "seconds": "{n} Sekunde | {n} Sekunden"
+  },
+  "audit": {
+    "someone": "jemand",
+    "action": {
+      "share_offered": "Du hast angeboten, Kalender mit {name} zu teilen. | Die Gegenseite hat angeboten, Kalender mit {name} zu teilen.",
+      "share_accepted": "Du hast die Freigabe mit {name} angenommen. | {name} hat die Freigabe angenommen.",
+      "share_level_changed": "Du hast geändert, wie viel die Freigabe mit {name} zeigt. | Die Gegenseite hat geändert, wie viel die Freigabe mit {name} zeigt.",
+      "share_ended": "Du hast die Freigabe mit {name} beendet. | {name} hat die Freigabe beendet.",
+      "share_expired": "Das Angebot an {name} ist abgelaufen. | Das Angebot an {name} ist abgelaufen.",
+      "identity_added": "Du hast eine Anmeldeart hinzugefügt. | Eine Anmeldeart wurde hinzugefügt.",
+      "identity_removed": "Du hast eine Anmeldeart entfernt. | Eine Anmeldeart wurde entfernt.",
+      "other": "Etwas anderes ist passiert. | Etwas anderes ist passiert."
+    }
   }
 }
