@@ -303,3 +303,107 @@ func TestSaveCredentialSealsWithTheCurrentKey(t *testing.T) {
 		t.Errorf("key b seals %d credentials", credentials)
 	}
 }
+
+func TestCredentialOutsideAClaim(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p, other := e.person(t), e.person(t)
+	ctx := t.Context()
+	id, err := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "sub-1"}, credential("tok-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := e.Store.Credential(ctx, p.Org, id)
+	if err != nil || got.AccessToken.Reveal() != "tok-1" || got.RefreshToken.Reveal() != "refresh-tok-1" {
+		t.Errorf("Credential = %+v, %v", got, err)
+	}
+	if _, err := e.Store.Credential(ctx, other.Org, id); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("as another organization = %v, want ErrNotFound", err)
+	}
+	if _, err := e.Store.Credential(ctx, p.Org, uuid.New()); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("an unknown grant = %v, want ErrNotFound", err)
+	}
+
+	// A credential that does not open.
+	if _, err := e.Pool.Exec(ctx, `UPDATE calendar_grants SET credential_key_id = 'gone' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Store.Credential(ctx, p.Org, id); !errors.Is(err, calendar.ErrCredentialUnreadable) {
+		t.Errorf("an unreadable credential = %v", err)
+	}
+
+	if _, err := e.Pool.Exec(ctx, `UPDATE calendar_grants SET status = 'needs_attention', status_reason = 'reauthorize' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Store.Credential(ctx, p.Org, id); !errors.Is(err, calendar.ErrGrantNeedsAttention) {
+		t.Errorf("a grant that needs attention = %v", err)
+	}
+}
+
+func TestRefreshCredential(t *testing.T) {
+	keys := ring(t, map[string][]byte{"a": bytes.Repeat([]byte{1}, secretbox.KeySize), "b": bytes.Repeat([]byte{2}, secretbox.KeySize)}, "a")
+	e := newEnv(t, keys)
+	p := e.person(t)
+	ctx := t.Context()
+	id, err := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "sub-1"}, credential("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, _ := e.Store.Credential(ctx, p.Org, id)
+	calls := 0
+	refresh := func(_ context.Context, c connector.Credential) (connector.Credential, error) {
+		calls++
+		if c.RefreshToken.Reveal() != "refresh-old" {
+			t.Errorf("refresh got the token %q", c.RefreshToken.Reveal())
+		}
+		return connector.Credential{AccessToken: "new", RefreshToken: "rotated", Expiry: testNow.Add(2 * time.Hour)}, nil
+	}
+
+	// A new key seals the stored credential, and the scopes stay.
+	e.Store.Keys = ring(t, map[string][]byte{"a": bytes.Repeat([]byte{1}, secretbox.KeySize), "b": bytes.Repeat([]byte{2}, secretbox.KeySize)}, "b")
+	got, err := e.Store.RefreshCredential(ctx, p.Org, id, stale, refresh)
+	if err != nil || got.AccessToken.Reveal() != "new" || calls != 1 {
+		t.Fatalf("RefreshCredential = %+v, %v after %d calls", got, err, calls)
+	}
+	stored, err := e.Store.Credential(ctx, p.Org, id)
+	if err != nil || stored.AccessToken.Reveal() != "new" || stored.RefreshToken.Reveal() != "rotated" {
+		t.Errorf("stored = %+v, %v", stored, err)
+	}
+	if grant, _ := e.Store.GetGrant(ctx, p.Org, id); grant.CredentialKeyID != "b" || len(grant.Scopes) != 1 || grant.Scopes[0] != "calendar.readonly" {
+		t.Errorf("grant = %+v, want key b and the scopes kept", grant)
+	}
+
+	// The stored token differs from stale: another caller renewed, so refresh is not called again.
+	got, err = e.Store.RefreshCredential(ctx, p.Org, id, stale, refresh)
+	if err != nil || got.AccessToken.Reveal() != "new" || calls != 1 {
+		t.Errorf("second RefreshCredential = %+v, %v after %d calls, want the stored credential and no call", got, err, calls)
+	}
+
+	// An error that is no reauthorize passes on and changes nothing.
+	boom := errors.New("boom")
+	if _, err := e.Store.RefreshCredential(ctx, p.Org, id, stored, func(context.Context, connector.Credential) (connector.Credential, error) {
+		return connector.Credential{}, boom
+	}); !errors.Is(err, boom) {
+		t.Errorf("a failing refresh = %v", err)
+	}
+	if grant, _ := e.Store.GetGrant(ctx, p.Org, id); grant.Status != calendar.StatusOK {
+		t.Errorf("status = %q after a failing refresh", grant.Status)
+	}
+
+	// CodeReauthorize sets the grant to needs_attention.
+	_, err = e.Store.RefreshCredential(ctx, p.Org, id, stored, func(context.Context, connector.Credential) (connector.Credential, error) {
+		return connector.Credential{}, &connector.Error{Code: connector.CodeReauthorize}
+	})
+	if connector.CodeOf(err) != connector.CodeReauthorize {
+		t.Errorf("a revoked refresh = %v", err)
+	}
+	if grant, _ := e.Store.GetGrant(ctx, p.Org, id); grant.Status != calendar.StatusNeedsAttention || grant.StatusReason != "reauthorize" {
+		t.Errorf("grant = %+v, want needs_attention with reauthorize", grant)
+	}
+	if _, err := e.Store.RefreshCredential(ctx, p.Org, id, stored, refresh); !errors.Is(err, calendar.ErrGrantNeedsAttention) {
+		t.Errorf("refresh of a grant that needs attention = %v", err)
+	}
+	if _, err := e.Store.RefreshCredential(ctx, p.Org, uuid.New(), stored, refresh); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("refresh of an unknown grant = %v", err)
+	}
+}

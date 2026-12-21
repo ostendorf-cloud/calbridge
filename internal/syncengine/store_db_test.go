@@ -63,7 +63,8 @@ var dbNow = time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 
 func TestPgStoreInsertListAndSave(t *testing.T) {
 	e := newDBEnv(t)
-	org, conn := e.organization(t), uuid.New()
+	org := e.organization(t)
+	conn := e.connection(t, org)
 	ctx := t.Context()
 
 	for _, key := range []string{"b", "a", "c"} {
@@ -100,7 +101,8 @@ func TestPgStoreInsertListAndSave(t *testing.T) {
 
 func TestPgStoreListsMoreThanOnePage(t *testing.T) {
 	e := newDBEnv(t)
-	org, conn := e.organization(t), uuid.New()
+	org := e.organization(t)
+	conn := e.connection(t, org)
 	for i := range 1203 {
 		if err := e.store.Insert(t.Context(), copyRow(org, conn, "k"+time.Duration(i).String()), dbNow); err != nil {
 			t.Fatal(err)
@@ -114,7 +116,8 @@ func TestPgStoreListsMoreThanOnePage(t *testing.T) {
 
 func TestPgStoreKeyIsUniquePerConnection(t *testing.T) {
 	e := newDBEnv(t)
-	org, conn := e.organization(t), uuid.New()
+	org := e.organization(t)
+	conn := e.connection(t, org)
 	ctx := t.Context()
 	if err := e.store.Insert(ctx, copyRow(org, conn, "e1"), dbNow); err != nil {
 		t.Fatal(err)
@@ -123,14 +126,15 @@ func TestPgStoreKeyIsUniquePerConnection(t *testing.T) {
 	if !db.IsUniqueViolation(errors.Unwrap(err), "copies_source_key") && !db.IsUniqueViolation(err, "copies_source_key") {
 		t.Errorf("second insert of the same key = %v, want a unique violation", err)
 	}
-	if err := e.store.Insert(ctx, copyRow(org, uuid.New(), "e1"), dbNow); err != nil {
+	if err := e.store.Insert(ctx, copyRow(org, e.connection(t, org), "e1"), dbNow); err != nil {
 		t.Errorf("the same key in another connection: %v", err)
 	}
 }
 
 func TestStatesAndTheTimeOfNeedsAttention(t *testing.T) {
 	e := newDBEnv(t)
-	org, conn := e.organization(t), uuid.New()
+	org := e.organization(t)
+	conn := e.connection(t, org)
 	ctx := t.Context()
 	for _, key := range []string{"a", "b"} {
 		if err := e.store.Insert(ctx, copyRow(org, conn, key), dbNow); err != nil {
@@ -177,7 +181,7 @@ func TestStatesAndTheTimeOfNeedsAttention(t *testing.T) {
 func TestSweepQuery(t *testing.T) {
 	e := newDBEnv(t)
 	orgA, orgB := e.organization(t), e.organization(t)
-	connA, connB, connFresh := uuid.New(), uuid.New(), uuid.New()
+	connA, connB, connFresh := e.connection(t, orgA), e.connection(t, orgB), e.connection(t, orgA)
 	ctx := t.Context()
 	for _, c := range []struct {
 		org, conn uuid.UUID
@@ -197,7 +201,7 @@ func TestSweepQuery(t *testing.T) {
 		}
 	}
 	// A copy that is synced never shows.
-	if err := e.store.Insert(ctx, copyRow(orgA, uuid.New(), "synced"), dbNow); err != nil {
+	if err := e.store.Insert(ctx, copyRow(orgA, e.connection(t, orgA), "synced"), dbNow); err != nil {
 		t.Fatal(err)
 	}
 
@@ -235,7 +239,7 @@ func TestSweepQuery(t *testing.T) {
 func TestAnotherOrganizationSeesNothing(t *testing.T) {
 	e := newDBEnv(t)
 	orgA, orgB := e.organization(t), e.organization(t)
-	conn := uuid.New()
+	conn := e.connection(t, orgA)
 	ctx := t.Context()
 	row := copyRow(orgA, conn, "e1")
 	if err := e.store.Insert(ctx, row, dbNow); err != nil {

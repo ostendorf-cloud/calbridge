@@ -28,7 +28,7 @@ func keys() config.Encryption {
 	return config.Encryption{KeyID: "a", Keys: config.Keys{"a": bytes.Repeat([]byte{1}, 32)}}
 }
 
-func TestPollerFollowsTheConnectors(t *testing.T) {
+func TestPollerAndWorkerFollowTheConnectors(t *testing.T) {
 	t.Parallel()
 
 	google := config.GoogleCalendar{ClientID: "id", ClientSecret: "s"}
@@ -64,6 +64,12 @@ func TestPollerFollowsTheConnectors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
+			if (got.Worker != nil) != (len(tt.want) > 0) {
+				t.Fatalf("Worker = %v, want one for providers %v", got.Worker, tt.want)
+			}
+			if got.Worker != nil && (got.Worker.Interval != time.Minute || got.Worker.Engine == nil) {
+				t.Errorf("Worker = %+v", got.Worker)
+			}
 			if (got.Poller != nil) != (len(tt.want) > 0) {
 				t.Fatalf("Poller = %v, want providers %v", got.Poller, tt.want)
 			}
@@ -85,12 +91,19 @@ func TestPollerFollowsTheConnectors(t *testing.T) {
 func TestAppHandsTheSyncLimitsOver(t *testing.T) {
 	t.Parallel()
 
-	got, err := app.New(app.Options{Config: config.Config{SyncRatePerGrant: 2.5, SyncBurstPerGrant: 7}})
+	google := config.GoogleCalendar{ClientID: "id", ClientSecret: "s"}
+	cfg := config.Config{
+		GoogleCalendar: google, Encryption: keys(), SyncInterval: time.Minute, SyncRatePerGrant: 2.5, SyncBurstPerGrant: 7,
+	}
+	got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if got.SyncLimits.PerSecond != 2.5 || got.SyncLimits.Burst != 7 {
-		t.Errorf("SyncLimits = %+v", got.SyncLimits)
+	if got.Worker == nil {
+		t.Fatal("Worker is nil")
+	}
+	if l := got.Worker.Engine.Limits; l.PerSecond != 2.5 || l.Burst != 7 {
+		t.Errorf("Limits = %+v", l)
 	}
 	if got.CopyMetrics == nil {
 		t.Error("CopyMetrics is nil")

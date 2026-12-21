@@ -32,6 +32,10 @@ WHERE id = @id AND organization_id = @organization_id;
 -- name: GetGrant :one
 SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization_id;
 
+-- The same, locked until the transaction ends. It waits while the poller holds the grant.
+-- name: GetGrantForUpdate :one
+SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization_id FOR UPDATE;
+
 -- The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
 -- or with a tracked calendar that was never read or is due. A calendar is due when it was last read
 -- before @due_before, or, for a grant with its own interval, that interval before @now plus the

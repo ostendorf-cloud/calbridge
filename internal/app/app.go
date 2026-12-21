@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
+	"github.com/ostendorf-cloud/calbridge/internal/syncworker"
 )
 
 // Options are the inputs of the server.
@@ -48,9 +49,9 @@ type App struct {
 	// Poller reads the calendars of the connected accounts. It is nil when no connector is
 	// configured. The caller runs it.
 	Poller *poller.Poller
-	// SyncLimits and CopyMetrics are the settings of the sync engine that writes copies. Nothing
-	// runs the engine yet: the task that does takes both from here.
-	SyncLimits  syncengine.Limits
+	// Worker runs the sync engine that writes copies. It is nil when no connector is configured
+	// or there is no database. The caller runs it.
+	Worker      *syncworker.Worker
 	CopyMetrics *metrics.Copies
 	Lifecycle   *httpserver.Lifecycle
 	Metrics     *httpserver.Metrics
@@ -80,12 +81,11 @@ func New(o Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register the copy metrics: %w", err)
 	}
-	store, err := newStore(o)
+	icloudProvider := icloud.New()
+	pl, worker, store, err := newSync(o, icloudProvider, syncMetrics, copyMetrics)
 	if err != nil {
 		return nil, err
 	}
-	icloudProvider := icloud.New()
-	pl := newPoller(o, syncMetrics, store, icloudProvider)
 	var database httpserver.Pinger
 	var signIn *signin.Service
 	var grants *httpserver.Grants
@@ -122,47 +122,58 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
 	return &App{
-		Handler: handler, Poller: pl, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
-		SyncLimits: syncengine.Limits{PerSecond: o.Config.SyncRatePerGrant, Burst: o.Config.SyncBurstPerGrant},
+		Handler: handler, Poller: pl, Worker: worker, Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
 }
 
-// newStore builds the store of the connected accounts. It returns nil when no connector is
-// configured and no key is set, or when there is no database.
-func newStore(o Options) (*calendar.Store, error) {
+// connectors are the provider connectors that are configured, by the name stored in a grant. Each
+// one reads and writes, so the poller and the sync engine share them.
+func connectors(cfg config.Config, icloudProvider *icloud.Provider) map[string]syncengine.Connector {
+	out := map[string]syncengine.Connector{}
+	if cfg.GoogleCalendar.Enabled() {
+		out["google"] = calendargoogle.New(cfg.GoogleCalendar, cfg.APIURL+calendargoogle.CallbackPath)
+	}
+	if cfg.Microsoft.Enabled() {
+		out["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
+	}
+	if cfg.ICloudEnabled() {
+		out["icloud"] = icloudProvider
+	}
+	return out
+}
+
+// newSync builds the poller and the sync worker for the connectors that are configured, over one
+// keyring and one calendar store. Both are nil when there is no connector, or no database.
+func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies) (*poller.Poller, *syncworker.Worker, *calendar.Store, error) {
 	cfg := o.Config
-	if o.Pool == nil || (!cfg.GoogleCalendar.Enabled() && !cfg.Microsoft.Enabled() && !cfg.ICloudEnabled()) {
-		return nil, nil //nolint:nilnil // No store is a valid answer.
+	conns := connectors(cfg, icloudProvider)
+	if len(conns) == 0 || o.Pool == nil {
+		return nil, nil, nil, nil
 	}
 	keys, err := secretbox.New(cfg.Encryption.KeyID, cfg.Encryption.Keys)
 	if err != nil {
-		return nil, fmt.Errorf("build the keyring: %w", err)
+		return nil, nil, nil, fmt.Errorf("build the keyring: %w", err)
 	}
-	return &calendar.Store{Pool: o.Pool, Keys: keys}, nil
-}
-
-// newPoller builds the poller for the connectors that are configured. It returns nil when there
-// is none, or no store.
-func newPoller(o Options, syncMetrics *metrics.Sync, store *calendar.Store, icloudProvider *icloud.Provider) *poller.Poller {
-	cfg := o.Config
-	providers := map[string]poller.Provider{}
-	if cfg.GoogleCalendar.Enabled() {
-		providers["google"] = calendargoogle.New(cfg.GoogleCalendar, cfg.APIURL+calendargoogle.CallbackPath)
+	store := &calendar.Store{Pool: o.Pool, Keys: keys}
+	providers := make(map[string]poller.Provider, len(conns))
+	for name, c := range conns {
+		providers[name] = c
 	}
-	if cfg.Microsoft.Enabled() {
-		providers["microsoft"] = microsoft.New(cfg.Microsoft, cfg.APIURL+microsoft.CallbackPath)
-	}
-	if cfg.ICloudEnabled() {
-		providers["icloud"] = icloudProvider
-	}
-	if len(providers) == 0 || store == nil {
-		return nil
-	}
-	return &poller.Poller{
+	pl := &poller.Poller{
 		Store:     store,
 		Providers: providers,
 		Interval:  cfg.SyncInterval,
 		Logger:    o.Logger,
 		Metrics:   syncMetrics,
 	}
+	engine := &syncengine.Engine{
+		Connections: &syncengine.PgConnections{Pool: o.Pool},
+		Providers:   &syncengine.GrantProviders{Credentials: store, Connectors: conns},
+		Store:       &syncengine.PgStore{Pool: o.Pool},
+		Limits:      syncengine.Limits{PerSecond: cfg.SyncRatePerGrant, Burst: cfg.SyncBurstPerGrant},
+		Logger:      o.Logger,
+		Metrics:     copyMetrics,
+	}
+	worker := &syncworker.Worker{Pool: o.Pool, Engine: engine, Interval: cfg.SyncInterval, Logger: o.Logger}
+	return pl, worker, store, nil
 }

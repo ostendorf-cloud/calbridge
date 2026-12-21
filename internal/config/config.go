@@ -113,7 +113,8 @@ type Config struct {
 	GoogleCalendar GoogleCalendar
 	// Encryption holds the keys that seal credentials and sync tokens.
 	Encryption Encryption
-	// SyncInterval is how often the poller reads every tracked calendar.
+	// SyncInterval is how often the poller reads every tracked calendar, and how often the sync
+	// worker passes every active connection to write its copies.
 	SyncInterval time.Duration
 	// SyncRatePerGrant is how many requests per second the sync engine makes for one connected
 	// account.

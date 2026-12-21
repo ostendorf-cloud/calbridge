@@ -159,22 +159,22 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return err
 	}
 
-	// The poller stops with the server, and the pool closes only after it has returned.
-	pollCtx, stopPoller := context.WithCancel(ctx)
-	pollDone := make(chan struct{})
-	defer func() {
-		stopPoller()
-		<-pollDone
-	}()
-	go func() {
-		defer close(pollDone)
+	// The poller and the sync worker stop with the server, and the pool closes only after both
+	// have returned.
+	stopPoller, waitPoller := background(ctx, "poller", logger, func(ctx context.Context) error {
 		if server.Poller == nil {
-			return
+			return nil
 		}
-		if err := server.Poller.Run(pollCtx); err != nil {
-			logger.ErrorContext(pollCtx, "poller stopped", "error", err)
+		return server.Poller.Run(ctx)
+	})
+	defer func() { stopPoller(); waitPoller() }()
+	stopWorker, waitWorker := background(ctx, "sync worker", logger, func(ctx context.Context) error {
+		if server.Worker == nil {
+			return nil
 		}
-	}()
+		return server.Worker.Run(ctx)
+	})
+	defer func() { stopWorker(); waitWorker() }()
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, server.Handler))
 	if err != nil {
@@ -191,4 +191,18 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return fmt.Errorf("run servers: %w", err)
 	}
 	return nil
+}
+
+// background runs fn in a goroutine with its own cancel. The first function stops it and the
+// second waits until it returned.
+func background(ctx context.Context, name string, logger *slog.Logger, fn func(context.Context) error) (stop context.CancelFunc, wait func()) {
+	bctx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := fn(bctx); err != nil {
+			logger.ErrorContext(bctx, name+" stopped", "error", err)
+		}
+	}()
+	return stop, func() { <-done }
 }
