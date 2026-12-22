@@ -45,8 +45,9 @@ Base only, with the two public sites. This version holds:
 - the detail levels and per-event rules as a tested Go package (`internal/projection`), not yet wired to a connection.
 
 - Google push channels, off by default (`CALBRIDGE_GOOGLE_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). A watch channel for every Google calendar that is the source of an active connection makes a notification start a sync pass of its connections within seconds. A channel is renewed before it ends. Polling stays the floor and is not changed.
+- Microsoft change notifications, off by default (`CALBRIDGE_MICROSOFT_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). They use the same push channels: a subscription for every Microsoft calendar that is the source of an active connection, renewed in place, with the lifecycle notifications of Microsoft.
 
-Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications of Microsoft and iCloud, and the pages of the web app that connect calendars. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: the connect endpoints of Google and Microsoft that create a grant from a browser, the form for iCloud in the web app, push notifications of iCloud, and the pages of the web app that connect calendars. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
