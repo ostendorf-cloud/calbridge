@@ -13,7 +13,7 @@ const (
 )
 
 // Push holds the metrics of the push notifications. The labels are the result of a notification,
-// the operation on a channel (create or stop) and its result, which is ok or a code. No label
+// the operation on a channel (create, renew or stop) and its result, which is ok or a code. No label
 // names a channel, a token, an organization or a calendar.
 type Push struct {
 	notifications *prometheus.CounterVec
@@ -29,7 +29,7 @@ func RegisterPush(reg prometheus.Registerer) (*Push, error) {
 		}, []string{"result"}),
 		operations: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "calbridge_push_channel_operations_total",
-			Help: "Calls that create or stop a push channel by operation and result.",
+			Help: "Calls that create, renew or stop a push channel by operation and result.",
 		}, []string{"op", "result"}),
 	}
 	// Every result starts at zero, so a rate over it has a base.

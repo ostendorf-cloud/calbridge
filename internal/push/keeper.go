@@ -31,18 +31,22 @@ type Provider interface {
 	connector.Watcher
 }
 
-// Keeper opens, renews and stops the push channels. The unit of work is a grant, locked in a
-// transaction like the poller does, so the poller, another replica and a second keeper never
-// work on one grant at once.
+// Keeper opens, renews and stops the push channels of one provider. The unit of work is a grant,
+// locked in a transaction like the poller does, so the poller, another replica and a second keeper
+// never work on one grant at once.
 //
 // A calendar is watched when it is tracked and the source of an active connection. A channel is
-// replaced when less than min(lifetime/2, 24h) of its life is left: the new channel is created
-// and stored first, then the old one is stopped and deleted. The old row goes even when the stop
-// fails, because a stray channel only sends notifications that are ignored, and it ends on its own.
+// due when less than min(lifetime/2, 24h) of its life is left. A provider that can renews it in
+// place. Otherwise it is replaced: the new channel is created and stored first, then the old one
+// is stopped and deleted. The old row goes even when the stop fails: a stray channel sends
+// notifications that are ignored, and it ends on its own. Microsoft refuses a new subscription for
+// the calendar of a stray one, so that calendar is only polled until the stray one ends.
 type Keeper struct {
-	Store    *calendar.Store
+	Store *calendar.Store
+	// Name is the name of the provider as stored in a grant: Google or Microsoft.
+	Name     string
 	Provider Provider
-	// Address is the public https address Google calls, the API address plus Path.
+	// Address is the public https address the provider calls, the API address plus its path.
 	Address string
 	// Interval is the time between two ticks.
 	Interval time.Duration
@@ -81,8 +85,8 @@ func (k *Keeper) Run(ctx context.Context) error {
 	if k.Interval <= 0 {
 		return errors.New("push: the interval must be positive")
 	}
-	if k.Provider == nil || k.Address == "" {
-		return errors.New("push: the provider and the address are required")
+	if k.Name == "" || k.Provider == nil || k.Address == "" {
+		return errors.New("push: the name, the provider and the address are required")
 	}
 	ticker := time.NewTicker(k.Interval)
 	defer ticker.Stop()
@@ -99,7 +103,7 @@ func (k *Keeper) Run(ctx context.Context) error {
 // Tick works on every grant that has channel work once. A grant that fails is not tried again in
 // the same tick.
 func (k *Keeper) Tick(ctx context.Context) {
-	opts := calendar.ChannelOptions{Now: k.now()}
+	opts := calendar.ChannelOptions{Provider: k.Name, Now: k.now()}
 	for ctx.Err() == nil {
 		id, claimed, err := k.workOne(ctx, opts)
 		if err != nil && ctx.Err() == nil {
@@ -222,6 +226,28 @@ func (k *Keeper) work(ctx context.Context, w *calendar.Work) (created, stopped i
 			old = append(old, current[:len(current)-1]...)
 			current = current[len(current)-1:]
 		}
+		if len(current) == 0 && len(old) > 0 {
+			newest := old[len(old)-1]
+			err := k.renew(ctx, s, newest)
+			switch code := connector.CodeOf(err); {
+			case errors.Is(err, connector.ErrNoRenewal):
+				// The new channel below replaces the old ones.
+			case err == nil:
+				current, old = []calendar.Channel{newest}, old[:len(old)-1]
+			case code == connector.CodeNotFound:
+				// The channel is gone. Delete the row and make a new one below.
+				if err := w.RemoveChannel(ctx, newest.ID); err != nil {
+					return created, stopped, err
+				}
+				old = old[:len(old)-1]
+			case code == "" || code == connector.CodeReauthorize:
+				return created, stopped, k.fail(ctx, w, "renew", err)
+			default:
+				// The channel stays. Microsoft refuses a second one, so the next tick renews it.
+				k.logger().WarnContext(ctx, "push channel call failed", "grant", w.Grant().ID, "op", "renew", "code", code)
+				continue
+			}
+		}
 		if len(current) == 0 {
 			if err := k.create(ctx, s, c); err != nil {
 				if connector.CodeOf(err) == "" {
@@ -291,10 +317,33 @@ func (k *Keeper) create(ctx context.Context, s *session, c calendar.Watchable) e
 	return nil
 }
 
+// renew moves the end of a channel in place. The error of the provider is a code, or
+// connector.ErrNoRenewal when the provider cannot renew.
+func (k *Keeper) renew(ctx context.Context, s *session, ch calendar.Channel) error {
+	res, err := call(ctx, s, func(cred connector.Credential) (connector.WatchResult, error) {
+		return k.Provider.RenewChannel(ctx, cred, ch.ID.String(), ch.ResourceID)
+	})
+	if errors.Is(err, connector.ErrNoRenewal) {
+		return err
+	}
+	if err == nil && !res.Expires.After(k.now()) {
+		err = &connector.Error{Code: connector.CodeInvalidResponse}
+	}
+	k.Metrics.ObserveChannelOperation("renew", opResult(err))
+	if err != nil {
+		return err
+	}
+	if err := s.w.RenewChannel(ctx, ch.ID, res.Expires, RenewAt(k.now(), res.Expires)); err != nil {
+		return err
+	}
+	k.logger().InfoContext(ctx, "push channel renewed", "channel", ch.ID, "calendar", ch.CalendarID, "expires_at", res.Expires)
+	return nil
+}
+
 // stop ends a channel at the provider and deletes its row, even when the stop failed: a stray
-// channel only sends notifications that are ignored, and it expires on its own. The error is an
-// error of the database, or the code reauthorize, which ends the work on the grant. Any other
-// code is logged.
+// channel sends notifications that are ignored, and it expires on its own. Until then Microsoft
+// refuses a new subscription for its calendar, see Keeper. The error is an error of the database,
+// or the code reauthorize, which ends the work on the grant. Any other code is logged.
 func (k *Keeper) stop(ctx context.Context, s *session, ch calendar.Channel) error {
 	_, err := call(ctx, s, func(cred connector.Credential) (struct{}, error) {
 		return struct{}{}, k.Provider.StopChannel(ctx, cred, ch.ID.String(), ch.ResourceID)

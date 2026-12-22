@@ -172,6 +172,8 @@ type Writer interface {
 }
 
 // Channel is a push channel the caller asks a provider to open for a calendar.
+//
+// Google calls it a channel, Microsoft Graph a subscription.
 type Channel struct {
 	// ID is chosen by the caller and names the channel in every notification.
 	ID string
@@ -194,11 +196,20 @@ type WatchResult struct {
 // that answers CodeReauthorize, as for a Reader. A notification has no content: the caller reads
 // the calendar when one comes.
 type Watcher interface {
-	// Watch opens a channel for the calendar.
+	// Watch opens a channel for the calendar. A provider that names channels itself returns its
+	// name as the ResourceID.
 	Watch(ctx context.Context, cred Credential, calendarID string, ch Channel) (WatchResult, error)
+	// RenewChannel moves the end of a channel, which keeps its ID, token and address. A provider
+	// that cannot returns ErrNoRenewal, and the caller opens a new channel and stops the old one.
+	// A channel that is gone answers CodeNotFound.
+	RenewChannel(ctx context.Context, cred Credential, channelID, resourceID string) (WatchResult, error)
 	// StopChannel ends a channel. A channel that is gone counts as stopped.
 	StopChannel(ctx context.Context, cred Credential, channelID, resourceID string) error
 }
+
+// ErrNoRenewal is the answer of a Watcher that cannot renew a channel. It carries no code: no
+// call was made.
+var ErrNoRenewal = errors.New("connector: a channel cannot be renewed")
 
 // Revoker ends the access of a credential at the provider, so the token stops working and the
 // provider no longer lists the app. A provider that cannot do this does not implement it. A

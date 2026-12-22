@@ -188,6 +188,11 @@ func newWorld(t *testing.T, owner *pgx.Conn) world {
 			VALUES ($1, $2, $3, $4, 'busy', 'active', $9, $9), ($5, $6, $7, $8, 'busy', 'active', $9, $9)`,
 			[]any{w.connA, w.orgA, calA1, calA2, w.connB, w.orgB, calB1, calB2, now},
 		},
+		{
+			`INSERT INTO push_channels (id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at)
+			VALUES ($1, $2, $3, 'microsoft', 'sub-a', $7, $8, $8, $9), ($4, $5, $6, 'microsoft', 'sub-b', $7, $8, $8, $9)`,
+			[]any{uuid.New(), w.orgA, calA1, uuid.New(), w.orgB, calB1, bytes.Repeat([]byte{2}, 32), later, now},
+		},
 	}
 	for _, s := range statements {
 		if _, err := owner.Exec(t.Context(), s.sql, s.args...); err != nil {
@@ -371,6 +376,27 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 					t.Errorf("%s shows %d rows without a setting", table, n)
 				}
 			}
+		}},
+		{"A sees and changes its own push channels only", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			if n := countRows(t, tx, `SELECT count(*) FROM push_channels`); n != 1 {
+				t.Errorf("A sees %d channels, want 1", n)
+			}
+			tag, err := tx.Exec(t.Context(), `UPDATE push_channels SET renew_at = now() WHERE organization_id = $1`, w.orgB)
+			if err != nil || tag.RowsAffected() != 0 {
+				t.Errorf("update of B = %v, %v", tag, err)
+			}
+		}},
+		{"the webhook finds channels by resource ID without a setting", nil, func(t *testing.T, tx pgx.Tx) {
+			if n := countRows(t, tx, `SELECT count(*) FROM push_channels_of_resources('microsoft', '{sub-a,sub-b,sub-c}')`); n != 2 {
+				t.Errorf("lookup found %d channels, want 2", n)
+			}
+			if n := countRows(t, tx, `SELECT count(*) FROM push_channels_of_resources('google', '{sub-a}')`); n != 0 {
+				t.Errorf("lookup of google found %d channels", n)
+			}
+		}},
+		{"the claim of the release before still works", nil, func(t *testing.T, tx pgx.Tx) {
+			// A server that is being replaced calls it without a provider. Only the call itself is checked.
+			countRows(t, tx, `SELECT count(*) FROM claim_channel_grant('{}'::uuid[], now())`)
 		}},
 		{"B locks the open offer of A by its token", &w.orgB, func(t *testing.T, tx pgx.Tx) {
 			var id uuid.UUID

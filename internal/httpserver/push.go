@@ -36,11 +36,13 @@ type PushReceiver interface {
 	Receive(ctx context.Context, n push.Notification)
 }
 
-// Push implements the webhook of the push notifications.
+// Push implements the webhooks of the push notifications.
 type Push struct {
 	// Receiver is nil when push notifications are off. The route answers not found then, as a
 	// path the server does not have.
 	Receiver PushReceiver
+	// Microsoft is the same for the webhook of Microsoft.
+	Microsoft MicrosoftPushReceiver
 }
 
 // ReceiveGooglePush answers 204 with no body for every notification: the answer tells a caller

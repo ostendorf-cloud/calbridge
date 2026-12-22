@@ -66,7 +66,7 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=14") {
+	if !strings.Contains(logs.String(), "applied=15") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 

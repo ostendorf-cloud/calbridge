@@ -99,6 +99,10 @@ func (f *fakeProvider) Watch(ctx context.Context, _ connector.Credential, cal st
 	}, nil
 }
 
+func (f *fakeProvider) RenewChannel(context.Context, connector.Credential, string, string) (connector.WatchResult, error) {
+	return connector.WatchResult{}, connector.ErrNoRenewal
+}
+
 func (f *fakeProvider) StopChannel(_ context.Context, _ connector.Credential, channelID, resourceID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -365,7 +369,7 @@ func (e *env) grantStatus(t *testing.T, grant uuid.UUID) (status, reason string)
 
 func (e *env) keeper() *push.Keeper {
 	return &push.Keeper{
-		Store: e.store, Provider: e.prov, Address: address, Interval: time.Minute, Logger: e.logger, Now: e.clock.now,
+		Store: e.store, Name: "google", Provider: e.prov, Address: address, Interval: time.Minute, Logger: e.logger, Now: e.clock.now,
 	}
 }
 

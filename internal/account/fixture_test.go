@@ -38,6 +38,10 @@ func (f *fakeGoogle) Watch(context.Context, connector.Credential, string, connec
 	return connector.WatchResult{}, nil
 }
 
+func (f *fakeGoogle) RenewChannel(context.Context, connector.Credential, string, string) (connector.WatchResult, error) {
+	return connector.WatchResult{}, connector.ErrNoRenewal
+}
+
 func (f *fakeGoogle) StopChannel(_ context.Context, _ connector.Credential, channelID, resourceID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

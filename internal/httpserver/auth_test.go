@@ -532,7 +532,8 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 		// The webhook of Google: the channel token is its secret. See push_test.go.
-		"POST /v1/push/google": true,
+		"POST /v1/push/google":    true,
+		"POST /v1/push/microsoft": true,
 		// The sign-in with a passkey. The ceremony cookie and the signature are its proof.
 		"POST /v1/auth/passkey/start": true, "POST /v1/auth/passkey/finish": true,
 		// The callback of a connect needs the session too, but answers a redirect without one.

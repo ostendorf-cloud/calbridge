@@ -131,11 +131,11 @@ func TestPushPartsFollowTheSetting(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
-			if (got.Keeper != nil) != on || (got.Trigger != nil) != on {
-				t.Fatalf("Keeper = %v, Trigger = %v, want them set: %v", got.Keeper, got.Trigger, on)
+			if (len(got.Keepers) == 1) != on || (got.Trigger != nil) != on {
+				t.Fatalf("Keepers = %v, Trigger = %v, want them set: %v", got.Keepers, got.Trigger, on)
 			}
-			if on && (got.Keeper.Address != "https://api.example.com/v1/push/google" || got.Keeper.Interval != time.Minute) {
-				t.Errorf("Keeper = %+v", got.Keeper)
+			if on && (got.Keepers[0].Address != "https://api.example.com/v1/push/google" || got.Keepers[0].Interval != time.Minute) {
+				t.Errorf("Keeper = %+v", got.Keepers[0])
 			}
 			// The route is there for a sync message only when push is on.
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/push/google", nil)
@@ -150,6 +150,46 @@ func TestPushPartsFollowTheSetting(t *testing.T) {
 			}
 			if rec.Code != want {
 				t.Errorf("status = %d, want %d", rec.Code, want)
+			}
+		})
+	}
+}
+
+func TestMicrosoftPushPartsFollowTheSetting(t *testing.T) {
+	t.Parallel()
+
+	for _, google := range []bool{false, true} {
+		t.Run(fmt.Sprintf("with google %v", google), func(t *testing.T) {
+			t.Parallel()
+
+			cfg := config.Config{
+				Microsoft: config.Microsoft{ClientID: "id", ClientSecret: "s", Tenant: "common"}, MicrosoftPush: true,
+				Encryption: keys(), SyncInterval: time.Minute, APIURL: "https://api.example.com",
+				AllowedHosts: []string{"api.example.com"}, AllowedOrigins: []string{"https://app.example.com"},
+			}
+			want := []string{"https://api.example.com/v1/push/microsoft"}
+			if google {
+				cfg.GoogleCalendar = config.GoogleCalendar{ClientID: "id", ClientSecret: "s"}
+				cfg.GooglePush = true
+				want = append([]string{"https://api.example.com/v1/push/google"}, want...)
+			}
+			got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			var addresses []string
+			for _, k := range got.Keepers {
+				addresses = append(addresses, k.Address)
+			}
+			if fmt.Sprint(addresses) != fmt.Sprint(want) || got.Trigger == nil {
+				t.Fatalf("addresses = %v, want %v", addresses, want)
+			}
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/push/microsoft?validationToken=abc", nil)
+			req.Host = "api.example.com"
+			rec := httptest.NewRecorder()
+			got.Handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK || rec.Body.String() != "abc" {
+				t.Errorf("validation = %d %q", rec.Code, rec.Body.String())
 			}
 		})
 	}

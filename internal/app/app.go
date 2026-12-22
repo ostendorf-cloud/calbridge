@@ -5,7 +5,6 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -57,10 +56,10 @@ type App struct {
 	// Worker runs the sync engine that writes copies. It is nil when no connector is configured
 	// or there is no database. The caller runs it.
 	Worker *syncworker.Worker
-	// Keeper opens and renews the push channels of Google, and Trigger passes the connections of a
-	// calendar that a notification names. Both are nil unless CALBRIDGE_GOOGLE_PUSH is on. The
-	// caller runs them.
-	Keeper      *push.Keeper
+	// Keepers open and renew the push channels, one for each provider with push on, and Trigger
+	// passes the connections of a calendar that a notification names. Keepers is empty and Trigger
+	// is nil unless CALBRIDGE_GOOGLE_PUSH or CALBRIDGE_MICROSOFT_PUSH is on. The caller runs them.
+	Keepers     []*push.Keeper
 	Trigger     *push.Trigger
 	CopyMetrics *metrics.Copies
 	Lifecycle   *httpserver.Lifecycle
@@ -93,7 +92,7 @@ func New(o Options) (*App, error) {
 	}
 	icloudProvider := icloud.New()
 	var pushMetrics *metrics.Push
-	if o.Config.GooglePush {
+	if o.Config.GooglePush || o.Config.MicrosoftPush {
 		if pushMetrics, err = metrics.RegisterPush(m.Registry()); err != nil {
 			return nil, fmt.Errorf("register the push metrics: %w", err)
 		}
@@ -142,8 +141,14 @@ func New(o Options) (*App, error) {
 	}
 	// A nil pointer in the interface would be a receiver that is not there, so set it only when on.
 	var pushReceiver httpserver.PushReceiver
+	var microsoftReceiver httpserver.MicrosoftPushReceiver
 	if parts.receiver != nil {
-		pushReceiver = parts.receiver
+		if o.Config.GooglePush {
+			pushReceiver = parts.receiver
+		}
+		if o.Config.MicrosoftPush {
+			microsoftReceiver = parts.receiver
+		}
 	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         o.Logger,
@@ -161,13 +166,14 @@ func New(o Options) (*App, error) {
 		Connect:        connect,
 		AuthRateLimit:  o.Config.AuthRateLimit,
 		Push:           pushReceiver,
+		MicrosoftPush:  microsoftReceiver,
 		PushMetrics:    pushMetrics,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
 	return &App{
-		Handler: handler, Poller: parts.poller, Worker: parts.worker, Keeper: parts.keeper, Trigger: parts.trigger,
+		Handler: handler, Poller: parts.poller, Worker: parts.worker, Keepers: parts.keepers, Trigger: parts.trigger,
 		Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
 }
@@ -213,14 +219,14 @@ func connectProviders(cfg config.Config) map[string]httpserver.ConnectProvider {
 type syncParts struct {
 	poller   *poller.Poller
 	worker   *syncworker.Worker
-	keeper   *push.Keeper
+	keepers  []*push.Keeper
 	trigger  *push.Trigger
 	receiver *push.Receiver
 	store    *calendar.Store
 }
 
 // newSync builds the poller and the sync worker for the connectors that are configured, over one
-// keyring and one calendar store, and the parts of the Google push notifications when they are on.
+// keyring and one calendar store, and the parts of the push notifications when they are on.
 // Everything is nil when there is no connector, or no database.
 func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sync, copyMetrics *metrics.Copies, pushMetrics *metrics.Push) (syncParts, error) {
 	cfg := o.Config
@@ -264,18 +270,32 @@ func newSync(o Options, icloudProvider *icloud.Provider, syncMetrics *metrics.Sy
 			Deletions: &account.Service{Pool: o.Pool, Logger: o.Logger, Credentials: store, Connectors: anyConns},
 		},
 	}
-	if !cfg.GooglePush {
-		return parts, nil
+	// The address of a webhook by provider, for those with push on.
+	addresses := map[string]string{}
+	if cfg.GooglePush {
+		addresses[push.Google] = cfg.APIURL + push.Path
 	}
-	google, ok := conns["google"].(*calendargoogle.Provider)
-	if !ok {
-		return syncParts{}, errors.New("push notifications need the Google calendar connector")
+	if cfg.MicrosoftPush {
+		addresses[push.Microsoft] = cfg.APIURL + push.MicrosoftPath
+	}
+	if len(addresses) == 0 {
+		return parts, nil
 	}
 	passer := &syncworker.Passer{Pool: o.Pool, Engine: engine, Logger: o.Logger}
 	parts.trigger = push.NewTrigger(passer, push.QueueSize, pushMetrics, o.Logger)
-	parts.keeper = &push.Keeper{
-		Store: store, Provider: google, Address: cfg.APIURL + push.Path, Interval: cfg.SyncInterval,
-		Logger: o.Logger, Metrics: pushMetrics,
+	for _, name := range []string{push.Google, push.Microsoft} {
+		address, on := addresses[name]
+		if !on {
+			continue
+		}
+		provider, ok := conns[name].(push.Provider)
+		if !ok {
+			return syncParts{}, fmt.Errorf("push notifications need the %s calendar connector", name)
+		}
+		parts.keepers = append(parts.keepers, &push.Keeper{
+			Store: store, Name: name, Provider: provider, Address: address, Interval: cfg.SyncInterval,
+			Logger: o.Logger, Metrics: pushMetrics,
+		})
 	}
 	parts.receiver = &push.Receiver{
 		Channels: &push.Channels{Pool: o.Pool}, Trigger: parts.trigger, Metrics: pushMetrics, Logger: o.Logger,

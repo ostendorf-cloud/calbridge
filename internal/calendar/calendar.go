@@ -443,19 +443,21 @@ func (s *Store) Claim(ctx context.Context, opts ClaimOptions, fn func(ctx contex
 
 // ChannelOptions say which grant has push channel work.
 type ChannelOptions struct {
+	// Provider is the provider whose grants are claimed.
+	Provider string
 	// Skip are grants this round has handled already.
 	Skip []uuid.UUID
 	// Now is the time a channel is due for renewal by.
 	Now time.Time
 }
 
-// ClaimForChannels is Claim for the grants of Google that have push channel work: a calendar
+// ClaimForChannels is Claim for the grants of one provider that have push channel work: a calendar
 // without a channel, a channel to renew or a channel to stop. It takes the lock of the poller, so
 // the keeper of the channels and the poller never hold one grant at once. fn decides what to do
 // from the state it reads under the lock.
 func (s *Store) ClaimForChannels(ctx context.Context, opts ChannelOptions, fn func(ctx context.Context, w *Work) error) (uuid.UUID, bool, error) {
 	return s.claim(ctx, opts.Skip, fn, func(ctx context.Context, q *sqlcgen.Queries, skip []uuid.UUID) (sqlcgen.CalendarGrant, error) {
-		return q.ClaimChannelGrant(ctx, sqlcgen.ClaimChannelGrantParams{Skip: skip, Now: opts.Now})
+		return q.ClaimChannelGrant(ctx, sqlcgen.ClaimChannelGrantParams{Skip: skip, Now: opts.Now, Provider: opts.Provider})
 	}, nil)
 }
 

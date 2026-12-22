@@ -1130,3 +1130,49 @@ func TestGooglePush(t *testing.T) {
 		})
 	}
 }
+
+func TestMicrosoftPush(t *testing.T) {
+	t.Parallel()
+
+	keys := map[string]string{
+		"CALBRIDGE_ENCRYPTION_KEYS":   "k:" + "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=",
+		"CALBRIDGE_ENCRYPTION_KEY_ID": "k",
+	}
+	connector := map[string]string{"CALBRIDGE_MICROSOFT_CLIENT_ID": "id", "CALBRIDGE_MICROSOFT_CLIENT_SECRET": "s"}
+	on := map[string]string{"CALBRIDGE_MICROSOFT_PUSH": "true", "CALBRIDGE_API_URL": "https://api.example.com"}
+	merge := func(ms ...map[string]string) map[string]string {
+		out := map[string]string{}
+		for _, m := range ms {
+			maps.Copy(out, m)
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		name     string
+		env      map[string]string
+		want     bool
+		serveErr string
+	}{
+		{name: "off by default", env: map[string]string{}},
+		{name: "on", env: merge(connector, keys, on), want: true},
+		{name: "without the connector", env: merge(keys, on), want: true, serveErr: "MICROSOFT_PUSH"},
+		{name: "with http", env: merge(connector, keys, on, map[string]string{"CALBRIDGE_API_URL": "http://api.example.com"}), want: true, serveErr: "API_URL"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := merge(validEnv(), map[string]string{"CALBRIDGE_ALLOWED_ORIGINS": "https://app.example.com", "CALBRIDGE_ALLOWED_HOSTS": "api.example.com"}, tt.env)
+			cfg, err := config.Load(lookup(env))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.MicrosoftPush != tt.want {
+				t.Errorf("MicrosoftPush = %v, want %v", cfg.MicrosoftPush, tt.want)
+			}
+			err = cfg.ValidateServe()
+			if (tt.serveErr == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tt.serveErr) {
+				t.Errorf("ValidateServe = %v, want %q", err, tt.serveErr)
+			}
+		})
+	}
+}

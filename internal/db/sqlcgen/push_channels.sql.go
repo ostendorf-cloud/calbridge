@@ -13,18 +13,19 @@ import (
 )
 
 const claimChannelGrant = `-- name: ClaimChannelGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_channel_grant($1::uuid[], $2::timestamptz)
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_channel_grant($1::uuid[], $2::timestamptz, $3::text)
 `
 
 type ClaimChannelGrantParams struct {
-	Skip []uuid.UUID
-	Now  time.Time
+	Skip     []uuid.UUID
+	Now      time.Time
+	Provider string
 }
 
-// The next Google grant that is ok and has channel work, locked until the transaction ends. See the
+// The next grant of the provider that is ok and has channel work, locked until the transaction ends. See the
 // migration.
 func (q *Queries) ClaimChannelGrant(ctx context.Context, arg ClaimChannelGrantParams) (CalendarGrant, error) {
-	row := q.db.QueryRow(ctx, claimChannelGrant, arg.Skip, arg.Now)
+	row := q.db.QueryRow(ctx, claimChannelGrant, arg.Skip, arg.Now, arg.Provider)
 	var i CalendarGrant
 	err := row.Scan(
 		&i.ID,
@@ -67,8 +68,8 @@ SELECT id, organization_id, calendar_id, provider, provider_resource_id, token_h
 `
 
 // SPDX-License-Identifier: Elastic-2.0
-// Every query here names an organization in its WHERE clause, except GetPushChannel and
-// ClaimChannelGrant, which call functions that read any organization as the owner of the tables.
+// Every query here names an organization in its WHERE clause, except GetPushChannel,
+// ListPushChannelsOfResources and ClaimChannelGrant, which call functions that read any organization as the owner of the tables.
 // The webhook knows no organization before the lookup, and the keeper picks the next grant of any
 // organization.
 // The channel of a notification, with the hash of its token. See the migration.
@@ -93,13 +94,14 @@ const insertPushChannel = `-- name: InsertPushChannel :exec
 INSERT INTO push_channels (
     id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at
 )
-VALUES ($1, $2, $3, 'google', $4, $5, $6, $7, $8)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertPushChannelParams struct {
 	ID                 uuid.UUID
 	OrganizationID     uuid.UUID
 	CalendarID         uuid.UUID
+	Provider           string
 	ProviderResourceID string
 	TokenHash          []byte
 	ExpiresAt          time.Time
@@ -112,6 +114,7 @@ func (q *Queries) InsertPushChannel(ctx context.Context, arg InsertPushChannelPa
 		arg.ID,
 		arg.OrganizationID,
 		arg.CalendarID,
+		arg.Provider,
 		arg.ProviderResourceID,
 		arg.TokenHash,
 		arg.ExpiresAt,
@@ -214,6 +217,47 @@ func (q *Queries) ListPushChannelsOfOrganization(ctx context.Context, organizati
 	return items, nil
 }
 
+const listPushChannelsOfResources = `-- name: ListPushChannelsOfResources :many
+SELECT id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at FROM push_channels_of_resources($1::text, $2::text[])
+`
+
+type ListPushChannelsOfResourcesParams struct {
+	Provider    string
+	ResourceIds []string
+}
+
+// The channels of a provider with one of the resource IDs, with the hashes of their tokens. See
+// the migration.
+func (q *Queries) ListPushChannelsOfResources(ctx context.Context, arg ListPushChannelsOfResourcesParams) ([]PushChannel, error) {
+	rows, err := q.db.Query(ctx, listPushChannelsOfResources, arg.Provider, arg.ResourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PushChannel{}
+	for rows.Next() {
+		var i PushChannel
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.CalendarID,
+			&i.Provider,
+			&i.ProviderResourceID,
+			&i.TokenHash,
+			&i.ExpiresAt,
+			&i.RenewAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWatchableCalendarsOfGrant = `-- name: ListWatchableCalendarsOfGrant :many
 SELECT c.id, c.provider_calendar_id
 FROM calendars c
@@ -254,4 +298,43 @@ func (q *Queries) ListWatchableCalendarsOfGrant(ctx context.Context, arg ListWat
 		return nil, err
 	}
 	return items, nil
+}
+
+const markPushChannelDue = `-- name: MarkPushChannelDue :exec
+UPDATE push_channels SET renew_at = $1 WHERE id = $2 AND organization_id = $3
+`
+
+type MarkPushChannelDueParams struct {
+	RenewAt        time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// The provider asked for a renewal before it is due.
+func (q *Queries) MarkPushChannelDue(ctx context.Context, arg MarkPushChannelDueParams) error {
+	_, err := q.db.Exec(ctx, markPushChannelDue, arg.RenewAt, arg.ID, arg.OrganizationID)
+	return err
+}
+
+const renewPushChannel = `-- name: RenewPushChannel :exec
+UPDATE push_channels SET expires_at = $1, renew_at = $2
+WHERE id = $3 AND organization_id = $4
+`
+
+type RenewPushChannelParams struct {
+	ExpiresAt      time.Time
+	RenewAt        time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// A renewal moves the end. The channel, its resource ID and its token stay.
+func (q *Queries) RenewPushChannel(ctx context.Context, arg RenewPushChannelParams) error {
+	_, err := q.db.Exec(ctx, renewPushChannel,
+		arg.ExpiresAt,
+		arg.RenewAt,
+		arg.ID,
+		arg.OrganizationID,
+	)
+	return err
 }
