@@ -50,6 +50,12 @@ func (p *Provider) Watch(ctx context.Context, cred connector.Credential, calenda
 	return connector.WatchResult{ResourceID: doc.ResourceID, Expires: time.UnixMilli(ms).UTC()}, nil
 }
 
+// RenewChannel returns connector.ErrNoRenewal: Google has no call that moves the end of a
+// channel, so the caller replaces it.
+func (p *Provider) RenewChannel(context.Context, connector.Credential, string, string) (connector.WatchResult, error) {
+	return connector.WatchResult{}, connector.ErrNoRenewal
+}
+
 // unquote returns the text of a JSON string or number.
 func unquote(raw json.RawMessage) string {
 	var s string

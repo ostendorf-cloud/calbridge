@@ -99,6 +99,10 @@ func (f *fakeProvider) Watch(ctx context.Context, _ connector.Credential, cal st
 	}, nil
 }
 
+func (f *fakeProvider) RenewChannel(context.Context, connector.Credential, string, string) (connector.WatchResult, error) {
+	return connector.WatchResult{}, connector.ErrNoRenewal
+}
+
 func (f *fakeProvider) StopChannel(_ context.Context, _ connector.Credential, channelID, resourceID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
