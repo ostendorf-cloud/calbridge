@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
--- Every query here names an organization in its WHERE clause, except GetPushChannel and
--- ClaimChannelGrant, which call functions that read any organization as the owner of the tables.
+-- Every query here names an organization in its WHERE clause, except GetPushChannel,
+-- ListPushChannelsOfResources and ClaimChannelGrant, which call functions that read any organization as the owner of the tables.
 -- The webhook knows no organization before the lookup, and the keeper picks the next grant of any
 -- organization.
 
@@ -13,10 +13,24 @@ SELECT * FROM push_channel(@id::uuid);
 INSERT INTO push_channels (
     id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at
 )
-VALUES (@id, @organization_id, @calendar_id, 'google', @provider_resource_id, @token_hash, @expires_at, @renew_at, @created_at);
+VALUES (@id, @organization_id, @calendar_id, @provider, @provider_resource_id, @token_hash, @expires_at, @renew_at, @created_at);
 
 -- name: DeletePushChannel :exec
 DELETE FROM push_channels WHERE id = @id AND organization_id = @organization_id;
+
+-- The channels of a provider with one of the resource IDs, with the hashes of their tokens. See
+-- the migration.
+-- name: ListPushChannelsOfResources :many
+SELECT * FROM push_channels_of_resources(@provider::text, @resource_ids::text[]);
+
+-- A renewal moves the end. The channel, its resource ID and its token stay.
+-- name: RenewPushChannel :exec
+UPDATE push_channels SET expires_at = @expires_at, renew_at = @renew_at
+WHERE id = @id AND organization_id = @organization_id;
+
+-- The provider asked for a renewal before it is due.
+-- name: MarkPushChannelDue :exec
+UPDATE push_channels SET renew_at = @renew_at WHERE id = @id AND organization_id = @organization_id;
 
 -- The channels of the calendars of a grant, with the ID the provider knows the calendar by.
 -- name: ListPushChannelsOfGrant :many
@@ -37,10 +51,10 @@ WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.trac
   )
 ORDER BY c.created_at, c.id;
 
--- The next Google grant that is ok and has channel work, locked until the transaction ends. See the
+-- The next grant of the provider that is ok and has channel work, locked until the transaction ends. See the
 -- migration.
 -- name: ClaimChannelGrant :one
-SELECT * FROM claim_channel_grant(@skip::uuid[], @now::timestamptz);
+SELECT * FROM claim_channel_grant(@skip::uuid[], @now::timestamptz, @provider::text);
 
 -- The channels of the organization with the grant and the IDs the provider knows them by.
 -- name: ListPushChannelsOfOrganization :many

@@ -369,7 +369,7 @@ func (e *env) grantStatus(t *testing.T, grant uuid.UUID) (status, reason string)
 
 func (e *env) keeper() *push.Keeper {
 	return &push.Keeper{
-		Store: e.store, Provider: e.prov, Address: address, Interval: time.Minute, Logger: e.logger, Now: e.clock.now,
+		Store: e.store, Name: "google", Provider: e.prov, Address: address, Interval: time.Minute, Logger: e.logger, Now: e.clock.now,
 	}
 }
 

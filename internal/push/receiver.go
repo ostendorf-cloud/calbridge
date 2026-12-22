@@ -9,7 +9,10 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 )
 
-// Receiver handles a notification of the webhook: it verifies it and, when it is ours, asks the
+// maxNotifications is how many notifications of one body of Microsoft are looked at.
+const maxNotifications = 1000
+
+// Receiver handles the notifications of the webhooks: it verifies it and, when it is ours, asks the
 // trigger for a pass. It never reports back why a notification was refused.
 type Receiver struct {
 	Channels *Channels
@@ -46,4 +49,54 @@ func (r *Receiver) Receive(ctx context.Context, n Notification) {
 		return
 	}
 	r.Metrics.ObserveNotification(metrics.PushAccepted)
+}
+
+// ReceiveMicrosoft handles the notifications of one call of Microsoft. A verified one asks the
+// trigger for a pass. reauthorizationRequired also makes the subscription due for renewal, and
+// subscriptionRemoved deletes it, so the keeper makes a new one. Nothing a sender chose is logged.
+func (r *Receiver) ReceiveMicrosoft(ctx context.Context, ns []Notification) {
+	if len(ns) > maxNotifications {
+		ns = ns[:maxNotifications]
+	}
+	seen := map[Notification]bool{}
+	unique := make([]Notification, 0, len(ns))
+	for _, n := range ns {
+		if !seen[n] {
+			seen[n] = true
+			unique = append(unique, n)
+		}
+	}
+	matches, err := r.Channels.VerifySubscriptions(ctx, unique)
+	if err != nil {
+		// Polling is the floor.
+		r.logger().ErrorContext(ctx, "push notifications could not be verified", "error", err)
+		matches = make([]Match, len(unique))
+	}
+	ignored := 0
+	for i, m := range matches {
+		if !m.OK {
+			ignored++
+			r.Metrics.ObserveNotification(metrics.PushIgnored)
+			continue
+		}
+		var err error
+		switch unique[i].State {
+		case EventReauthorizationRequired:
+			err = r.Channels.MarkDue(ctx, m)
+		case EventSubscriptionRemoved:
+			err = r.Channels.Remove(ctx, m)
+		}
+		if err != nil {
+			r.logger().ErrorContext(ctx, "push lifecycle notification not applied", "channel", m.ChannelID, "error", err)
+		}
+		if !r.Trigger.Enqueue(m.CalendarID) {
+			r.logger().WarnContext(ctx, "push notification dropped, the queue is full", "channel", m.ChannelID, "calendar", m.CalendarID)
+			r.Metrics.ObserveNotification(metrics.PushDropped)
+			continue
+		}
+		r.Metrics.ObserveNotification(metrics.PushAccepted)
+	}
+	if ignored > 0 {
+		r.logger().DebugContext(ctx, "push notifications ignored", "count", ignored)
+	}
 }

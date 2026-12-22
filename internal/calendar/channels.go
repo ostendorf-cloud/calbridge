@@ -78,10 +78,20 @@ type NewChannel struct {
 func (w *Work) AddChannel(ctx context.Context, c NewChannel) error {
 	if err := w.q.InsertPushChannel(ctx, sqlcgen.InsertPushChannelParams{
 		ID: c.ID, OrganizationID: w.row.OrganizationID, CalendarID: c.CalendarID,
-		ProviderResourceID: c.ResourceID, TokenHash: c.TokenHash, ExpiresAt: c.ExpiresAt, RenewAt: c.RenewAt,
+		Provider: w.row.Provider, ProviderResourceID: c.ResourceID, TokenHash: c.TokenHash, ExpiresAt: c.ExpiresAt, RenewAt: c.RenewAt,
 		CreatedAt: w.store.now(),
 	}); err != nil {
 		return fmt.Errorf("store the push channel: %w", err)
+	}
+	return nil
+}
+
+// RenewChannel stores the new end of a push channel that the provider renewed in place.
+func (w *Work) RenewChannel(ctx context.Context, id uuid.UUID, expiresAt, renewAt time.Time) error {
+	if err := w.q.RenewPushChannel(ctx, sqlcgen.RenewPushChannelParams{
+		ID: id, OrganizationID: w.row.OrganizationID, ExpiresAt: expiresAt, RenewAt: renewAt,
+	}); err != nil {
+		return fmt.Errorf("store the renewed push channel: %w", err)
 	}
 	return nil
 }
