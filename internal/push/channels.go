@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,6 +70,15 @@ func (c *Channels) Verify(ctx context.Context, n Notification) (calendarID, orgI
 // few in a batch.
 const maxSubscriptions = 100
 
+// maxSubscriptionID is the longest subscription ID that is looked up, in bytes. Graph uses UUIDs.
+const maxSubscriptionID = 256
+
+// possibleID reports whether a subscription of ours can have the ID. The database refuses a text
+// with a NUL byte, and one such ID would fail the lookup of the whole body.
+func possibleID(id string) bool {
+	return id != "" && len(id) <= maxSubscriptionID && !strings.ContainsRune(id, 0)
+}
+
 // Match is the channel a notification of Microsoft belongs to.
 type Match struct {
 	// OK is false when the notification is not ours. The other fields are empty then.
@@ -89,7 +99,7 @@ func (c *Channels) VerifySubscriptions(ctx context.Context, ns []Notification) (
 	ids := []string{}
 	listed := map[string]bool{}
 	for _, n := range ns {
-		if n.ResourceID != "" && !listed[n.ResourceID] && len(ids) < maxSubscriptions {
+		if possibleID(n.ResourceID) && !listed[n.ResourceID] && len(ids) < maxSubscriptions {
 			listed[n.ResourceID] = true
 			ids = append(ids, n.ResourceID)
 		}

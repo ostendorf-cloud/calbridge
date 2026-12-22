@@ -265,3 +265,22 @@ func TestABodyWithManyUnknownSubscriptionsMakesOneQuery(t *testing.T) {
 		t.Errorf("queries = %d, pending %d", got, trigger.Pending())
 	}
 }
+
+func TestReceiveMicrosoftTreatsAnIDNoSubscriptionCanHaveAsUnknown(t *testing.T) {
+	e := newEnv(t)
+	_, _, _, state := e.subscribed(t)
+	row := e.channels(t)[0]
+	r, trigger := e.receiver(e.api)
+
+	r.ReceiveMicrosoft(t.Context(), []push.Notification{
+		{ResourceID: "a\x00b", Token: state},
+		{ResourceID: strings.Repeat("a", 10_000), Token: state},
+		{ResourceID: row.ResourceID, Token: state},
+	})
+	if trigger.Pending() != 1 {
+		t.Errorf("pending = %d, want the valid notification to start a pass", trigger.Pending())
+	}
+	if strings.Contains(e.logs.String(), `"level":"ERROR"`) {
+		t.Errorf("logs: %s", e.logs.String())
+	}
+}
