@@ -509,6 +509,75 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/push/microsoft:
+    post:
+      operationId: receiveMicrosoftPush
+      tags: [Push]
+      security: []
+      summary: Receive a notification of Microsoft Graph
+      description: |
+        The webhook of the Microsoft Graph subscriptions, for change and lifecycle
+        notifications. It needs no session and no `Origin`. The `clientState` is the
+        secret.
+
+        With the query `validationToken`, the call is the validation of a new
+        subscription. The route answers `200` with the token as `text/plain`, byte for
+        byte. A token longer than 1 KiB gets `400`.
+
+        Otherwise the body is a document of notifications. The route reads only
+        `value[].subscriptionId`, `value[].clientState` and `value[].lifecycleEvent`, and
+        never the content of a notification. A notification with a known subscription and
+        the right `clientState` starts a sync pass of the connections that copy from the
+        calendar. `reauthorizationRequired` also renews the subscription, and
+        `subscriptionRemoved` replaces it.
+
+        The route answers `204` with an empty body for every notification: a valid one,
+        an unknown or forged one, an expired one and one that cannot be read. The body
+        is not checked against a schema, and `Content-Type` is not looked at.
+
+        The body is at most 1 MiB. The route answers `429` above 600 requests a minute
+        from one address, and `404` when push notifications are off
+        (`CALBRIDGE_MICROSOFT_PUSH`).
+      parameters:
+        - name: validationToken
+          in: query
+          required: false
+          description: The token of the validation of a new subscription. At most 1 KiB.
+          schema: { type: string, maxLength: 1024 }
+      requestBody:
+        required: false
+        description: A document of notifications. Microsoft sends `application/json`.
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The validation of a subscription. The body is the token.
+          content:
+            text/plain:
+              schema: { type: string }
+        "204":
+          description: The notification is received. The answer is the same whatever the notification is.
+        "400":
+          description: The validation token is longer than 1 KiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Push notifications are off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: The body is larger than 1 MiB.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /v1/auth/logout:
     post:
       operationId: logout

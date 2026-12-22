@@ -117,6 +117,9 @@ type Config struct {
 	// GooglePush turns on the push notifications of Google Calendar on top of polling. Off by
 	// default. It needs the Google calendar connector and an https APIURL.
 	GooglePush bool
+	// MicrosoftPush turns on the change notifications of Microsoft Graph on top of polling. Off by
+	// default. It needs the Microsoft connector and an https APIURL.
+	MicrosoftPush bool
 	// Encryption holds the keys that seal credentials and sync tokens.
 	Encryption Encryption
 	// SyncInterval is how often the poller reads every tracked calendar, and how often the sync
@@ -308,6 +311,7 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	cfg.GoogleCalendar = r.googleCalendar()
 	cfg.GooglePush = r.boolean("GOOGLE_PUSH")
+	cfg.MicrosoftPush = r.boolean("MICROSOFT_PUSH")
 	cfg.Encryption = r.encryption()
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
 	cfg.SyncRatePerGrant = r.syncRate("SYNC_RATE_PER_GRANT", DefaultSyncRatePerGrant)
@@ -425,6 +429,14 @@ func (c Config) ValidateServe() error {
 		}
 		if !strings.HasPrefix(c.APIURL, "https://") {
 			errs = append(errs, fmt.Errorf("%sAPI_URL: must be an https address when %sGOOGLE_PUSH is on, because Google calls it", Prefix, Prefix))
+		}
+	}
+	if c.MicrosoftPush {
+		if !c.Microsoft.Enabled() {
+			errs = append(errs, fmt.Errorf("%sMICROSOFT_PUSH: needs the Microsoft connector, set %sMICROSOFT_CLIENT_ID", Prefix, Prefix))
+		}
+		if !strings.HasPrefix(c.APIURL, "https://") {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: must be an https address when %sMICROSOFT_PUSH is on, because Microsoft calls it", Prefix, Prefix))
 		}
 	}
 	// A connector stores credentials, so it needs keys. Keys that are set have to be usable even

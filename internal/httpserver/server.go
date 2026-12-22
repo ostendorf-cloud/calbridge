@@ -65,7 +65,10 @@ type Options struct {
 	// Push handles the notifications of the webhook /v1/push/google. Nil means push notifications
 	// are off: the route answers 404, and it needs no Origin only when it is on.
 	Push PushReceiver
-	// PushRateLimit is how many requests a client address may make to the webhook in one minute.
+	// MicrosoftPush handles the notifications of the webhook /v1/push/microsoft, as Push does for
+	// Google.
+	MicrosoftPush MicrosoftPushReceiver
+	// PushRateLimit is how many requests a client address may make to a webhook in one minute.
 	// The default is DefaultPushRateLimit.
 	PushRateLimit int
 	// PushMetrics counts the requests the rate limit refuses. It is optional.
@@ -127,7 +130,7 @@ func New(opts Options) (http.Handler, error) {
 			Grants:  opts.Grants,
 			Connect: opts.Connect,
 			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
-			Push:    &Push{Receiver: opts.Push},
+			Push:    &Push{Receiver: opts.Push, Microsoft: opts.MicrosoftPush},
 		}
 	}
 	var sessions Authenticator
@@ -171,14 +174,19 @@ func New(opts Options) (http.Handler, error) {
 	authLimit := newLimiter(opts.AuthRateLimit, time.Minute, opts.Now)
 	connectLimit := newLimiter(opts.ConnectRateLimit, time.Minute, opts.Now)
 	pushLimit := newLimiter(opts.PushRateLimit, time.Minute, opts.Now)
-	// Google sends no Origin, so the webhook is exempt from the check, and only while it is on:
+	// A provider sends no Origin, so its webhook is exempt from the check, and only while it is on:
 	// with push off the path is as unknown as any other.
-	// The same goes for its body limit and its rate limit: with push off a request is as unknown as
-	// on any other path.
-	var originExempt, pushPaths []string
+	// The same goes for the rate limit: with push off a request is as unknown as on any other path.
+	// Only Google sends no body, so only its webhook has the small body limit.
+	var originExempt, limitedPaths, bodylessPaths []string
 	if opts.Push != nil {
 		originExempt = append(originExempt, pushPath)
-		pushPaths = append(pushPaths, pushPath)
+		limitedPaths = append(limitedPaths, pushPath)
+		bodylessPaths = append(bodylessPaths, pushPath)
+	}
+	if opts.MicrosoftPush != nil {
+		originExempt = append(originExempt, microsoftPushPath)
+		limitedPaths = append(limitedPaths, microsoftPushPath)
 	}
 
 	return chain(router,
@@ -201,14 +209,14 @@ func New(opts Options) (http.Handler, error) {
 			"/v1/connect/microsoft/start", "/v1/connect/microsoft/callback",
 			"/v1/auth/passkey/start", "/v1/auth/passkey/finish",
 			"/v1/me/passkeys/registration", "/v1/me/passkeys/registration/finish"),
-		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, pushPaths...),
+		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, limitedPaths...),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
-		pushBodyMiddleware(pushPaths...),
+		pushBodyMiddleware(bodylessPaths...),
 	), nil
 }
 
 // API implements every operation of the contract: the probes, the sign-in, the account, the
-// grants, sharing, the webhook of the push notifications and the connections.
+// grants, sharing, the webhooks of the push notifications and the connections.
 type API struct {
 	*Server
 	*Auth

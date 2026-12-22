@@ -186,13 +186,10 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return server.Worker.Run(ctx)
 	})
 	defer func() { stopWorker(); waitWorker() }()
-	stopKeeper, waitKeeper := background(ctx, "push keeper", logger, func(ctx context.Context) error {
-		if server.Keeper == nil {
-			return nil
-		}
-		return server.Keeper.Run(ctx)
-	})
-	defer func() { stopKeeper(); waitKeeper() }()
+	for _, keeper := range server.Keepers {
+		stopKeeper, waitKeeper := background(ctx, "push keeper "+keeper.Name, logger, keeper.Run)
+		defer func() { stopKeeper(); waitKeeper() }()
+	}
 	stopTrigger, waitTrigger := background(ctx, "push trigger", logger, func(ctx context.Context) error {
 		if server.Trigger == nil {
 			return nil

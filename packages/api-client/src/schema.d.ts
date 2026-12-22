@@ -273,6 +273,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/push/microsoft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a notification of Microsoft Graph
+         * @description The webhook of the Microsoft Graph subscriptions, for change and lifecycle
+         *     notifications. It needs no session and no `Origin`. The `clientState` is the
+         *     secret.
+         *
+         *     With the query `validationToken`, the call is the validation of a new
+         *     subscription. The route answers `200` with the token as `text/plain`, byte for
+         *     byte. A token longer than 1 KiB gets `400`.
+         *
+         *     Otherwise the body is a document of notifications. The route reads only
+         *     `value[].subscriptionId`, `value[].clientState` and `value[].lifecycleEvent`, and
+         *     never the content of a notification. A notification with a known subscription and
+         *     the right `clientState` starts a sync pass of the connections that copy from the
+         *     calendar. `reauthorizationRequired` also renews the subscription, and
+         *     `subscriptionRemoved` replaces it.
+         *
+         *     The route answers `204` with an empty body for every notification: a valid one,
+         *     an unknown or forged one, an expired one and one that cannot be read. The body
+         *     is not checked against a schema, and `Content-Type` is not looked at.
+         *
+         *     The body is at most 1 MiB. The route answers `429` above 600 requests a minute
+         *     from one address, and `404` when push notifications are off
+         *     (`CALBRIDGE_MICROSOFT_PUSH`).
+         */
+        post: operations["receiveMicrosoftPush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -1590,6 +1631,77 @@ export interface operations {
                 };
             };
             /** @description The body is larger than 4 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    receiveMicrosoftPush: {
+        parameters: {
+            query?: {
+                /** @description The token of the validation of a new subscription. At most 1 KiB. */
+                validationToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A document of notifications. Microsoft sends `application/json`. */
+        requestBody?: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The validation of a subscription. The body is the token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description The notification is received. The answer is the same whatever the notification is. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The validation token is longer than 1 KiB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Push notifications are off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is larger than 1 MiB. */
             413: {
                 headers: {
                     [name: string]: unknown;
