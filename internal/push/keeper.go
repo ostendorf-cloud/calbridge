@@ -31,15 +31,16 @@ type Provider interface {
 	connector.Watcher
 }
 
-// Keeper opens, renews and stops the push channels of one provider. The unit of work is a grant, locked in a
-// transaction like the poller does, so the poller, another replica and a second keeper never
-// work on one grant at once.
+// Keeper opens, renews and stops the push channels of one provider. The unit of work is a grant,
+// locked in a transaction like the poller does, so the poller, another replica and a second keeper
+// never work on one grant at once.
 //
 // A calendar is watched when it is tracked and the source of an active connection. A channel is
 // due when less than min(lifetime/2, 24h) of its life is left. A provider that can renews it in
-// place. Otherwise it is replaced: the new channel is created
-// and stored first, then the old one is stopped and deleted. The old row goes even when the stop
-// fails, because a stray channel only sends notifications that are ignored, and it ends on its own.
+// place. Otherwise it is replaced: the new channel is created and stored first, then the old one
+// is stopped and deleted. The old row goes even when the stop fails: a stray channel sends
+// notifications that are ignored, and it ends on its own. Microsoft refuses a new subscription for
+// the calendar of a stray one, so that calendar is only polled until the stray one ends.
 type Keeper struct {
 	Store *calendar.Store
 	// Name is the name of the provider as stored in a grant: Google or Microsoft.
@@ -340,9 +341,9 @@ func (k *Keeper) renew(ctx context.Context, s *session, ch calendar.Channel) err
 }
 
 // stop ends a channel at the provider and deletes its row, even when the stop failed: a stray
-// channel only sends notifications that are ignored, and it expires on its own. The error is an
-// error of the database, or the code reauthorize, which ends the work on the grant. Any other
-// code is logged.
+// channel sends notifications that are ignored, and it expires on its own. Until then Microsoft
+// refuses a new subscription for its calendar, see Keeper. The error is an error of the database,
+// or the code reauthorize, which ends the work on the grant. Any other code is logged.
 func (k *Keeper) stop(ctx context.Context, s *session, ch calendar.Channel) error {
 	_, err := call(ctx, s, func(cred connector.Credential) (struct{}, error) {
 		return struct{}{}, k.Provider.StopChannel(ctx, cred, ch.ID.String(), ch.ResourceID)

@@ -30,5 +30,5 @@ One design. A Graph subscription is a push channel.
 
 - A further provider with push extends the same interface and table.
 - A lifecycle notification is acted on at the next tick of the keeper, one sync interval at most. A change meanwhile is found by polling.
-- Graph allows one subscription for each calendar and app. A second grant of the same account is polled only, and so is a reconnected account until the old subscription expires, at most about three days.
+- Graph allows one subscription for each calendar and app. A second grant of the same account is polled only. A subscription that is left over at Graph blocks a new one until it expires, at most about three days, and the calendar is polled only meanwhile. That happens to a reconnected account, to a resumed connection whose subscription could not be stopped when it was paused, and after the transaction of the keeper rolled back although Graph had created the subscription.
 - Removing a whole grant deletes the rows and not the Graph subscriptions. They expire, and their notifications are ignored.

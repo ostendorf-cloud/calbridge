@@ -12,8 +12,8 @@ import (
 // maxNotifications is how many notifications of one body of Microsoft are looked at.
 const maxNotifications = 1000
 
-// Receiver handles the notifications of the webhooks: it verifies it and, when it is ours, asks the
-// trigger for a pass. It never reports back why a notification was refused.
+// Receiver handles the notifications of the webhooks: it verifies each one and, when it is ours,
+// asks the trigger for a pass. It never reports back why a notification was refused.
 type Receiver struct {
 	Channels *Channels
 	Trigger  *Trigger

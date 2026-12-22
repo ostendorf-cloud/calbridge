@@ -14,8 +14,8 @@
 //
 // Receiver joins Channels and Trigger for the webhook. A notification carries no event content,
 // and neither does anything stored here: a channel row holds the channel ID, the resource ID of
-// the provider, a hash of the token and the times. The token itself goes to Google once and is never
-// stored or logged.
+// the provider, a hash of the token and the times. The token itself goes to the provider and is
+// never stored or logged.
 package push
 
 import (
@@ -67,9 +67,9 @@ type Notification struct {
 // maxRenewMargin is the longest time before its end that a channel is renewed.
 const maxRenewMargin = 24 * time.Hour
 
-// RenewAt returns when a channel that was granted at created and ends at expires is replaced: when
-// less than min(lifetime/2, 24h) is left. The lifetime is what Google granted, so a short
-// channel is renewed in time without a setting.
+// RenewAt returns when a channel that was granted at created and ends at expires is due for
+// renewal or replacement: when less than min(lifetime/2, 24h) is left. The lifetime is what the
+// provider granted, so a short channel is renewed in time without a setting.
 func RenewAt(created, expires time.Time) time.Time {
 	lifetime := max(expires.Sub(created), 0)
 	return expires.Add(-min(lifetime/2, maxRenewMargin))
