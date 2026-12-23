@@ -159,20 +159,19 @@ export function useMutations() {
 }
 
 /**
- * Leaves for the sign-in at the API, which sends the browser to Google and back. The API ends the
- * sign-in at the app, on `/` or on `/sign-in?error=`. A token of an invitation goes along as a
- * query of this one request, and the API keeps it on the server.
+ * Leaves for the sign-in at the API, which sends the browser to the provider and back. The API
+ * ends the sign-in at the app, on `/` or on `/sign-in?error=`. A token of an invitation goes along
+ * as a query of this one request, and the API keeps it on the server.
  */
-export function useGoogleSignIn() {
+export function useProviderSignIn() {
   const { $settings } = useNuxtApp()
-  return (options: { invitationToken?: string } = {}) => {
+  return (provider: Schemas['IdentityProvider'], options: { invitationToken?: string } = {}) => {
     try {
       sessionStorage.setItem(signedInMarker, '1')
     } catch {
       // Without storage the app keeps the language of the page.
     }
-    const query = options.invitationToken ? `?invitation=${encodeURIComponent(options.invitationToken)}` : ''
-    window.location.assign(`${$settings.api_url}/v1/auth/google/start${query}`)
+    window.location.assign(signInStartUrl($settings.api_url, provider, options.invitationToken))
     return Promise.resolve()
   }
 }
