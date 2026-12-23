@@ -41,6 +41,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the providers a person can sign in with
+         * @description Returns only the providers with a configured sign-in, always in the order Google,
+         *     Microsoft, Apple, so the app shows a button for each. The list can be empty. A
+         *     passkey is not listed, because it needs no provider. The route needs no session.
+         */
+        get: operations["listSignInProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/google/start": {
         parameters: {
             query?: never;
@@ -1212,6 +1234,9 @@ export interface components {
         };
         /** @enum {string} */
         IdentityProvider: "google" | "microsoft" | "apple";
+        IdentityProviderList: {
+            items: components["schemas"]["IdentityProvider"][];
+        };
         /**
          * @description The kind of a sign-in identity. A client shows any other value in a generic way.
          * @example google
@@ -1370,6 +1395,35 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSignInProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         "google",
+                     *         "microsoft",
+                     *         "apple"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["IdentityProviderList"];
                 };
             };
         };

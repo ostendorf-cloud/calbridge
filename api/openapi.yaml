@@ -23,7 +23,8 @@ info:
 
     ## Sign-in
 
-    A person signs in with Google, with Microsoft, with Apple or with a passkey. With a
+    A person signs in with Google, with Microsoft, with Apple or with a passkey.
+    `GET /v1/auth/providers` lists the providers whose sign-in is configured. With a
     provider, the browser opens `GET /v1/auth/google/start`,
     `GET /v1/auth/microsoft/start` or `GET /v1/auth/apple/start` and ends, after
     the sign-in at the provider, on the `callback` route of that provider. Apple sends
@@ -145,6 +146,23 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/providers:
+    get:
+      operationId: listSignInProviders
+      tags: [Auth]
+      summary: List the providers a person can sign in with
+      description: |
+        Returns only the providers with a configured sign-in, always in the order Google,
+        Microsoft, Apple, so the app shows a button for each. The list can be empty. A
+        passkey is not listed, because it needs no provider. The route needs no session.
+      security: []
+      responses:
+        "200":
+          description: The providers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityProviderList" }
+              example: { items: [google, microsoft, apple] }
   /v1/auth/google/start:
     get:
       operationId: startGoogleSignIn
@@ -1967,6 +1985,13 @@ components:
     IdentityProvider:
       type: string
       enum: [google, microsoft, apple]
+    IdentityProviderList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/IdentityProvider" }
     IdentityKind:
       type: string
       description: The kind of a sign-in identity. A client shows any other value in a generic way.
