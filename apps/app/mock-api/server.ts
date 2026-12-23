@@ -188,6 +188,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, { status: 'ok' })
     return
   }
+  if (req.method === 'GET' && path === '/v1/auth/providers') {
+    const list: Schemas['IdentityProviderList'] = { items: ['google', 'microsoft', 'apple'] }
+    send(res, 200, list)
+    return
+  }
   if (req.method === 'GET' && path === '/v1/me') {
     if (!signedIn) sendProblem(res, problem(401, 'unauthenticated', 'A sign-in is required'))
     else send(res, 200, me)

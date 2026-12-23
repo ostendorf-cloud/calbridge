@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -557,6 +558,7 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 	// The exception list is short and fixed. Adding to it takes a change of this test.
 	want := map[string]bool{
 		"GET /healthz": true, "GET /readyz": true,
+		"GET /v1/auth/providers":    true,
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
 		"GET /v1/auth/apple/start": true, "GET /v1/auth/apple/callback": true, "POST /v1/auth/apple/callback": true,
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
@@ -586,6 +588,47 @@ func pathWithValues(path string) string {
 		}
 		end := strings.IndexByte(path, '}')
 		path = path[:start] + uuid.NewString() + path[end+1:]
+	}
+}
+
+func TestSignInProviders(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		off  []string
+		want string
+	}{
+		{"all on", nil, `{"items":["google","microsoft","apple"]}`},
+		{"only Microsoft", []string{"google", "apple"}, `{"items":["microsoft"]}`},
+		{"none on", []string{"google", "microsoft", "apple"}, `{"items":[]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := newAuthEnv(t, func(o *httpserver.Options) {
+				if slices.Contains(tt.off, "google") {
+					o.Google = nil
+				}
+				if slices.Contains(tt.off, "microsoft") {
+					o.Microsoft = nil
+				}
+				if slices.Contains(tt.off, "apple") {
+					o.Apple = nil
+				}
+			})
+			rec := e.req(http.MethodGet, "/v1/auth/providers", nil)
+			if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != tt.want {
+				t.Errorf("providers = %d %s, want %s", rec.Code, rec.Body.String(), tt.want)
+			}
+			for _, name := range []string{"google", "microsoft", "apple"} {
+				got := e.req(http.MethodGet, "/v1/auth/"+name+"/start", nil).Code
+				if off := slices.Contains(tt.off, name); off != (got == http.StatusNotFound) {
+					t.Errorf("%s: start = %d, off = %v", name, got, off)
+				}
+			}
+		})
 	}
 }
 

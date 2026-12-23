@@ -191,6 +191,18 @@ func (a *Auth) linkFailed(code string) redirect {
 	}
 }
 
+// ListSignInProviders lists the providers whose sign-in is on. It asks the same check as the start
+// and link routes, so the list and their not found cannot disagree.
+func (a *Auth) ListSignInProviders(_ context.Context, _ gen.ListSignInProvidersRequestObject) (gen.ListSignInProvidersResponseObject, error) {
+	items := []gen.IdentityProvider{}
+	for _, name := range []gen.IdentityProvider{gen.IdentityProviderGoogle, gen.IdentityProviderMicrosoft, gen.IdentityProviderApple} {
+		if a.provider(string(name)) != nil {
+			items = append(items, name)
+		}
+	}
+	return gen.ListSignInProviders200JSONResponse{Items: items}, nil
+}
+
 // StartGoogleSignIn begins a sign-in and sends the browser to Google.
 func (a *Auth) StartGoogleSignIn(ctx context.Context, request gen.StartGoogleSignInRequestObject) (gen.StartGoogleSignInResponseObject, error) {
 	return a.startSignIn(ctx, signin.ProviderGoogle, request.Params.Invitation)

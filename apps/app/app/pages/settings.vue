@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { CircleAlert, LogOut } from '@lucide/vue'
-import type { Schemas } from '@calbridge/api-client'
+import { CircleAlert, LogOut, Plus } from '@lucide/vue'
+import { identityProviders, type Schemas } from '@calbridge/api-client'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -14,6 +14,11 @@ const identities = useIdentitiesQuery()
 const audit = useAuditEntriesQuery()
 const { formatDate } = useFormat()
 const route = useRoute()
+const router = useRouter()
+const { $settings } = useNuxtApp()
+const providersQuery = useSignInProvidersQuery()
+const providers = computed(() => providersQuery.data.value ?? [])
+const providersStatus = useViewState(providersQuery, () => providers.value.length)
 
 // The API ends a link of an identity here, with `?error=<code>` or `?linked=<provider>`.
 const linkError = computed(() => {
@@ -23,6 +28,15 @@ const linkError = computed(() => {
 })
 
 useHead({ title: () => t('settings.title') })
+
+// A link that worked is said once. The query leaves the address, so a reload does not repeat it.
+onMounted(() => {
+  const { linked, ...rest } = route.query
+  const provider = identityProviders.find((p) => p === linked)
+  if (!provider) return
+  notify.success(t('settings.linked', { provider: t(`settings.identityProvider.${provider}`) }))
+  void router.replace({ query: rest })
+})
 
 const passkeys = usePasskeys()
 const passkeysSupported = ref(false)
@@ -144,6 +158,24 @@ async function signOut() {
       <p v-else-if="identities.status.value === 'error'" role="alert" class="text-destructive">
         {{ t('states.error') }}
       </p>
+      <UiAlert v-if="providersStatus === 'error'" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-wrap items-center gap-3">
+          {{ t('states.error') }}
+          <UiButton variant="outline" size="sm" @click="providersQuery.refetch()">{{
+            t('states.retry')
+          }}</UiButton>
+        </UiAlertDescription>
+      </UiAlert>
+      <div v-else-if="providersStatus === 'content'" class="flex flex-wrap gap-2">
+        <UiButton v-for="provider in providers" :key="provider" variant="outline" as-child>
+          <a :href="identityLinkUrl($settings.api_url, provider)"
+            ><Plus aria-hidden="true" />{{
+              t('settings.link', { provider: t(`settings.identityProvider.${provider}`) })
+            }}</a
+          >
+        </UiButton>
+      </div>
     </section>
 
     <section class="flex flex-col gap-4" aria-labelledby="activity-title">

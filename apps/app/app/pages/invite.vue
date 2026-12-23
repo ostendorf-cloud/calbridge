@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
+import type { Schemas } from '@calbridge/api-client'
 
 definePageMeta({ layout: 'blank' })
 
 const { t } = useI18n()
 const signIn = useProviderSignIn()
 const failure = useFailureText()
+const providers = useSignInProvidersQuery()
+const offersApple = computed(() => providers.data.value?.includes('apple') ?? false)
 
 useHead({ title: () => t('invite.title') })
 
@@ -20,7 +23,7 @@ onMounted(() => {
   history.replaceState(history.state, '', window.location.pathname + window.location.search)
 })
 
-async function start(provider: 'google' | 'apple') {
+async function start(provider: Schemas['IdentityProvider']) {
   if (!token.value) return
   busy.value = true
   problem.value = null
@@ -42,11 +45,9 @@ async function start(provider: 'google' | 'apple') {
         <CircleAlert />
         <UiAlertDescription>{{ problem }}</UiAlertDescription>
       </UiAlert>
+      <p v-if="offersApple" class="text-muted-foreground">{{ t('invite.appleHint') }}</p>
       <div class="flex flex-wrap gap-3">
-        <UiButton :disabled="busy" @click="start('google')">{{ t('signIn.button') }}</UiButton>
-        <UiButton variant="outline" :disabled="busy" @click="start('apple')">{{
-          t('signIn.appleButton')
-        }}</UiButton>
+        <ProviderSignIn :busy="busy" @choose="start" />
       </div>
     </template>
     <UiAlert v-else variant="destructive" role="alert">

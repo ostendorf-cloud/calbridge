@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { signInStartUrl } from '../app/utils/sign-in-start'
+import { identityLinkUrl, signInStartUrl } from '../app/utils/sign-in-start'
 
 describe('signInStartUrl', () => {
   it('starts the sign-in of the provider', () => {
@@ -16,6 +16,14 @@ describe('signInStartUrl', () => {
   it('takes the token of an invitation along as a query', () => {
     expect(signInStartUrl('https://api.example.com', 'apple', 'a b&c')).toBe(
       'https://api.example.com/v1/auth/apple/start?invitation=a%20b%26c',
+    )
+  })
+})
+
+describe('identityLinkUrl', () => {
+  it('links an identity of the provider', () => {
+    expect(identityLinkUrl('https://api.example.com', 'microsoft')).toBe(
+      'https://api.example.com/v1/auth/microsoft/link',
     )
   })
 })

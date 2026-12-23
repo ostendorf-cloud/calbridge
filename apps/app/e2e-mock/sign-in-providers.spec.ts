@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import { expect, test, type Page } from '@playwright/test'
+import { expectAccessible } from '../e2e/fixtures'
+
+// `localhost` is a secure context, so the passkey button shows, as in passkeys.spec.ts.
+test.use({ baseURL: 'http://localhost:4373' })
+
+test.beforeEach(async ({ request }) => {
+  const response = await request.post('/__mock/reset')
+  expect(response.ok()).toBe(true)
+})
+
+const list = '**/v1/auth/providers'
+
+async function configured(page: Page, items: string[]) {
+  await page.route(list, (route) => route.fulfill({ json: { items } }))
+}
+
+async function signedOut(page: Page) {
+  await page.route('**/v1/me', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ title: 'A sign-in is required', status: 401, code: 'unauthenticated' }),
+    }),
+  )
+}
+
+const providerButtons = (page: Page) =>
+  page.getByRole('button', { name: /^Sign in with (Google|Microsoft|Apple)$/ })
+
+for (const path of ['/en-US/sign-in', '/en-US/invite#token-1', '/en-US/shares/accept#token-1']) {
+  test(`shows only the configured provider on ${path}`, async ({ page }) => {
+    await configured(page, ['microsoft'])
+    // The sign-in and share pages offer a sign-in to a person without a session.
+    if (!path.includes('invite')) await signedOut(page)
+    await page.goto(path)
+    await expect(page.getByRole('button', { name: 'Sign in with Microsoft' })).toBeVisible()
+    await expect(providerButtons(page)).toHaveCount(1)
+  })
+}
+
+test('the invite button starts the sign-in with the token', async ({ page }) => {
+  await configured(page, ['microsoft'])
+  await page.route('**/v1/auth/microsoft/start**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Microsoft</title>' }),
+  )
+  await page.goto('/en-US/invite#token-1')
+  const request = page.waitForRequest('**/v1/auth/microsoft/start**')
+  await page.getByRole('button', { name: 'Sign in with Microsoft' }).click()
+  expect(new URL((await request).url()).searchParams.get('invitation')).toBe('token-1')
+})
+
+test('a failed list keeps the passkey button and can be retried', async ({ page }) => {
+  await signedOut(page)
+  let fail = true
+  await page.route(list, (route) =>
+    fail ? route.fulfill({ status: 500 }) : route.fulfill({ json: { items: ['google'] } }),
+  )
+  await page.goto('/en-US/sign-in')
+  await expect(page.getByRole('alert')).toContainText('This could not be loaded.')
+  await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toBeEnabled()
+  await expect(providerButtons(page)).toHaveCount(0)
+  await expectAccessible(page)
+
+  fail = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
+})
+
+test('a list without an answer keeps the passkey button', async ({ page }) => {
+  await signedOut(page)
+  await page.route(list, () => {})
+  await page.goto('/en-US/sign-in')
+  await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toBeEnabled()
+  await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible()
+  await expect(providerButtons(page)).toHaveCount(0)
+})
+
+test('says so when no provider is configured', async ({ page }) => {
+  await signedOut(page)
+  await configured(page, [])
+  await page.goto('/en-US/sign-in')
+  await expect(page.getByText('This server has no sign-in with Google')).toBeVisible()
+  await expect(providerButtons(page)).toHaveCount(0)
+})
+
+test('the settings link an identity of each configured provider', async ({ page }) => {
+  await page.route('**/v1/auth/google/link', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Google</title>' }),
+  )
+  await page.goto('/en-US/settings')
+  const methods = page.getByRole('region', { name: 'Sign-in methods' })
+  for (const name of ['Google', 'Microsoft', 'Apple']) {
+    await expect(methods.getByRole('link', { name: `Link ${name}` })).toBeVisible()
+  }
+  await expectAccessible(page)
+
+  const request = page.waitForRequest('**/v1/auth/google/link')
+  await methods.getByRole('link', { name: 'Link Google' }).click()
+  await request
+})
+
+test('says once that an identity is linked', async ({ page }) => {
+  await page.goto('/settings/identities?linked=microsoft')
+  await expect(page.getByText('The Microsoft identity is linked.')).toHaveCount(1)
+  await expect(page).toHaveURL(/\/settings$/)
+})

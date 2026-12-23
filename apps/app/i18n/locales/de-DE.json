@@ -46,9 +46,9 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Melde dich mit deinem Google- oder Apple-Konto an. Für ein neues Konto brauchst du eine Einladung.",
-    "button": "Mit Google anmelden",
-    "appleButton": "Mit Apple anmelden",
+    "text": "Wähle, wie du dich anmeldest. Für ein neues Konto brauchst du eine Einladung.",
+    "provider": "Mit {provider} anmelden",
+    "noProviders": "Dieser Server hat keine Anmeldung mit Google, Microsoft oder Apple. Bitte den Betreiber, eine einzurichten.",
     "passkeyButton": "Mit einem Passkey anmelden"
   },
   "signInError": {
@@ -61,7 +61,8 @@
   },
   "invite": {
     "title": "Du bist eingeladen",
-    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit dem Google- oder Apple-Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen. Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen."
+    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit einem Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen.",
+    "appleHint": "Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen."
   },
   "accept": {
     "title": "Freigabe annehmen",
@@ -194,7 +195,9 @@
     "removePasskeyTitle": "Diesen Passkey entfernen?",
     "removePasskeyText": "Der Passkey vom {date} meldet dich nicht mehr an. Lösche ihn auch auf deinem Gerät.",
     "removePasskeyConfirm": "Passkey entfernen",
-    "passkeyRemoved": "Der Passkey ist entfernt."
+    "passkeyRemoved": "Der Passkey ist entfernt.",
+    "link": "{provider} verknüpfen",
+    "linked": "Die {provider}-Identität ist verknüpft."
   },
   "errors": {
     "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",

@@ -5,3 +5,8 @@ export function signInStartUrl(apiUrl: string, provider: string, invitationToken
   const query = invitationToken ? `?invitation=${encodeURIComponent(invitationToken)}` : ''
   return `${apiUrl}/v1/auth/${encodeURIComponent(provider)}/start${query}`
 }
+
+/** The address that links an identity to the account. The browser opens it, as for a sign-in. */
+export function identityLinkUrl(apiUrl: string, provider: string): string {
+  return `${apiUrl}/v1/auth/${encodeURIComponent(provider)}/link`
+}

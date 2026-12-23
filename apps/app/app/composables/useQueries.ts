@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from '@pinia/colada'
 import type { EntryKey } from '@pinia/colada'
-import type { Schemas } from '@calbridge/api-client'
+import { identityProviders, type Schemas } from '@calbridge/api-client'
 
 interface Page<T> {
   items: T[]
@@ -77,6 +77,18 @@ export function useGrantsQuery() {
   return useQuery({
     key: () => ['grants'],
     query: async ({ signal }) => body(await $api.GET('/v1/grants', { signal })).items,
+  })
+}
+
+/** The providers the server has a sign-in for. A name the app does not know is left out. */
+export function useSignInProvidersQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['sign-in-providers'],
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/auth/providers', { signal })).items.filter((provider) =>
+        identityProviders.includes(provider),
+      ),
   })
 }
 
