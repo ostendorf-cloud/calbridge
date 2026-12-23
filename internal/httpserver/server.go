@@ -207,7 +207,7 @@ func New(opts Options) (http.Handler, error) {
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
 			"/v1/auth/apple/start", "/v1/auth/apple/callback",
-			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/shares/accept",
+			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/auth/apple/link", "/v1/shares/accept",
 			"/v1/connect/google/start", "/v1/connect/google/callback",
 			"/v1/connect/microsoft/start", "/v1/connect/microsoft/callback",
 			"/v1/auth/passkey/start", "/v1/auth/passkey/finish",

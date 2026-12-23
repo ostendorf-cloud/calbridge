@@ -255,7 +255,9 @@ export interface paths {
          * Link an identity to the account
          * @description Starts a sign-in at the provider that adds an identity to the account of the
          *     session. It sets the cookie `__Host-calbridge_signin` and redirects to the
-         *     provider, which returns to the `callback` route of that provider.
+         *     provider, which returns to the `callback` route of that provider. Apple
+         *     returns with a `POST`, which `/v1/auth/apple/callback` forwards to its `GET`
+         *     route, as for a sign-in.
          *
          *     At the callback, the session cookie must still belong to the same account.
          *     The browser then goes to `<app>/settings/identities?linked=<provider>`, or to
@@ -1209,13 +1211,13 @@ export interface components {
             rules?: components["schemas"]["ConnectionRuleInput"][];
         };
         /** @enum {string} */
-        IdentityProvider: "google" | "microsoft";
+        IdentityProvider: "google" | "microsoft" | "apple";
         /**
          * @description The kind of a sign-in identity. A client shows any other value in a generic way.
          * @example google
          * @enum {string}
          */
-        IdentityKind: "google" | "microsoft" | "passkey";
+        IdentityKind: "google" | "microsoft" | "apple" | "passkey";
         Identity: {
             /** Format: uuid */
             id: string;

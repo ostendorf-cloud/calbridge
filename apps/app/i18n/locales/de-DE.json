@@ -173,6 +173,7 @@
     "identityProvider": {
       "google": "Google",
       "microsoft": "Microsoft",
+      "apple": "Apple",
       "passkey": "Passkey"
     },
     "linkError": {

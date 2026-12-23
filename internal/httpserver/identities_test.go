@@ -17,6 +17,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 )
@@ -139,13 +140,13 @@ func TestLinkStartNeedsASession(t *testing.T) {
 	t.Parallel()
 
 	e := newAuthEnv(t)
-	for _, provider := range []string{"google", "microsoft"} {
+	for _, provider := range []string{"google", "microsoft", "apple"} {
 		if got := e.req(http.MethodGet, "/v1/auth/"+provider+"/link", nil).Code; got != http.StatusUnauthorized {
 			t.Errorf("%s link without a session: status = %d, want 401", provider, got)
 		}
 	}
 	session := e.signIn(t, e.invite(t, "anna@example.org"))
-	if got := e.req(http.MethodGet, "/v1/auth/apple/link", nil, session).Code; got != http.StatusBadRequest {
+	if got := e.req(http.MethodGet, "/v1/auth/github/link", nil, session).Code; got != http.StatusBadRequest {
 		t.Errorf("an unknown provider: status = %d, want 400", got)
 	}
 }
@@ -327,4 +328,67 @@ func TestDeleteIdentity(t *testing.T) {
 
 func google2(subject, email string) google.Claims {
 	return google.Claims{Subject: subject, Email: email, Name: "Bob", Locale: "en"}
+}
+
+// linkApple starts a link of an Apple identity as the account of the session.
+func (e *authEnv) linkApple(t *testing.T, session *http.Cookie) (*http.Cookie, string) {
+	t.Helper()
+	return e.startAt(t, "/v1/auth/apple/link", session)
+}
+
+// TestLinkAppleWithARelayAddress: Apple returns with a cross-site POST, the GET it is sent to
+// links the identity, and the identity then signs in to the same account. The relay address is
+// kept as it comes.
+func TestLinkAppleWithARelayAddress(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	session := e.signIn(t, e.invite(t, "anna@example.org"))
+	e.apple.claims = apple.Claims{Subject: "apple-9", Email: "abc@privaterelay.appleid.com", Relay: true}
+
+	browser, state := e.linkApple(t, session)
+	done := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser, session)
+	wantLinkRedirect(t, done, "linked=apple")
+	if c := cookieNamed(done, httpserver.SessionCookie); c != nil {
+		t.Errorf("a link rotated the session: %+v", c)
+	}
+	list := e.req(http.MethodGet, "/v1/me/identities", nil, session)
+	var got gen.IdentityList
+	if err := json.Unmarshal(list.Body.Bytes(), &got); err != nil || len(got.Items) != 2 {
+		t.Fatalf("identities = %s, %v", list.Body, err)
+	}
+	if last := got.Items[1]; string(last.Provider) != "apple" || last.Email != "abc@privaterelay.appleid.com" {
+		t.Errorf("identity = %+v", last)
+	}
+
+	browser, state = e.startApple(t, "")
+	rec := e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	if rec.Header().Get("Location") != appURL+"/" {
+		t.Errorf("sign-in with the linked identity: Location = %q", rec.Header().Get("Location"))
+	}
+}
+
+func TestLinkAppleFailures(t *testing.T) {
+	t.Parallel()
+
+	e := newAuthEnv(t)
+	session := e.signIn(t, e.invite(t, "anna@example.org"))
+
+	browser, state := e.linkApple(t, session)
+	rec := e.returnFromApple(t, url.Values{"error": {appleCancel}, "state": {state}}, browser, session)
+	wantLinkRedirect(t, rec, "error=signin_failed")
+
+	// Without the session that started the link nothing is added.
+	browser, state = e.linkApple(t, session)
+	rec = e.returnFromApple(t, url.Values{"code": {goodCode}, "state": {state}}, browser)
+	wantLinkRedirect(t, rec, "error=signin_failed")
+
+	if rec := e.req(http.MethodGet, "/v1/auth/apple/link", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("link without a session: status = %d, want 401", rec.Code)
+	}
+	off := newAuthEnv(t, func(o *httpserver.Options) { o.Apple = nil })
+	other := off.signIn(t, off.invite(t, "anna@example.org"))
+	if rec := off.req(http.MethodGet, "/v1/auth/apple/link", nil, other); rec.Code != http.StatusNotFound {
+		t.Errorf("link with Apple off: status = %d, want 404", rec.Code)
+	}
 }
