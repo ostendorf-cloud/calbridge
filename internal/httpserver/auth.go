@@ -14,6 +14,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 )
@@ -30,6 +31,12 @@ type MicrosoftClient interface {
 	Exchange(ctx context.Context, code, verifier, nonce string) (microsoft.Claims, error)
 }
 
+// AppleClient is the part of the Apple client the sign-in uses. Apple takes no PKCE verifier.
+type AppleClient interface {
+	AuthCodeURL(state, nonce string) string
+	Exchange(ctx context.Context, code, nonce string) (apple.Claims, error)
+}
+
 // Auth implements the operations of the sign-in: the routes of the providers, linking, the
 // identities of the account, sign-out and the account of the session.
 type Auth struct {
@@ -38,6 +45,8 @@ type Auth struct {
 	Google GoogleClient
 	// Microsoft is nil when the sign-in with Microsoft is off.
 	Microsoft MicrosoftClient
+	// Apple is nil when the sign-in with Apple is off.
+	Apple AppleClient
 	// AppURL is the address of the web app. Every sign-in ends there.
 	AppURL string
 }
@@ -78,15 +87,27 @@ func (a *Auth) provider(name string) *provider {
 			c, err := a.Microsoft.Exchange(ctx, code, verifier, nonce)
 			return signin.Claims{Subject: c.Subject, Email: c.Email, Name: c.Name, Locale: c.Locale}, err
 		}}
+	case signin.ProviderApple:
+		if a.Apple == nil {
+			return nil
+		}
+		// Apple takes no verifier. The service still makes one, and it stays unused.
+		authURL := func(state, nonce, _ string) string { return a.Apple.AuthCodeURL(state, nonce) }
+		return &provider{name: name, authURL: authURL, exchange: func(ctx context.Context, code, _, nonce string) (signin.Claims, error) {
+			c, err := a.Apple.Exchange(ctx, code, nonce)
+			return signin.Claims{Subject: c.Subject, Email: c.Email, Relay: c.Relay}, err
+		}}
 	}
 	return nil
 }
 
-// redirect answers 302 with cookies. The generated response types cannot carry more than one
+// redirect answers 302, or another status when set, with cookies. The generated response types cannot carry more than one
 // Set-Cookie header, and they would escape the value of it.
 type redirect struct {
 	location string
 	cookies  []*http.Cookie
+	// status is the status of the answer. Zero means 302.
+	status int
 }
 
 func (r redirect) write(w http.ResponseWriter) {
@@ -96,7 +117,11 @@ func (r redirect) write(w http.ResponseWriter) {
 	w.Header().Set("Location", r.location)
 	// An answer with a state or a cookie is not for a cache.
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusFound)
+	status := r.status
+	if status == 0 {
+		status = http.StatusFound
+	}
+	w.WriteHeader(status)
 }
 
 func (r redirect) VisitStartGoogleSignInResponse(w http.ResponseWriter) error {
@@ -115,6 +140,21 @@ func (r redirect) VisitStartMicrosoftSignInResponse(w http.ResponseWriter) error
 }
 
 func (r redirect) VisitFinishMicrosoftSignInResponse(w http.ResponseWriter) error {
+	r.write(w)
+	return nil
+}
+
+func (r redirect) VisitStartAppleSignInResponse(w http.ResponseWriter) error {
+	r.write(w)
+	return nil
+}
+
+func (r redirect) VisitFinishAppleSignInResponse(w http.ResponseWriter) error {
+	r.write(w)
+	return nil
+}
+
+func (r redirect) VisitReceiveAppleSignInResponse(w http.ResponseWriter) error {
 	r.write(w)
 	return nil
 }
@@ -161,6 +201,11 @@ func (a *Auth) StartMicrosoftSignIn(ctx context.Context, request gen.StartMicros
 	return a.startSignIn(ctx, signin.ProviderMicrosoft, request.Params.Invitation)
 }
 
+// StartAppleSignIn begins a sign-in and sends the browser to Apple.
+func (a *Auth) StartAppleSignIn(ctx context.Context, request gen.StartAppleSignInRequestObject) (gen.StartAppleSignInResponseObject, error) {
+	return a.startSignIn(ctx, signin.ProviderApple, request.Params.Invitation)
+}
+
 func (a *Auth) startSignIn(ctx context.Context, name string, invitationToken *string) (redirect, error) {
 	p := a.provider(name)
 	if p == nil {
@@ -169,7 +214,8 @@ func (a *Auth) startSignIn(ctx context.Context, name string, invitationToken *st
 	started, err := a.SignIn.Start(ctx, name, deref(invitationToken))
 	switch {
 	case errors.Is(err, invitation.ErrInvalid):
-		loggerFrom(ctx).InfoContext(ctx, "sign-in not started", slog.String("result", errInvitationInvalid))
+		loggerFrom(ctx).InfoContext(ctx, "sign-in not started",
+			slog.String("provider", name), slog.String("result", errInvitationInvalid))
 		return a.failed(errInvitationInvalid), nil
 	case err != nil:
 		return redirect{}, ErrInternal.WithCause(err)
@@ -214,13 +260,70 @@ func (a *Auth) FinishMicrosoftSignIn(ctx context.Context, request gen.FinishMicr
 	return a.finish(ctx, signin.ProviderMicrosoft, p.Code, p.State, p.Error)
 }
 
+// FinishAppleSignIn ends a sign-in or a link. It never answers anything but a redirect to the
+// app.
+func (a *Auth) FinishAppleSignIn(ctx context.Context, request gen.FinishAppleSignInRequestObject) (gen.FinishAppleSignInResponseObject, error) {
+	p := request.Params
+	return a.finish(ctx, signin.ProviderApple, p.Code, p.State, p.Error)
+}
+
+// Limits of the fields of the form Apple posts, as in the contract. The validation does not read
+// a form body, so the handler checks them.
+const (
+	maxFormCode  = 2048
+	maxFormState = 256
+	maxFormError = 256
+	maxFormUser  = 4096
+)
+
+// ReceiveAppleSignIn takes the POST of Apple (response_mode form_post) and sends the browser on
+// to the GET route with the same query. It reads no cookie, sets none and writes nothing, so the
+// check of the Origin does not apply to it: the browser sends no cookie with a cross-site POST,
+// and the GET that follows is a navigation, which carries the cookie of the sign-in.
+func (a *Auth) ReceiveAppleSignIn(_ context.Context, request gen.ReceiveAppleSignInRequestObject) (gen.ReceiveAppleSignInResponseObject, error) {
+	if a.Apple == nil {
+		return nil, ErrNotFound
+	}
+	var body gen.ReceiveAppleSignInFormdataRequestBody
+	if request.Body != nil {
+		body = *request.Body
+	}
+	var fields []gen.FieldError
+	for _, f := range []struct {
+		name  string
+		value *string
+		max   int
+	}{{"code", body.Code, maxFormCode}, {"state", body.State, maxFormState}, {"error", body.Error, maxFormError}, {"user", body.User, maxFormUser}} {
+		if len(deref(f.value)) > f.max {
+			fields = append(fields, gen.FieldError{Field: f.name, Code: gen.TooLong})
+		}
+	}
+	if len(fields) > 0 {
+		e := *ErrValidation
+		e.Fields = fields
+		return nil, &e
+	}
+	// The field user is dropped on purpose: with the scope email it holds no name.
+	q := url.Values{}
+	for name, value := range map[string]*string{"code": body.Code, "state": body.State, "error": body.Error} {
+		if v := deref(value); v != "" {
+			q.Set(name, v)
+		}
+	}
+	location := apple.CallbackPath
+	if len(q) > 0 {
+		location += "?" + q.Encode()
+	}
+	return redirect{location: location, status: http.StatusSeeOther}, nil
+}
+
 func (a *Auth) finish(ctx context.Context, name string, code, state, providerError *string) (redirect, error) {
 	p := a.provider(name)
 	if p == nil {
 		return redirect{}, ErrNotFound
 	}
 	creds := credentialsFrom(ctx)
-	log := loggerFrom(ctx)
+	log := loggerFrom(ctx).With(slog.String("provider", name))
 
 	// The attempt is taken first, so it is used up whatever the rest does.
 	attempt, err := a.SignIn.Take(ctx, name, creds.attempt, deref(state))

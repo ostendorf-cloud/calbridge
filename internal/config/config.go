@@ -4,6 +4,10 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -131,6 +135,9 @@ type Config struct {
 	// SyncBurstPerGrant is how many requests the sync engine makes at once for one connected
 	// account.
 	SyncBurstPerGrant int
+	// Apple holds the settings of the sign-in with Apple. The zero value means the sign-in
+	// is off.
+	Apple Apple
 }
 
 // ICloudEnabled reports whether the iCloud connector is on. It needs no client of its own: a
@@ -254,6 +261,44 @@ type SigninMicrosoft struct {
 // Enabled reports whether the sign-in with Microsoft is configured.
 func (m SigninMicrosoft) Enabled() bool { return m.ClientID != "" }
 
+// SigningKey is a private key that never shows itself in a log line, an error or an encoded
+// document, like Secret.
+type SigningKey struct{ key *ecdsa.PrivateKey }
+
+// String hides the key.
+func (SigningKey) String() string { return "[redacted]" }
+
+// GoString hides the key.
+func (SigningKey) GoString() string { return "[redacted]" }
+
+// LogValue hides the key in a structured log line.
+func (SigningKey) LogValue() slog.Value { return slog.StringValue("[redacted]") }
+
+// MarshalText hides the key in JSON and other text encodings.
+func (SigningKey) MarshalText() ([]byte, error) { return []byte("[redacted]"), nil }
+
+// NewSigningKey wraps a key.
+func NewSigningKey(key *ecdsa.PrivateKey) SigningKey { return SigningKey{key: key} }
+
+// Key returns the key, or nil when none is set.
+func (k SigningKey) Key() *ecdsa.PrivateKey { return k.key }
+
+// Apple holds the settings of the sign-in with Apple. The redirect address is not a setting:
+// it is APIURL plus /v1/auth/apple/callback.
+type Apple struct {
+	// ServiceID is the Services ID of the Apple Developer account. It is the client ID.
+	ServiceID string
+	// TeamID is the ID of the team.
+	TeamID string
+	// KeyID is the ID of the key for Sign in with Apple.
+	KeyID string
+	// PrivateKey signs the client secret. It is a P-256 key.
+	PrivateKey SigningKey
+}
+
+// Enabled reports whether the sign-in with Apple is configured.
+func (a Apple) Enabled() bool { return a.ServiceID != "" }
+
 // Lookup reads one environment variable. os.LookupEnv is the production value.
 type Lookup func(name string) (string, bool)
 
@@ -316,6 +361,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.SyncInterval = r.syncInterval("SYNC_INTERVAL", DefaultSyncInterval)
 	cfg.SyncRatePerGrant = r.syncRate("SYNC_RATE_PER_GRANT", DefaultSyncRatePerGrant)
 	cfg.SyncBurstPerGrant = r.syncBurst("SYNC_BURST_PER_GRANT", DefaultSyncBurstPerGrant)
+	cfg.Apple = r.apple()
 
 	drain, err := time.ParseDuration(r.value("SHUTDOWN_DRAIN_DELAY", "0s"))
 	if err != nil || drain < 0 || drain > MaxDrainDelay {
@@ -453,6 +499,14 @@ func (c Config) ValidateServe() error {
 			}
 		}
 	}
+	if c.Apple.Enabled() {
+		if c.AppURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPP_URL: is required when the sign-in with Apple is on", Prefix))
+		}
+		if c.APIURL == "" {
+			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Apple is on", Prefix))
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
@@ -470,6 +524,49 @@ func (r *reader) signinMicrosoft() SigninMicrosoft {
 		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("and SIGNIN_MICROSOFT_CLIENT_SECRET must be set together"))
 	}
 	return m
+}
+
+// apple reads the four settings of the sign-in with Apple. They are optional together. The
+// key is a PEM text in PKCS#8 form, the .p8 file of Apple, and it is read like a secret: from
+// the variable or from the file named in APPLE_PRIVATE_KEY_FILE. No error quotes the key.
+func (r *reader) apple() Apple {
+	a := Apple{
+		ServiceID: r.value("APPLE_SERVICE_ID", ""),
+		TeamID:    r.value("APPLE_TEAM_ID", ""),
+		KeyID:     r.value("APPLE_KEY_ID", ""),
+	}
+	pemText := r.secret("APPLE_PRIVATE_KEY")
+	if a.ServiceID == "" && a.TeamID == "" && a.KeyID == "" && pemText == "" {
+		return a
+	}
+	if a.ServiceID == "" || a.TeamID == "" || a.KeyID == "" || pemText == "" {
+		r.fail("APPLE_SERVICE_ID", errors.New("APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY must be set together"))
+		return Apple{}
+	}
+	key, err := parseSigningKey(pemText)
+	if err != nil {
+		r.fail("APPLE_PRIVATE_KEY", err)
+		return Apple{}
+	}
+	a.PrivateKey = SigningKey{key: key}
+	return a
+}
+
+// parseSigningKey reads a PEM PKCS#8 P-256 private key. The errors do not quote the input.
+func parseSigningKey(text string) (*ecdsa.PrivateKey, error) {
+	block, _ := pem.Decode([]byte(text))
+	if block == nil || block.Type != "PRIVATE KEY" {
+		return nil, errors.New("must be a private key in PEM form (PKCS#8)")
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, errors.New("must be a private key in PEM form (PKCS#8)")
+	}
+	key, ok := parsed.(*ecdsa.PrivateKey)
+	if !ok || key.Curve != elliptic.P256() {
+		return nil, errors.New("must be an elliptic curve key on P-256")
+	}
+	return key, nil
 }
 
 // google reads the two settings of the sign-in with Google. They are optional together.

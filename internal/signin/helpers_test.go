@@ -86,6 +86,13 @@ func (e *env) resolve(t *testing.T, claims signin.Claims, token string) (string,
 	return id.String(), err
 }
 
+// resolveWith runs SignIn for a provider and commits on success.
+func (e *env) resolveWith(t *testing.T, provider string, claims signin.Claims, token string) (string, error) {
+	t.Helper()
+	id, _, err := e.svc.SignIn(t.Context(), provider, claims, token)
+	return id.String(), err
+}
+
 func (e *env) count(t *testing.T, table string) int {
 	t.Helper()
 	var n int

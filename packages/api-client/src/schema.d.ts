@@ -163,6 +163,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/apple/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the sign-in with Apple
+         * @description Starts a sign-in with OpenID Connect with the scope `email`, `state` and
+         *     `nonce`. It sets the cookie `__Host-calbridge_signin`, which binds the
+         *     sign-in to this browser for 10 minutes, and redirects to Apple. Apple
+         *     documents no PKCE, so the request has none.
+         *
+         *     `invitation` is the token of an invitation. It is kept on the server and
+         *     never put into an address. Whether it is valid is decided at the callback.
+         *     A token that is not a token ends in the app with `invitation_invalid`.
+         *
+         *     The route answers `404` when the server has no Apple client configured.
+         */
+        get: operations["startAppleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/apple/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the sign-in with Apple
+         * @description The browser comes here from the `POST` of the same path. The route always
+         *     answers with a redirect to the app and never shows an error page of its own.
+         *
+         *     On success the browser goes to `<app>/`. The route sets the session cookie
+         *     `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+         *     cookie of an earlier sign-in is revoked first.
+         *
+         *     On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+         *     session is set. The codes are the values of `SigninError`.
+         *
+         *     A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+         *     instead. See that route.
+         *
+         *     A relay address, which Apple makes for a person who hides the real one,
+         *     is never matched to an account by e-mail. It registers only with an
+         *     invitation made for exactly that address.
+         *
+         *     The route answers `404` when the server has no Apple client configured.
+         */
+        get: operations["finishAppleSignIn"];
+        put?: never;
+        /**
+         * Receive the return of Apple
+         * @description Apple sends the browser here with a `POST` (`response_mode=form_post`),
+         *     from another site. The browser sends no cookie with it, and the `Origin`
+         *     is `https://appleid.apple.com`, so this route is the one write route that
+         *     needs no allowed `Origin`. It reads no cookie, sets none, writes nothing
+         *     and only forwards: it answers `303` to `GET /v1/auth/apple/callback` with
+         *     the same `code`, `state` and `error` in the query. The `GET` is a
+         *     navigation of the browser, which sends the cookie of the sign-in.
+         *
+         *     The field `user` is ignored. A field the contract does not name is
+         *     ignored as well. A field that is too long ends in a `400`.
+         *
+         *     The route answers `404` when the server has no Apple client configured.
+         */
+        post: operations["receiveAppleSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/{provider}/link": {
         parameters: {
             query?: never;
@@ -174,7 +255,9 @@ export interface paths {
          * Link an identity to the account
          * @description Starts a sign-in at the provider that adds an identity to the account of the
          *     session. It sets the cookie `__Host-calbridge_signin` and redirects to the
-         *     provider, which returns to the `callback` route of that provider.
+         *     provider, which returns to the `callback` route of that provider. Apple
+         *     returns with a `POST`, which `/v1/auth/apple/callback` forwards to its `GET`
+         *     route, as for a sign-in.
          *
          *     At the callback, the session cookie must still belong to the same account.
          *     The browser then goes to `<app>/settings/identities?linked=<provider>`, or to
@@ -1128,13 +1211,13 @@ export interface components {
             rules?: components["schemas"]["ConnectionRuleInput"][];
         };
         /** @enum {string} */
-        IdentityProvider: "google" | "microsoft";
+        IdentityProvider: "google" | "microsoft" | "apple";
         /**
          * @description The kind of a sign-in identity. A client shows any other value in a generic way.
          * @example google
          * @enum {string}
          */
-        IdentityKind: "google" | "microsoft" | "passkey";
+        IdentityKind: "google" | "microsoft" | "apple" | "passkey";
         Identity: {
             /** Format: uuid */
             id: string;
@@ -1452,6 +1535,154 @@ export interface operations {
                 content?: never;
             };
             /** @description The sign-in with Microsoft is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startAppleSignIn: {
+        parameters: {
+            query?: {
+                /** @description The token of an invitation, for a person who registers. */
+                invitation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to Apple, or to the app with an error. */
+            302: {
+                headers: {
+                    /** @description The address of Apple, or `<app>/sign-in?error=<code>`. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_signin`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Apple is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishAppleSignIn: {
+        parameters: {
+            query?: {
+                /** @description The authorization code of Apple. */
+                code?: string;
+                /** @description The `state` of the start. */
+                state?: string;
+                /** @description The error code Apple sends when the person refuses or ends the sign-in. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the app, with or without an error code. */
+            302: {
+                headers: {
+                    /** @description `<app>/` on success, `<app>/sign-in?error=<code>` on failure. */
+                    Location?: string;
+                    /** @description The session cookie on success, and a cleared `__Host-calbridge_signin`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with Apple is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    receiveAppleSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    code?: string;
+                    state?: string;
+                    error?: string;
+                    user?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Go to `GET /v1/auth/apple/callback` with the same query. */
+            303: {
+                headers: {
+                    /** @description `/v1/auth/apple/callback?code=<code>&state=<state>&error=<error>`, with the fields Apple sent. */
+                    Location?: string;
+                    /** @description `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A field is too long or the body is not a form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The sign-in with Apple is off. */
             404: {
                 headers: {
                     [name: string]: unknown;

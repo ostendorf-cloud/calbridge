@@ -78,12 +78,14 @@ export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
 export const identityKinds = listOf<Schemas['IdentityKind']>({
   google: true,
   microsoft: true,
+  apple: true,
   passkey: true,
 })
 
 export const identityProviders = listOf<Schemas['IdentityProvider']>({
   google: true,
   microsoft: true,
+  apple: true,
 })
 
 /** The failure codes the callback puts in `?error=` of the sign-in page. They are not API error codes. */

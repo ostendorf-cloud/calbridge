@@ -6,7 +6,7 @@ definePageMeta({ layout: 'blank' })
 
 const { t } = useI18n()
 const route = useRoute()
-const signIn = useGoogleSignIn()
+const signIn = useProviderSignIn()
 const failure = useFailureText()
 const passkeys = usePasskeys()
 const localePath = useLocalePath()
@@ -25,11 +25,11 @@ const errorCode = computed(() => {
 const busy = ref(false)
 const problem = ref<string | null>(null)
 
-async function start() {
+async function start(provider: 'google' | 'apple') {
   busy.value = true
   problem.value = null
   try {
-    await signIn()
+    await signIn(provider)
   } catch (error) {
     problem.value = failure(error)
     busy.value = false
@@ -65,7 +65,12 @@ async function startPasskey() {
       <UiAlertDescription>{{ problem }}</UiAlertDescription>
     </UiAlert>
     <div>
-      <UiButton :disabled="busy" @click="start">{{ t('signIn.button') }}</UiButton>
+      <UiButton :disabled="busy" @click="start('google')">{{ t('signIn.button') }}</UiButton>
+    </div>
+    <div>
+      <UiButton variant="outline" :disabled="busy" @click="start('apple')">{{
+        t('signIn.appleButton')
+      }}</UiButton>
     </div>
     <div v-if="passkeysSupported">
       <UiButton variant="outline" :disabled="busy" @click="startPasskey">{{

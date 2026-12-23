@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
@@ -150,6 +151,10 @@ func New(o Options) (*App, error) {
 			microsoftReceiver = parts.receiver
 		}
 	}
+	var appleClient httpserver.AppleClient
+	if o.Config.Apple.Enabled() {
+		appleClient = apple.New(o.Config.Apple, o.Config.APIURL+apple.CallbackPath, apple.Endpoints{}, nil)
+	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         o.Logger,
 		Metrics:        m,
@@ -161,6 +166,7 @@ func New(o Options) (*App, error) {
 		Shares:         shares,
 		Google:         googleClient,
 		Microsoft:      microsoftClient,
+		Apple:          appleClient,
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
 		Connect:        connect,

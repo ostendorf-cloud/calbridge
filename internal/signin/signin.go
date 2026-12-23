@@ -50,6 +50,8 @@ const (
 	ProviderGoogle = "google"
 	// ProviderMicrosoft is the provider of the sign-in with Microsoft.
 	ProviderMicrosoft = "microsoft"
+	// ProviderApple is the provider of the sign-in with Apple.
+	ProviderApple = "apple"
 )
 
 // The errors of the sign-in. The HTTP layer maps them to the codes the app shows.
@@ -81,6 +83,9 @@ type Claims struct {
 	Email  string
 	Name   string
 	Locale string
+	// Relay marks an address that the provider made up for calbridge, like the private relay
+	// address of Apple. It is kept as it comes and never decides that an address is in use.
+	Relay bool
 }
 
 // Account is the account of a session.
@@ -230,7 +235,8 @@ func (s *Service) Take(ctx context.Context, provider, browserToken, state string
 //  1. An identity that is known signs in, and its address and last use are refreshed. A
 //     disabled account is ErrNotAllowed.
 //  2. An unknown identity whose verified address belongs to an account is ErrEmailInUse.
-//     Nothing is merged: the person signs in the known way and links the identity there.
+//     Nothing is merged: the person signs in the known way and links the identity there. A
+//     relay address skips this step: it says nothing about who holds a real address.
 //  3. An unknown identity with an invitation token redeems the invitation and gets its
 //     identity in the same transaction. The errors of the invitation pass through.
 //  4. Anything else is ErrNotRegistered.
@@ -258,12 +264,14 @@ func (s *Service) ResolveSignIn(ctx context.Context, tx pgx.Tx, provider string,
 		return uuid.Nil, fmt.Errorf("read identity: %w", err)
 	}
 
-	inUse, err := q.ExistsAccountWithEmail(ctx, claims.Email)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("check e-mail address: %w", err)
-	}
-	if inUse {
-		return uuid.Nil, ErrEmailInUse
+	if !claims.Relay {
+		inUse, err := q.ExistsAccountWithEmail(ctx, claims.Email)
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("check e-mail address: %w", err)
+		}
+		if inUse {
+			return uuid.Nil, ErrEmailInUse
+		}
 	}
 
 	if invitationToken == "" {

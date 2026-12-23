@@ -5,7 +5,7 @@ import { CircleAlert } from '@lucide/vue'
 const { t } = useI18n()
 const session = useSessionStore()
 const localePath = useLocalePath()
-const signIn = useGoogleSignIn()
+const signIn = useProviderSignIn()
 const failure = useFailureText()
 const { acceptShare } = useMutations()
 
@@ -29,14 +29,14 @@ onMounted(() => {
   history.replaceState(history.state, '', window.location.pathname + window.location.search)
 })
 
-async function signInFirst() {
+async function signInFirst(provider: 'google' | 'apple') {
   if (!token.value) return
   busy.value = true
   problem.value = null
   try {
     // The API ends the sign-in on the start page. The token waits in this tab until then.
     keepPendingShare(token.value)
-    await signIn()
+    await signIn(provider)
   } catch (error) {
     problem.value = failure(error)
     busy.value = false
@@ -68,11 +68,16 @@ async function accept() {
         <CircleAlert />
         <UiAlertDescription>{{ problem }}</UiAlertDescription>
       </UiAlert>
-      <div>
+      <div class="flex flex-wrap gap-3">
         <UiButton v-if="session.user" :disabled="acceptShare.isLoading.value" @click="accept">
           {{ t('accept.button') }}
         </UiButton>
-        <UiButton v-else :disabled="busy" @click="signInFirst">{{ t('signIn.button') }}</UiButton>
+        <template v-else>
+          <UiButton :disabled="busy" @click="signInFirst('google')">{{ t('signIn.button') }}</UiButton>
+          <UiButton variant="outline" :disabled="busy" @click="signInFirst('apple')">{{
+            t('signIn.appleButton')
+          }}</UiButton>
+        </template>
       </div>
     </template>
   </section>

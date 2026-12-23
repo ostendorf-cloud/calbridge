@@ -46,21 +46,22 @@
   },
   "signIn": {
     "title": "Sign in",
-    "text": "Sign in with your Google account. You need an invitation to create an account.",
+    "text": "Sign in with your Google or Apple account. You need an invitation to create an account.",
     "button": "Sign in with Google",
+    "appleButton": "Sign in with Apple",
     "passkeyButton": "Sign in with a passkey"
   },
   "signInError": {
     "invitation_invalid": "This invitation does not work. It may be used, revoked or expired. Ask for a new one.",
-    "invitation_email_mismatch": "The invitation is for another e-mail address. Sign in with the Google account of the invited address.",
-    "not_registered": "This Google account has no calbridge account yet. Open the link of your invitation to create one.",
+    "invitation_email_mismatch": "The invitation is for another e-mail address. Sign in with an account of the invited address. With Apple, share your e-mail address instead of hiding it.",
+    "not_registered": "This account has no calbridge account yet. Open the link of your invitation to create one.",
     "email_in_use": "An account with this e-mail address exists already. Sign in the way you did before.",
     "signin_failed": "The sign-in did not work. Try again.",
     "unknown": "The sign-in did not work. Try again."
   },
   "invite": {
     "title": "You are invited",
-    "text": "Someone invited you to calbridge. Sign in with the Google account of the invited e-mail address to create your account."
+    "text": "Someone invited you to calbridge. To create your account, sign in with the Google or Apple account of the invited e-mail address. With Apple, share your e-mail address instead of hiding it."
   },
   "accept": {
     "title": "Accept a share",
@@ -173,6 +174,7 @@
     "identityProvider": {
       "google": "Google",
       "microsoft": "Microsoft",
+      "apple": "Apple",
       "passkey": "Passkey"
     },
     "linkError": {

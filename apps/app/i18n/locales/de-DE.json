@@ -46,21 +46,22 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Melde dich mit deinem Google-Konto an. Für ein neues Konto brauchst du eine Einladung.",
+    "text": "Melde dich mit deinem Google- oder Apple-Konto an. Für ein neues Konto brauchst du eine Einladung.",
     "button": "Mit Google anmelden",
+    "appleButton": "Mit Apple anmelden",
     "passkeyButton": "Mit einem Passkey anmelden"
   },
   "signInError": {
     "invitation_invalid": "Diese Einladung funktioniert nicht. Sie ist vielleicht benutzt, zurückgezogen oder abgelaufen. Bitte um eine neue.",
-    "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit dem Google-Konto der eingeladenen Adresse an.",
-    "not_registered": "Zu diesem Google-Konto gibt es noch kein calbridge-Konto. Öffne den Link deiner Einladung, um eines anzulegen.",
+    "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit einem Konto der eingeladenen Adresse an. Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen.",
+    "not_registered": "Zu diesem Konto gibt es noch kein calbridge-Konto. Öffne den Link deiner Einladung, um eines anzulegen.",
     "email_in_use": "Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich so an, wie du es bisher getan hast.",
     "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
     "unknown": "Die Anmeldung hat nicht geklappt. Versuche es erneut."
   },
   "invite": {
     "title": "Du bist eingeladen",
-    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit dem Google-Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen."
+    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit dem Google- oder Apple-Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen. Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen."
   },
   "accept": {
     "title": "Freigabe annehmen",
@@ -173,6 +174,7 @@
     "identityProvider": {
       "google": "Google",
       "microsoft": "Microsoft",
+      "apple": "Apple",
       "passkey": "Passkey"
     },
     "linkError": {
