@@ -282,7 +282,7 @@ test('the settings keep the name, the language and the color mode, and list the 
   await expect(page.getByLabel('Display name')).toHaveValue('Anna Beispiel')
 
   const methods = page.getByRole('region', { name: 'Sign-in methods' })
-  await expect(methods.getByText('Google')).toBeVisible()
+  await expect(methods.getByRole('listitem').getByText('Google')).toBeVisible()
   await expect(methods.getByText(email)).toBeVisible()
 
   await page.getByLabel('Color mode').selectOption('dark')
