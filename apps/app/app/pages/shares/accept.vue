@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
+import type { Schemas } from '@calbridge/api-client'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -29,7 +30,7 @@ onMounted(() => {
   history.replaceState(history.state, '', window.location.pathname + window.location.search)
 })
 
-async function signInFirst(provider: 'google' | 'apple') {
+async function signInFirst(provider: Schemas['IdentityProvider']) {
   if (!token.value) return
   busy.value = true
   problem.value = null
@@ -72,12 +73,7 @@ async function accept() {
         <UiButton v-if="session.user" :disabled="acceptShare.isLoading.value" @click="accept">
           {{ t('accept.button') }}
         </UiButton>
-        <template v-else>
-          <UiButton :disabled="busy" @click="signInFirst('google')">{{ t('signIn.button') }}</UiButton>
-          <UiButton variant="outline" :disabled="busy" @click="signInFirst('apple')">{{
-            t('signIn.appleButton')
-          }}</UiButton>
-        </template>
+        <ProviderSignIn v-else :busy="busy" @choose="signInFirst" />
       </div>
     </template>
   </section>

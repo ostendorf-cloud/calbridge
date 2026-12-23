@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
+import type { Schemas } from '@calbridge/api-client'
 
 definePageMeta({ layout: 'blank' })
 
@@ -25,7 +26,7 @@ const errorCode = computed(() => {
 const busy = ref(false)
 const problem = ref<string | null>(null)
 
-async function start(provider: 'google' | 'apple') {
+async function start(provider: Schemas['IdentityProvider']) {
   busy.value = true
   problem.value = null
   try {
@@ -64,16 +65,9 @@ async function startPasskey() {
       <CircleAlert />
       <UiAlertDescription>{{ problem }}</UiAlertDescription>
     </UiAlert>
-    <div>
-      <UiButton :disabled="busy" @click="start('google')">{{ t('signIn.button') }}</UiButton>
-    </div>
-    <div>
-      <UiButton variant="outline" :disabled="busy" @click="start('apple')">{{
-        t('signIn.appleButton')
-      }}</UiButton>
-    </div>
-    <div v-if="passkeysSupported">
-      <UiButton variant="outline" :disabled="busy" @click="startPasskey">{{
+    <div class="flex flex-col items-start gap-6">
+      <ProviderSignIn :busy="busy" @choose="start" />
+      <UiButton v-if="passkeysSupported" variant="outline" :disabled="busy" @click="startPasskey">{{
         t('signIn.passkeyButton')
       }}</UiButton>
     </div>

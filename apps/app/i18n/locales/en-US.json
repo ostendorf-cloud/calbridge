@@ -46,9 +46,9 @@
   },
   "signIn": {
     "title": "Sign in",
-    "text": "Sign in with your Google or Apple account. You need an invitation to create an account.",
-    "button": "Sign in with Google",
-    "appleButton": "Sign in with Apple",
+    "text": "Choose how you sign in. You need an invitation to create an account.",
+    "provider": "Sign in with {provider}",
+    "noProviders": "This server has no sign-in with Google, Microsoft or Apple. Ask its operator to set one up.",
     "passkeyButton": "Sign in with a passkey"
   },
   "signInError": {
@@ -61,7 +61,8 @@
   },
   "invite": {
     "title": "You are invited",
-    "text": "Someone invited you to calbridge. To create your account, sign in with the Google or Apple account of the invited e-mail address. With Apple, share your e-mail address instead of hiding it."
+    "text": "Someone invited you to calbridge. To create your account, sign in with an account of the invited e-mail address.",
+    "appleHint": "With Apple, share your e-mail address instead of hiding it."
   },
   "accept": {
     "title": "Accept a share",
@@ -194,7 +195,9 @@
     "removePasskeyTitle": "Remove this passkey?",
     "removePasskeyText": "The passkey added on {date} no longer signs you in. Delete it on your device as well.",
     "removePasskeyConfirm": "Remove passkey",
-    "passkeyRemoved": "The passkey is removed."
+    "passkeyRemoved": "The passkey is removed.",
+    "link": "Link {provider}",
+    "linked": "The {provider} identity is linked."
   },
   "errors": {
     "network": "The server did not answer. Check your connection and try again.",
