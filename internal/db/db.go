@@ -20,7 +20,8 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/dbwait"
 )
 
-// The directory holds the numbered SQL files.
+// The directory holds the SQL files. The older ones start with a running number,
+// new ones with a UTC timestamp: YYYYMMDDHHMMSS_name.sql.
 //
 //go:embed migrations
 var migrationFiles embed.FS
@@ -79,7 +80,10 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("create migration lock: %w", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker))
+	// Branches merge in another order than their versions, so a database can
+	// have a higher version than a migration that is new to it.
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker),
+		goose.WithAllowOutofOrder(true))
 	if errors.Is(err, goose.ErrNoMigrations) {
 		logger.InfoContext(ctx, "migrations done", "applied", 0)
 		return nil
