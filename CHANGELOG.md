@@ -1,0 +1,40 @@
+# Changelog
+
+## v0.1.0 (2026-12-23)
+
+### Features
+
+- **app:** show configured sign-in providers and link them ([#35](https://github.com/ostendorf-cloud/calbridge/pull/35))
+- **auth:** sign in with Apple ([#34](https://github.com/ostendorf-cloud/calbridge/pull/34))
+- **push:** add Microsoft 365 change notifications ([#33](https://github.com/ostendorf-cloud/calbridge/pull/33))
+- sign in with a passkey and link passkeys to an account ([#32](https://github.com/ostendorf-cloud/calbridge/pull/32))
+- **app:** list the audit entries of sharing ([#28](https://github.com/ostendorf-cloud/calbridge/pull/28))
+- **app:** connect iCloud and the reconnect state ([#26](https://github.com/ostendorf-cloud/calbridge/pull/26))
+- **landing:** add a real screenshot of the connections view to the hero ([#27](https://github.com/ostendorf-cloud/calbridge/pull/27))
+- **account:** remove copies and revoke tokens before account deletion ([#25](https://github.com/ostendorf-cloud/calbridge/pull/25))
+- **microsoft-stub:** add a Microsoft 365 stub for local runs and e2e tests ([#24](https://github.com/ostendorf-cloud/calbridge/pull/24))
+- **grants:** rate limit credential checks for each account ([#22](https://github.com/ostendorf-cloud/calbridge/pull/22))
+- **account:** delete an account and export its data ([#17](https://github.com/ostendorf-cloud/calbridge/pull/17))
+- **app:** show calendars and connections as a graph and a list ([#20](https://github.com/ostendorf-cloud/calbridge/pull/20))
+- **syncengine:** make grants without the write scope read-only ([#21](https://github.com/ostendorf-cloud/calbridge/pull/21))
+- connect Microsoft 365 calendars on the calendars page ([#19](https://github.com/ostendorf-cloud/calbridge/pull/19))
+- **push:** Google push notifications (watch channels) on top of polling ([#18](https://github.com/ostendorf-cloud/calbridge/pull/18))
+- **app:** add the Nuxt web app, a Google stub and e2e tests ([#15](https://github.com/ostendorf-cloud/calbridge/pull/15))
+- **icloud:** add an iCloud calendar connector over CalDAV ([#13](https://github.com/ostendorf-cloud/calbridge/pull/13))
+- **projection:** detail levels and per-event rules ([#16](https://github.com/ostendorf-cloud/calbridge/pull/16))
+- run the sync engine in serve ([#14](https://github.com/ostendorf-cloud/calbridge/pull/14))
+- **connector:** ask for write scopes, read-only grants by scope ([#12](https://github.com/ostendorf-cloud/calbridge/pull/12))
+- **syncengine:** write copies into target calendars ([#11](https://github.com/ostendorf-cloud/calbridge/pull/11))
+- **signin:** link identities and sign in with Microsoft ([#10](https://github.com/ostendorf-cloud/calbridge/pull/10))
+- read-only Google calendar grant, credential encryption and sync poller ([#8](https://github.com/ostendorf-cloud/calbridge/pull/8))
+- **db:** add row-level security with a restricted API role ([#7](https://github.com/ostendorf-cloud/calbridge/pull/7))
+- sign in with Google, sessions and the account of the session ([#6](https://github.com/ostendorf-cloud/calbridge/pull/6))
+- add the landing page and the documentation site ([#5](https://github.com/ostendorf-cloud/calbridge/pull/5))
+- **share:** add sharing between accounts (service layer) ([#4](https://github.com/ostendorf-cloud/calbridge/pull/4))
+- **microsoft:** add the Microsoft 365 calendar connector ([#3](https://github.com/ostendorf-cloud/calbridge/pull/3))
+- add the API skeleton, accounts and invitations ([#1](https://github.com/ostendorf-cloud/calbridge/pull/1))
+
+### Bug Fixes
+
+- **app:** keep the edge labels of the connections graph apart ([#31](https://github.com/ostendorf-cloud/calbridge/pull/31))
+- **app:** keep the connection labels above the curves of the graph ([#30](https://github.com/ostendorf-cloud/calbridge/pull/30))
