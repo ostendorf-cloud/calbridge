@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,19 +80,15 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	}
 }
 
-func TestMigrationRollsBackAndForward(t *testing.T) {
-	url := dbtest.New(t)
-	ctx := t.Context()
-	if err := db.Migrate(ctx, url, slog.New(slog.DiscardHandler)); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
-
+// newProvider returns goose on the embedded files, for a test that moves a database down.
+func newProvider(t *testing.T, url string) *goose.Provider {
+	t.Helper()
 	cfg, err := pgx.ParseConfig(url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn := sql.OpenDB(stdlib.GetConnector(*cfg))
-	defer func() { _ = conn.Close() }()
+	t.Cleanup(func() { _ = conn.Close() })
 	files, err := db.Migrations()
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +97,17 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provider: %v", err)
 	}
+	return provider
+}
+
+func TestMigrationRollsBackAndForward(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	if err := db.Migrate(ctx, url, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+
+	provider := newProvider(t, url)
 	if _, err := provider.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down: %v", err)
 	}
@@ -111,6 +119,33 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	}
 	if got := tables(t, url); len(got) != 19 {
 		t.Errorf("tables after up again = %v, want 19", got)
+	}
+}
+
+// A branch that merges late brings a version below the ones a database already has.
+func TestMigrateAppliesALowerVersionLate(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	if err := db.Migrate(ctx, url, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	// Version 11 creates the table connect_attempts, and no later migration needs it.
+	if _, err := newProvider(t, url).ApplyVersion(ctx, 11, false); err != nil {
+		t.Fatalf("take back version 11: %v", err)
+	}
+	if slices.Contains(tables(t, url), "connect_attempts") {
+		t.Fatal("setup: version 11 is still applied")
+	}
+
+	var logs bytes.Buffer
+	if err := db.Migrate(ctx, url, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatalf("Migrate with a lower version missing: %v", err)
+	}
+	if !strings.Contains(logs.String(), "applied=1\n") {
+		t.Errorf("the run did not apply exactly one migration:\n%s", logs.String())
+	}
+	if !slices.Contains(tables(t, url), "connect_attempts") {
+		t.Error("version 11 was not applied")
 	}
 }
 
