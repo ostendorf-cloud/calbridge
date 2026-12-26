@@ -20,6 +20,10 @@ export default defineConfig({
         test: {
           name: 'components',
           environment: 'nuxt',
+          // Not the default directory: `nuxt generate` empties that one, also while the tests read it.
+          environmentOptions: {
+            nuxt: { overrides: { buildDir: 'node_modules/.cache/nuxt-test' } },
+          },
           include: ['tests/components/**/*.test.ts'],
         },
       }),
