@@ -31,7 +31,7 @@
     "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält calbridge die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "calbridge ist noch in Entwicklung, und es gibt weder eine Anmeldung noch Konnektoren. Zugang bekommst du später auf Einladung.",
+    "note": "calbridge ist noch in Entwicklung: Die Anmeldung funktioniert, und Kalenderkonten lassen sich verbinden. Verbindungen zwischen Kalendern kannst du noch nicht anlegen, deshalb wird noch nichts kopiert. Zugang bekommst du später auf Einladung.",
     "pictureAlt": "Das Logo von calbridge: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
     "screenshot": "Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
   },
