@@ -28,13 +28,17 @@ class Environment(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.event = Path(self.directory.name) / "event.json"
-        self.event.write_text(json.dumps({"pull_request": {"number": 7}}), encoding="utf-8")
+        self.write_event()
         self.environment = {
             "GITHUB_EVENT_NAME": "pull_request",
             "GITHUB_EVENT_PATH": str(self.event),
             "GITHUB_REPOSITORY": "example/repo",
             "GITHUB_TOKEN": "token",
         }
+
+    def write_event(self, head="b" * 40, commits=2):
+        pull_request = {"number": 7, "head": {"sha": head}, "commits": commits}
+        self.event.write_text(json.dumps({"pull_request": pull_request}), encoding="utf-8")
 
     def run_check(self, fetch=None):
         out, err = io.StringIO(), io.StringIO()
@@ -57,6 +61,7 @@ class Verification(Environment):
         self.assertNotIn("aaaaaaaaaaaa", err)
 
     def test_a_commit_without_verification_data_fails(self):
+        self.write_event(head="c" * 40, commits=1)
         status, _, _ = self.run_check(lambda url: [{"sha": "c" * 40, "commit": {}}])
         self.assertEqual(status, 1)
 
@@ -65,8 +70,9 @@ class Verification(Environment):
 
         def fetch(url):
             urls.append(url)
-            return []
+            return [entry("b" * 40, True)]
 
+        self.write_event(commits=1)
         self.run_check(fetch)
         self.assertEqual(
             urls,
@@ -82,6 +88,8 @@ class Verification(Environment):
         def fetch(url):
             return pages[int(url.rsplit("=", 1)[1])]
 
+        self.write_event(head="f" * 40, commits=101)
+
         status, _, err = self.run_check(fetch)
         self.assertEqual(status, 1)
         self.assertIn("ffffffffffff", err)
@@ -93,6 +101,72 @@ class Verification(Environment):
         status, _, err = self.run_check(fetch)
         self.assertEqual(status, 2)
         self.assertIn("cannot read", err)
+
+
+class EventCommits(Environment):
+    """The listed commits must be those of the event."""
+
+    COMMITS = (entry("a" * 40, True), entry("b" * 40, True))
+
+    def listing(self, commits):
+        def fetch(url):
+            page = int(url.rsplit("=", 1)[1])
+            return list(commits[(page - 1) * 100 : page * 100])
+
+        return fetch
+
+    def test_the_head_and_the_count_of_the_event_pass(self):
+        status, _, err = self.run_check(self.listing(self.COMMITS))
+        self.assertEqual((status, err), (0, ""))
+
+    def test_another_head_is_status_two(self):
+        self.write_event(head="c" * 40)
+        status, _, err = self.run_check(self.listing(self.COMMITS))
+        self.assertEqual(status, 2)
+        self.assertIn("cccccccccccc", err)
+
+    def test_one_commit_more_than_listed_is_status_two(self):
+        self.write_event(commits=3)
+        status, _, err = self.run_check(self.listing(self.COMMITS))
+        self.assertEqual(status, 2)
+        self.assertIn("lists 2 commits, the event has 3", err)
+
+    def test_more_commits_than_github_lists_is_status_two(self):
+        commits = [entry(f"{n:040d}", True) for n in range(250)]
+        self.write_event(head=f"{249:040d}", commits=251)
+        status, _, err = self.run_check(self.listing(commits))
+        self.assertEqual(status, 2)
+        self.assertIn("squash commits or split the pull request", err)
+
+
+class CannotCheck(Environment):
+    """A pull request run that cannot check fails."""
+
+    def fail_on_fetch(self, url):
+        raise AssertionError("the check must not ask the API")
+
+    def assert_status_two(self, word):
+        status, _, err = self.run_check(self.fail_on_fetch)
+        self.assertEqual(status, 2)
+        self.assertIn(word, err)
+
+    def test_no_token_is_status_two(self):
+        del self.environment["GITHUB_TOKEN"]
+        self.assert_status_two("GITHUB_TOKEN")
+
+    def test_no_repository_is_status_two(self):
+        del self.environment["GITHUB_REPOSITORY"]
+        self.assert_status_two("GITHUB_REPOSITORY")
+
+    def test_an_unreadable_event_is_status_two(self):
+        for text in ("not json", "{}", '{"pull_request": {"number": 7}}'):
+            with self.subTest(text=text):
+                self.event.write_text(text, encoding="utf-8")
+                self.assert_status_two("event")
+
+    def test_no_event_path_is_status_two(self):
+        del self.environment["GITHUB_EVENT_PATH"]
+        self.assert_status_two("event")
 
 
 class Skips(Environment):
@@ -111,18 +185,6 @@ class Skips(Environment):
             status = signatures.run({}, self.fail_on_fetch)
         self.assertEqual(status, 0)
         self.assertIn("not a pull request run", out.getvalue())
-
-    def test_no_token_skips_with_a_message(self):
-        del self.environment["GITHUB_TOKEN"]
-        status, out, _ = self.run_check(self.fail_on_fetch)
-        self.assertEqual(status, 0)
-        self.assertIn("GITHUB_TOKEN", out)
-
-    def test_an_unreadable_event_file_skips(self):
-        self.event.write_text("not json", encoding="utf-8")
-        status, out, _ = self.run_check(self.fail_on_fetch)
-        self.assertEqual(status, 0)
-        self.assertIn("skipped", out)
 
 
 if __name__ == "__main__":
