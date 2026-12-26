@@ -18,12 +18,12 @@
     "language": "Sprache",
     "theme": "Farbmodus",
     "languageNow": "Sprache: {name}",
-    "colorModeNow": "Farbmodus: {mode}. Wechseln zu {next}."
+    "colorModeNow": "Farbmodus: {mode}. Zu {next} wechseln."
   },
   "legal": {
     "label": "Rechtliches",
     "imprint": "Impressum",
-    "privacy": "Datenschutzerklärung",
+    "privacy": "Datenschutz",
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "nav": {
@@ -39,51 +39,51 @@
     "signOut": "Abmelden"
   },
   "states": {
-    "loading": "Lädt",
-    "error": "Das konnte nicht geladen werden.",
+    "loading": "Wird geladen",
+    "error": "Das Laden ist fehlgeschlagen.",
     "retry": "Erneut versuchen",
     "more": "Mehr anzeigen"
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Wähle, wie du dich anmeldest. Für ein neues Konto brauchst du eine Einladung.",
+    "text": "Wähle eine Anmeldeart. Ein neues Konto kannst du nur mit einer Einladung anlegen.",
     "provider": "Mit {provider} anmelden",
-    "noProviders": "Dieser Server hat keine Anmeldung mit Google, Microsoft oder Apple. Bitte den Betreiber, eine einzurichten.",
+    "noProviders": "Auf diesem Server ist keine Anmeldung mit Google, Microsoft oder Apple eingerichtet. Bitte den Betreiber darum.",
     "passkeyButton": "Mit einem Passkey anmelden"
   },
   "signInError": {
-    "invitation_invalid": "Diese Einladung funktioniert nicht. Sie ist vielleicht benutzt, zurückgezogen oder abgelaufen. Bitte um eine neue.",
-    "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit einem Konto der eingeladenen Adresse an. Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen.",
-    "not_registered": "Zu diesem Konto gibt es noch kein calbridge-Konto. Öffne den Link deiner Einladung, um eines anzulegen.",
-    "email_in_use": "Zu dieser E-Mail-Adresse gibt es schon ein Konto. Melde dich so an, wie du es bisher getan hast.",
+    "invitation_invalid": "Diese Einladung ist ungültig. Vielleicht wurde sie schon benutzt oder zurückgezogen, oder sie ist abgelaufen. Bitte um eine neue.",
+    "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit einem Konto an, das zur eingeladenen Adresse gehört. Bei Apple musst du dafür deine E-Mail-Adresse teilen und darfst sie nicht verbergen.",
+    "not_registered": "Du hast noch kein calbridge-Konto. Um eines anzulegen, öffne den Link aus deiner Einladung.",
+    "email_in_use": "Für diese E-Mail-Adresse gibt es schon ein Konto. Melde dich so an wie bisher.",
     "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
     "unknown": "Die Anmeldung hat nicht geklappt. Versuche es erneut."
   },
   "invite": {
     "title": "Du bist eingeladen",
-    "text": "Jemand hat dich zu calbridge eingeladen. Melde dich mit einem Konto der eingeladenen E-Mail-Adresse an, um dein Konto anzulegen.",
-    "appleHint": "Teile bei Apple deine E-Mail-Adresse, statt sie zu verbergen."
+    "text": "Du wurdest zu calbridge eingeladen. Um dein Konto anzulegen, melde dich mit einem Konto an, das zur eingeladenen E-Mail-Adresse gehört.",
+    "appleHint": "Bei Apple musst du deine E-Mail-Adresse teilen und darfst sie nicht verbergen."
   },
   "accept": {
     "title": "Freigabe annehmen",
-    "textSignedIn": "Jemand möchte Kalender mit dir teilen. Nimm an, um die Freigabe auf deiner Kalenderseite zu sehen.",
-    "textSignedOut": "Jemand möchte Kalender mit dir teilen. Melde dich an, um anzunehmen. Dafür brauchst du ein Konto.",
+    "textSignedIn": "Jemand möchte Kalender mit dir teilen. Wenn du annimmst, findest du die Freigabe auf deiner Seite „Kalender“.",
+    "textSignedOut": "Jemand möchte Kalender mit dir teilen. Zum Annehmen brauchst du ein Konto, mit dem du dich anmeldest.",
     "button": "Annehmen"
   },
   "calendars": {
     "title": "Kalender",
     "share": "Kalender teilen",
     "emptyTitle": "Noch nichts geteilt",
-    "emptyText": "Biete einer Person per E-Mail-Adresse an, deine Kalender zu teilen. Sie bekommt einen Link zum Annehmen.",
+    "emptyText": "Gib die E-Mail-Adresse einer Person ein, um ihr deine Kalender anzubieten. Sie bekommt dann einen Link zum Annehmen.",
     "offered": "Von dir geteilt",
-    "offeredEmpty": "Du hast keine Freigabe angeboten.",
+    "offeredEmpty": "Du hast noch keine Freigabe angeboten.",
     "received": "Mit dir geteilt",
-    "receivedEmpty": "Niemand hat Kalender mit dir geteilt."
+    "receivedEmpty": "Bisher hat niemand Kalender mit dir geteilt."
   },
   "grants": {
     "title": "Verbundene Kalender",
     "emptyTitle": "Kein Kalenderkonto verbunden",
-    "emptyText": "Verbinde ein Konto deines Kalenderanbieters. Danach wählst du, welche Kalender calbridge liest.",
+    "emptyText": "Verbinde ein Konto bei deinem Kalenderanbieter und wähle dann aus, welche Kalender calbridge lesen soll.",
     "noProviders": "Google und Microsoft 365 sind auf diesem Server nicht eingerichtet. Du kannst ein iCloud-Konto verbinden.",
     "connect": "{provider} verbinden",
     "connectAgain": "Erneut verbinden",
@@ -95,33 +95,33 @@
     },
     "status": {
       "ok": "Verbunden",
-      "needs_attention": "Braucht Aufmerksamkeit"
+      "needs_attention": "Prüfbedürftig"
     },
     "reason": {
-      "reauthorize": "{provider} akzeptiert den Zugriff nicht mehr. Verbinde das Konto erneut.",
+      "reauthorize": "Der Zugriff wird von {provider} nicht mehr akzeptiert. Verbinde das Konto erneut.",
       "credential_unreadable": "Der Server kann den gespeicherten Zugriff nicht lesen. Verbinde das Konto erneut.",
-      "unknown": "Etwas hindert calbridge daran, dieses Konto zu lesen. Verbinde das Konto erneut.",
+      "unknown": "calbridge kann dieses Konto nicht lesen. Verbinde es erneut.",
       "icloud": {
-        "reauthorize": "iCloud akzeptiert das app-spezifische Passwort nicht mehr. Erstelle auf appleid.apple.com ein neues und ersetze es.",
-        "credential_unreadable": "Der Server kann das gespeicherte app-spezifische Passwort nicht lesen. Erstelle auf appleid.apple.com ein neues und ersetze es."
+        "reauthorize": "Das app-spezifische Passwort wird von iCloud nicht mehr akzeptiert. Erstelle auf appleid.apple.com ein neues und ersetze das alte.",
+        "credential_unreadable": "Der Server kann das gespeicherte app-spezifische Passwort nicht lesen. Erstelle auf appleid.apple.com ein neues und ersetze das alte."
       }
     },
     "connectError": {
       "connect_failed": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal.",
-      "provider_unavailable": "Der Anbieter hat die Kalender des Kontos nicht geliefert. Versuche es später noch einmal.",
+      "provider_unavailable": "Die Kalender des Kontos konnten nicht beim Anbieter abgerufen werden. Versuche es später noch einmal.",
       "unknown": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal."
     },
     "calendarsOf": "Kalender von {email}",
     "noCalendars": "Für dieses Konto wurden keine Kalender gefunden.",
     "track": "{name} lesen",
     "readOnly": "Nur lesen",
-    "readFailed": "Das letzte Lesen ist fehlgeschlagen.",
+    "readFailed": "Der letzte Abruf ist fehlgeschlagen.",
     "remove": "Entfernen",
     "removeLabel": "{email} entfernen",
     "removeTitle": "{email} entfernen?",
-    "removeText": "calbridge liest die Kalender nicht mehr und vergisst den Zugriff. Bei {provider} ändert sich nichts. Um den Zugriff dort zu widerrufen, nutze die Kontoeinstellungen von {provider}.",
+    "removeText": "calbridge liest die Kalender dann nicht mehr und löscht den gespeicherten Zugriff. Bei {provider} ändert sich dadurch nichts. Wenn du den Zugriff auch dort widerrufen willst, geht das in den Kontoeinstellungen von {provider}.",
     "removeConfirm": "Konto entfernen",
-    "removed": "Das Konto ist entfernt.",
+    "removed": "Das Konto wurde entfernt.",
     "replacePassword": "Passwort ersetzen"
   },
   "shares": {
@@ -133,7 +133,7 @@
   },
   "share": {
     "level": {
-      "busy": "Belegt",
+      "busy": "Beschäftigt",
       "title": "Titel",
       "details": "Details"
     },
@@ -146,19 +146,19 @@
   },
   "offer": {
     "title": "Kalender teilen",
-    "text": "Die Person bekommt eine E-Mail mit einem Link. Sie nimmt die Freigabe an, nachdem sie sich angemeldet hat.",
+    "text": "Die Person bekommt eine E-Mail mit einem Link. Nachdem sie sich angemeldet hat, kann sie die Freigabe annehmen.",
     "email": "E-Mail-Adresse",
-    "emailHint": "Die Adresse der Person, mit der du teilst.",
+    "emailHint": "Die Adresse der Person, mit der du teilen willst.",
     "level": "Das sieht sie",
     "submit": "Angebot senden",
-    "sent": "Das Angebot ist gesendet."
+    "sent": "Das Angebot wurde gesendet."
   },
   "end": {
     "title": "Diese Freigabe beenden?",
-    "textOffered": "{name} sieht deine Kalender nicht mehr, und der Link eines offenen Angebots funktioniert nicht mehr. Du kannst später erneut anbieten.",
-    "textReceived": "Du siehst die Kalender von {name} nicht mehr. Die Person kann später erneut anbieten.",
+    "textOffered": "{name} sieht deine Kalender dann nicht mehr, und bei einem offenen Angebot wird der Link ungültig. Du kannst die Freigabe später neu anbieten.",
+    "textReceived": "Du siehst die Kalender von {name} dann nicht mehr. Die Person kann sie dir später neu anbieten.",
     "confirm": "Freigabe beenden",
-    "done": "Die Freigabe ist beendet."
+    "done": "Die Freigabe wurde beendet."
   },
   "settings": {
     "title": "Einstellungen",
@@ -169,7 +169,7 @@
     "saved": "Gespeichert.",
     "appearance": "Darstellung",
     "methods": "Anmeldearten",
-    "methodsText": "Die Wege, auf denen du dich an diesem Konto anmelden kannst.",
+    "methodsText": "Damit kannst du dich bei diesem Konto anmelden.",
     "lastUsed": "zuletzt benutzt {date}",
     "signOutTitle": "Abmelden",
     "identityProvider": {
@@ -179,75 +179,75 @@
       "passkey": "Passkey"
     },
     "linkError": {
-      "identity_in_use": "Diese Identität gehört schon zu einem anderen Konto.",
+      "identity_in_use": "Diese Identität gehört bereits zu einem anderen Konto.",
       "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
       "unknown": "Die Verknüpfung hat nicht geklappt. Versuche es erneut."
     },
     "activity": "Aktivität",
-    "activityText": "Was mit deinen Freigaben und Anmeldearten passiert ist, das Neueste zuerst.",
+    "activityText": "Hier siehst du, was mit deinen Freigaben und Anmeldearten passiert ist. Das Neueste steht oben.",
     "activityEmpty": "Noch keine Aktivität.",
     "passkeyDates": "Hinzugefügt am {added}, zuletzt benutzt {used}",
     "addPasskey": "Passkey hinzufügen",
-    "passkeyAdded": "Der Passkey ist hinzugefügt.",
-    "passkeyHint": "Füge mindestens zwei Passkeys auf verschiedenen Geräten hinzu. Verlierst du den einzigen, kannst du dich damit nicht mehr anmelden.",
+    "passkeyAdded": "Der Passkey wurde hinzugefügt.",
+    "passkeyHint": "Füge mindestens zwei Passkeys auf verschiedenen Geräten hinzu. Wenn du nur einen hast und ihn verlierst, kannst du dich nicht mehr mit einem Passkey anmelden.",
     "removePasskey": "Entfernen",
     "removePasskeyLabel": "Den Passkey vom {date} entfernen",
     "removePasskeyTitle": "Diesen Passkey entfernen?",
-    "removePasskeyText": "Der Passkey vom {date} meldet dich nicht mehr an. Lösche ihn auch auf deinem Gerät.",
+    "removePasskeyText": "Mit dem Passkey vom {date} kannst du dich dann nicht mehr anmelden. Lösche ihn auch auf deinem Gerät.",
     "removePasskeyConfirm": "Passkey entfernen",
-    "passkeyRemoved": "Der Passkey ist entfernt.",
+    "passkeyRemoved": "Der Passkey wurde entfernt.",
     "link": "{provider} verknüpfen",
-    "linked": "Die {provider}-Identität ist verknüpft."
+    "linked": "Die {provider}-Identität wurde verknüpft."
   },
   "errors": {
     "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
     "page": {
       "title": "Etwas ist schiefgelaufen",
-      "text": "Die Seite konnte nicht angezeigt werden.",
-      "home": "Zum Start"
+      "text": "Die Seite kann nicht angezeigt werden.",
+      "home": "Zur Startseite"
     },
     "code": {
       "unauthenticated": "Du bist nicht angemeldet.",
-      "origin_not_allowed": "Diese Anfrage ist von dieser Seite aus nicht erlaubt.",
+      "origin_not_allowed": "Von dieser Seite aus ist die Anfrage nicht erlaubt.",
       "forbidden": "Das darfst du nicht.",
       "not_found": "Das gibt es nicht.",
-      "validation_failed": "Eine Eingabe ist nicht gültig.",
-      "conflict": "Das hat sich zwischenzeitlich geändert. Lade neu und versuche es erneut.",
-      "invalid_state": "Das ist im aktuellen Zustand nicht möglich.",
-      "last_identity": "Die letzte Anmeldemethode kann nicht entfernt werden.",
+      "validation_failed": "Eine Eingabe ist ungültig.",
+      "conflict": "Inzwischen wurde etwas geändert. Lade die Seite neu und versuche es noch einmal.",
+      "invalid_state": "Im aktuellen Zustand geht das nicht.",
+      "last_identity": "Du kannst deine letzte Anmeldeart nicht entfernen.",
       "payload_too_large": "Die Anfrage ist zu groß.",
       "rate_limited": "Zu viele Anfragen. Warte einen Moment und versuche es erneut.",
       "icloud_credential_rejected": "iCloud hat die Apple-ID oder das app-spezifische Passwort nicht akzeptiert.",
-      "icloud_account_mismatch": "Diese Apple-ID gehört nicht zum verbundenen Konto.",
+      "icloud_account_mismatch": "Diese Apple-ID gehört zu einem anderen Konto als dem verbundenen.",
       "provider_unavailable": "Der Kalenderanbieter hat nicht geantwortet. Versuche es später erneut.",
       "grant_in_use": "Eine Verbindung nutzt einen Kalender dieses Kontos. Beende zuerst die Verbindung.",
       "calendar_in_use": "Eine Verbindung nutzt diesen Kalender. Beende zuerst die Verbindung.",
-      "share_token_invalid": "Dieser Freigabelink funktioniert nicht. Er ist vielleicht benutzt, beendet oder abgelaufen.",
+      "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt, die Freigabe wurde beendet oder er ist abgelaufen.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "not_implemented": "Das gibt es noch nicht.",
-      "internal": "Der Server ist ausgefallen. Versuche es später erneut.",
+      "internal": "Auf dem Server ist ein Fehler aufgetreten. Versuche es später erneut.",
       "unknown": "Etwas ist schiefgelaufen. Versuche es erneut.",
-      "identity_in_use": "Dieser Passkey gehört schon zu einem anderen Konto.",
+      "identity_in_use": "Dieser Passkey gehört bereits zu einem anderen Konto.",
       "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
       "passkey_invalid": "Der Passkey konnte nicht hinzugefügt werden. Versuche es erneut."
     },
     "field": {
-      "required": "Das ist erforderlich.",
-      "invalid_format": "Das ist nicht gültig.",
-      "too_long": "Das ist zu lang.",
-      "too_short": "Das ist zu kurz.",
-      "out_of_range": "Das liegt außerhalb des erlaubten Bereichs.",
-      "not_unique": "Das gibt es schon.",
-      "unknown": "Das ist nicht gültig."
+      "required": "Diese Angabe ist erforderlich.",
+      "invalid_format": "Das Format ist ungültig.",
+      "too_long": "Die Eingabe ist zu lang.",
+      "too_short": "Die Eingabe ist zu kurz.",
+      "out_of_range": "Der Wert liegt außerhalb des erlaubten Bereichs.",
+      "not_unique": "Das ist schon vorhanden.",
+      "unknown": "Die Eingabe ist ungültig."
     },
     "limit": {
       "open_offers": "Du hast zu viele offene Angebote. Beende eines oder warte, bis es angenommen wird oder abläuft.",
-      "accepted": "Du hast die Zahl der angenommenen Freigaben erreicht.",
+      "accepted": "Du hast so viele angenommene Freigaben, wie möglich sind.",
       "offers_per_day": "Du hast heute zu viele Angebote gesendet. Versuche es morgen wieder."
     },
     "settings": {
       "title": "Die App kann nicht starten",
-      "text": "Die Einstellungen dieser Installation fehlen oder sind ungültig. Sag dem Betreiber Bescheid."
+      "text": "Die Einstellungen dieser Installation fehlen oder sind ungültig. Gib dem Betreiber Bescheid."
     },
     "unreachable": {
       "title": "Der Server ist nicht erreichbar",
@@ -260,16 +260,16 @@
   },
   "connections": {
     "title": "Verbindungen",
-    "intro": "Die Kalender deiner verbundenen Konten und die Kopien dazwischen. Eine Verbindung kopiert einen Kalender in einen anderen, immer in eine Richtung.",
+    "intro": "Hier siehst du die Kalender deiner verbundenen Konten und die Kopien zwischen ihnen. Jede Verbindung kopiert von einem Kalender in einen anderen, und zwar nur in diese Richtung.",
     "view": {
       "showList": "Als Liste anzeigen",
       "showGraph": "Als Grafik anzeigen"
     },
     "graph": {
-      "label": "Grafik deiner Kalender und der Verbindungen dazwischen. Dieselben Verbindungen stehen in der Liste.",
+      "label": "Grafik deiner Kalender und der Verbindungen zwischen ihnen. Die Liste enthält dieselben Verbindungen.",
       "zoomIn": "Vergrößern",
       "zoomOut": "Verkleinern",
-      "fit": "Alles zeigen",
+      "fit": "Alles anzeigen",
       "controls": "Steuerung der Grafik",
       "edge": "{source} nach {target}: {level} {health}. Verbindung öffnen."
     },
@@ -287,25 +287,25 @@
       "neverSynced": "Noch nicht abgeglichen"
     },
     "level": {
-      "busy": "Nur belegt",
+      "busy": "Beschäftigt",
       "title": "Titel",
       "details": "Details"
     },
     "levelHelp": {
-      "busy": "Zeigt nur, dass du belegt bist. Die Kopie hat keinen Titel.",
-      "title": "Zeigt den Titel des Termins und die Zeit.",
-      "details": "Zeigt den Titel, die Beschreibung und den Ort."
+      "busy": "Die Kopie hat keinen Titel und zeigt nur, dass du beschäftigt bist.",
+      "title": "Die Kopie zeigt den Titel und die Zeit des Termins.",
+      "details": "Die Kopie zeigt den Titel, die Beschreibung und den Ort."
     },
     "action": {
       "skip": "Nicht kopieren",
-      "busy": "Als belegt kopieren",
+      "busy": "Als beschäftigt kopieren",
       "title": "Mit Titel kopieren",
       "details": "Mit Details kopieren"
     },
     "health": {
       "ok": "Aktuell",
       "syncing": "Wird abgeglichen",
-      "needs_attention": "Braucht Aufmerksamkeit",
+      "needs_attention": "Prüfbedürftig",
       "paused": "Pausiert",
       "ending": "Wird beendet"
     },
@@ -316,7 +316,7 @@
     },
     "grantStatus": {
       "ok": "Verbunden",
-      "needs_attention": "Braucht Aufmerksamkeit"
+      "needs_attention": "Prüfbedürftig"
     },
     "role": {
       "owner": "Eigentümer",
@@ -325,22 +325,22 @@
     },
     "empty": {
       "noAccountsTitle": "Verbinde zuerst ein Kalenderkonto",
-      "noAccountsText": "Eine Verbindung kopiert Termine zwischen zwei Kalendern, dafür braucht es Kalender verbundener Konten.",
+      "noAccountsText": "Eine Verbindung kopiert Termine von einem Kalender in einen anderen. Dafür brauchst du Kalender aus verbundenen Konten.",
       "noConnectionsTitle": "Noch keine Verbindungen",
-      "noConnectionsText": "Deine Kalender sind mit Konten verbunden, aber es wird noch nichts zwischen ihnen kopiert."
+      "noConnectionsText": "Deine Konten sind verbunden, aber zwischen den Kalendern wird noch nichts kopiert."
     },
     "panel": {
       "title": "Verbindung",
-      "description": "Von {source} nach {target}. Lege fest, wie viel von jedem Termin kopiert wird und welche Termine eine eigene Regel bekommen.",
+      "description": "Von {source} nach {target}. Lege fest, wie viel von jedem Termin kopiert wird und für welche Termine eine eigene Regel gilt.",
       "level": "Stufe",
       "maxLevel": "Höchste Stufe",
-      "maxLevelHint": "Eine Regel mit einem Wort im Titel kann eine Kopie bis zu dieser Stufe anheben, aber nie darüber.",
+      "maxLevelHint": "Höchstens bis zu dieser Stufe kann eine Regel mit einem Wort im Titel eine Kopie anheben.",
       "rules": "Regeln",
-      "rulesHint": "„Nicht kopieren“ gilt immer. Sonst gilt die niedrigste Stufe der passenden Regeln, und eine Regel mit einem Wort im Titel darf eine Kopie bis zur höchsten Stufe anheben.",
-      "rulesEmpty": "Keine Regeln. Jeder Termin wird in der Stufe der Verbindung kopiert.",
+      "rulesHint": "„Nicht kopieren“ hat immer Vorrang. Ansonsten gilt von den passenden Regeln die niedrigste Stufe. Eine Regel mit einem Wort im Titel darf eine Kopie aber bis zur höchsten Stufe anheben.",
+      "rulesEmpty": "Keine Regeln. Alle Termine werden mit der Stufe der Verbindung kopiert.",
       "rule": "Regel {number}",
       "titleWord": "Wort im Titel",
-      "titleWordHint": "Ein ganzes Wort, Groß- oder Kleinschreibung egal.",
+      "titleWordHint": "Gesucht wird das ganze Wort, Groß- und Kleinschreibung spielen keine Rolle.",
       "onlyAllDay": "Nur ganztägige Termine",
       "onlyWeekend": "Nur Termine am Wochenende",
       "onlyPrivate": "Nur private Termine",
@@ -350,26 +350,26 @@
       "moveUp": "Regel {number} nach oben",
       "moveDown": "Regel {number} nach unten",
       "save": "Speichern",
-      "saving": "Speichert",
+      "saving": "Wird gespeichert",
       "cancel": "Abbrechen",
-      "saved": "Die Verbindung ist gespeichert.",
+      "saved": "Die Verbindung wurde gespeichert.",
       "saveFailed": "Die Verbindung konnte nicht gespeichert werden. Deine Änderungen sind noch da.",
       "retry": "Noch einmal versuchen",
       "loadFailed": "Die Verbindung konnte nicht geladen werden.",
-      "endingNote": "Diese Verbindung wird beendet. Sie ändert sich nicht mehr.",
-      "overwriteNote": "Eine Änderung an einer Kopie im Zielkalender wird beim nächsten Abgleich überschrieben. Ändere den Termin im Quellkalender.",
+      "endingNote": "Diese Verbindung wird gerade beendet und lässt sich nicht mehr ändern.",
+      "overwriteNote": "Ändere Termine immer im Quellkalender. Was du an einer Kopie im Zielkalender änderst, wird beim nächsten Abgleich überschrieben.",
       "discardTitle": "Änderungen verwerfen?",
-      "discardText": "Die Änderungen an dieser Verbindung sind nicht gespeichert. Wenn du jetzt schließt, gehen sie verloren.",
+      "discardText": "Deine Änderungen an dieser Verbindung sind noch nicht gespeichert und gehen verloren, wenn du jetzt schließt.",
       "discardConfirm": "Änderungen verwerfen",
       "keepEditing": "Weiter bearbeiten"
     },
     "errors": {
       "conditionRequired": "Wähle mindestens eine Bedingung.",
-      "raiseNeedsWord": "Nur eine Regel mit einem Wort im Titel kann eine Kopie über die Stufe anheben.",
+      "raiseNeedsWord": "Über die Stufe hinaus kann nur eine Regel mit einem Wort im Titel eine Kopie anheben.",
       "raiseAboveMax": "Das liegt über der höchsten Stufe der Verbindung.",
-      "maxBelowLevel": "Die höchste Stufe darf nicht unter der Stufe liegen."
+      "maxBelowLevel": "Die höchste Stufe darf nicht niedriger als die Stufe sein."
     },
-    "refreshFailed": "Der Status konnte nicht neu gelesen werden. Was du siehst, kann veraltet sein."
+    "refreshFailed": "Der Status konnte nicht aktualisiert werden. Die Anzeige ist vielleicht veraltet."
   },
   "icloud": {
     "connectTitle": "iCloud verbinden",
@@ -378,17 +378,17 @@
     "replaceText": "Gib ein neues app-spezifisches Passwort für dieses iCloud-Konto ein.",
     "connectSubmit": "Verbinden",
     "replaceSubmit": "Passwort ersetzen",
-    "twoFactor": "Für deinen Apple Account muss die Zwei-Faktor-Authentifizierung eingeschaltet sein.",
+    "twoFactor": "Dafür muss für deinen Apple Account die Zwei-Faktor-Authentifizierung eingeschaltet sein.",
     "create": "Erstelle das Passwort auf appleid.apple.com unter „Anmeldung und Sicherheit“, „App-spezifische Passwörter“.",
-    "revoked": "Änderst du das Passwort deines Apple Accounts, widerruft Apple es. calbridge braucht dann ein neues.",
+    "revoked": "Wenn du das Passwort deines Apple Accounts änderst, widerruft Apple das app-spezifische Passwort, und calbridge braucht ein neues.",
     "help": "So erklärt Apple app-spezifische Passwörter",
     "helpUrl": "https://support.apple.com/de-de/102654",
     "appleId": "Apple-ID",
-    "appleIdFixed": "Das ist das verbundene Konto. Es lässt sich nicht ändern.",
+    "appleIdFixed": "Diese Apple-ID ist verbunden und lässt sich nicht ändern.",
     "password": "App-spezifisches Passwort",
     "passwordHint": "Vier Gruppen mit je vier Buchstaben, zum Beispiel abcd-efgh-ijkl-mnop.",
     "interval": "Abrufintervall",
-    "replaced": "Das Passwort ist ersetzt. calbridge liest das Konto in der nächsten Runde wieder.",
+    "replaced": "Das Passwort wurde ersetzt. calbridge liest das Konto beim nächsten Durchlauf wieder.",
     "errors": {
       "provider_unavailable": "iCloud hat nicht geantwortet. Versuche es in ein paar Minuten noch einmal.",
       "rate_limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."
@@ -400,7 +400,7 @@
     "server": "Intervall des Servers",
     "label": "Abrufintervall",
     "hint": "Von 5 Minuten bis 24 Stunden.",
-    "changed": "calbridge liest {email} jetzt im Abstand von {interval}.",
+    "changed": "calbridge ruft {email} jetzt im Abstand von {interval} ab.",
     "seconds": "{n} Sekunde | {n} Sekunden"
   },
   "audit": {
@@ -436,8 +436,8 @@
       },
       "other": "Etwas anderes ist passiert.",
       "identity_passkey_counter_rejected": {
-        "you": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil sein Zähler zurückgegangen ist. Der Passkey wurde möglicherweise kopiert.",
-        "other": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil sein Zähler zurückgegangen ist."
+        "you": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil dessen Zähler zurückgegangen ist. Möglicherweise wurde der Passkey kopiert.",
+        "other": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil dessen Zähler zurückgegangen ist."
       }
     }
   }
