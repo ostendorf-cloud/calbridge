@@ -71,12 +71,12 @@ The offer is valid until %s (UTC). If you do not know the sender, ignore this ma
 		Subject: sender + " möchte einen Kalender mit dir teilen",
 		Text: fmt.Sprintf(`%s möchte auf calbridge einen Kalender mit dir teilen.
 
-Du würdest %s sehen.
+Du siehst dann %s.
 
-Um das Angebot anzunehmen, melde dich an und öffne diesen Link:
+Wenn du das Angebot annehmen willst, melde dich an und öffne diesen Link:
 %s
 
-Das Angebot gilt bis %s (UTC). Kennst du den Absender nicht, ignoriere diese Mail.
+Das Angebot gilt bis zum %s (UTC). Falls du den Absender nicht kennst, kannst du diese Mail ignorieren.
 `, sender, levelWords("de", level), link, day),
 	}
 }
@@ -84,9 +84,9 @@ Das Angebot gilt bis %s (UTC). Kennst du den Absender nicht, ignoriere diese Mai
 // levelWords says a level in words. An unknown level reads as the narrowest one.
 func levelWords(locale string, level Level) string {
 	words := map[Level]string{
-		LevelBusy:    "nur die Zeiten, in denen der andere beschäftigt ist",
-		LevelTitle:   "Zeiten und Titel der Termine",
-		LevelDetails: "alle Angaben der Termine",
+		LevelBusy:    "nur die Zeiten, zu denen die Person beschäftigt ist",
+		LevelTitle:   "die Termine mit Zeit und Titel",
+		LevelDetails: "die Termine mit allen Angaben",
 	}
 	if locale == "en" {
 		words = map[Level]string{
