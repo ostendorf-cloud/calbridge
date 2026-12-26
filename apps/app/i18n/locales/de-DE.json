@@ -222,7 +222,7 @@
       "provider_unavailable": "Der Kalenderanbieter hat nicht geantwortet. Versuche es später erneut.",
       "grant_in_use": "Eine Verbindung nutzt einen Kalender dieses Kontos. Beende zuerst die Verbindung.",
       "calendar_in_use": "Eine Verbindung nutzt diesen Kalender. Beende zuerst die Verbindung.",
-      "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt, die Freigabe wurde beendet oder er ist abgelaufen.",
+      "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt oder ist abgelaufen, vielleicht wurde auch die Freigabe beendet.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "not_implemented": "Das gibt es noch nicht.",
       "internal": "Auf dem Server ist ein Fehler aufgetreten. Versuche es später erneut.",
@@ -334,7 +334,7 @@
       "description": "Von {source} nach {target}. Lege fest, wie viel von jedem Termin kopiert wird und für welche Termine eine eigene Regel gilt.",
       "level": "Stufe",
       "maxLevel": "Höchste Stufe",
-      "maxLevelHint": "Höchstens bis zu dieser Stufe kann eine Regel mit einem Wort im Titel eine Kopie anheben.",
+      "maxLevelHint": "Eine Regel mit einem Wort im Titel kann eine Kopie höchstens bis zu dieser Stufe anheben.",
       "rules": "Regeln",
       "rulesHint": "„Nicht kopieren“ hat immer Vorrang. Ansonsten gilt von den passenden Regeln die niedrigste Stufe. Eine Regel mit einem Wort im Titel darf eine Kopie aber bis zur höchsten Stufe anheben.",
       "rulesEmpty": "Keine Regeln. Alle Termine werden mit der Stufe der Verbindung kopiert.",
@@ -365,7 +365,7 @@
     },
     "errors": {
       "conditionRequired": "Wähle mindestens eine Bedingung.",
-      "raiseNeedsWord": "Über die Stufe hinaus kann nur eine Regel mit einem Wort im Titel eine Kopie anheben.",
+      "raiseNeedsWord": "Nur eine Regel mit einem Wort im Titel kann eine Kopie über die Stufe der Verbindung anheben.",
       "raiseAboveMax": "Das liegt über der höchsten Stufe der Verbindung.",
       "maxBelowLevel": "Die höchste Stufe darf nicht niedriger als die Stufe sein."
     },
