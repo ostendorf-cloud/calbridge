@@ -242,7 +242,7 @@
     },
     "limit": {
       "open_offers": "Du hast zu viele offene Angebote. Beende eines oder warte, bis es angenommen wird oder abläuft.",
-      "accepted": "Du hast so viele angenommene Freigaben, wie möglich sind.",
+      "accepted": "Du hast die Höchstzahl an angenommenen Freigaben erreicht.",
       "offers_per_day": "Du hast heute zu viele Angebote gesendet. Versuche es morgen wieder."
     },
     "settings": {
