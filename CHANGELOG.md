@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.1.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.1.0...v0.1.1) (2026-12-26)
+
+### Bug Fixes
+
+- give the app component tests their own build directory ([#41](https://github.com/ostendorf-cloud/calbridge/pull/41))
+- say what works today on the landing page, docs and README ([#40](https://github.com/ostendorf-cloud/calbridge/pull/40))
+- write the German texts again, from the facts ([#39](https://github.com/ostendorf-cloud/calbridge/pull/39))
+- **ci:** stop the signature check and release on an unclear lookup ([#38](https://github.com/ostendorf-cloud/calbridge/pull/38))
+- **db:** apply new migrations that have a lower version ([#36](https://github.com/ostendorf-cloud/calbridge/pull/36))
+
 ## v0.1.0 (2026-12-23)
 
 ### Features
