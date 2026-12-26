@@ -39,7 +39,7 @@ const pages = [
   { locale: 'en-US', heading: 'Copy events from one calendar into another, across providers' },
   {
     locale: 'de-DE',
-    heading: 'Termine aus einem Kalender in einen anderen kopieren, über Anbieter hinweg',
+    heading: 'Termine von einem Kalender in einen anderen kopieren, auch zwischen Anbietern',
   },
 ]
 
@@ -133,7 +133,7 @@ for (const { locale, heading } of pages) {
       await expect(
         page
           .getByText(
-            /In development.*Access will be by invitation|In Entwicklung.*Zugang erfolgt künftig auf Einladung/,
+            /In development.*Access will be by invitation|in Entwicklung.*Zugang bekommst du später auf Einladung/,
           )
           .first(),
       ).toBeVisible()
@@ -184,7 +184,7 @@ for (const { locale, heading } of pages) {
         'en-US':
           'The connections view of calbridge with example accounts: calendars of three accounts and the connections between them',
         'de-DE':
-          'Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen',
+          'Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen',
       } as Record<string, string>
     )[locale]!
 

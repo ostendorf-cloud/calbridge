@@ -3,8 +3,8 @@
     "name": "calbridge"
   },
   "meta": {
-    "title": "calbridge: Kalendertermine zwischen Anbietern kopieren",
-    "description": "calbridge kopiert Termine aus einem Kalender in einen anderen, über Microsoft 365, Google und iCloud hinweg, eine Richtung pro Verbindung. Du wählst, wie viel von einem Termin die Kopie zeigt. Quelloffen einsehbar. In Entwicklung, der Zugang erfolgt künftig auf Einladung."
+    "title": "calbridge: Termine zwischen Kalenderanbietern kopieren",
+    "description": "Mit calbridge kopierst du Termine aus einem Kalender in einen anderen, auch zwischen Microsoft 365, Google und iCloud. Jede Verbindung kopiert in eine Richtung, und du legst fest, wie viel die Kopie vom Termin zeigt. Source available. Noch in Entwicklung, Zugang gibt es später auf Einladung."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -23,53 +23,53 @@
     "label": "Hauptnavigation",
     "home": "calbridge, zum Seitenanfang",
     "docs": "Dokumentation",
-    "repository": "Quell-Repository auf GitHub"
+    "repository": "Repository mit dem Quellcode auf GitHub"
   },
   "hero": {
-    "eyebrow": "Kalender-Sync über Anbieter hinweg",
-    "title": "Termine aus einem Kalender in einen anderen kopieren, über Anbieter hinweg",
-    "lead": "Du ziehst eine Verbindung von einem Quellkalender zu einem Zielkalender und legst fest, was das Ziel bekommt: nur „Beschäftigt“, den Titel ohne Details oder alle Details ohne Teilnehmer. calbridge hält die Kopien aktuell.",
+    "eyebrow": "Kalenderabgleich zwischen Anbietern",
+    "title": "Termine von einem Kalender in einen anderen kopieren, auch zwischen Anbietern",
+    "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält calbridge die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "In Entwicklung: Anmeldung und Konnektoren gibt es noch nicht. Der Zugang erfolgt künftig auf Einladung.",
-    "pictureAlt": "Das Zeichen von calbridge: zwei Kalenderblätter, verbunden durch einen Pfeil, der vom linken zum rechten Blatt zeigt.",
-    "screenshot": "Die Verbindungsansicht von calbridge mit Beispielkonten: Kalender von drei Konten und die Verbindungen dazwischen"
+    "note": "calbridge ist noch in Entwicklung, und es gibt weder eine Anmeldung noch Konnektoren. Zugang bekommst du später auf Einladung.",
+    "pictureAlt": "Das Logo von calbridge: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
+    "screenshot": "Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
   },
   "features": {
     "eyebrow": "Funktionen",
-    "title": "Was calbridge tut",
-    "intro": "Kopien von Terminen, sonst nichts.",
+    "title": "Das macht calbridge",
+    "intro": "Es kopiert Termine und macht sonst nichts.",
     "providers": {
       "title": "Microsoft 365, Google und iCloud",
-      "text": "Kopiere Termine aus einem Kalender bei einem Anbieter in einen Kalender bei einem anderen."
+      "text": "Du kannst Termine auch dann kopieren, wenn Quelle und Ziel bei verschiedenen Anbietern liegen."
     },
     "direction": {
       "title": "Eine Richtung pro Verbindung",
-      "text": "Eine Verbindung läuft von einer Quelle zu einem Ziel. Eine Änderung im Ziel wandert nicht zurück."
+      "text": "Jede Verbindung kopiert von einer Quelle in ein Ziel. Was du im Ziel änderst, kommt in der Quelle nicht an."
     },
     "levels": {
       "title": "Drei Detailstufen",
-      "text": "Nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer."
+      "text": "Die Kopie zeigt entweder nur „Beschäftigt“, den Titel ohne Details oder alle Details ohne Teilnehmer."
     },
     "content": {
-      "title": "Kein Termininhalt gespeichert",
-      "text": "Der Inhalt eines Termins liegt nur während eines Abgleichs im Arbeitsspeicher. Gespeichert werden IDs, ein Hash der übertragenen Felder und Zähler."
+      "title": "Termininhalte werden nicht gespeichert",
+      "text": "Was in einem Termin steht, hat calbridge nur während eines Abgleichs im Arbeitsspeicher. Gespeichert werden IDs, ein Hash der übertragenen Felder und Zähler."
     },
     "copies": {
-      "title": "calbridge besitzt die Kopien",
-      "text": "Eine Kopie wird überschrieben, wenn sich die Quelle ändert. Endet eine Verbindung, entfernt calbridge alle ihre Kopien."
+      "title": "Um die Kopien kümmert sich calbridge",
+      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn eine Verbindung endet, entfernt calbridge alle ihre Kopien."
     },
     "vanished": {
-      "title": "Eine verschwundene Quelle wartet 14 Tage",
-      "text": "Verschwindet eine Quelle, werden ihre Kopien als prüfbedürftig markiert. Nach 14 Tagen oder auf deine Anweisung werden sie entfernt."
+      "title": "14 Tage Frist, wenn eine Quelle verschwindet",
+      "text": "Die Kopien der verschwundenen Quelle werden als prüfbedürftig markiert. Nach 14 Tagen werden sie entfernt, auf deine Anweisung auch schon vorher."
     }
   },
   "how": {
     "eyebrow": "So funktioniert es",
-    "title": "Vier Schritte",
+    "title": "In vier Schritten",
     "connect": {
       "title": "Konten verbinden",
-      "text": "Verbinde die Anbieter-Konten, deren Kalender du nutzen willst."
+      "text": "Verbinde die Kalenderkonten, deren Kalender du nutzen willst."
     },
     "draw": {
       "title": "Verbindung ziehen",
@@ -77,28 +77,28 @@
     },
     "level": {
       "title": "Stufe wählen",
-      "text": "Lege fest, ob das Ziel nur „Beschäftigt“, den Titel oder alle Details ohne Teilnehmer bekommt."
+      "text": "Lege fest, ob im Ziel nur „Beschäftigt“, der Titel oder alle Details ohne Teilnehmer stehen."
     },
     "sync": {
-      "title": "calbridge hält die Kopien aktuell",
-      "text": "Es überschreibt eine Kopie, wenn sich die Quelle ändert, und entfernt sie, wenn die Verbindung endet."
+      "title": "Die Kopien bleiben aktuell",
+      "text": "Wenn sich die Quelle ändert, überschreibt calbridge die Kopie. Endet die Verbindung, wird die Kopie entfernt."
     }
   },
   "source": {
-    "eyebrow": "Quelltext und Lizenz",
-    "title": "Quelloffen einsehbar unter der Elastic License 2.0",
-    "text": "Der Quelltext liegt in einem Repository auf GitHub. Du kannst nachlesen, wie calbridge arbeitet und was es speichert.",
-    "security": "Zugangsdaten der Anbieter und Sync-Token sind mit AES-256-GCM verschlüsselt, und die Daten jedes Kontos sind voneinander getrennt. Termininhalte liegen nur während eines Abgleichs im Arbeitsspeicher.",
+    "eyebrow": "Quellcode und Lizenz",
+    "title": "Source available unter der Elastic License 2.0",
+    "text": "Der Quellcode liegt in einem Repository auf GitHub. Dort kannst du nachlesen, wie calbridge arbeitet und was es speichert.",
+    "security": "Die Zugangsdaten für die Anbieter und die Sync-Token sind mit AES-256-GCM verschlüsselt, und die Daten jedes Kontos sind von denen der anderen getrennt. Termininhalte liegen nur während eines Abgleichs im Arbeitsspeicher.",
     "license": "Lizenz lesen",
     "stored": "Was calbridge speichert"
   },
   "cta": {
-    "title": "Lies, wie calbridge arbeitet",
-    "text": "Die Dokumentation erklärt die Verbindungen, die Stufen und die Daten, die calbridge speichert."
+    "title": "So arbeitet calbridge",
+    "text": "In der Dokumentation steht, wie Verbindungen und Stufen funktionieren und welche Daten calbridge speichert."
   },
   "footer": {
-    "label": "Fußbereich",
-    "copyright": "© 2026 calbridge. Quelloffen einsehbar unter der Elastic License 2.0.",
+    "label": "Fußzeile",
+    "copyright": "© 2026 calbridge. Source available unter der Elastic License 2.0.",
     "docs": "Dokumentation",
     "github": "Repository",
     "legalLabel": "Rechtliches",
@@ -108,7 +108,7 @@
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
-    "text": "Die Adresse ist falsch oder die Seite ist umgezogen.",
+    "text": "Die Adresse ist falsch, oder die Seite ist umgezogen.",
     "home": "Zur Startseite"
   }
 }
