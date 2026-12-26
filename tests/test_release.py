@@ -187,6 +187,20 @@ class ReleaseImageTest(unittest.TestCase):
         self.assertEqual(len(run.starting("docker buildx build")), 1)
         self.assertEqual(run.starting("cosign sign")[0][-1], f"ghcr.io/o/calbridge-api@{DIGEST}")
 
+    def test_a_lookup_without_exactly_one_digest_builds_and_signs_nothing(self) -> None:
+        for output in (
+            "",
+            "WARNING: no digest here\n",
+            f"{DIGEST}\n{DIGEST}\n",
+            DIGEST[:-1] + "\n",
+            DIGEST + "a\n",
+        ):
+            run = Recorder({"docker buildx imagetools inspect": output})
+            with self.subTest(output=output):
+                with self.assertRaises(ValueError):
+                    self.call(run, True)
+                self.assertEqual(len(run.commands), 1)
+
 
 class VerifyTagTest(unittest.TestCase):
     def test_a_tag_on_main_passes(self) -> None:
@@ -222,6 +236,28 @@ class LookupTest(unittest.TestCase):
         present = Recorder(denied)
         with self.assertRaises(subprocess.CalledProcessError):
             release.published_digest(present, "o", "calbridge-api", "1.2.3")
+
+    def test_only_not_found_counts_as_absent(self) -> None:
+        for output in (
+            "ERROR: ghcr.io/ostendorf-cloud/calbridge-api:0.1.0: not found",
+            "ERROR: ghcr.io/o/calbridge-api:1.0.0-rc.1: not found",
+            "gh: Package not found. (HTTP 404)",
+            "MANIFEST_UNKNOWN: manifest unknown",
+            "name unknown",
+        ):
+            with self.subTest(output=output), self.assertRaises(release.Missing):
+                release.lookup(Recorder({"x": failure(output)}), ["x"])
+
+    def test_any_other_error_stops_the_run(self) -> None:
+        for output in (
+            "connection refused",
+            "ERROR: ghcr.io/o/calbridge-api:1.2.404: connection reset by peer",
+            'exec: "docker-credential-x": executable file not found in $PATH',
+            "sh: docker: not found",
+            f"ERROR: ghcr.io/o/calbridge-api@{DIGEST}: not found",
+        ):
+            with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
+                release.lookup(Recorder({"x": failure(output)}), ["x"])
 
 
 if __name__ == "__main__":
