@@ -31,7 +31,7 @@
     "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. calbridge keeps the copies current.",
     "docs": "Documentation",
     "source": "Repository",
-    "note": "In development: there is no sign-in and no connector yet. Access will be by invitation.",
+    "note": "In development: sign-in and connecting calendar accounts work. Connections between calendars cannot be set up yet, so nothing is copied. Access will be by invitation.",
     "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet.",
     "screenshot": "The connections view of calbridge with example accounts: calendars of three accounts and the connections between them"
   },
