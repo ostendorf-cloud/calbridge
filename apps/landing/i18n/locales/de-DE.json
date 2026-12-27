@@ -11,8 +11,7 @@
   },
   "preferences": {
     "languageCurrent": "Sprache: {name}",
-    "theme": "Darstellung",
-    "themeCurrent": "Darstellung: {name}"
+    "theme": "Darstellung"
   },
   "theme": {
     "system": "System",
@@ -98,13 +97,13 @@
   },
   "footer": {
     "label": "Fußzeile",
-    "copyright": "© 2026 calbridge. Source available unter der Elastic License 2.0.",
+    "copyright": "© {year} calbridge",
+    "license": "Source available unter der Elastic License 2.0.",
     "docs": "Dokumentation",
     "github": "Repository",
     "legalLabel": "Rechtliches",
     "imprint": "Impressum",
-    "privacy": "Datenschutz",
-    "newTab": "(öffnet in einem neuen Tab)"
+    "privacy": "Datenschutz"
   },
   "error": {
     "title": "Diese Seite gibt es nicht",

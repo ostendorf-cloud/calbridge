@@ -58,14 +58,8 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'calbridge_locale',
-      cookieSecure: !import.meta.dev,
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: defaultLocale,
-    },
+    // The module sets no cookie and redirects nothing. The start page of each address without a
+    // language picks one, and the header stores the choice.
+    detectBrowserLanguage: false,
   },
 })

@@ -11,8 +11,7 @@
   },
   "preferences": {
     "languageCurrent": "Language: {name}",
-    "theme": "Theme",
-    "themeCurrent": "Theme: {name}"
+    "theme": "Theme"
   },
   "theme": {
     "system": "System",
@@ -98,13 +97,13 @@
   },
   "footer": {
     "label": "Footer",
-    "copyright": "© 2026 calbridge. Source available under the Elastic License 2.0.",
+    "copyright": "© {year} calbridge",
+    "license": "Source available under the Elastic License 2.0.",
     "docs": "Documentation",
     "github": "Repository",
     "legalLabel": "Legal",
     "imprint": "Imprint",
-    "privacy": "Privacy",
-    "newTab": "(opens in a new tab)"
+    "privacy": "Privacy"
   },
   "error": {
     "title": "This page does not exist",

@@ -291,8 +291,8 @@ async function holdScripts(page: Page, url: string) {
 
 const shownThemeIcons = (page: Page) =>
   page
-    .locator('[data-theme-icon]:visible')
-    .evaluateAll((icons) => icons.map((i) => i.getAttribute('data-theme-icon')))
+    .locator('[class*="theme-icon-"]:visible')
+    .evaluateAll((icons) => icons.map((i) => /theme-icon-(\w+)/.exec(i.getAttribute('class')!)![1]))
 
 test('the language control is the flag named for the current locale and switching keeps the page', async ({
   page,
@@ -340,10 +340,9 @@ for (const choice of ['light', 'dark', 'system'] as const) {
     const run = await holdScripts(page, '/en-US')
     expect(await shownThemeIcons(page)).toEqual([choice])
     await run()
-    // The application agrees: same icon, and the name of the control names the choice.
+    // The application agrees: same icon.
     expect(await shownThemeIcons(page)).toEqual([choice])
-    const name = { light: 'Light', dark: 'Dark', system: 'System' }[choice]
-    await expect(page.getByRole('banner').getByRole('button', { name: `Theme: ${name}` })).toBeVisible()
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Theme' })).toBeVisible()
   })
 }
 
@@ -394,15 +393,16 @@ test('the header has the documentation, the language, the color mode and the rep
   page,
 }) => {
   await page.goto('/en-US')
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Theme: System' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Theme' })).toBeVisible()
   const names = await page
     .getByRole('banner')
-    .locator('nav a, nav button')
+    .locator('a, button')
     .evaluateAll((items) => items.map((i) => i.getAttribute('aria-label') ?? i.textContent?.trim()))
   expect(names).toEqual([
+    'calbridge, to the top of the page',
     'Documentation',
     'Language: English',
-    'Theme: System',
+    'Theme',
     'Source repository on GitHub',
   ])
 })
@@ -438,8 +438,10 @@ test('the root page links both languages without a script', async ({ browser, ba
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('calbridge')
   await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE')
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US')
-  // The page is parsed by the browser: no inline script, no inline style, no style attribute.
-  await expect(page.locator('script:not([src]), style, [style]')).toHaveCount(0)
+  // The script and the style of the page are inline, and the file server allows them by their
+  // hashes. No style attribute, which a hash cannot allow.
+  await expect(page.locator('script:not([src])')).toHaveCount(1)
+  await expect(page.locator('script[src], link[rel="stylesheet"], [style]')).toHaveCount(0)
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   await context.close()
 })
