@@ -1,0 +1,79 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- /* The migration runs once per install and upgrade, before the new server pods start. */}}
+{{- $ctx := dict "root" . "component" "migrate" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  annotations:
+    {{- include "calbridge.annotations" (dict "root" . "extra" (dict "helm.sh/hook" "pre-install,pre-upgrade" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded")) | nindent 4 }}
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: {{ .Values.migrate.deadlineSeconds }}
+  template:
+    metadata:
+      {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.api.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "calbridge.labels" (dict "root" . "component" "migrate" "extra" .Values.api.podLabels) | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The Job runs before the install creates the ServiceAccounts of the chart.
+      automountServiceAccountToken: false
+      {{- with include "calbridge.podSecurityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "calbridge.image" (dict "root" . "values" .Values.api) | quote }}
+          imagePullPolicy: {{ .Values.api.imagePullPolicy }}
+          args: ["migrate"]
+          {{- with include "calbridge.securityContext" .Values.api }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          env:
+            - name: CALBRIDGE_LOG_LEVEL
+              value: {{ .Values.api.logLevel | quote }}
+            # `migrate` reads every setting of the server, and the URL of the API is a required one.
+            - name: CALBRIDGE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set api.databaseUrlSecretName" .Values.api.databaseUrlSecretName | quote }}
+                  key: {{ .Values.api.databaseUrlSecretKey | quote }}
+            - name: CALBRIDGE_MIGRATION_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set migrate.databaseUrlSecretName" .Values.migrate.databaseUrlSecretName | quote }}
+                  key: {{ .Values.migrate.databaseUrlSecretKey | quote }}
+            {{- with .Values.migrate.databaseWait }}
+            - name: CALBRIDGE_DATABASE_WAIT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.migrate.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.migrate.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.api.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.api.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "calbridge.scheduling" .Values.api | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}

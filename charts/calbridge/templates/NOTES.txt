@@ -1,0 +1,52 @@
+{{- $namespace := .Release.Namespace -}}
+{{- $api := include "calbridge.componentName" (dict "root" . "component" "api") -}}
+{{- $apiUrl := include "calbridge.apiUrl" . -}}
+calbridge {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ $namespace }}.
+
+Wait for the API:
+  kubectl --namespace {{ $namespace }} rollout status deployment/{{ $api }}
+
+Check the Service from inside the cluster:
+  helm test {{ .Release.Name }} --namespace {{ $namespace }}
+
+The API is configured for {{ $apiUrl }}, the web app for {{ include "calbridge.appUrl" . }}.
+{{- if .Values.landing.enabled }}
+The landing page is configured for {{ include "calbridge.landingUrl" . }}.
+{{- end }}
+{{- if .Values.docs.enabled }}
+The documentation site is configured for {{ include "calbridge.docsUrl" . }}.
+{{- end }}
+{{- if or .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId .Values.api.googleCalendarClientId .Values.api.microsoftClientId }}
+
+Register these redirect addresses at the providers:
+{{- if .Values.api.googleClientId }}
+  Sign-in with Google:     {{ $apiUrl }}/v1/auth/google/callback
+{{- end }}
+{{- if .Values.api.signinMicrosoftClientId }}
+  Sign-in with Microsoft:  {{ $apiUrl }}/v1/auth/microsoft/callback
+{{- end }}
+{{- if .Values.api.appleServiceId }}
+  Sign-in with Apple:      {{ $apiUrl }}/v1/auth/apple/callback
+{{- end }}
+{{- if .Values.api.googleCalendarClientId }}
+  Google calendar:         {{ $apiUrl }}/v1/connect/google/callback
+{{- end }}
+{{- if .Values.api.microsoftClientId }}
+  Microsoft 365 calendar:  {{ $apiUrl }}/v1/connect/microsoft/callback
+{{- end }}
+{{- end }}
+{{- if not (or .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId) }}
+
+No sign-in is configured, so nobody can accept an invitation. Set api.googleClientId, api.signinMicrosoftClientId or the Apple values.
+{{- end }}
+{{- if and .Values.landing.enabled (not (include "calbridge.operatorComplete" .)) }}
+
+The imprint and privacy pages of the landing page show no text until operator.name, operator.street, operator.postalCode, operator.city and operator.email are set.
+{{- end }}
+
+Make the first invitation:
+  kubectl --namespace {{ $namespace }} exec deployment/{{ $api }} -- /calbridge-server invite create --email user@example.com
+{{- if not (or .Values.api.ingressEnabled .Values.api.httpRouteEnabled) }}
+
+The chart created no Ingress and no HTTPRoute for the API. Route a host to the Service {{ $api }} yourself.
+{{- end }}

@@ -1,0 +1,35 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.api.ingressEnabled }}
+{{- $ctx := dict "root" . "component" "api" "values" .Values.api }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.api.ingressAnnotations) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.api.ingressClassName }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.api.ingressTlsSecret }}
+  tls:
+    - hosts:
+        - {{ $.Values.api.ingressHost | quote }}
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ required "set api.ingressHost" .Values.api.ingressHost | quote }}
+      http:
+        paths:
+          - path: {{ .Values.api.ingressPath | quote }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "calbridge.componentName" $ctx }}
+                port:
+                  name: http
+{{- end }}

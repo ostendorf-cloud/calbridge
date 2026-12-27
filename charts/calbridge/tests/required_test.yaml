@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: the settings an install needs and the rules that fail the rendering
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-app.yaml
+  - templates/job-migrate.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+# Helm stops at the first template that fails, so a test names the template that meets the rule first.
+tests:
+  - it: fails without apiUrl
+    templates: [templates/deployment-app.yaml]
+    set: { appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner" }
+    asserts:
+      - failedTemplate: { errorMessage: "set apiUrl or api.ingressHost" }
+
+  - it: fails without appUrl
+    templates: [templates/deployment-app.yaml]
+    set: { apiUrl: "https://api.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner" }
+    asserts:
+      - failedTemplate: { errorMessage: "set appUrl or app.ingressHost" }
+
+  - it: fails without appUrl when the web app is off
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", app.enabled: false }
+    asserts:
+      - failedTemplate: { errorMessage: "set appUrl or app.ingressHost" }
+
+  - it: fails without api.databaseUrlSecretName
+    templates: [templates/job-migrate.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", migrate.databaseUrlSecretName: "owner" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.databaseUrlSecretName" }
+
+  - it: fails without migrate.databaseUrlSecretName
+    templates: [templates/job-migrate.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database" }
+    asserts:
+      - failedTemplate: { errorMessage: "set migrate.databaseUrlSecretName" }
+
+  - it: fails the web app without imprintUrl
+    templates: [templates/deployment-app.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner" }
+    asserts:
+      - failedTemplate: { errorMessage: "the web app does not start without an imprint and a privacy address: set imprintUrl and privacyUrl, or set landing.enabled and operator.name, operator.street, operator.postalCode, operator.city and operator.email" }
+
+  - it: fails the web app without privacyUrl
+    templates: [templates/deployment-app.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner" }
+    asserts:
+      - failedTemplate: { errorMessage: "the web app does not start without an imprint and a privacy address: set imprintUrl and privacyUrl, or set landing.enabled and operator.name, operator.street, operator.postalCode, operator.city and operator.email" }
+
+  - it: fails the web app with a complete operator and no landing page
+    templates: [templates/deployment-app.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", operator.name: "Example Operator", operator.street: "Example Street 1", operator.postalCode: "12345", operator.city: "Example City", operator.email: "legal@example.com" }
+    asserts:
+      - failedTemplate: { errorMessage: "the web app does not start without an imprint and a privacy address: set imprintUrl and privacyUrl, or set landing.enabled and operator.name, operator.street, operator.postalCode, operator.city and operator.email" }
+
+  - it: fails the web app with a landing page and an incomplete operator
+    templates: [templates/deployment-app.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", operator.name: "Example Operator", operator.street: "Example Street 1", operator.postalCode: "12345", operator.city: "Example City", landing.enabled: true, landing.ingressHost: "example.com" }
+    asserts:
+      - failedTemplate: { errorMessage: "the web app does not start without an imprint and a privacy address: set imprintUrl and privacyUrl, or set landing.enabled and operator.name, operator.street, operator.postalCode, operator.city and operator.email" }
+
+  - it: fails with api.googleClientId alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googleClientId: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.googleClientId and api.googleClientSecretName together" }
+
+  - it: fails with api.googleClientSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googleClientSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.googleClientId and api.googleClientSecretName together" }
+
+  - it: fails with api.signinMicrosoftClientId alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.signinMicrosoftClientId: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.signinMicrosoftClientId and api.signinMicrosoftClientSecretName together" }
+
+  - it: fails with api.signinMicrosoftClientSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.signinMicrosoftClientSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.signinMicrosoftClientId and api.signinMicrosoftClientSecretName together" }
+
+  - it: fails with api.googleCalendarClientId alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googleCalendarClientId: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.googleCalendarClientId and api.googleCalendarClientSecretName together" }
+
+  - it: fails with api.googleCalendarClientSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googleCalendarClientSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.googleCalendarClientId and api.googleCalendarClientSecretName together" }
+
+  - it: fails with api.microsoftClientId alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.microsoftClientId: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.microsoftClientId and api.microsoftClientSecretName together" }
+
+  - it: fails with api.microsoftClientSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.microsoftClientSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.microsoftClientId and api.microsoftClientSecretName together" }
+
+  - it: fails with api.encryptionKeysSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.encryptionKeysSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.encryptionKeysSecretName and api.encryptionKeyId together" }
+
+  - it: fails with api.encryptionKeyId alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.encryptionKeyId: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.encryptionKeysSecretName and api.encryptionKeyId together" }
+
+  - it: fails with api.smtpUsername alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpUsername: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpUsername and api.smtpPasswordSecretName together" }
+
+  - it: fails with api.smtpPasswordSecretName alone
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpPasswordSecretName: "x" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpUsername and api.smtpPasswordSecretName together" }
+
+  - it: fails Apple without api.appleServiceId
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.appleTeamId: "t", api.appleKeyId: "k", api.applePrivateKeySecretName: "p" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.appleServiceId, api.appleTeamId, api.appleKeyId and api.applePrivateKeySecretName together" }
+
+  - it: fails Apple without api.appleTeamId
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.appleServiceId: "s", api.appleKeyId: "k", api.applePrivateKeySecretName: "p" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.appleServiceId, api.appleTeamId, api.appleKeyId and api.applePrivateKeySecretName together" }
+
+  - it: fails Apple without api.appleKeyId
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.appleServiceId: "s", api.appleTeamId: "t", api.applePrivateKeySecretName: "p" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.appleServiceId, api.appleTeamId, api.appleKeyId and api.applePrivateKeySecretName together" }
+
+  - it: fails Apple without api.applePrivateKeySecretName
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.appleServiceId: "s", api.appleTeamId: "t", api.appleKeyId: "k" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.appleServiceId, api.appleTeamId, api.appleKeyId and api.applePrivateKeySecretName together" }
+
+  - it: fails the googleCalendar connector without the encryption keys
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googleCalendarClientId: "x", api.googleCalendarClientSecretName: "y" }
+    asserts:
+      - failedTemplate: { errorMessage: "a calendar connector needs api.encryptionKeysSecretName and api.encryptionKeyId" }
+
+  - it: fails the microsoft connector without the encryption keys
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.microsoftClientId: "x", api.microsoftClientSecretName: "y" }
+    asserts:
+      - failedTemplate: { errorMessage: "a calendar connector needs api.encryptionKeysSecretName and api.encryptionKeyId" }
+
+  - it: fails one client ID for the sign-in and the connector of Microsoft
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.encryptionKeysSecretName: "k", api.encryptionKeyId: "k1", api.microsoftClientId: "x", api.microsoftClientSecretName: "y", api.signinMicrosoftClientId: "x", api.signinMicrosoftClientSecretName: "z" }
+    asserts:
+      - failedTemplate: { errorMessage: "api.signinMicrosoftClientId must differ from api.microsoftClientId: the sign-in and the calendar connector are separate app registrations" }
+
+  - it: fails api.googlePush without its connector
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.googlePush: true }
+    asserts:
+      - failedTemplate: { errorMessage: "api.googlePush needs api.googleCalendarClientId and an https apiUrl" }
+
+  - it: fails api.googlePush without https
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "http://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.encryptionKeysSecretName: "k", api.encryptionKeyId: "k1", api.googlePush: true, api.googleCalendarClientId: "x", api.googleCalendarClientSecretName: "y" }
+    asserts:
+      - failedTemplate: { errorMessage: "api.googlePush needs api.googleCalendarClientId and an https apiUrl" }
+
+  - it: fails api.microsoftPush without its connector
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.microsoftPush: true }
+    asserts:
+      - failedTemplate: { errorMessage: "api.microsoftPush needs api.microsoftClientId and an https apiUrl" }
+
+  - it: fails api.microsoftPush without https
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "http://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.encryptionKeysSecretName: "k", api.encryptionKeyId: "k1", api.microsoftPush: true, api.microsoftClientId: "x", api.microsoftClientSecretName: "y" }
+    asserts:
+      - failedTemplate: { errorMessage: "api.microsoftPush needs api.microsoftClientId and an https apiUrl" }
+
+  - it: fails api.smtpFrom without api.smtpHost
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpFrom: "a@example.com" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpHost, another SMTP value is set" }
+
+  - it: fails api.smtpPort without api.smtpHost
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpPort: 25 }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpHost, another SMTP value is set" }
+
+  - it: fails a user name and password without api.smtpHost
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpUsername: "u", api.smtpPasswordSecretName: "p" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpHost, another SMTP value is set" }
+
+  - it: fails api.smtpHost without api.smtpFrom
+    templates: [templates/deployment-api.yaml]
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.smtpHost: "smtp.example.com" }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.smtpFrom, api.smtpHost is set" }

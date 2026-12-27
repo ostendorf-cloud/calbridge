@@ -1,0 +1,98 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.app.enabled }}
+{{- $ctx := dict "root" . "component" "app" "values" .Values.app }}
+{{- $legal := include "calbridge.legalAddresses" . | fromYaml }}
+{{- if not (and $legal.imprint $legal.privacy) }}
+{{- fail "the web app does not start without an imprint and a privacy address: set imprintUrl and privacyUrl, or set landing.enabled and operator.name, operator.street, operator.postalCode, operator.city and operator.email" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.app.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.app.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "calbridge.labels" (dict "root" . "component" "app" "extra" .Values.app.podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "calbridge.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      {{- with include "calbridge.podSecurityContext" .Values.app }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: app
+          image: {{ include "calbridge.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.app.imagePullPolicy }}
+          {{- with include "calbridge.securityContext" .Values.app }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: STATIC_SERVER_LISTEN_ADDR
+              value: ":3000"
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ include "calbridge.appUrl" . | quote }}
+            - name: STATIC_SERVER_VAR_API_URL
+              value: {{ include "calbridge.apiUrl" . | quote }}
+            {{- with include "calbridge.legalLinks" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.app.behindTlsProxy | quote }}
+            {{- with .Values.app.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.app.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.app.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.app.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "calbridge.scheduling" .Values.app | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

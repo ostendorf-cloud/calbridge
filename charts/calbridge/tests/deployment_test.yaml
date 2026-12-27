@@ -1,0 +1,218 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: deployment of the API
+templates:
+  - templates/deployment-api.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: names and labels the deployment
+    asserts:
+      - equal: { path: metadata.name, value: calbridge-api }
+      - equal: { path: 'metadata.labels["helm.sh/chart"]', value: calbridge-9.9.9 }
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: calbridge
+            app.kubernetes.io/instance: calbridge
+            app.kubernetes.io/component: api
+
+  - it: takes the image tag from appVersion, then a tag, then a digest
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/calbridge-api:9.9.9" }
+
+  - it: lets a digest replace the tag
+    set:
+      api.imageTag: "1.2.3"
+      api.imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/ostendorf-cloud/calbridge-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+  - it: has one replica, both probes and no service account token
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /healthz }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /readyz }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: gives the pod the drain delay plus 30 seconds to stop
+    set: { api.shutdownDrainSeconds: 10 }
+    asserts:
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 40 }
+
+  - it: takes the database URL from the existing Secret and never the one of the owner
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_DATABASE_URL, valueFrom: { secretKeyRef: { name: calbridge-database, key: url } } } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MIGRATION_DATABASE_URL }, any: true }
+      - notMatchRegexRaw: { pattern: "calbridge-database-owner" }
+
+  - it: sets nothing that is empty by default
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_DATABASE_WAIT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_AUTH_RATE_LIMIT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ENCRYPTION_KEYS }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ENCRYPTION_KEY_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CLIENT_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CLIENT_SECRET }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_SERVICE_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_TEAM_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_KEY_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_PRIVATE_KEY }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_CLIENT_ID }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_CLIENT_SECRET }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_TENANT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_PUSH }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_PUSH }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_HOST }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PORT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_FROM }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_USERNAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PASSWORD }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_INTERVAL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_RATE_PER_GRANT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_BURST_PER_GRANT }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_ACCEPTED }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_OFFER_TTL }, any: true }
+      - notExists: { path: spec.template.spec.volumes }
+
+  - it: sets CALBRIDGE_DATABASE_WAIT from api.databaseWait
+    set: { api.databaseWait: "30s" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_DATABASE_WAIT, value: "30s" } }
+
+  - it: sets CALBRIDGE_LOG_LEVEL from api.logLevel
+    set: { api.logLevel: "debug" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_LOG_LEVEL, value: "debug" } }
+
+  - it: sets CALBRIDGE_SHUTDOWN_DRAIN_DELAY from api.shutdownDrainSeconds
+    set: { api.shutdownDrainSeconds: 7 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHUTDOWN_DRAIN_DELAY, value: "7s" } }
+
+  - it: sets CALBRIDGE_AUTH_RATE_LIMIT from api.authRateLimit
+    set: { api.authRateLimit: 100 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_AUTH_RATE_LIMIT, value: "100" } }
+
+  - it: sets CALBRIDGE_MICROSOFT_TENANT from api.microsoftTenant
+    set: { api.microsoftTenant: "organizations" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_TENANT, value: "organizations" } }
+
+  - it: sets CALBRIDGE_SYNC_INTERVAL from api.syncInterval
+    set: { api.syncInterval: "10m" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_INTERVAL, value: "10m" } }
+
+  - it: sets CALBRIDGE_SYNC_RATE_PER_GRANT from api.syncRatePerGrant
+    set: { api.syncRatePerGrant: 0.5 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_RATE_PER_GRANT, value: "0.5" } }
+
+  - it: sets CALBRIDGE_SYNC_BURST_PER_GRANT from api.syncBurstPerGrant
+    set: { api.syncBurstPerGrant: 7 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_BURST_PER_GRANT, value: "7" } }
+
+  - it: sets CALBRIDGE_SHARE_MAX_OPEN_OFFERS from api.shareMaxOpenOffers
+    set: { api.shareMaxOpenOffers: 11 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS, value: "11" } }
+
+  - it: sets CALBRIDGE_SHARE_MAX_ACCEPTED from api.shareMaxAccepted
+    set: { api.shareMaxAccepted: 100000 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_ACCEPTED, value: "100000" } }
+
+  - it: sets CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY from api.shareMaxOffersPerDay
+    set: { api.shareMaxOffersPerDay: 6 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY, value: "6" } }
+
+  - it: sets CALBRIDGE_SHARE_OFFER_TTL from api.shareOfferTtl
+    set: { api.shareOfferTtl: "72h" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_OFFER_TTL, value: "72h" } }
+
+  - it: takes the encryption keys from their Secret
+    set: { api.encryptionKeysSecretName: keys-secret, api.encryptionKeyId: k1 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ENCRYPTION_KEYS, valueFrom: { secretKeyRef: { name: keys-secret, key: keys } } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ENCRYPTION_KEY_ID, value: "k1" } }
+
+  - it: takes the sign-in with Google and with Microsoft
+    set: { api.googleClientId: g, api.googleClientSecretName: google, api.signinMicrosoftClientId: m, api.signinMicrosoftClientSecretName: microsoft, api.signinMicrosoftClientSecretKey: other }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CLIENT_ID, value: "g" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: google, key: clientSecret } } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID, value: "m" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: microsoft, key: other } } } }
+
+  - it: takes the sign-in with Apple
+    set: { api.appleServiceId: com.example.calbridge, api.appleTeamId: TEAM, api.appleKeyId: KEY, api.applePrivateKeySecretName: apple }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_SERVICE_ID, value: "com.example.calbridge" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_TEAM_ID, value: "TEAM" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_KEY_ID, value: "KEY" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APPLE_PRIVATE_KEY, valueFrom: { secretKeyRef: { name: apple, key: privateKey } } } }
+
+  - it: takes both calendar connectors and their push
+    set: { api.encryptionKeysSecretName: keys-secret, api.encryptionKeyId: k1, api.googleCalendarClientId: gc, api.googleCalendarClientSecretName: google, api.microsoftClientId: mc, api.microsoftClientSecretName: microsoft, api.googlePush: true, api.microsoftPush: true }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID, value: "gc" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: google, key: clientSecret } } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_CLIENT_ID, value: "mc" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: microsoft, key: clientSecret } } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_GOOGLE_PUSH, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_PUSH, value: "true" } }
+
+  - it: takes the mail server
+    set: { api.smtpHost: smtp.example.com, api.smtpFrom: calbridge@example.com, api.smtpUsername: calbridge, api.smtpPasswordSecretName: smtp }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_HOST, value: "smtp.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PORT, value: "587" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_FROM, value: "calbridge@example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_USERNAME, value: "calbridge" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: smtp, key: password } } } }
+
+  - it: takes the origins and hosts from the addresses
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_API_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "https://app.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_ORIGINS, value: "https://app.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "api.example.com" } }
+
+  - it: adds origins and hosts, and keeps a port of the API host
+    set: { apiUrl: "http://localhost:8080", api.allowedOrigins: ["https://a.example.com"], api.allowedHosts: [b.example.com] }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_ORIGINS, value: "https://app.example.com,https://a.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "localhost:8080,b.example.com" } }
+
+  - it: takes the addresses from the hosts
+    set: { apiUrl: "", appUrl: "", api.ingressHost: api.example.com, app.ingressHost: app.example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_API_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "https://app.example.com" } }
+
+  - it: refuses an address with a path or a trailing slash
+    set: { apiUrl: "https://api.example.com/" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a path in appUrl
+    set: { appUrl: "https://example.com/app" }
+    asserts:
+      - failedTemplate: {}

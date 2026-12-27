@@ -1,0 +1,197 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: services, accounts, ingresses, routes, test and labels
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: exposes the HTTP port of each component only
+    templates: [templates/service-api.yaml]
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+
+  - it: creates a service account without a token for each component
+    templates: [templates/serviceaccount-api.yaml]
+    asserts:
+      - equal: { path: metadata.name, value: calbridge-api }
+      - equal: { path: automountServiceAccountToken, value: false }
+
+  - it: uses the default service account when told so
+    set: { api.serviceAccountCreate: false }
+    templates: [templates/serviceaccount-api.yaml, templates/deployment-api.yaml]
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/serviceaccount-api.yaml
+      - equal: { path: spec.template.spec.serviceAccountName, value: default }
+        template: templates/deployment-api.yaml
+
+  - it: creates no ingress and no route by default
+    templates: [templates/ingress-api.yaml, templates/ingress-app.yaml, templates/httproute-api.yaml, templates/httproute-app.yaml]
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: creates an ingress for the host
+    templates: [templates/ingress-api.yaml]
+    set: { api.ingressEnabled: true, api.ingressHost: api.example.com, api.ingressTlsSecret: api-tls, api.ingressClassName: nginx }
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+      - equal: { path: 'spec.rules[0].host', value: api.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: calbridge-api }
+      - equal: { path: 'spec.tls[0].secretName', value: api-tls }
+
+  - it: fails an ingress without a host
+    templates: [templates/ingress-app.yaml]
+    set: { app.ingressEnabled: true }
+    asserts:
+      - failedTemplate: { errorMessage: "set app.ingressHost" }
+
+  - it: creates a route for the host
+    templates: [templates/httproute-app.yaml]
+    set: { app.httpRouteEnabled: true, app.ingressHost: app.example.com, app.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - equal: { path: spec.hostnames, value: [app.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: calbridge-app, port: 3000 } }
+
+  - it: runs the health check of the image against the Service as a helm test
+    templates: [templates/tests/test-health.yaml]
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: test }
+      - equal: { path: 'spec.containers[0].args', value: [healthcheck] }
+      - equal: { path: 'spec.containers[0].env[0]', value: { name: CALBRIDGE_LISTEN_ADDR, value: "calbridge-api:8080" } }
+
+  - it: names the helm test in the release notes
+    templates: [templates/NOTES.txt]
+    asserts:
+      - matchRegexRaw: { pattern: "helm test calbridge" }
+
+  - it: puts the additional labels and annotations on every resource, not on selectors
+    templates: [templates/deployment-api.yaml, templates/service-api.yaml, templates/serviceaccount-api.yaml, templates/tests/test-health.yaml]
+    set: { additionalLabels: { example.com/cost: platform }, additionalAnnotations: { example.com/owner: platform } }
+    asserts:
+      - equal: { path: 'metadata.labels["example.com/cost"]', value: platform }
+      - equal: { path: 'metadata.annotations["example.com/owner"]', value: platform }
+      - notExists: { path: 'spec.selector["example.com/cost"]' }
+      - notExists: { path: 'spec.selector.matchLabels["example.com/cost"]' }
+
+  - it: rejects an unknown value
+    templates: [templates/service-api.yaml]
+    set: { api.unknown: true }
+    asserts:
+      - failedTemplate: {}
+
+  - it: fails the api route without parent references
+    templates: [templates/httproute-api.yaml]
+    set: { api.httpRouteEnabled: true, api.ingressHost: api.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.httpRouteParentRefs" }
+
+  - it: fails the app route without parent references
+    templates: [templates/httproute-app.yaml]
+    set: { app.enabled: true, app.httpRouteEnabled: true, app.ingressHost: app.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set app.httpRouteParentRefs" }
+
+  - it: fails the landing route without parent references
+    templates: [templates/httproute-landing.yaml]
+    set: { landing.enabled: true, landing.httpRouteEnabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set landing.httpRouteParentRefs" }
+
+  - it: fails the docs route without parent references
+    templates: [templates/httproute-docs.yaml]
+    set: { docs.enabled: true, docs.httpRouteEnabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set docs.httpRouteParentRefs" }
+
+  - it: creates the service and the service account of landing
+    templates: [templates/service-landing.yaml, templates/serviceaccount-landing.yaml]
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 3000, targetPort: http, protocol: TCP }] }
+        template: templates/service-landing.yaml
+      - equal: { path: automountServiceAccountToken, value: false }
+        template: templates/serviceaccount-landing.yaml
+
+  - it: creates an ingress for the host of landing
+    templates: [templates/ingress-landing.yaml]
+    set: { landing.enabled: true, landing.ingressEnabled: true, landing.ingressHost: landing.example.com, landing.ingressTlsSecret: landing-tls }
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: landing.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: calbridge-landing }
+      - equal: { path: 'spec.tls[0].secretName', value: landing-tls }
+
+  - it: creates a route for the host of landing
+    templates: [templates/httproute-landing.yaml]
+    set: { landing.enabled: true, landing.httpRouteEnabled: true, landing.ingressHost: landing.example.com, landing.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - equal: { path: spec.hostnames, value: [landing.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: calbridge-landing, port: 3000 } }
+
+  - it: creates the service and the service account of docs
+    templates: [templates/service-docs.yaml, templates/serviceaccount-docs.yaml]
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 3000, targetPort: http, protocol: TCP }] }
+        template: templates/service-docs.yaml
+      - equal: { path: automountServiceAccountToken, value: false }
+        template: templates/serviceaccount-docs.yaml
+
+  - it: creates an ingress for the host of docs
+    templates: [templates/ingress-docs.yaml]
+    set: { docs.enabled: true, docs.ingressEnabled: true, docs.ingressHost: docs.example.com, docs.ingressTlsSecret: docs-tls }
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: docs.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: calbridge-docs }
+      - equal: { path: 'spec.tls[0].secretName', value: docs-tls }
+
+  - it: creates a route for the host of docs
+    templates: [templates/httproute-docs.yaml]
+    set: { docs.enabled: true, docs.httpRouteEnabled: true, docs.ingressHost: docs.example.com, docs.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - equal: { path: spec.hostnames, value: [docs.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: calbridge-docs, port: 3000 } }
+
+  - it: refuses an umlaut in the operator, which the image cannot show
+    templates: [templates/service-api.yaml]
+    set: { operator.city: "Köln" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: gives each component its own host and its own parent references
+    templates: [templates/httproute-api.yaml, templates/httproute-app.yaml]
+    set:
+      api.httpRouteEnabled: true
+      api.ingressHost: api.example.com
+      api.httpRouteParentRefs: [{ name: internal }]
+      app.httpRouteEnabled: true
+      app.ingressHost: app.example.com
+      app.httpRouteParentRefs: [{ name: public }]
+    asserts:
+      - equal: { path: spec.hostnames, value: [api.example.com] }
+        template: templates/httproute-api.yaml
+      - equal: { path: spec.parentRefs, value: [{ name: internal }] }
+        template: templates/httproute-api.yaml
+      - equal: { path: spec.hostnames, value: [app.example.com] }
+        template: templates/httproute-app.yaml
+      - equal: { path: spec.parentRefs, value: [{ name: public }] }
+        template: templates/httproute-app.yaml
+
+  - it: lists the redirect addresses of the providers that are on
+    templates: [templates/NOTES.txt]
+    set: { api.googleClientId: g, api.googleClientSecretName: google }
+    asserts:
+      - matchRegexRaw: { pattern: "/v1/auth/google/callback" }
+      - notMatchRegexRaw: { pattern: "/v1/connect/google/callback" }
+      - notMatchRegexRaw: { pattern: "No sign-in is configured" }
+
+  - it: hints at the missing sign-in and names the first invitation
+    templates: [templates/NOTES.txt]
+    asserts:
+      - matchRegexRaw: { pattern: "No sign-in is configured" }
+      - matchRegexRaw: { pattern: "invite create --email user@example.com" }

@@ -1,0 +1,25 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- /* The migration takes no connection. The policy is a hook, so it exists before the Job. */}}
+{{- if .Values.networkPolicyEnabled }}
+{{- $ctx := dict "root" . "component" "migrate" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  annotations:
+    {{- include "calbridge.annotations" (dict "root" . "extra" (dict "helm.sh/hook" "pre-install,pre-upgrade" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded,hook-failed")) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    # Name resolution.
+    {{- include "calbridge.egressDns" . | nindent 4 }}
+    # PostgreSQL.
+    {{- include "calbridge.egressDatabase" . | nindent 4 }}
+{{- end }}

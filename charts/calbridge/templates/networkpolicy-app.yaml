@@ -1,0 +1,30 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if and .Values.app.enabled .Values.networkPolicyEnabled }}
+{{- $ctx := dict "root" . "component" "app" "values" .Values.app }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
+  # The web app calls nothing, so no egress is allowed.
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicyIngressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

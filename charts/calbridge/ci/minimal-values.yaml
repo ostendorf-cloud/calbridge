@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Elastic-2.0
+# The least an install needs: the addresses, the legal pages of the web app and the names of the
+# Secrets. Nobody can sign in until a provider is set.
+apiUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
+api:
+  databaseUrlSecretName: "calbridge-database"
+migrate:
+  databaseUrlSecretName: "calbridge-database-owner"

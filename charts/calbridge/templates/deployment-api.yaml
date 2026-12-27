@@ -1,0 +1,253 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- include "calbridge.validate" . }}
+{{- $ctx := dict "root" . "component" "api" "values" .Values.api }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.api.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.api.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "calbridge.labels" (dict "root" . "component" "api" "extra" .Values.api.podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "calbridge.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add (int .Values.api.shutdownDrainSeconds) 30 }}
+      {{- with include "calbridge.podSecurityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "calbridge.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.api.imagePullPolicy }}
+          args: ["serve"]
+          {{- with include "calbridge.securityContext" .Values.api }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: CALBRIDGE_LISTEN_ADDR
+              value: ":8080"
+            - name: CALBRIDGE_METRICS_ADDR
+              value: ":9090"
+            - name: CALBRIDGE_LOG_LEVEL
+              value: {{ .Values.api.logLevel | quote }}
+            - name: CALBRIDGE_SHUTDOWN_DRAIN_DELAY
+              value: {{ printf "%ds" (int .Values.api.shutdownDrainSeconds) | quote }}
+            - name: CALBRIDGE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set api.databaseUrlSecretName" .Values.api.databaseUrlSecretName | quote }}
+                  key: {{ .Values.api.databaseUrlSecretKey | quote }}
+            {{- with .Values.api.databaseWait }}
+            - name: CALBRIDGE_DATABASE_WAIT
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CALBRIDGE_API_URL
+              value: {{ include "calbridge.apiUrl" . | quote }}
+            - name: CALBRIDGE_APP_URL
+              value: {{ include "calbridge.appUrl" . | quote }}
+            - name: CALBRIDGE_ALLOWED_ORIGINS
+              value: {{ concat (list (include "calbridge.appUrl" .)) .Values.api.allowedOrigins | join "," | quote }}
+            - name: CALBRIDGE_ALLOWED_HOSTS
+              value: {{ concat (list (urlParse (include "calbridge.apiUrl" .)).host) .Values.api.allowedHosts | join "," | quote }}
+            {{- with .Values.api.authRateLimit }}
+            - name: CALBRIDGE_AUTH_RATE_LIMIT
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.encryptionKeysSecretName }}
+            - name: CALBRIDGE_ENCRYPTION_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.encryptionKeysSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.encryptionKeyId }}
+            - name: CALBRIDGE_ENCRYPTION_KEY_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.googleClientId }}
+            - name: CALBRIDGE_GOOGLE_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.googleClientSecretName }}
+            - name: CALBRIDGE_GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.googleClientSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.signinMicrosoftClientId }}
+            - name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.signinMicrosoftClientSecretName }}
+            - name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.signinMicrosoftClientSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.appleServiceId }}
+            - name: CALBRIDGE_APPLE_SERVICE_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.appleTeamId }}
+            - name: CALBRIDGE_APPLE_TEAM_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.appleKeyId }}
+            - name: CALBRIDGE_APPLE_KEY_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.applePrivateKeySecretName }}
+            - name: CALBRIDGE_APPLE_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.applePrivateKeySecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.googleCalendarClientId }}
+            - name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.googleCalendarClientSecretName }}
+            - name: CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.googleCalendarClientSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.microsoftClientId }}
+            - name: CALBRIDGE_MICROSOFT_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.microsoftClientSecretName }}
+            - name: CALBRIDGE_MICROSOFT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.microsoftClientSecretKey | quote }}
+            {{- end }}
+            {{- with .Values.api.microsoftTenant }}
+            - name: CALBRIDGE_MICROSOFT_TENANT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.api.googlePush }}
+            - name: CALBRIDGE_GOOGLE_PUSH
+              value: "true"
+            {{- end }}
+            {{- if .Values.api.microsoftPush }}
+            - name: CALBRIDGE_MICROSOFT_PUSH
+              value: "true"
+            {{- end }}
+            {{- if .Values.api.smtpHost }}
+            - name: CALBRIDGE_SMTP_HOST
+              value: {{ .Values.api.smtpHost | quote }}
+            {{- with .Values.api.smtpPort }}
+            - name: CALBRIDGE_SMTP_PORT
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.smtpFrom }}
+            - name: CALBRIDGE_SMTP_FROM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.smtpUsername }}
+            - name: CALBRIDGE_SMTP_USERNAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.smtpPasswordSecretName }}
+            - name: CALBRIDGE_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.smtpPasswordSecretKey | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.api.syncInterval }}
+            - name: CALBRIDGE_SYNC_INTERVAL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.syncRatePerGrant }}
+            - name: CALBRIDGE_SYNC_RATE_PER_GRANT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.syncBurstPerGrant }}
+            - name: CALBRIDGE_SYNC_BURST_PER_GRANT
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.shareMaxOpenOffers }}
+            - name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.shareMaxAccepted }}
+            - name: CALBRIDGE_SHARE_MAX_ACCEPTED
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.shareMaxOffersPerDay }}
+            - name: CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY
+              value: {{ int64 . | quote }}
+            {{- end }}
+            {{- with .Values.api.shareOfferTtl }}
+            - name: CALBRIDGE_SHARE_OFFER_TTL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.api.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.api.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.api.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "calbridge.scheduling" .Values.api | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}

@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: Elastic-2.0
+# Every option on.
+imagePullSecrets:
+  - name: registry-pull
+additionalLabels:
+  example.com/cost-center: "platform"
+additionalAnnotations:
+  example.com/owner: "platform"
+apiUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+networkPolicyEnabled: true
+networkPolicyIngressFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress
+networkPolicyMetricsFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+networkPolicyDatabaseTo:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: database
+networkPolicyDatabasePort: 5433
+networkPolicyProvidersTo:
+  - ipBlock:
+      cidr: 192.0.2.0/24
+networkPolicySmtpTo:
+  - ipBlock:
+      cidr: 203.0.113.0/24
+networkPolicyExtraEgress:
+  - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: monitoring
+    ports:
+      - port: 4318
+        protocol: TCP
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
+privacySelfHosting: true
+privacyHetznerHosting: true
+privacyCloudflare: true
+privacyHetznerMail: true
+operator:
+  name: "Example Operator"
+  street: "Example Street 1"
+  postalCode: "12345"
+  city: "Example City"
+  email: "legal@example.com"
+  country: "Exampleland"
+  phone: "+49 30 000000"
+  representative: "Example Representative"
+  register: "Example Register 1"
+  vatId: "DE000000000"
+  contentResponsible: "Example Editor"
+  dataProtection: "privacy@example.com"
+api:
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: api
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: api
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "calbridge-api"
+  serviceAccountAnnotations:
+    example.com/role: "api"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "api.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "api-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  logLevel: "debug"
+  shutdownDrainSeconds: 10
+  allowedOrigins: [https://app2.example.com]
+  allowedHosts: [calbridge-api.example.com]
+  databaseUrlSecretName: "calbridge-database"
+  databaseWait: "30s"
+  authRateLimit: 100
+  encryptionKeysSecretName: "calbridge-keys"
+  encryptionKeyId: "k1"
+  googleClientId: "google-signin"
+  googleClientSecretName: "calbridge-google"
+  signinMicrosoftClientId: "microsoft-signin"
+  signinMicrosoftClientSecretName: "calbridge-microsoft-signin"
+  appleServiceId: "com.example.calbridge"
+  appleTeamId: "TEAM000000"
+  appleKeyId: "KEY0000000"
+  applePrivateKeySecretName: "calbridge-apple"
+  googleCalendarClientId: "google-calendar"
+  googleCalendarClientSecretName: "calbridge-google-calendar"
+  microsoftClientId: "microsoft-calendar"
+  microsoftClientSecretName: "calbridge-microsoft"
+  microsoftTenant: "organizations"
+  googlePush: true
+  microsoftPush: true
+  smtpHost: "smtp.example.com"
+  smtpPort: 2525
+  smtpFrom: "calbridge@example.com"
+  smtpUsername: "calbridge"
+  smtpPasswordSecretName: "calbridge-smtp"
+  syncInterval: "10m"
+  syncRatePerGrant: 2.5
+  syncBurstPerGrant: 5
+  shareMaxOpenOffers: 20
+  shareMaxAccepted: 40
+  shareMaxOffersPerDay: 10
+  shareOfferTtl: "72h"
+app:
+  enabled: true
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: app
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: app
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "calbridge-app"
+  serviceAccountAnnotations:
+    example.com/role: "app"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "app.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "app-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+landing:
+  enabled: true
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: landing
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: landing
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "calbridge-landing"
+  serviceAccountAnnotations:
+    example.com/role: "landing"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "landing.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "landing-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+  publicUrl: "https://landing.example.com"
+  docsUrl: "https://docs.example.com"
+  repositoryUrl: "https://git.example.com/calbridge"
+docs:
+  enabled: true
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: docs
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: docs
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "calbridge-docs"
+  serviceAccountAnnotations:
+    example.com/role: "docs"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "docs.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "docs-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+  publicUrl: "https://docs.example.com"
+migrate:
+  databaseUrlSecretName: "calbridge-database-owner"
+  databaseWait: "30s"
+  deadlineSeconds: 200
+  resources:
+    limits:
+      memory: 128Mi
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"

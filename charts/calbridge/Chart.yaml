@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Elastic-2.0
+apiVersion: v2
+name: calbridge
+description: Copies events from one calendar into another across Microsoft 365, Google and iCloud, with its API server, web app, landing page and documentation site.
+type: application
+# The release sets version and appVersion to the release version.
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/ostendorf-cloud/calbridge
+sources:
+  - https://github.com/ostendorf-cloud/calbridge
+keywords:
+  - calbridge
