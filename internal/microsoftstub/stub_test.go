@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-package main
+package microsoftstub
 
 import (
 	"context"
@@ -28,9 +28,9 @@ const (
 	challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 )
 
-func newTestStub() (*stub, http.Handler) {
-	s := newStub(graphBase, "id", "secret", []string{redirect})
-	return s, s.handler()
+func newTestStub() (*Stub, http.Handler) {
+	s := New(graphBase, "id", "secret", []string{redirect})
+	return s, s.Handler()
 }
 
 func authParams() url.Values {
@@ -337,8 +337,8 @@ func TestRealProvider(t *testing.T) {
 	srv := httptest.NewUnstartedServer(nil)
 	srv.Start()
 	t.Cleanup(srv.Close)
-	s := newStub(srv.URL+"/v1.0", "id", "secret", []string{redirect})
-	srv.Config.Handler = s.handler()
+	s := New(srv.URL+"/v1.0", "id", "secret", []string{redirect})
+	srv.Config.Handler = s.Handler()
 
 	p := microsoft.New(config.Microsoft{
 		ClientID: "id", ClientSecret: "secret", Tenant: "common",

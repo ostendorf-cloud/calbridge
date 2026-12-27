@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/microsoftstub"
 )
 
 func main() {
@@ -56,7 +58,7 @@ func run() error {
 	}
 	addr := env("STUB_LISTEN_ADDR", ":8091")
 	srv := &http.Server{
-		Addr: addr, Handler: newStub(strings.TrimRight(graphURL, "/"), id, secret, redirects).handler(),
+		Addr: addr, Handler: microsoftstub.New(strings.TrimRight(graphURL, "/"), id, secret, redirects).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
