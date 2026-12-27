@@ -85,9 +85,11 @@ info:
     ## Connections
 
     A connection copies one source calendar into one target calendar at a level, with
-    rules for single events (decisions 0001 and 0007). The routes under `/v1/connections`
-    are defined and not yet implemented: they answer `501 not_implemented` until the
-    task that stores and serves connections lands.
+    rules for single events (decisions 0001 and 0007). Both calendars belong to the acting
+    organization. The routes under `/v1/connections` list, create, read, change, pause,
+    resume and delete connections. A worker copies the events at its next pass. A delete
+    removes the copies or keeps them (decision 0014), and the connection is `ending` until
+    the worker has finished.
 security:
   - session: []
 servers:
