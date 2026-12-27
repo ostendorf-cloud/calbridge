@@ -24,7 +24,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Konto und Einladung',
       paragraphs: [
-        'Zu Ihrem Konto speichern wir einen Anzeigenamen, Ihre Sprache, den Zustand des Kontos und die Zeitpunkte, zu denen es angelegt und geändert wurde. Den Namen und die Sprache übernehmen wir bei der Registrierung, soweit der Anbieter der Anmeldung sie nennt.',
+        'Zu Ihrem Konto speichern wir einen Anzeigenamen, Ihre Sprache, den Zustand des Kontos und die Zeitpunkte, zu denen es angelegt und geändert wurde. Den Namen und die Sprache übernehmen wir bei der Registrierung, soweit der Anbieter der Anmeldung sie nennt. Nennt er keinen Namen, verwenden wir als Anzeigenamen den Teil Ihrer E-Mail-Adresse vor dem @.',
         'Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, eine Notiz des Betreibers, die Zeitpunkte, zu denen sie erstellt, eingelöst oder widerrufen wurde und zu denen sie abläuft, und einen Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält. Eine eingelöste Einladung wird mit dem Konto gelöscht. Eine nicht eingelöste Einladung löscht calbridge nicht selbst, sie bleibt gespeichert, bis der Betreiber sie auf Ihre Anfrage entfernt.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
@@ -34,9 +34,9 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Anmeldung',
       paragraphs: [
         'Sie melden sich mit Google, Microsoft, Apple oder einem Passkey an. Jede Anmeldeart ist eine Identität Ihres Kontos. Dazu speichern wir den Anbieter, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse und die Zeitpunkte, zu denen die Identität hinzugefügt und zuletzt benutzt wurde. Von Google fragen wir die Berechtigungen „openid email profile“ an, von Microsoft „openid email“ und von Apple „email“. Ein Zugriffstoken der Anmeldung bewahren wir nicht auf.',
-        'Zu einem Passkey speichern wir den öffentlichen Schlüssel, seinen Zähler, die Übertragungswege, die Modellkennung des Geräts (AAGUID) und die Angaben, ob er gesichert werden kann und gesichert ist. Den privaten Schlüssel und biometrische Daten erhalten wir nie.',
+        'Zu einem Passkey speichern wir seine Kennung, den öffentlichen Schlüssel, seinen Zähler, die Übertragungswege, die Modellkennung des Geräts (AAGUID) und die Angaben, ob er gesichert werden kann und gesichert ist. Den privaten Schlüssel und biometrische Daten erhalten wir nie.',
         'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens und ihren Zeitpunkten. Die Sitzung endet nach 30 Tagen, nach 7 Tagen ohne Nutzung oder wenn Sie sich abmelden. Ihr Eintrag bleibt gespeichert, bis das Konto gelöscht wird.',
-        'Für eine begonnene Anmeldung und eine begonnene Verbindung eines Kalenderkontos speichern wir Prüfwerte, die 10 Minuten gelten, für einen Passkey 5 Minuten. Einen abgelaufenen Eintrag löscht der Server, sobald der nächste Vorgang derselben Art beginnt.',
+        'Für eine begonnene Anmeldung und eine begonnene Verbindung eines Kalenderkontos speichern wir Prüfwerte und die Einmalwerte, die wir zur Prüfung der Antwort des Anbieters brauchen; sie gelten 10 Minuten, für einen Passkey 5 Minuten. Bei einer Anmeldung mit einer Einladung speichern wir außerdem das Token der Einladung selbst, bis die Anmeldung endet oder der Eintrag gelöscht wird. Einen abgelaufenen Eintrag löscht der Server, sobald der nächste Vorgang derselben Art beginnt.',
         'Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für den Schutz Ihres Kontos vor fremdem Zugriff Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -54,7 +54,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Kopien von Terminen',
       paragraphs: [
         'Die folgenden Angaben gelten, wenn für Ihr Konto eine Verbindung besteht. Wir speichern dann den Quellkalender, den Zielkalender, die Stufe, den Zustand, die Kennung des Termins in der Quelle, die Kennung der Kopie und einen Hash der übertragenen Felder.',
-        'In den Zielkalender schreibt calbridge je nach Stufe: bei „Beschäftigt“ nur diese Angabe und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt calbridge nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.',
+        'In den Zielkalender schreibt calbridge je nach Stufe: bei „Beschäftigt“ den festen Titel „Busy“ und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt calbridge nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.',
         'Die Kopien einer verschwundenen Quelle entfernt calbridge nach 14 Tagen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -70,7 +70,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'shares',
       title: 'Freigaben',
       paragraphs: [
-        'Wenn Sie einer anderen Person eine Freigabe anbieten, speichern wir ihre E-Mail-Adresse, die Stufe, den Zustand, die Zeitpunkte und einen Hash des Tokens. Das Angebot geht als E-Mail über den Mailserver des Betreibers. Sie nennt Ihren Namen, die Stufe, den Link und den letzten Tag, an dem das Angebot gilt.',
+        'Wenn Sie einer anderen Person eine Freigabe anbieten, speichern wir ihre E-Mail-Adresse, die Stufe, den Zustand, die Zeitpunkte und einen Hash des Tokens. Wird das Angebot angenommen, speichern wir außerdem das Konto und die Organisation der anderen Seite, und wird die Freigabe beendet, das Konto, das sie beendet hat. Das Angebot geht als E-Mail über den Mailserver des Betreibers. Sie nennt Ihren Namen, die Stufe, den Link und den letzten Tag, an dem das Angebot gilt.', // spelling-ok: German text
         'Ein Angebot gilt in der Voreinstellung 14 Tage. Sein Eintrag bleibt gespeichert, bis das Konto gelöscht wird, das es gemacht hat, oder das Konto, das es angenommen hat. Die andere Seite sieht Ihren Namen, die Stufe, den Zustand und die Zeitpunkte, aber nie Kalenderdaten. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -86,7 +86,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'activity',
       title: 'Aktivitätsprotokoll',
       paragraphs: [
-        'Änderungen an Freigaben und Identitäten halten wir fest: wer, was und wann, ohne Inhalte von Terminen. Diese Einträge bleiben, bis das Konto gelöscht wird. Die Einträge der anderen Seite einer Freigabe über ein gelöschtes Konto löschen wir 90 Tage nach der Löschung. Grundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, Änderungen am Zugriff nachvollziehen zu können.',
+        'Änderungen an Freigaben und Identitäten und eine Anmeldung mit einem Passkey, die wir ablehnen, weil sein Zähler nicht gestiegen ist, halten wir fest: wer, was und wann, ohne Inhalte von Terminen. Diese Einträge bleiben, bis das Konto gelöscht wird. Die Einträge der anderen Seite einer Freigabe über ein gelöschtes Konto löschen wir 90 Tage nach der Löschung. Grundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, Änderungen am Zugriff nachvollziehen zu können.',
       ],
     },
     {
@@ -128,7 +128,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Account and invitation',
       paragraphs: [
-        'For your account we store a display name, your language, the state of the account and the times at which it was created and changed. We take the name and the language over at registration, as far as the provider of the sign-in names them.',
+        'For your account we store a display name, your language, the state of the account and the times at which it was created and changed. We take the name and the language over at registration, as far as the provider of the sign-in names them. If it names no name, we use the part of your email address before the @ as the display name.',
         'For an invitation we store the invited email address, a note of the operator, the times at which it was created, redeemed or revoked and at which it expires, and a hash of its token, a check value that does not contain the token. A redeemed invitation is deleted with the account. calbridge does not delete an invitation that nobody redeemed by itself. It stays stored until the operator removes it at your request.',
         'We process this data to provide the account to you. The basis is Art. 6(1)(b) GDPR.',
       ],
@@ -138,9 +138,9 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Sign-in',
       paragraphs: [
         'You sign in with Google, Microsoft, Apple or a passkey. Each sign-in method is an identity of your account. For it we store the provider, the ID under which it knows you, your email address and the times at which the identity was added and last used. From Google we ask for the scopes "openid email profile", from Microsoft "openid email" and from Apple "email". We keep no access token of the sign-in.',
-        'For a passkey we store the public key, its counter, the transports, the model ID of the device (AAGUID) and whether it can be backed up and is backed up. We never receive the private key or biometric data.',
+        'For a passkey we store its ID, the public key, its counter, the transports, the model ID of the device (AAGUID) and whether it can be backed up and is backed up. We never receive the private key or biometric data.',
         'For each sign-in we store a session with a hash of its token and its times. The session ends after 30 days, after 7 days without use or when you sign out. Its entry stays stored until the account is deleted.',
-        'For a started sign-in and a started connect of a calendar account we store check values that are valid for 10 minutes, for a passkey 5 minutes. The server deletes an expired entry as soon as the next one of its kind starts.',
+        'For a started sign-in and a started connect of a calendar account we store check values and the one-time values that we need to check the answer of the provider. They are valid for 10 minutes, for a passkey 5 minutes. For a sign-in with an invitation we also store the token of the invitation itself until the sign-in ends or the entry is deleted. The server deletes an expired entry as soon as the next one of its kind starts.',
         'The basis is Art. 6(1)(b) GDPR, for the protection of your account against access by others Art. 6(1)(f) GDPR.',
       ],
     },
@@ -158,7 +158,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Copies of events',
       paragraphs: [
         'The following applies if a connection exists for your account. We then store the source calendar, the target calendar, the level, the state, the ID of the event in the source, the ID of the copy and a hash of the copied fields.',
-        'calbridge writes into the target calendar by level: with "Busy" only this word and the times, with "Title" also the title, with "Details" also the description and the location. calbridge never writes attendees. The copy carries a hidden marker with an ID.',
+        'calbridge writes into the target calendar by level: with "Busy" the fixed title "Busy" and the times, with "Title" also the title, with "Details" also the description and the location. calbridge never writes attendees. The copy carries a hidden marker with an ID.',
         'calbridge removes the copies of a vanished source after 14 days. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
@@ -174,7 +174,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'shares',
       title: 'Shares',
       paragraphs: [
-        'If you offer a share to another person, we store their email address, the level, the state, the times and a hash of the token. The offer goes as an email through the mail server of the operator. It names your name, the level, the link and the last day on which the offer is valid.',
+        'If you offer a share to another person, we store their email address, the level, the state, the times and a hash of the token. If the offer is accepted, we also store the account and the organization of the other side, and if the share is ended, the account that ended it. The offer goes as an email through the mail server of the operator. It names your name, the level, the link and the last day on which the offer is valid.',
         'An offer is valid for 14 days by default. Its entry stays stored until the account that made it or the account that accepted it is deleted. The other side sees your name, the level, the state and the times, and never calendar data. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
@@ -190,7 +190,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'activity',
       title: 'Activity log',
       paragraphs: [
-        'We record changes of shares and identities: who, what and when, without content of events. These entries stay until the account is deleted. We delete the entries of the other side of a share about a deleted account 90 days after the deletion. The basis is Art. 6(1)(f) GDPR. The legitimate interest is that changes of access can be traced.',
+        'We record changes of shares and identities, and a sign-in with a passkey that we refuse because its counter did not rise: who, what and when, without content of events. These entries stay until the account is deleted. We delete the entries of the other side of a share about a deleted account 90 days after the deletion. The basis is Art. 6(1)(f) GDPR. The legitimate interest is that changes of access can be traced.',
       ],
     },
     {
