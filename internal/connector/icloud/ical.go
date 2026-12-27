@@ -153,7 +153,7 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		if err != nil {
 			return nil, err
 		}
-		if !subdailyReachable(rule.Options) {
+		if !subdailyReachable(rule.Options) || !subdailyDatePossible(rule.Options) {
 			return nil, errExpansion
 		}
 		set.RRule(rule)
@@ -246,6 +246,44 @@ func newRule(o rrule.ROption) (rule *rrule.RRule, err error) {
 		}
 	}()
 	return rrule.NewRRule(o)
+}
+
+// subdailyDatePossible uses the date filters that rrule-go shares between
+// daily and sub-daily rules. Without clock lists or BYSETPOS, the daily
+// iterator checks one candidate per day. It stops at the library's year
+// limit even when no day matches.
+func subdailyDatePossible(o rrule.ROption) (possible bool) {
+	if o.Freq != rrule.HOURLY && o.Freq != rrule.MINUTELY && o.Freq != rrule.SECONDLY {
+		return true
+	}
+	if len(o.Bymonth)+len(o.Bymonthday)+len(o.Byyearday)+len(o.Byweekno)+len(o.Byweekday)+len(o.Byeaster) == 0 {
+		return true
+	}
+
+	// The final 400 years cover the Gregorian cycle. Set UNTIL explicitly
+	// because the default spans only about 292 years. Easter follows a
+	// different cycle, so search from the local date of DTSTART in UTC.
+	start := time.Date(9600, time.January, 1, 0, 0, 0, 0, time.UTC)
+	if len(o.Byeaster) != 0 {
+		y, m, d := o.Dtstart.Date()
+		start = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	probe, err := newRule(rrule.ROption{
+		Freq: rrule.DAILY, Interval: 1, Count: 1, Dtstart: start,
+		Until: time.Date(rrule.MAXYEAR, time.December, 31, 23, 59, 59, 0, time.UTC),
+		Wkst:  o.Wkst, Bymonth: o.Bymonth, Bymonthday: o.Bymonthday,
+		Byyearday: o.Byyearday, Byweekno: o.Byweekno, Byweekday: o.Byweekday, Byeaster: o.Byeaster,
+	})
+	if err != nil {
+		return false
+	}
+	defer func() {
+		if recover() != nil {
+			possible = false
+		}
+	}()
+	_, possible = probe.Iterator()()
+	return possible
 }
 
 // subdailyReachable checks whether rrule-go can reach a matching clock and position.
