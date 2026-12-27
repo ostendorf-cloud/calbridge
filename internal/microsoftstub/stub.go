@@ -45,6 +45,8 @@ type Stub struct {
 	access  map[string]string
 	// events are by e-mail address, calendar and event ID.
 	events map[calendarKey]map[string]Event
+	// more are the calendars of a person beside the two everybody has.
+	more map[string][]string
 }
 
 // grant is what a code or a refresh token stands for.
@@ -61,7 +63,7 @@ func New(graphURL, clientID, secret string, redirectURIs []string) *Stub {
 	return &Stub{
 		graphURL: graphURL, clientID: clientID, clientSecret: secret, redirectURIs: redirectURIs,
 		now: time.Now, codes: map[string]grant{}, refresh: map[string]grant{}, access: map[string]string{},
-		events: map[calendarKey]map[string]Event{},
+		events: map[calendarKey]map[string]Event{}, more: map[string][]string{},
 	}
 }
 
@@ -285,7 +287,7 @@ func (s *Stub) me(w http.ResponseWriter, _ *http.Request, email string) {
 // calendars answers the same two calendars for everybody: their own one and one they can only
 // read, like a calendar of holidays that has no owner of their address.
 func (s *Stub) calendars(w http.ResponseWriter, _ *http.Request, email string) {
-	_ = json.NewEncoder(w).Encode(map[string]any{"value": []map[string]any{
+	list := []map[string]any{
 		{
 			"id": "calendar", "name": "Calendar", "hexColor": "#0078d4", "canEdit": true,
 			"isDefaultCalendar": true, "owner": map[string]string{"address": email},
@@ -293,7 +295,15 @@ func (s *Stub) calendars(w http.ResponseWriter, _ *http.Request, email string) {
 		{
 			"id": "holidays", "name": "Holidays", "hexColor": "#107c10", "canEdit": false,
 		},
-	}})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range s.more[email] {
+		list = append(list, map[string]any{
+			"id": id, "name": id, "hexColor": "#8764b8", "canEdit": true, "owner": map[string]string{"address": email},
+		})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"value": list})
 }
 
 func randomHex(n int) string {

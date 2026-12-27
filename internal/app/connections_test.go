@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package app_test
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/calbridge/internal/app"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/microsoftstub"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
+)
+
+const (
+	testAPI    = "http://api.test"
+	testWebApp = "http://app.test"
+
+	// The account of the target in the test from start to end.
+	work = "anna@work.example"
+)
+
+// world is the server with its worker against a real database and the Microsoft stub. Nothing
+// runs in the background: a test calls each tick.
+type world struct {
+	t       *testing.T
+	app     *app.App
+	stub    *microsoftstub.Stub
+	stubURL string
+	session *http.Cookie
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	url := dbtest.NewMigrated(t)
+	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	server := httptest.NewUnstartedServer(nil)
+	stubURL := "http://" + server.Listener.Addr().String()
+	stub := microsoftstub.New(stubURL+"/v1.0", "stub-id", "stub-secret", []string{testAPI + "/v1/connect/microsoft/callback"})
+	server.Config.Handler = stub.Handler()
+	server.Start()
+	t.Cleanup(server.Close)
+
+	built, err := app.New(app.Options{
+		Pool:   pool,
+		Logger: slog.New(slog.DiscardHandler),
+		Config: config.Config{
+			AppURL: testWebApp, APIURL: testAPI,
+			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test"},
+			Microsoft: config.Microsoft{
+				ClientID: "stub-id", ClientSecret: "stub-secret", Tenant: "common",
+				AuthURL: stubURL + "/common/oauth2/v2.0/authorize", LoginURL: stubURL, GraphURL: stubURL + "/v1.0",
+			},
+			Encryption: keys(), SyncInterval: time.Minute, SyncRatePerGrant: 1000, SyncBurstPerGrant: 1000,
+			AuthRateLimit: 1000, ConnectionMaxPerOrganization: 20,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, app: built, stub: stub, stubURL: stubURL}
+	w.session = w.signUp(pool, url)
+	return w
+}
+
+// signUp makes a person with their own organization and opens a session.
+func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
+	w.t.Helper()
+	ctx := w.t.Context()
+	owner, err := pgx.Connect(ctx, ownerURL)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = owner.Close(ctx) }()
+	account, org := uuid.New(), uuid.New()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'Anna', 'active', now(), now())`, []any{account}},
+		{`INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'Anna', 'personal', $2, now(), now())`, []any{org, account}},
+		{`INSERT INTO organization_members (organization_id, account_id, role, created_at) VALUES ($1, $2, 'owner', now())`, []any{org, account}},
+	} {
+		if _, err := owner.Exec(ctx, q.sql, q.args...); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	var token string
+	sessions := &signin.Service{Pool: pool}
+	if err := db.InPgxTx(ctx, pool, func(tx pgx.Tx) error {
+		token, err = sessions.CreateSession(ctx, tx, account)
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	return &http.Cookie{Name: "__Host-calbridge_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+}
+
+// api sends a request of the signed-in person and checks the status.
+func (w *world) api(method, target, body string, want int, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	w.t.Helper()
+	r := httptest.NewRequestWithContext(w.t.Context(), method, target, strings.NewReader(body))
+	r.Host, r.RemoteAddr = "api.test", "192.0.2.10:4444"
+	r.Header.Set("Origin", testWebApp)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	r.AddCookie(w.session)
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	w.app.Handler.ServeHTTP(rec, r)
+	if rec.Code != want {
+		w.t.Fatalf("%s %s = %d, want %d: %s", method, target, rec.Code, want, rec.Body)
+	}
+	return rec
+}
+
+// connect adds the Microsoft account of email through the stub and returns the IDs of its
+// calendars by name.
+func (w *world) connect(email string) map[string]string {
+	w.t.Helper()
+	before := w.calendars()
+	start := w.api(http.MethodGet, "/v1/connect/microsoft/start", "", http.StatusSeeOther)
+	authorize, err := url.Parse(start.Header().Get("Location"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	form := authorize.Query()
+	form.Set("email", email)
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(w.t.Context(), http.MethodPost, w.stubURL+"/common/oauth2/v2.0/authorize", strings.NewReader(form.Encode()))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := client.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	back, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.api(http.MethodGet, back.RequestURI(), "", http.StatusSeeOther, start.Result().Cookies()...)
+
+	added := map[string]string{}
+	for id, name := range w.calendars() {
+		if _, ok := before[id]; !ok {
+			added[name] = id
+		}
+	}
+	if len(added) < 2 {
+		w.t.Fatalf("calendars of %s = %v", email, added)
+	}
+	return added
+}
+
+// calendars are the names of all connected calendars by ID.
+func (w *world) calendars() map[string]string {
+	w.t.Helper()
+	var list struct {
+		Items []struct {
+			Calendars []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"calendars"`
+		} `json:"items"`
+	}
+	w.decode(w.api(http.MethodGet, "/v1/grants", "", http.StatusOK), &list)
+	out := map[string]string{}
+	for _, g := range list.Items {
+		for _, c := range g.Calendars {
+			out[c.ID] = c.Name
+		}
+	}
+	return out
+}
+
+func (w *world) decode(rec *httptest.ResponseRecorder, v any) {
+	w.t.Helper()
+	if err := json.Unmarshal(rec.Body.Bytes(), v); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// create makes a connection and returns its path.
+func (w *world) create(source, target, level string) string {
+	w.t.Helper()
+	var made struct {
+		ID string `json:"id"`
+	}
+	w.decode(w.api(http.MethodPost, "/v1/connections",
+		`{"source_calendar_id":"`+source+`","target_calendar_id":"`+target+`","level":"`+level+`"}`,
+		http.StatusCreated), &made)
+	return "/v1/connections/" + made.ID
+}
+
+func (w *world) tick() {
+	w.t.Helper()
+	w.app.Worker.Tick(w.t.Context())
+}
+
+func (w *world) control(method, email, calendar, path, body string, want int) []byte {
+	w.t.Helper()
+	req, err := http.NewRequestWithContext(w.t.Context(), method,
+		w.stubURL+"/stub/"+url.PathEscape(email)+"/calendars/"+calendar+"/events"+path, strings.NewReader(body))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	out, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != want {
+		w.t.Fatalf("%s %s %s = %d %s %v", method, email, calendar, resp.StatusCode, out, err)
+	}
+	return out
+}
+
+// put adds or replaces an event of one hour, days from now.
+func (w *world) put(email, calendar, id, subject string, days int) {
+	w.t.Helper()
+	start := time.Now().UTC().Truncate(time.Hour).Add(time.Duration(days) * 24 * time.Hour)
+	body, err := json.Marshal(microsoftstub.Event{ID: id, Subject: subject, Start: start, End: start.Add(time.Hour)})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.control(http.MethodPost, email, calendar, "", string(body), http.StatusCreated)
+}
+
+func (w *world) events(email, calendar string) []microsoftstub.Event {
+	w.t.Helper()
+	var list struct {
+		Value []microsoftstub.Event `json:"value"`
+	}
+	if err := json.Unmarshal(w.control(http.MethodGet, email, calendar, "", "", http.StatusOK), &list); err != nil {
+		w.t.Fatal(err)
+	}
+	return list.Value
+}
+
+// wantWork compares the subjects of the calendar of work, the target.
+func (w *world) wantWork(step string, want ...string) {
+	w.t.Helper()
+	got := []string{}
+	for _, e := range w.events(work, "calendar") {
+		got = append(got, e.Subject)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if diff := cmp.Diff(append([]string{}, want...), got); diff != "" {
+		w.t.Fatalf("%s: events of the target (-want +got):\n%s", step, diff)
+	}
+}
+
+func TestAConnectionFromStartToEnd(t *testing.T) {
+	t.Parallel()
+
+	const anna = "anna@example.org"
+	w := newWorld(t)
+	source, target := w.connect(anna)["Calendar"], w.connect(work)["Calendar"]
+	w.put(anna, "calendar", "e1", "Dentist", 1)
+	w.put(work, "calendar", "own", "Standup", 1)
+
+	path := w.create(source, target, "title")
+	w.tick()
+	w.wantWork("create", "Standup", "Dentist")
+
+	w.put(anna, "calendar", "e1", "Doctor", 2)
+	w.tick()
+	w.wantWork("change at the source", "Standup", "Doctor")
+
+	w.control(http.MethodDelete, anna, "calendar", "/e1", "", http.StatusNoContent)
+	w.tick()
+	w.wantWork("delete at the source", "Standup")
+
+	w.api(http.MethodPost, path+"/pause", "", http.StatusOK)
+	w.put(anna, "calendar", "e2", "Lunch", 3)
+	w.put(anna, "calendar", "e3", "Sport", 4)
+	w.tick()
+	w.wantWork("paused", "Standup")
+
+	w.api(http.MethodPost, path+"/resume", "", http.StatusOK)
+	w.tick()
+	w.wantWork("resume", "Standup", "Lunch", "Sport")
+
+	w.api(http.MethodPatch, path, `{"rules":[{"match":{"title_word":"lunch"},"action":"skip"}]}`, http.StatusOK)
+	w.tick()
+	w.wantWork("skip rule", "Standup", "Sport")
+
+	w.api(http.MethodDelete, path+"?copies=remove", "", http.StatusAccepted)
+	w.tick()
+	w.wantWork("remove", "Standup")
+	w.api(http.MethodGet, path, "", http.StatusNotFound)
+
+	// The copies are busy blocks this time, and they stay.
+	path = w.create(source, target, "busy")
+	w.tick()
+	w.wantWork("busy", "Standup", "Busy", "Busy")
+	w.api(http.MethodDelete, path+"?copies=keep", "", http.StatusAccepted)
+	w.tick()
+	w.wantWork("keep", "Standup", "Busy", "Busy")
+	w.api(http.MethodGet, path, "", http.StatusNotFound)
+}
+
+// A to B, B to C and C to A over two accounts: a copy is never a source, so nothing goes round.
+func TestACircleOfConnections(t *testing.T) {
+	t.Parallel()
+
+	const anna = "anna@example.org"
+	w := newWorld(t)
+	w.stub.AddCalendar(work, "family")
+	a := w.connect(anna)["Calendar"]
+	at := w.connect(work)
+	places := [][2]string{{anna, "calendar"}, {work, "calendar"}, {work, "family"}}
+	for i, p := range places {
+		w.put(p[0], p[1], "own", "Own "+p[1]+" of "+p[0], i+1)
+	}
+	own := make([]microsoftstub.Event, len(places))
+	for i, p := range places {
+		own[i] = w.events(p[0], p[1])[0]
+	}
+	w.create(a, at["Calendar"], "title")
+	w.create(at["Calendar"], at["family"], "title")
+	w.create(at["family"], a, "title")
+	count := func() (n []int) {
+		for _, p := range places {
+			n = append(n, len(w.events(p[0], p[1])))
+		}
+		return n
+	}
+
+	w.tick()
+	w.tick()
+	second := count()
+	w.tick()
+
+	if diff := cmp.Diff([]int{2, 2, 2}, second); diff != "" {
+		t.Errorf("events after two ticks (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(second, count()); diff != "" {
+		t.Errorf("events after three ticks (-second +third):\n%s", diff)
+	}
+	for i, p := range places {
+		if !slices.ContainsFunc(w.events(p[0], p[1]), func(e microsoftstub.Event) bool { return cmp.Equal(e, own[i]) }) {
+			t.Errorf("the own event of %s %s changed or is gone: %+v", p[0], p[1], w.events(p[0], p[1]))
+		}
+	}
+}

@@ -173,9 +173,12 @@ func (s *Stub) remove(key calendarKey, id string) bool {
 }
 
 // keyOf is the calendar a request names. It answers 404 for a calendar nobody has.
-func keyOf(w http.ResponseWriter, r *http.Request, email string) (calendarKey, bool) {
+func (s *Stub) keyOf(w http.ResponseWriter, r *http.Request, email string) (calendarKey, bool) {
 	id := r.PathValue("id")
-	if id != calendarOwn && id != calendarHolidays {
+	s.mu.Lock()
+	known := id == calendarOwn || id == calendarHolidays || slices.Contains(s.more[email], id)
+	s.mu.Unlock()
+	if !known {
 		graphError(w, http.StatusNotFound, "ErrorItemNotFound")
 		return calendarKey{}, false
 	}
@@ -183,8 +186,8 @@ func keyOf(w http.ResponseWriter, r *http.Request, email string) (calendarKey, b
 }
 
 // writable is keyOf for a write through Graph.
-func writable(w http.ResponseWriter, r *http.Request, email string) (calendarKey, bool) {
-	key, ok := keyOf(w, r, email)
+func (s *Stub) writable(w http.ResponseWriter, r *http.Request, email string) (calendarKey, bool) {
+	key, ok := s.keyOf(w, r, email)
 	if ok && key.calendar == calendarHolidays {
 		graphError(w, http.StatusForbidden, "ErrorAccessDenied")
 		return calendarKey{}, false
@@ -196,7 +199,7 @@ func writable(w http.ResponseWriter, r *http.Request, email string) (calendarKey
 // and calbridge reads without a cursor. The delta link is under the Graph base, so it passes
 // the check of the connector for links.
 func (s *Stub) delta(w http.ResponseWriter, r *http.Request, email string) {
-	key, ok := keyOf(w, r, email)
+	key, ok := s.keyOf(w, r, email)
 	if !ok {
 		return
 	}
@@ -211,7 +214,7 @@ func (s *Stub) delta(w http.ResponseWriter, r *http.Request, email string) {
 }
 
 func (s *Stub) createEvent(w http.ResponseWriter, r *http.Request, email string) {
-	key, ok := writable(w, r, email)
+	key, ok := s.writable(w, r, email)
 	if !ok {
 		return
 	}
@@ -226,7 +229,7 @@ func (s *Stub) createEvent(w http.ResponseWriter, r *http.Request, email string)
 }
 
 func (s *Stub) updateEvent(w http.ResponseWriter, r *http.Request, email string) {
-	key, ok := writable(w, r, email)
+	key, ok := s.writable(w, r, email)
 	if !ok {
 		return
 	}
@@ -245,7 +248,7 @@ func (s *Stub) updateEvent(w http.ResponseWriter, r *http.Request, email string)
 }
 
 func (s *Stub) deleteEvent(w http.ResponseWriter, r *http.Request, email string) {
-	key, ok := writable(w, r, email)
+	key, ok := s.writable(w, r, email)
 	if !ok {
 		return
 	}
@@ -291,11 +294,18 @@ func (s *Stub) batch(w http.ResponseWriter, r *http.Request, email string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"responses": responses})
 }
 
+// AddCalendar gives a person one more calendar of their own, with id as its name.
+func (s *Stub) AddCalendar(email, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.more[email] = append(s.more[email], id)
+}
+
 // The control routes of the tests. They need no token: the stub never runs in production.
 
 func (s *Stub) listStub(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	key, ok := keyOf(w, r, strings.ToLower(r.PathValue("email")))
+	key, ok := s.keyOf(w, r, strings.ToLower(r.PathValue("email")))
 	if !ok {
 		return
 	}
@@ -305,7 +315,7 @@ func (s *Stub) listStub(w http.ResponseWriter, r *http.Request) {
 // putStub adds an event, or replaces the one with the same ID.
 func (s *Stub) putStub(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	key, ok := keyOf(w, r, strings.ToLower(r.PathValue("email")))
+	key, ok := s.keyOf(w, r, strings.ToLower(r.PathValue("email")))
 	if !ok {
 		return
 	}
@@ -324,7 +334,7 @@ func (s *Stub) putStub(w http.ResponseWriter, r *http.Request) {
 
 func (s *Stub) deleteStub(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	key, ok := keyOf(w, r, strings.ToLower(r.PathValue("email")))
+	key, ok := s.keyOf(w, r, strings.ToLower(r.PathValue("email")))
 	if !ok {
 		return
 	}
