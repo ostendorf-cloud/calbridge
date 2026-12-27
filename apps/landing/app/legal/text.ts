@@ -62,7 +62,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'providers',
       title: 'Empfänger: Google, Microsoft und Apple',
       paragraphs: [
-        'Daten gehen nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei calbridge anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft calbridge dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.',
+        'Für die Anmeldung und den Abgleich gehen Daten nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei calbridge anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft calbridge dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.',
         'Wenn der Betreiber Push-Benachrichtigungen eingeschaltet hat, meldet Google oder Microsoft calbridge eine Änderung in einem Kalender. Dafür speichern wir die Kennungen des Kanals, einen Hash und die Zeitpunkte. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -166,7 +166,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'providers',
       title: 'Recipients: Google, Microsoft and Apple',
       paragraphs: [
-        'Data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to calbridge. If you connect a calendar account, calbridge reads your calendars and events there and writes the copies there.',
+        'For the sign-in and the sync, data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to calbridge. If you connect a calendar account, calbridge reads your calendars and events there and writes the copies there.',
         'If the operator has switched on push notifications, Google or Microsoft tells calbridge about a change in a calendar. For this we store the IDs of the channel, a hash and the times. The basis is Art. 6(1)(b) GDPR.',
       ],
     },

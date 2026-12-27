@@ -27,8 +27,8 @@ const settings: [string, string][] = [
   ['/__ss_base__', ''],
 ]
 
-// The operator and the privacy switches of the legal pages, all invented. The bare server has
-// none.
+// The operator, the privacy switches and the days of the backups of the legal pages, all invented.
+// The bare server has none.
 const values: Record<string, string> = {
   operator_name: 'Example Operator',
   operator_street: 'Example Street 1',
@@ -46,6 +46,7 @@ const values: Record<string, string> = {
   privacy_hetzner_hosting: 'on',
   privacy_cloudflare: 'on',
   privacy_hetzner_mail: 'on',
+  privacy_hetzner_database_backup_days: '30',
 }
 // What is left has no value, such as the sitemap of the documentation.
 const fill = (text: string) =>
