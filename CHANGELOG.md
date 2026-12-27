@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+### Bug Fixes
+
+- **icloud:** skip unreachable subdaily recurrences ([#50](https://github.com/ostendorf-cloud/calbridge/pull/50))
+- **icloud:** recover from recurrence expansion panics ([#48](https://github.com/ostendorf-cloud/calbridge/pull/48))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 ### Features
