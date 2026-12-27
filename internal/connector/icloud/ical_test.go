@@ -3,9 +3,13 @@
 package icloud
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/teambition/rrule-go"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 )
@@ -297,6 +301,9 @@ func TestParseCalendarSubdailyUnreachable(t *testing.T) {
 		"FREQ=MINUTELY;INTERVAL=576460752303423487;BYHOUR=1",
 		"FREQ=MINUTELY;INTERVAL=9223372036854689407;BYHOUR=5",
 		"FREQ=SECONDLY;INTERVAL=4503599627370497;COUNT=1",
+		"FREQ=HOURLY;BYMINUTE=0,0;BYSETPOS=2;COUNT=1",
+		"FREQ=MINUTELY;BYSECOND=0,0;BYSETPOS=-2;COUNT=1",
+		"FREQ=HOURLY;BYSECOND=0,0,60;COUNT=1",
 		"FREQ=HOURLY;BYSETPOS=2",
 		"FREQ=MINUTELY;BYSETPOS=2",
 		"FREQ=SECONDLY;BYSETPOS=2",
@@ -384,6 +391,84 @@ func TestParseCalendarLeavesOutARuleThatPanics(t *testing.T) {
 			}
 			if len(events) != 1 || events[0].Title != "Normal" {
 				t.Fatalf("got %+v, want only the event Normal", events)
+			}
+		})
+	}
+}
+
+func TestNormalizeClock(t *testing.T) {
+	t.Parallel()
+	var omitted rrule.ROption
+	if !normalizeClock(&omitted) || omitted.Byhour != nil || omitted.Byminute != nil || omitted.Bysecond != nil {
+		t.Fatal("omitted lists must stay nil")
+	}
+	minutes := make([]int, 60)
+	for i := range minutes {
+		minutes[i] = i
+	}
+	hours := minutes[:24]
+	o := rrule.ROption{Byhour: slices.Repeat(hours, 1000), Byminute: slices.Repeat(minutes, 1000), Bysecond: slices.Repeat(minutes, 1000)}
+	if !normalizeClock(&o) {
+		t.Fatal("valid values rejected")
+	}
+	if !slices.Equal(o.Byhour, hours) || !slices.Equal(o.Byminute, minutes) || !slices.Equal(o.Bysecond, minutes) {
+		t.Errorf("wrong clock values after normalization (lengths %d, %d, %d)", len(o.Byhour), len(o.Byminute), len(o.Bysecond))
+	}
+	for _, tc := range []struct {
+		name    string
+		options rrule.ROption
+	}{
+		{"negative hour", rrule.ROption{Byhour: []int{1, 1, -1}}},
+		{"hour 24", rrule.ROption{Byhour: []int{1, 1, 24}}},
+		{"negative minute", rrule.ROption{Byminute: []int{1, 1, -1}}},
+		{"minute 60", rrule.ROption{Byminute: []int{1, 1, 60}}},
+		{"negative second", rrule.ROption{Bysecond: []int{1, 1, -1}}},
+		{"second 60", rrule.ROption{Bysecond: []int{1, 1, 60}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if normalizeClock(&tc.options) {
+				t.Fatal("accepted out-of-range value")
+			}
+		})
+	}
+}
+
+func TestParseCalendarDistinctClockValues(t *testing.T) {
+	t.Parallel()
+	early := at("2026-12-22T09:00:00Z")
+	daily := early.Add(time.Hour)
+	hourly := early.Add(10 * time.Minute)
+	for _, tc := range []struct {
+		name, repeated, distinct, suffix string
+		want                             []time.Time
+	}{
+		{"daily second", "DAILY;BYHOUR=10,9,9", "DAILY;BYHOUR=9,10", ";BYSETPOS=2;COUNT=1", []time.Time{daily}},
+		{"daily penultimate", "DAILY;BYHOUR=10,9,10", "DAILY;BYHOUR=9,10", ";BYSETPOS=-2;COUNT=1", []time.Time{early}},
+		{"daily count", "DAILY;BYHOUR=10,9,9", "DAILY;BYHOUR=9,10", ";COUNT=2", []time.Time{early, daily}},
+		{"hourly second", "HOURLY;BYMINUTE=10,0,0", "HOURLY;BYMINUTE=0,10", ";BYSETPOS=2;COUNT=1", []time.Time{hourly}},
+		{"hourly penultimate", "HOURLY;BYMINUTE=10,0,10", "HOURLY;BYMINUTE=0,10", ";BYSETPOS=-2;COUNT=1", []time.Time{early}},
+		{"hourly count", "HOURLY;BYMINUTE=10,0,0;BYSECOND=0,0", "HOURLY;BYMINUTE=0,10;BYSECOND=0", ";COUNT=2", []time.Time{early, hourly}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			want := map[string][]time.Time{"Series": tc.want, "Normal": {at("2026-12-23T12:00:00Z")}}
+			for _, rule := range []string{tc.repeated, tc.distinct} {
+				data := object(
+					"BEGIN:VEVENT", "UID:series", "SUMMARY:Series", "DTSTART:20261222T090000Z", "DTEND:20261222T090100Z", "RRULE:FREQ="+rule+tc.suffix, "END:VEVENT",
+					"BEGIN:VEVENT", "UID:normal", "SUMMARY:Normal", "DTSTART:20261223T120000Z", "DTEND:20261223T130000Z", "END:VEVENT",
+				)
+				events, err := parseCalendar("/cal/a.ics", data, win)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := map[string][]time.Time{}
+				for _, event := range events {
+					got[event.Title] = append(got[event.Title], event.Start.UTC())
+				}
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("%s starts (-want +got)\n%s", rule, diff)
+				}
 			}
 		})
 	}
