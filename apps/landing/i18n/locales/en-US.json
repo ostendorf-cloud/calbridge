@@ -109,5 +109,16 @@
     "title": "This page does not exist",
     "text": "The address is wrong or the page has moved.",
     "home": "Go to the start page"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who is responsible for this website of calbridge and how to reach them."
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "Which data the landing page, the app and the documentation of calbridge process, and for how long."
+  },
+  "legal": {
+    "missing": "The operator of this installation has not entered the details for this page."
   }
 }

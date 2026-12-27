@@ -1,5 +1,5 @@
 {
   "api_url": "http://localhost:8080",
-  "imprint_url": "https://simon-ostendorf.de/imprint",
-  "privacy_url": "https://simon-ostendorf.de/privacy"
+  "imprint_url": "http://localhost:3200/imprint",
+  "privacy_url": "http://localhost:3200/privacy"
 }

@@ -13,6 +13,17 @@ describe('buildHead', () => {
     expect(link).toContainEqual({ rel: 'canonical', href: 'https://calbridge.de/de-DE' })
   })
 
+  it('takes the path of a page into the canonical and the alternate links, without structured data', () => {
+    const { link, script } = buildHead({ ...input, path: '/imprint' })
+    expect(link).toContainEqual({ rel: 'canonical', href: 'https://calbridge.de/de-DE/imprint' })
+    expect(link).toContainEqual({
+      rel: 'alternate',
+      hreflang: 'x-default',
+      href: 'https://calbridge.de/en-US/imprint',
+    })
+    expect(script).toEqual([])
+  })
+
   it('lists every language and a default as alternates', () => {
     const { link } = buildHead(input)
     expect(link.filter((item) => item.rel === 'alternate')).toEqual([
@@ -120,11 +131,13 @@ describe('robotsTxt and sitemapXml', () => {
     expect(xml).toContain('<loc>https://calbridge.de/sitemap-de-DE.xml</loc>')
   })
 
-  it('lists the page of a locale once with the alternates', () => {
+  it('lists the start page and the legal pages of a locale with their alternates', () => {
     const xml = localeSitemapXml(settings, 'de-DE')
-    expect(xml.split('<url>')).toHaveLength(2)
-    expect(xml).toContain('<loc>https://calbridge.de/de-DE</loc>')
-    expect(xml).toContain('hreflang="x-default" href="https://calbridge.de/en-US"')
+    expect(xml.split('<url>')).toHaveLength(4)
+    for (const path of ['', '/imprint', '/privacy']) {
+      expect(xml).toContain(`<loc>https://calbridge.de/de-DE${path}</loc>`)
+      expect(xml).toContain(`hreflang="x-default" href="https://calbridge.de/en-US${path}"`)
+    }
   })
 
   it('follows another address of the site', () => {

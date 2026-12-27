@@ -179,8 +179,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const origin = `http://${req.headers.host ?? `127.0.0.1:${port}`}`
     send(res, 200, {
       api_url: origin,
-      imprint_url: 'https://simon-ostendorf.de/imprint',
-      privacy_url: 'https://simon-ostendorf.de/privacy',
+      imprint_url: 'https://example.com/imprint',
+      privacy_url: 'https://example.com/privacy',
     })
     return
   }

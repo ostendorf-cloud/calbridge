@@ -238,11 +238,11 @@ async function expectLegalLinks(page: Page): Promise<void> {
   // At phone width the sidebar is a menu. The links stay in the page, so a link exists once.
   await expect(page.getByRole('link', { name: 'Imprint' }).first()).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/imprint',
+    `http://localhost:${process.env.LANDING_PORT ?? 3200}/imprint`,
   )
   await expect(page.getByRole('link', { name: 'Privacy' }).first()).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/privacy',
+    `http://localhost:${process.env.LANDING_PORT ?? 3200}/privacy`,
   )
 }
 

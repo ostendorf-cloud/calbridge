@@ -3,11 +3,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page, type Route } from '@playwright/test'
 
-// The build of the suite uses the default addresses of shared/settings.ts.
+// The addresses the test server writes in place of the placeholders: e2e/static-server.ts.
 const docs = 'https://docs.calbridge.de'
-const imprint = 'https://simon-ostendorf.de/imprint'
-const privacy = 'https://simon-ostendorf.de/privacy'
-const emptyLegalSite = 'http://127.0.0.1:4274'
+const imprint = 'https://example.com/imprint'
+const privacy = 'https://example.com/privacy'
+const emptyLegalSite = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
 const repository = 'https://github.com/ostendorf-cloud/calbridge'
 
 // Every test fails on a console error, a page error or a request to another origin.

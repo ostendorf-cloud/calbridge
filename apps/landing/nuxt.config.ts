@@ -28,10 +28,17 @@ export default defineNuxtConfig({
     // static-server compresses nothing when a request arrives, so the build writes .gz and .br files.
     compressPublicAssets: true,
     prerender: {
-      // The root page that leads to a language, the two files for search engines and the page for
-      // an unknown address. The pages of the languages are found through their links.
+      // The pages that lead to a language, the legal pages, the files for search engines and the
+      // page for an unknown address.
       routes: [
         '/index.html',
+        '/imprint/index.html',
+        '/privacy/index.html',
+        // The footer holds placeholders in the build of the image, so the crawler does not find these.
+        '/en-US/imprint',
+        '/de-DE/imprint',
+        '/en-US/privacy',
+        '/de-DE/privacy',
         '/en-US',
         '/de-DE',
         '/robots.txt',

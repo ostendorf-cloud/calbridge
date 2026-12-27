@@ -44,11 +44,9 @@ LABEL org.opencontainers.image.title="calbridge docs" \
 COPY --from=site /src/apps/docs/.output/public /public
 COPY build/docs/static-server.yaml /static-server.yaml
 
-# The defaults make a plain run show the public address and the legal links. Set a variable to change
-# it. Set a legal variable to an empty value to remove its link.
-ENV STATIC_SERVER_PUBLIC_URL=https://docs.calbridge.de \
-    STATIC_SERVER_VAR_IMPRINT_URL=https://simon-ostendorf.de/imprint \
-    STATIC_SERVER_VAR_PRIVACY_URL=https://simon-ostendorf.de/privacy
+# The default makes a plain run show the public address. Set a variable to change it. The legal
+# addresses have no default: without them the pages show no legal link.
+ENV STATIC_SERVER_PUBLIC_URL=https://docs.calbridge.de
 
 # Fail the build when the manifest or a file is wrong, or when the site ships a source map.
 RUN ["/static-server", "check", "--deny-source-maps"]
