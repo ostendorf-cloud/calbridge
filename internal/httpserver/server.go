@@ -58,6 +58,8 @@ type Options struct {
 	// Connect answers the routes that connect a calendar account at a provider. Without it they
 	// answer 404.
 	Connect *Connect
+	// Connections serves the routes of the connections. Nil leaves them answering 404.
+	Connections *Connections
 	// AuthRateLimit is how many requests a client address may make to a route of the
 	// sign-in in one minute. The default is DefaultAuthRateLimit.
 	AuthRateLimit int
@@ -133,6 +135,8 @@ func New(opts Options) (http.Handler, error) {
 			Connect: opts.Connect,
 			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
 			Push:    &Push{Receiver: opts.Push, Microsoft: opts.MicrosoftPush},
+
+			Connections: opts.Connections,
 		}
 	}
 	var sessions Authenticator
@@ -227,7 +231,7 @@ type API struct {
 	*Connect
 	*Shares
 	*Push
-	Connections
+	*Connections
 }
 
 var _ gen.StrictServerInterface = (*API)(nil)

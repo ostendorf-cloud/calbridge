@@ -32,6 +32,10 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.ErrorCodeShareLimitReached: http.StatusTooManyRequests,
 	gen.ErrorCodeNotImplemented:    http.StatusNotImplemented,
 
+	gen.ErrorCodeConnectionExists:       http.StatusConflict,
+	gen.ErrorCodeConnectionLimitReached: http.StatusTooManyRequests,
+	gen.ErrorCodeTargetNotWritable:      http.StatusConflict,
+
 	gen.ErrorCodeIcloudCredentialRejected: http.StatusUnprocessableEntity,
 	gen.ErrorCodeIcloudAccountMismatch:    http.StatusConflict,
 	gen.ErrorCodeProviderUnavailable:      http.StatusBadGateway,
@@ -99,6 +103,10 @@ var (
 	ErrInvalidState     = &Error{Code: gen.ErrorCodeInvalidState, Title: "The action is not valid in the current state"}
 	ErrShareTokenBad    = &Error{Code: gen.ErrorCodeShareTokenInvalid, Title: "The link of the share does not work"}
 	ErrShareLimit       = &Error{Code: gen.ErrorCodeShareLimitReached, Title: "A limit of sharing is reached"}
+
+	ErrConnectionExists  = &Error{Code: gen.ErrorCodeConnectionExists, Title: "There is a connection in this direction already"}
+	ErrConnectionLimit   = &Error{Code: gen.ErrorCodeConnectionLimitReached, Title: "The limit of connections is reached"}
+	ErrTargetNotWritable = &Error{Code: gen.ErrorCodeTargetNotWritable, Title: "calbridge cannot write the target calendar"}
 )
 
 // Invalid builds a validation error that names fields.

@@ -14,6 +14,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	calendargoogle "github.com/ostendorf-cloud/calbridge/internal/connector/google"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/icloud"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
@@ -107,6 +108,7 @@ func New(o Options) (*App, error) {
 	var shares *share.Service
 	var grants *httpserver.Grants
 	var connect *httpserver.Connect
+	var connections *httpserver.Connections
 	if o.Pool != nil {
 		database = o.Pool
 		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
@@ -117,8 +119,19 @@ func New(o Options) (*App, error) {
 			}
 		}
 		shares = newShares(o)
+		writers := connection.Connectors{}
+		for name, c := range connectors(o.Config, icloudProvider) {
+			writers[name] = c
+		}
+		connections = &httpserver.Connections{
+			Organizations: signIn,
+			Service: &connection.Service{
+				Pool: o.Pool, MaxPerOrganization: o.Config.ConnectionMaxPerOrganization,
+				Connectors: writers, Interval: o.Config.SyncInterval,
+			},
+		}
 		if parts.store != nil {
-			grants = &httpserver.Grants{Store: parts.store, Organizations: signIn}
+			grants = &httpserver.Grants{Store: parts.store, Organizations: signIn, Writable: writers.Writable}
 			// A nil pointer in the interface would be a connector that is not there.
 			if o.Config.ICloudEnabled() {
 				grants.ICloud = icloudProvider
@@ -170,6 +183,7 @@ func New(o Options) (*App, error) {
 		AppURL:         o.Config.AppURL,
 		Grants:         grants,
 		Connect:        connect,
+		Connections:    connections,
 		AuthRateLimit:  o.Config.AuthRateLimit,
 		Push:           pushReceiver,
 		MicrosoftPush:  microsoftReceiver,

@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package connection_test
+
+import (
+	"bytes"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connection"
+	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+)
+
+// reader is a connector whose grants may not write.
+type reader struct{}
+
+func (reader) CanWrite([]string) bool { return false }
+
+var start = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+type person struct{ account, org uuid.UUID }
+
+type env struct {
+	svc   *connection.Service
+	owner *pgxpool.Pool
+	store *calendar.Store
+	now   time.Time
+}
+
+func openPool(t *testing.T, url string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 20
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	url := dbtest.NewMigrated(t)
+	keys, err := secretbox.New("a", map[string][]byte{"a": bytes.Repeat([]byte{1}, secretbox.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := openPool(t, dbtest.APIURL(url))
+	e := &env{owner: openPool(t, url), store: &calendar.Store{Pool: api, Keys: keys}, now: start}
+	e.svc = &connection.Service{
+		Pool: api, Now: func() time.Time { return e.now }, MaxPerOrganization: 20, Interval: 5 * time.Minute,
+		Connectors: connection.Connectors{"google": struct{}{}, "microsoft": struct{}{}, "icloud": reader{}},
+	}
+	return e
+}
+
+func (e *env) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := e.owner.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) person(t *testing.T) person {
+	t.Helper()
+	p := person{account: uuid.New(), org: uuid.New()}
+	e.exec(t, `INSERT INTO accounts (id, display_name, state, created_at, updated_at) VALUES ($1, 'A', 'active', now(), now())`, p.account)
+	e.exec(t, `INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at) VALUES ($1, 'A', 'personal', $2, now(), now())`, p.org, p.account)
+	e.exec(t, `INSERT INTO organization_members (organization_id, account_id, role, created_at) VALUES ($1, $2, 'owner', now())`, p.org, p.account)
+	return p
+}
+
+// calendar makes a grant of the provider with one calendar of the role. The account at the
+// provider is new each time.
+func (e *env) calendar(t *testing.T, p person, provider, providerCalendar, role string) uuid.UUID {
+	t.Helper()
+	grant, err := e.store.CreateGrant(t.Context(), p.org, p.account, provider, connector.Account{ID: uuid.NewString()},
+		connector.Credential{AccessToken: config.Secret("a"), RefreshToken: "r", Expiry: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	e.exec(t, `INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
+		VALUES ($1, $2, $3, $4, 'C', '', $5, false, now())`, id, p.org, grant, providerCalendar, role)
+	return id
+}
+
+func (e *env) create(t *testing.T, p person, rules ...connection.RuleInput) connection.Connection {
+	t.Helper()
+	c, err := e.svc.Create(t.Context(), p.account, p.org, connection.Create{
+		SourceCalendarID: e.calendar(t, p, "microsoft", "source", "owner"),
+		TargetCalendarID: e.calendar(t, p, "microsoft", "target", "owner"),
+		Level:            projection.LevelBusy, Rules: rules,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return c
+}
+
+func skip(word string) connection.RuleInput {
+	return connection.RuleInput{Match: projection.Match{TitleWord: word}, Action: projection.ActionSkip}
+}
+
+func TestCreate(t *testing.T) {
+	e := newEnv(t)
+	p, other := e.person(t), e.person(t)
+	source := e.calendar(t, p, "google", "anna@example.org", "owner")
+	target := e.calendar(t, p, "microsoft", "target", "writer")
+
+	c, err := e.svc.Create(t.Context(), p.account, p.org, connection.Create{
+		SourceCalendarID: source, TargetCalendarID: target, Level: projection.LevelTitle, Rules: []connection.RuleInput{skip("lunch")},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if c.State != connection.StateActive || c.MaxLevel != projection.LevelTitle || len(c.Rules) != 1 ||
+		c.NextRunAt == nil || !c.NextRunAt.Equal(start.Add(5*time.Minute)) {
+		t.Errorf("created = %+v", c)
+	}
+	var tracked bool
+	if err := e.owner.QueryRow(t.Context(), `SELECT tracked FROM calendars WHERE id = $1`, source).Scan(&tracked); err != nil || !tracked {
+		t.Errorf("the source is not read: %v, %v", tracked, err)
+	}
+
+	spare := e.calendar(t, p, "microsoft", "spare", "owner")
+	create := func(source, target uuid.UUID, level projection.Level) connection.Create {
+		return connection.Create{SourceCalendarID: source, TargetCalendarID: target, Level: level}
+	}
+	invalid := func(field, reason string) *connection.InvalidError {
+		return &connection.InvalidError{Field: field, Reason: reason}
+	}
+	for _, tt := range []struct {
+		name    string
+		in      connection.Create
+		want    error
+		invalid *connection.InvalidError
+	}{
+		{"an unknown source", create(uuid.New(), spare, "busy"), nil, invalid(connection.FieldSource, connection.ReasonInvalid)},
+		{"an unknown target", create(spare, uuid.New(), "busy"), nil, invalid(connection.FieldTarget, connection.ReasonInvalid)},
+		{"a source of another organization", create(e.calendar(t, other, "microsoft", "x", "owner"), spare, "busy"), nil, invalid(connection.FieldSource, connection.ReasonInvalid)},
+		{"one calendar", create(spare, spare, "busy"), nil, invalid(connection.FieldTarget, connection.ReasonNotUnique)},
+		{
+			"one Google calendar through two accounts",
+			create(source, e.calendar(t, p, "google", "anna@example.org", "owner"), "busy"), nil,
+			invalid(connection.FieldTarget, connection.ReasonNotUnique),
+		},
+		{"an unknown level", create(source, spare, "all"), nil, invalid(connection.FieldLevel, connection.ReasonInvalid)},
+		{"a reader", create(source, e.calendar(t, p, "microsoft", "r", "reader"), "busy"), connection.ErrTargetNotWritable, nil},
+		{"a Google writer", create(source, e.calendar(t, p, "google", "w", "writer"), "busy"), connection.ErrTargetNotWritable, nil},
+		{"a grant that may not write", create(source, e.calendar(t, p, "icloud", "i", "owner"), "busy"), connection.ErrTargetNotWritable, nil},
+		{"the direction again", create(source, target, "busy"), connection.ErrExists, nil},
+	} {
+		_, err := e.svc.Create(t.Context(), p.account, p.org, tt.in)
+		if tt.invalid != nil {
+			var got *connection.InvalidError
+			if !errors.As(err, &got) || *got != *tt.invalid {
+				t.Errorf("%s: %v, want %v", tt.name, err, tt.invalid)
+			}
+			continue
+		}
+		if !errors.Is(err, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
+		}
+	}
+	// The same ID at another provider is another calendar.
+	if _, err := e.svc.Create(t.Context(), p.account, p.org,
+		create(e.calendar(t, p, "microsoft", "Calendar", "owner"), e.calendar(t, p, "microsoft", "Calendar", "owner"), "busy")); err != nil {
+		t.Errorf("two Microsoft calendars with one ID: %v", err)
+	}
+	// The direction stays taken while the connection ends.
+	if err := e.svc.Delete(t.Context(), p.account, p.org, c.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Create(t.Context(), p.account, p.org, create(source, target, "busy")); !errors.Is(err, connection.ErrExists) {
+		t.Errorf("the direction of an ending connection: %v", err)
+	}
+}
+
+func TestLimitHoldsForParallelCreates(t *testing.T) {
+	e := newEnv(t)
+	e.svc.MaxPerOrganization = 3
+	p := e.person(t)
+	target := e.calendar(t, p, "microsoft", "target", "owner")
+	var sources []uuid.UUID
+	for range 8 {
+		sources = append(sources, e.calendar(t, p, "microsoft", "source", "owner"))
+	}
+	var (
+		wg   sync.WaitGroup
+		errs = make([]error, len(sources))
+	)
+	for i, source := range sources {
+		wg.Go(func() {
+			_, errs[i] = e.svc.Create(t.Context(), p.account, p.org, connection.Create{
+				SourceCalendarID: source, TargetCalendarID: target, Level: projection.LevelBusy,
+			})
+		})
+	}
+	wg.Wait()
+	made := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			made++
+		case !errors.Is(err, connection.ErrLimit):
+			t.Errorf("Create: %v", err)
+		}
+	}
+	if made != 3 {
+		t.Errorf("made %d connections, want 3", made)
+	}
+}
+
+func TestAnotherOrganizationFindsNothing(t *testing.T) {
+	e := newEnv(t)
+	p, other := e.person(t), e.person(t)
+	c := e.create(t, p)
+	// Neither through their own organization nor as a stranger in the one of p.
+	for _, org := range []uuid.UUID{other.org, p.org} {
+		if _, err := e.svc.Get(t.Context(), other.account, org, c.ID); !errors.Is(err, connection.ErrNotFound) {
+			t.Errorf("Get: %v", err)
+		}
+		if _, err := e.svc.Pause(t.Context(), other.account, org, c.ID); !errors.Is(err, connection.ErrNotFound) {
+			t.Errorf("Pause: %v", err)
+		}
+		if err := e.svc.Delete(t.Context(), other.account, org, c.ID, true); !errors.Is(err, connection.ErrNotFound) {
+			t.Errorf("Delete: %v", err)
+		}
+	}
+	page, err := e.svc.List(t.Context(), other.account, other.org, nil, 0)
+	if err != nil || len(page.Connections) != 0 {
+		t.Errorf("List = %v, %v", page, err)
+	}
+}
+
+func TestRuleIDs(t *testing.T) {
+	e := newEnv(t)
+	p := e.person(t)
+	c := e.create(t, p, skip("lunch"), skip("private"))
+	kept := c.Rules[1].ID
+
+	rules := []connection.RuleInput{{ID: &kept, Match: projection.Match{TitleWord: "dentist"}, Action: projection.ActionSkip}, skip("new")}
+	got, err := e.svc.Update(t.Context(), p.account, p.org, c.ID, connection.Update{Rules: &rules})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if len(got.Rules) != 2 || got.Rules[0].ID != kept || got.Rules[0].Match.TitleWord != "dentist" || got.Rules[1].ID == c.Rules[0].ID {
+		t.Errorf("rules = %+v", got.Rules)
+	}
+
+	unknown := c.Rules[0].ID // It was removed above.
+	for name, in := range map[string][]connection.RuleInput{
+		"an unknown ID": {{ID: &unknown, Match: projection.Match{AllDay: true}, Action: projection.ActionSkip}},
+		"one ID twice": {
+			{ID: &kept, Match: projection.Match{AllDay: true}, Action: projection.ActionSkip},
+			{ID: &kept, Match: projection.Match{Weekend: true}, Action: projection.ActionSkip},
+		},
+		"a raise above the highest level": {{Match: projection.Match{TitleWord: "x"}, Action: projection.ActionDetails}},
+	} {
+		var invalid *connection.InvalidError
+		if _, err := e.svc.Update(t.Context(), p.account, p.org, c.ID, connection.Update{Rules: &in}); !errors.As(err, &invalid) || invalid.Field != connection.FieldRules {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestLevelAboveTheStoredHighestLevel(t *testing.T) {
+	e := newEnv(t)
+	p := e.person(t)
+	c := e.create(t, p)
+	title, details := projection.LevelTitle, projection.LevelDetails
+	if _, err := e.svc.Update(t.Context(), p.account, p.org, c.ID, connection.Update{MaxLevel: &title}); err != nil {
+		t.Fatal(err)
+	}
+	var invalid *connection.InvalidError
+	if _, err := e.svc.Update(t.Context(), p.account, p.org, c.ID, connection.Update{Level: &details}); !errors.As(err, &invalid) || invalid.Field != connection.FieldMaxLevel {
+		t.Errorf("Update = %v, want an error on max_level", err)
+	}
+}
+
+func TestResumeStartsTheGracePeriodAgain(t *testing.T) {
+	e := newEnv(t)
+	p := e.person(t)
+	c := e.create(t, p)
+	e.exec(t, `INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, needs_attention_since, created_at, updated_at)
+		VALUES ($1, $2, $3, 'e', 'needs_attention', $4, $4, $4)`, uuid.New(), p.org, c.ID, start.Add(-30*24*time.Hour))
+	since := func() time.Time {
+		var at time.Time
+		if err := e.owner.QueryRow(t.Context(), `SELECT needs_attention_since FROM copies WHERE connection_id = $1`, c.ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	// Resuming an active connection changes nothing.
+	if _, err := e.svc.Resume(t.Context(), p.account, p.org, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := since(); !got.Equal(start.Add(-30 * 24 * time.Hour)) {
+		t.Errorf("since = %v after a resume of an active connection", got)
+	}
+	paused, err := e.svc.Pause(t.Context(), p.account, p.org, c.ID)
+	if err != nil || paused.State != connection.StatePaused || paused.NextRunAt != nil || paused.CopiesNeedsAttention != 1 {
+		t.Fatalf("Pause = %+v, %v", paused, err)
+	}
+	e.now = start.Add(time.Hour)
+	if _, err := e.svc.Resume(t.Context(), p.account, p.org, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := since(); !got.Equal(e.now) {
+		t.Errorf("since = %v after the resume, want %v", got, e.now)
+	}
+}
+
+func TestEndingAcceptsOnlyKeep(t *testing.T) {
+	e := newEnv(t)
+	p := e.person(t)
+	c := e.create(t, p)
+	for _, step := range []struct{ keep, want bool }{{false, false}, {false, false}, {true, true}, {false, true}} {
+		if err := e.svc.Delete(t.Context(), p.account, p.org, c.ID, step.keep); err != nil {
+			t.Fatalf("Delete: %v", err)
+		}
+		got, err := e.svc.Get(t.Context(), p.account, p.org, c.ID)
+		if err != nil || got.State != connection.StateEnding || got.KeepCopies != step.want {
+			t.Errorf("after keep=%v: %+v, %v", step.keep, got, err)
+		}
+	}
+	level := projection.LevelTitle
+	if _, err := e.svc.Update(t.Context(), p.account, p.org, c.ID, connection.Update{Level: &level}); !errors.Is(err, connection.ErrEnding) {
+		t.Errorf("Update: %v", err)
+	}
+	if _, err := e.svc.Pause(t.Context(), p.account, p.org, c.ID); !errors.Is(err, connection.ErrEnding) {
+		t.Errorf("Pause: %v", err)
+	}
+	if _, err := e.svc.Resume(t.Context(), p.account, p.org, c.ID); !errors.Is(err, connection.ErrEnding) {
+		t.Errorf("Resume: %v", err)
+	}
+}

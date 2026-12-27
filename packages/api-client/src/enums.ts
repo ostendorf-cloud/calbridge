@@ -32,6 +32,9 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   calendar_in_use: true,
   share_token_invalid: true,
   share_limit_reached: true,
+  connection_exists: true,
+  connection_limit_reached: true,
+  target_not_writable: true,
   not_implemented: true,
   internal: true,
 })
@@ -47,6 +50,19 @@ export const connectionRuleActions = listOf<Schemas['ConnectionRuleAction']>({
   busy: true,
   title: true,
   details: true,
+})
+
+export const connectionErrorCodes = listOf<Schemas['ConnectionErrorCode']>({
+  reauthorize: true,
+  forbidden: true,
+  not_found: true,
+  target_not_owned: true,
+  write_not_granted: true,
+  rate_limited: true,
+  unavailable: true,
+  invalid_response: true,
+  unfinished: true,
+  internal: true,
 })
 
 export const fieldErrorCodes = listOf<Schemas['FieldErrorCode']>({

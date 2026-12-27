@@ -1524,8 +1524,7 @@ paths:
       summary: List the connections
       description: |
         Returns the connections of the personal organization of the session, one
-        direction each, with the status of their copies. The route is defined so that
-        clients can be built. It is not implemented yet and answers `501 not_implemented`.
+        direction each, the oldest first, with the status of their copies.
       parameters:
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: How many connections a page holds. }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 256 }, description: The `next_cursor` of the page before. }
@@ -1535,13 +1534,75 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConnectionPage" }
+              examples:
+                page: { $ref: "#/components/examples/ConnectionPage" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "401":
           description: There is no session.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-        "501":
-          description: The route is not implemented yet (`not_implemented`).
+    post:
+      operationId: createConnection
+      tags: [Connections]
+      summary: Create a connection between two calendars
+      description: |
+        Creates a connection that copies the source calendar into the target calendar, in
+        the state `active`. The first copy starts at the next run of the sync, so after one
+        sync interval at most. Reading is switched on for the source calendar. The rules are
+        part of the create, so nothing is copied before a rule that hides it exists.
+
+        - `validation_failed`: a calendar is unknown, source and target are the same
+          calendar, or the levels and rules do not fit.
+        - `target_not_writable`: calbridge cannot write the target calendar.
+        - `connection_exists`: there is a connection in this direction, also one that is
+          `ending`.
+        - `connection_limit_reached`: there are as many connections as the server allows,
+          those that are `ending` included.
+      requestBody:
+        required: true
+        description: The two calendars, the level and, optionally, the highest level and the rules.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectionCreate" }
+            examples:
+              withRule:
+                value:
+                  source_calendar_id: 0192f000-0000-7000-8000-000000000001
+                  target_calendar_id: 0192f000-0000-7000-8000-000000000002
+                  level: busy
+                  rules:
+                    - match: { title_word: lunch }
+                      action: skip
+      responses:
+        "201":
+          description: The connection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionDetail" }
+              examples:
+                connection: { $ref: "#/components/examples/ConnectionDetail" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The target cannot be written (`target_not_writable`), or the direction is taken (`connection_exists`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: The limit of connections is reached (`connection_limit_reached`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1550,9 +1611,7 @@ paths:
       operationId: getConnection
       tags: [Connections]
       summary: Read a connection with its rules
-      description: |
-        Returns one connection with its rules in order. It is not implemented yet and
-        answers `501 not_implemented`.
+      description: Returns one connection with its rules in order.
       parameters:
         - $ref: "#/components/parameters/ConnectionId"
       responses:
@@ -1561,6 +1620,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConnectionDetail" }
+              examples:
+                connection: { $ref: "#/components/examples/ConnectionDetail" }
         "401":
           description: There is no session.
           content:
@@ -1571,19 +1632,16 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-        "501":
-          description: The route is not implemented yet (`not_implemented`).
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
     patch:
       operationId: updateConnection
       tags: [Connections]
       summary: Change the level and the rules of a connection
       description: |
         Changes the level, the highest level and the rules of a connection. A field that
-        is left out stays. `rules` replaces the whole ordered list: a rule without an
-        `id` is new. It is not implemented yet and answers `501 not_implemented`.
+        is left out stays. `rules` replaces the whole ordered list: a rule keeps its `id`
+        when the ID belongs to the connection, a rule without an `id` is new, and an
+        unknown `id` is a validation error. The copies are rewritten, added or removed at
+        the next run.
 
         - `invalid_state`: the connection is `ending` and no longer changes.
       parameters:
@@ -1594,12 +1652,17 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ConnectionUpdate" }
+            examples:
+              level:
+                value: { level: title, max_level: details }
       responses:
         "200":
           description: The connection after the change.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ConnectionDetail" }
+              examples:
+                connection: { $ref: "#/components/examples/ConnectionDetail" }
         "400":
           description: The request is not valid.
           content:
@@ -1620,8 +1683,115 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-        "501":
-          description: The route is not implemented yet (`not_implemented`).
+    delete:
+      operationId: deleteConnection
+      tags: [Connections]
+      summary: Delete a connection
+      description: |
+        Ends the connection. It is `ending` until the sync has done its part, then it is
+        gone. `copies` says what happens to the copies in the target calendar:
+
+        - `remove`: calbridge removes them.
+        - `keep`: calbridge forgets them and calls no provider. The events stay, and
+          calbridge never copies them on.
+
+        While a connection is `ending` with `remove`, a second delete with `keep` replaces
+        it, for example when the target calendar can no longer be written. `keep` never
+        goes back to `remove`.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+        - name: copies
+          in: query
+          required: true
+          description: Whether the copies are removed or kept.
+          schema: { type: string, enum: [remove, keep] }
+          example: remove
+      responses:
+        "202":
+          description: The connection is ending.
+        "400":
+          description: The request is not valid.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no connection with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connections/{connection_id}/pause:
+    post:
+      operationId: pauseConnection
+      tags: [Connections]
+      summary: Pause a connection
+      description: |
+        No more runs until the connection is resumed. The copies stay, also those that need
+        attention: they are not removed while the connection is paused. Pausing a paused
+        connection changes nothing.
+
+        - `invalid_state`: the connection is `ending`.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      responses:
+        "200":
+          description: The connection, in the state `paused`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionDetail" }
+              examples:
+                connection: { $ref: "#/components/examples/ConnectionDetail" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no connection with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The connection is ending (`invalid_state`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/connections/{connection_id}/resume:
+    post:
+      operationId: resumeConnection
+      tags: [Connections]
+      summary: Resume a paused connection
+      description: |
+        The next run of the sync passes the connection again. The 14 days of the copies that
+        need attention start again. Resuming an active connection changes nothing.
+
+        - `invalid_state`: the connection is `ending`.
+      parameters:
+        - $ref: "#/components/parameters/ConnectionId"
+      responses:
+        "200":
+          description: The connection, in the state `active`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConnectionDetail" }
+              examples:
+                connection: { $ref: "#/components/examples/ConnectionDetail" }
+        "401":
+          description: There is no session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: There is no connection with this ID.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The connection is ending (`invalid_state`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1651,6 +1821,48 @@ components:
       required: true
       description: The ID of the share.
       schema: { type: string, format: uuid }
+  examples:
+    ConnectionDetail:
+      value:
+        id: 0192f000-0000-7000-8000-000000000010
+        source_calendar_id: 0192f000-0000-7000-8000-000000000001
+        target_calendar_id: 0192f000-0000-7000-8000-000000000002
+        level: busy
+        max_level: busy
+        state: active
+        keep_copies: false
+        status:
+          copies_synced: 42
+          copies_needs_attention: 0
+          last_run_at: "2026-12-27T08:00:00Z"
+          last_synced_at: "2026-12-27T08:00:00Z"
+          next_run_at: "2026-12-27T08:05:00Z"
+          error: null
+        updated_at: "2026-12-26T12:00:00Z"
+        rules:
+          - id: 0192f000-0000-7000-8000-000000000020
+            position: 0
+            match: { title_word: lunch }
+            action: skip
+    ConnectionPage:
+      value:
+        items:
+          - id: 0192f000-0000-7000-8000-000000000010
+            source_calendar_id: 0192f000-0000-7000-8000-000000000001
+            target_calendar_id: 0192f000-0000-7000-8000-000000000002
+            level: busy
+            max_level: busy
+            state: active
+            keep_copies: false
+            status:
+              copies_synced: 0
+              copies_needs_attention: 0
+              last_run_at: "2026-12-27T08:00:00Z"
+              last_synced_at: null
+              next_run_at: "2026-12-27T08:05:00Z"
+              error: { code: reauthorize, calendar: target }
+            updated_at: "2026-12-26T12:00:00Z"
+        next_cursor: null
   schemas:
     Locale:
       type: string
@@ -1842,7 +2054,7 @@ components:
           items: { $ref: "#/components/schemas/GrantCalendar" }
     GrantCalendar:
       type: object
-      required: [id, name, color, access_role, tracked, last_error_code]
+      required: [id, name, color, access_role, tracked, writable, last_error_code]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Home }
@@ -1851,6 +2063,9 @@ components:
           type: string
           enum: [owner, writer, reader]
         tracked: { type: boolean }
+        writable:
+          type: boolean
+          description: Whether calbridge can write copies into this calendar, so it can be the target of a connection.
         last_error_code:
           type: string
           nullable: true
@@ -1893,16 +2108,54 @@ components:
     ConnectionState:
       type: string
       enum: [active, paused, ending]
+    ConnectionErrorCode:
+      type: string
+      description: |
+        Why the last run of a connection failed. `unfinished` is a run that reached its time
+        limit and goes on at the next one.
+      enum:
+        - reauthorize
+        - forbidden
+        - not_found
+        - target_not_owned
+        - write_not_granted
+        - rate_limited
+        - unavailable
+        - invalid_response
+        - unfinished
+        - internal
+      example: reauthorize
+    ConnectionSide:
+      type: string
+      nullable: true
+      description: The calendar an error is about. `null` when it is about neither.
+      enum: [source, target, null]
+      example: target
+    ConnectionError:
+      type: object
+      nullable: true
+      description: The error of the last run. `null` when it worked or none has run.
+      required: [code, calendar]
+      properties:
+        code: { $ref: "#/components/schemas/ConnectionErrorCode" }
+        calendar: { $ref: "#/components/schemas/ConnectionSide" }
     ConnectionStatus:
       type: object
-      required: [copies_synced, copies_needs_attention, last_synced_at]
+      required: [copies_synced, copies_needs_attention, last_run_at, last_synced_at, next_run_at, error]
       properties:
         copies_synced: { type: integer, minimum: 0, example: 42 }
         copies_needs_attention: { type: integer, minimum: 0, example: 0 }
-        last_synced_at: { type: string, format: date-time, nullable: true }
+        last_run_at: { type: string, format: date-time, nullable: true, description: When the last run started. }
+        last_synced_at: { type: string, format: date-time, nullable: true, description: When the last run that worked started. }
+        next_run_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused.
+        error: { $ref: "#/components/schemas/ConnectionError" }
     Connection:
       type: object
-      required: [id, source_calendar_id, target_calendar_id, level, max_level, state, status, updated_at]
+      required: [id, source_calendar_id, target_calendar_id, level, max_level, state, keep_copies, status, updated_at]
       properties:
         id: { type: string, format: uuid }
         source_calendar_id: { type: string, format: uuid }
@@ -1913,6 +2166,9 @@ components:
             - $ref: "#/components/schemas/ConnectionLevel"
           description: The highest level a rule with a title word may raise a copy to (decision 0007). Not below `level`.
         state: { $ref: "#/components/schemas/ConnectionState" }
+        keep_copies:
+          type: boolean
+          description: While `ending`, whether the copies stay in the target calendar.
         status: { $ref: "#/components/schemas/ConnectionStatus" }
         updated_at: { type: string, format: date-time }
     ConnectionPage:
@@ -1971,6 +2227,22 @@ components:
               type: array
               description: The rules in the order they are kept.
               items: { $ref: "#/components/schemas/ConnectionRule" }
+    ConnectionCreate:
+      type: object
+      required: [source_calendar_id, target_calendar_id, level]
+      additionalProperties: false
+      properties:
+        source_calendar_id: { type: string, format: uuid }
+        target_calendar_id: { type: string, format: uuid }
+        level: { $ref: "#/components/schemas/ConnectionLevel" }
+        max_level:
+          allOf:
+            - $ref: "#/components/schemas/ConnectionLevel"
+          description: Left out, it is `level`.
+        rules:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ConnectionRuleInput" }
     ConnectionUpdate:
       type: object
       additionalProperties: false
@@ -2105,6 +2377,9 @@ components:
         - calendar_in_use
         - share_token_invalid
         - share_limit_reached
+        - connection_exists
+        - connection_limit_reached
+        - target_not_writable
         - not_implemented
         - internal
       example: validation_failed

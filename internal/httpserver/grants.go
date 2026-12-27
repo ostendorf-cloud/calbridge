@@ -61,6 +61,8 @@ type Grants struct {
 	Store         GrantStore
 	ICloud        ICloudConnector
 	Organizations Organizations
+	// Writable says whether a calendar can be the target of a connection. Nil means none can.
+	Writable func(provider string, scopes []string, role string) bool
 }
 
 func (g *Grants) org(ctx context.Context) (account, org uuid.UUID, err error) {
@@ -90,7 +92,7 @@ func (g *Grants) ListGrants(ctx context.Context, _ gen.ListGrantsRequestObject) 
 	}
 	items := make([]gen.Grant, 0, len(views))
 	for _, v := range views {
-		items = append(items, grantOf(v))
+		items = append(items, g.grantOf(v))
 	}
 	return gen.ListGrants200JSONResponse{Items: items}, nil
 }
@@ -126,7 +128,7 @@ func (g *Grants) CreateICloudGrant(ctx context.Context, req gen.CreateICloudGran
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)
 	}
-	return gen.CreateICloudGrant201JSONResponse(grantOf(view)), nil
+	return gen.CreateICloudGrant201JSONResponse(g.grantOf(view)), nil
 }
 
 // ReplaceICloudCredential gives an iCloud grant a new password.
@@ -168,7 +170,7 @@ func (g *Grants) ReplaceICloudCredential(ctx context.Context, req gen.ReplaceICl
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)
 	}
-	return gen.ReplaceICloudCredential200JSONResponse(grantOf(view)), nil
+	return gen.ReplaceICloudCredential200JSONResponse(g.grantOf(view)), nil
 }
 
 // UpdateGrant changes the read interval of a grant.
@@ -196,7 +198,7 @@ func (g *Grants) UpdateGrant(ctx context.Context, req gen.UpdateGrantRequestObje
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)
 	}
-	return gen.UpdateGrant200JSONResponse(grantOf(view)), nil
+	return gen.UpdateGrant200JSONResponse(g.grantOf(view)), nil
 }
 
 // UpdateGrantCalendar sets whether a calendar of a grant is read.
@@ -220,7 +222,7 @@ func (g *Grants) UpdateGrantCalendar(ctx context.Context, req gen.UpdateGrantCal
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)
 	}
-	return gen.UpdateGrantCalendar200JSONResponse(grantOf(view)), nil
+	return gen.UpdateGrantCalendar200JSONResponse(g.grantOf(view)), nil
 }
 
 // DeleteGrant removes a connected account with its calendars.
@@ -298,28 +300,29 @@ func (g *Grants) connect(ctx context.Context, appleID string, password config.Se
 	}
 }
 
-func grantOf(v calendar.GrantView) gen.Grant {
-	g := gen.Grant{
+func (g *Grants) grantOf(v calendar.GrantView) gen.Grant {
+	out := gen.Grant{
 		Id: v.Grant.ID, Provider: gen.GrantProvider(v.Grant.Provider), Email: v.Grant.Email,
 		Status: gen.GrantStatus(v.Grant.Status), CreatedAt: v.CreatedAt, Calendars: make([]gen.GrantCalendar, 0, len(v.Calendars)),
 	}
 	if v.Grant.StatusReason != "" {
 		r := v.Grant.StatusReason
-		g.StatusReason = &r
+		out.StatusReason = &r
 	}
 	if v.Grant.PollInterval > 0 {
 		n := int(v.Grant.PollInterval / time.Second)
-		g.PollIntervalSeconds = &n
+		out.PollIntervalSeconds = &n
 	}
 	for _, c := range v.Calendars {
 		gc := gen.GrantCalendar{
 			Id: c.ID, Name: c.Name, Color: c.Color, AccessRole: gen.GrantCalendarAccessRole(c.AccessRole), Tracked: c.Tracked,
+			Writable: g.Writable != nil && g.Writable(v.Grant.Provider, v.Grant.Scopes, c.AccessRole),
 		}
 		if c.LastErrorCode != "" {
 			code := c.LastErrorCode
 			gc.LastErrorCode = &code
 		}
-		g.Calendars = append(g.Calendars, gc)
+		out.Calendars = append(out.Calendars, gc)
 	}
-	return g
+	return out
 }

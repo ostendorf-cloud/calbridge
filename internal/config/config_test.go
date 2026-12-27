@@ -42,17 +42,18 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := config.Config{
-		ListenAddr:       ":8080",
-		MetricsAddr:      ":9090",
-		DatabaseURL:      "postgres://db:5432/c",
-		DatabaseWait:     time.Minute,
-		LogLevel:         slog.LevelInfo,
-		Share:            defaultShare,
-		AuthRateLimit:    20,
-		SMTP:             config.SMTP{Port: 587},
-		Microsoft:        config.Microsoft{Tenant: "common"},
-		SyncInterval:     5 * time.Minute,
-		SyncRatePerGrant: 5, SyncBurstPerGrant: 10,
+		ListenAddr:                   ":8080",
+		MetricsAddr:                  ":9090",
+		DatabaseURL:                  "postgres://db:5432/c",
+		DatabaseWait:                 time.Minute,
+		LogLevel:                     slog.LevelInfo,
+		Share:                        defaultShare,
+		AuthRateLimit:                20,
+		ConnectionMaxPerOrganization: 20,
+		SMTP:                         config.SMTP{Port: 587},
+		Microsoft:                    config.Microsoft{Tenant: "common"},
+		SyncInterval:                 5 * time.Minute,
+		SyncRatePerGrant:             5, SyncBurstPerGrant: 10,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty(), cmp.Comparer(func(a, b config.SigningKey) bool { return a.Key() == b.Key() })); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -77,22 +78,23 @@ func TestLoadValues(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := config.Config{
-		ListenAddr:         "127.0.0.1:9000",
-		MetricsAddr:        "127.0.0.1:9001",
-		DatabaseURL:        "postgres://db:5432/c",
-		DatabaseWait:       time.Minute,
-		AllowedOrigins:     []string{"https://app.example.com", "http://localhost:3000"},
-		AllowedHosts:       []string{"api.example.com", "localhost:8080"},
-		LogLevel:           slog.LevelDebug,
-		AppURL:             "https://app.example.com",
-		APIURL:             "https://api.example.com",
-		ShutdownDrainDelay: 5 * time.Second,
-		Share:              defaultShare,
-		AuthRateLimit:      20,
-		SMTP:               config.SMTP{Port: 587},
-		Microsoft:          config.Microsoft{Tenant: "common"},
-		SyncInterval:       5 * time.Minute,
-		SyncRatePerGrant:   5, SyncBurstPerGrant: 10,
+		ListenAddr:                   "127.0.0.1:9000",
+		MetricsAddr:                  "127.0.0.1:9001",
+		DatabaseURL:                  "postgres://db:5432/c",
+		DatabaseWait:                 time.Minute,
+		AllowedOrigins:               []string{"https://app.example.com", "http://localhost:3000"},
+		AllowedHosts:                 []string{"api.example.com", "localhost:8080"},
+		LogLevel:                     slog.LevelDebug,
+		AppURL:                       "https://app.example.com",
+		APIURL:                       "https://api.example.com",
+		ShutdownDrainDelay:           5 * time.Second,
+		Share:                        defaultShare,
+		AuthRateLimit:                20,
+		ConnectionMaxPerOrganization: 20,
+		SMTP:                         config.SMTP{Port: 587},
+		Microsoft:                    config.Microsoft{Tenant: "common"},
+		SyncInterval:                 5 * time.Minute,
+		SyncRatePerGrant:             5, SyncBurstPerGrant: 10,
 	}
 	if diff := cmp.Diff(want, got, cmpopts.EquateEmpty(), cmp.Comparer(func(a, b config.SigningKey) bool { return a.Key() == b.Key() })); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -274,6 +276,24 @@ func TestLoadShareLimits(t *testing.T) {
 	want := config.ShareLimits{MaxOpenOffers: 3, MaxAccepted: 4, MaxOffersPerDay: 2, OfferTTL: 48 * time.Hour}
 	if got.Share != want {
 		t.Errorf("Share = %+v, want %+v", got.Share, want)
+	}
+}
+
+func TestLoadConnectionLimit(t *testing.T) {
+	t.Parallel()
+
+	got, err := config.Load(lookup(validEnv()))
+	if err != nil || got.ConnectionMaxPerOrganization != 20 {
+		t.Errorf("default = %d, %v, want 20", got.ConnectionMaxPerOrganization, err)
+	}
+	env := validEnv()
+	env["CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION"] = "7"
+	if got, err := config.Load(lookup(env)); err != nil || got.ConnectionMaxPerOrganization != 7 {
+		t.Errorf("set = %d, %v, want 7", got.ConnectionMaxPerOrganization, err)
+	}
+	env["CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION"] = "0"
+	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION") {
+		t.Errorf("zero: error = %v", err)
 	}
 }
 

@@ -878,12 +878,26 @@ export interface paths {
         /**
          * List the connections
          * @description Returns the connections of the personal organization of the session, one
-         *     direction each, with the status of their copies. The route is defined so that
-         *     clients can be built. It is not implemented yet and answers `501 not_implemented`.
+         *     direction each, the oldest first, with the status of their copies.
          */
         get: operations["listConnections"];
         put?: never;
-        post?: never;
+        /**
+         * Create a connection between two calendars
+         * @description Creates a connection that copies the source calendar into the target calendar, in
+         *     the state `active`. The first copy starts at the next run of the sync, so after one
+         *     sync interval at most. Reading is switched on for the source calendar. The rules are
+         *     part of the create, so nothing is copied before a rule that hides it exists.
+         *
+         *     - `validation_failed`: a calendar is unknown, source and target are the same
+         *       calendar, or the levels and rules do not fit.
+         *     - `target_not_writable`: calbridge cannot write the target calendar.
+         *     - `connection_exists`: there is a connection in this direction, also one that is
+         *       `ending`.
+         *     - `connection_limit_reached`: there are as many connections as the server allows,
+         *       those that are `ending` included.
+         */
+        post: operations["createConnection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -899,24 +913,85 @@ export interface paths {
         };
         /**
          * Read a connection with its rules
-         * @description Returns one connection with its rules in order. It is not implemented yet and
-         *     answers `501 not_implemented`.
+         * @description Returns one connection with its rules in order.
          */
         get: operations["getConnection"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a connection
+         * @description Ends the connection. It is `ending` until the sync has done its part, then it is
+         *     gone. `copies` says what happens to the copies in the target calendar:
+         *
+         *     - `remove`: calbridge removes them.
+         *     - `keep`: calbridge forgets them and calls no provider. The events stay, and
+         *       calbridge never copies them on.
+         *
+         *     While a connection is `ending` with `remove`, a second delete with `keep` replaces
+         *     it, for example when the target calendar can no longer be written. `keep` never
+         *     goes back to `remove`.
+         */
+        delete: operations["deleteConnection"];
         options?: never;
         head?: never;
         /**
          * Change the level and the rules of a connection
          * @description Changes the level, the highest level and the rules of a connection. A field that
-         *     is left out stays. `rules` replaces the whole ordered list: a rule without an
-         *     `id` is new. It is not implemented yet and answers `501 not_implemented`.
+         *     is left out stays. `rules` replaces the whole ordered list: a rule keeps its `id`
+         *     when the ID belongs to the connection, a rule without an `id` is new, and an
+         *     unknown `id` is a validation error. The copies are rewritten, added or removed at
+         *     the next run.
          *
          *     - `invalid_state`: the connection is `ending` and no longer changes.
          */
         patch: operations["updateConnection"];
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a connection
+         * @description No more runs until the connection is resumed. The copies stay, also those that need
+         *     attention: they are not removed while the connection is paused. Pausing a paused
+         *     connection changes nothing.
+         *
+         *     - `invalid_state`: the connection is `ending`.
+         */
+        post: operations["pauseConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused connection
+         * @description The next run of the sync passes the connection again. The 14 days of the copies that
+         *     need attention start again. Resuming an active connection changes nothing.
+         *
+         *     - `invalid_state`: the connection is `ending`.
+         */
+        post: operations["resumeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1130,6 +1205,8 @@ export interface components {
             /** @enum {string} */
             access_role: "owner" | "writer" | "reader";
             tracked: boolean;
+            /** @description Whether calbridge can write copies into this calendar, so it can be the target of a connection. */
+            writable: boolean;
             /**
              * @description The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
              * @example forbidden
@@ -1163,13 +1240,45 @@ export interface components {
         ConnectionLevel: "busy" | "title" | "details";
         /** @enum {string} */
         ConnectionState: "active" | "paused" | "ending";
+        /**
+         * @description Why the last run of a connection failed. `unfinished` is a run that reached its time
+         *     limit and goes on at the next one.
+         * @example reauthorize
+         * @enum {string}
+         */
+        ConnectionErrorCode: "reauthorize" | "forbidden" | "not_found" | "target_not_owned" | "write_not_granted" | "rate_limited" | "unavailable" | "invalid_response" | "unfinished" | "internal";
+        /**
+         * @description The calendar an error is about. `null` when it is about neither.
+         * @example target
+         * @enum {string|null}
+         */
+        ConnectionSide: "source" | "target" | null;
+        /** @description The error of the last run. `null` when it worked or none has run. */
+        ConnectionError: {
+            code: components["schemas"]["ConnectionErrorCode"];
+            calendar: components["schemas"]["ConnectionSide"];
+        } | null;
         ConnectionStatus: {
             /** @example 42 */
             copies_synced: number;
             /** @example 0 */
             copies_needs_attention: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the last run started.
+             */
+            last_run_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the last run that worked started.
+             */
             last_synced_at: string | null;
+            /**
+             * Format: date-time
+             * @description An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused.
+             */
+            next_run_at: string | null;
+            error: components["schemas"]["ConnectionError"];
         };
         Connection: {
             /** Format: uuid */
@@ -1182,6 +1291,8 @@ export interface components {
             /** @description The highest level a rule with a title word may raise a copy to (decision 0007). Not below `level`. */
             max_level: components["schemas"]["ConnectionLevel"];
             state: components["schemas"]["ConnectionState"];
+            /** @description While `ending`, whether the copies stay in the target calendar. */
+            keep_copies: boolean;
             status: components["schemas"]["ConnectionStatus"];
             /** Format: date-time */
             updated_at: string;
@@ -1225,6 +1336,16 @@ export interface components {
         ConnectionDetail: components["schemas"]["Connection"] & {
             /** @description The rules in the order they are kept. */
             rules: components["schemas"]["ConnectionRule"][];
+        };
+        ConnectionCreate: {
+            /** Format: uuid */
+            source_calendar_id: string;
+            /** Format: uuid */
+            target_calendar_id: string;
+            level: components["schemas"]["ConnectionLevel"];
+            /** @description Left out, it is `level`. */
+            max_level?: components["schemas"]["ConnectionLevel"];
+            rules?: components["schemas"]["ConnectionRuleInput"][];
         };
         ConnectionUpdate: {
             level?: components["schemas"]["ConnectionLevel"];
@@ -1322,7 +1443,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "identity_in_use" | "signin_failed" | "passkey_invalid" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "not_implemented" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "identity_in_use" | "signin_failed" | "passkey_invalid" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "connection_exists" | "connection_limit_reached" | "target_not_writable" | "not_implemented" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -3102,6 +3223,15 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectionPage"];
                 };
             };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description There is no session. */
             401: {
                 headers: {
@@ -3111,8 +3241,60 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The route is not implemented yet (`not_implemented`). */
-            501: {
+        };
+    };
+    createConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The two calendars, the level and, optionally, the highest level and the rules. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCreate"];
+            };
+        };
+        responses: {
+            /** @description The connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The target cannot be written (`target_not_writable`), or the direction is taken (`connection_exists`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The limit of connections is reached (`connection_limit_reached`). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3161,8 +3343,53 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The route is not implemented yet (`not_implemented`). */
-            501: {
+        };
+    };
+    deleteConnection: {
+        parameters: {
+            query: {
+                /**
+                 * @description Whether the copies are removed or kept.
+                 * @example remove
+                 */
+                copies: "remove" | "keep";
+            };
+            header?: never;
+            path: {
+                /** @description The ID of the connection. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection is ending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no connection with this ID. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3234,8 +3461,99 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The route is not implemented yet (`not_implemented`). */
-            501: {
+        };
+    };
+    pauseConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the connection. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection, in the state `paused`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no connection with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The connection is ending (`invalid_state`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resumeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the connection. */
+                connection_id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection, in the state `active`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+            /** @description There is no session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no connection with this ID. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The connection is ending (`invalid_state`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
