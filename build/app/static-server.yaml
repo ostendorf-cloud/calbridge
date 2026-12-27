@@ -4,7 +4,7 @@ mode: spa
 variables:
   # The origin of the API, which the browser calls. The app loads it from /config.json.
   api_url: {type: url, required: true}
-  # The imprint and the privacy policy, hosted by the operator.
+  # The imprint and the privacy policy: the pages of the landing page.
   imprint_url: {type: url, required: true}
   privacy_url: {type: url, required: true}
 
