@@ -5,6 +5,7 @@ package icloud
 import (
 	"bytes"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -148,6 +149,9 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		if err != nil {
 			return nil, err
 		}
+		if !subdailyReachable(rule.Options) {
+			return nil, errors.New("icloud: the rule cannot be expanded")
+		}
 		set.RRule(rule)
 	}
 	set.DTStart(start)
@@ -203,6 +207,64 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		_ = emit(o, true, rid)
 	}
 	return out, nil
+}
+
+// subdailyReachable checks whether rrule-go can reach a matching clock and position.
+// A single iterator call can loop without returning or panicking, so neither maxSteps
+// nor recovery in occurrences can stop it. The local clock repeats once the interval
+// brings it back to the starting slot, even across daylight-saving changes.
+// Limit intervals to 2^52 so rrule-go's float64 division preserves clock
+// boundaries. On 32-bit systems also leave room for a day in its int counters.
+func subdailyReachable(o rrule.ROption) bool {
+	h, m, s := o.Dtstart.Clock()
+	var start, units, candidates int
+	matches := func(filter []int, value int) bool {
+		return len(filter) == 0 || slices.Contains(filter, value)
+	}
+	var matchClock func(int) bool
+	// Smaller units supply candidates within a step. An omitted list defaults
+	// to the corresponding field of DTSTART inside rrule-go.
+	switch o.Freq {
+	case rrule.YEARLY, rrule.MONTHLY, rrule.WEEKLY, rrule.DAILY:
+		return true
+	case rrule.HOURLY:
+		start, units = h, 24
+		candidates = max(1, len(o.Byminute)) * max(1, len(o.Bysecond))
+		matchClock = func(hour int) bool { return matches(o.Byhour, hour) }
+	case rrule.MINUTELY:
+		start, units = h*60+m, 24*60
+		candidates = max(1, len(o.Bysecond))
+		matchClock = func(minute int) bool {
+			return matches(o.Byhour, minute/60) && matches(o.Byminute, minute%60)
+		}
+	case rrule.SECONDLY:
+		start, units = h*3600+m*60+s, 24*3600
+		candidates = 1
+		matchClock = func(second int) bool {
+			return matches(o.Byhour, second/3600) && matches(o.Byminute, second/60%60) && matches(o.Bysecond, second%60)
+		}
+	default:
+		return true
+	}
+
+	const maxInterval = min(1<<52, math.MaxInt-24*3600)
+	if o.Interval > maxInterval {
+		return false
+	}
+	if len(o.Bysetpos) > 0 && !slices.ContainsFunc(o.Bysetpos, func(pos int) bool {
+		return -candidates <= pos && pos <= candidates
+	}) {
+		return false
+	}
+	step := o.Interval % units
+	slot := start
+	for !matchClock(slot) {
+		slot = (slot + step) % units
+		if slot == start {
+			return false
+		}
+	}
+	return true
 }
 
 // occurrences returns the starts of a set between from and to, both included. It stops after
