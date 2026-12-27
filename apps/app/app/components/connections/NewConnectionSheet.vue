@@ -34,8 +34,9 @@ const calendars = computed(() =>
 )
 const none = computed(() => ({ value: '', label: t('connections.create.choose') }))
 const sourceOptions = computed(() => [none.value, ...calendars.value])
-const writable = computed(() => calendars.value.filter((c) => c.writable && c.value !== source.value))
-const targetOptions = computed(() => [none.value, ...writable.value])
+const writable = computed(() => calendars.value.filter((c) => c.writable))
+const targets = computed(() => writable.value.filter((c) => c.value !== source.value))
+const targetOptions = computed(() => [none.value, ...targets.value])
 
 watch(source, (value) => {
   if (value === target.value) target.value = ''
@@ -125,6 +126,7 @@ async function create() {
           v-model="target"
           :label="t('connections.create.target')"
           :options="targetOptions"
+          :hint="targets.length === 0 ? t('connections.create.onlySource') : undefined"
           :error="fieldError('target_calendar_id', target)"
           required
         />

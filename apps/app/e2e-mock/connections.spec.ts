@@ -371,6 +371,31 @@ test('a connection is created with a rule, and its panel opens', async ({ page }
   await expect(panel(page).getByRole('group', { name: 'Rule 1' })).toBeVisible()
 })
 
+test('the one writable calendar chosen as the source leaves a target field that says why', async ({
+  page,
+}) => {
+  await page.route('**/v1/grants', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { items: { calendars: { name: string; writable: boolean }[] }[] }
+    for (const calendar of body.items.flatMap((grant) => grant.calendars)) {
+      calendar.writable = calendar.name === 'Home'
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto(`${page_}?view=list`)
+  await page.getByRole('button', { name: 'New connection' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New connection' })
+  await sheet.getByLabel('Source calendar').selectOption({ label: 'Home (anna@example.org)' })
+  const target = sheet.getByLabel('Target calendar')
+  await expect(target.locator('option')).toHaveText(['Choose a calendar'])
+  await expect(target).toHaveAccessibleDescription(/cannot be its own target/)
+  await expect(sheet.getByText('None of your connected calendars can receive copies')).toHaveCount(0)
+
+  await sheet.getByLabel('Source calendar').selectOption({ label: 'Family (anna@example.org)' })
+  await expect(target.locator('option')).toHaveText(['Choose a calendar', 'Home (anna@example.org)'])
+  await expect(sheet.getByText('cannot be its own target')).toHaveCount(0)
+})
+
 test('a connection is paused and resumed with the keyboard', async ({ page }) => {
   await page.goto(`${page_}?view=list&connection=${connectionIds.homeToWork}`)
   const dialog = panel(page)

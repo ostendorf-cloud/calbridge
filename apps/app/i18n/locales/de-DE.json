@@ -388,6 +388,7 @@
       "target": "Zielkalender",
       "choose": "Kalender wählen",
       "noWritable": "Keiner deiner verbundenen Kalender kann Kopien aufnehmen. calbridge braucht dafür einen Kalender, der dem Kalenderkonto gehört, und die Erlaubnis zu schreiben.",
+      "onlySource": "Nur der Quellkalender kann Kopien empfangen, und er kann nicht sein eigenes Ziel sein. Wähle einen anderen Quellkalender.",
       "firstRun": "Die erste Kopie beginnt beim nächsten Abgleich, meist innerhalb weniger Minuten.",
       "submit": "Verbindung anlegen",
       "creating": "Wird angelegt",

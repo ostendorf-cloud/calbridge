@@ -388,6 +388,7 @@
       "target": "Target calendar",
       "choose": "Choose a calendar",
       "noWritable": "None of your connected calendars can receive copies. calbridge needs a calendar the account owns, with permission to write.",
+      "onlySource": "Only the source calendar can receive copies, and it cannot be its own target. Choose another source calendar.",
       "firstRun": "The first copy starts at the next sync, usually within a few minutes.",
       "submit": "Create connection",
       "creating": "Creating",
