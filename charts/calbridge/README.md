@@ -256,7 +256,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyDatabasePort | int | `5432` | Port of the PostgreSQL pods. |
 | networkPolicyDatabaseTo | list | `[{"namespaceSelector":{}}]` | Peers of PostgreSQL for the API and the migration, in the form of `NetworkPolicy` `to` entries. The default is every pod of the cluster. A database outside the cluster needs an `ipBlock`. Empty allows every destination. |
 | networkPolicyEnabled | bool | `false` | Create the NetworkPolicies. They limit what reaches the pods and what the pods reach. A NetworkPolicy knows addresses, not host names, and it sees the port of the pod: a Service whose port differs from its pod port needs `networkPolicyExtraEgress`. |
-| networkPolicyExtraEgress | list | `[]` | More egress rules of the API, as complete `NetworkPolicy` `egress` entries, for example for an OTLP collector. |
+| networkPolicyExtraEgress | list | `[]` | More egress rules of the API, as complete `NetworkPolicy` `egress` entries. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | networkPolicyProvidersTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination. |

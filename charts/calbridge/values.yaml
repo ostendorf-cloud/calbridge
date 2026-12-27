@@ -59,7 +59,7 @@ networkPolicySmtpTo:
         - 224.0.0.0/4
   - ipBlock:
       cidr: 2000::/3
-# -- More egress rules of the API, as complete `NetworkPolicy` `egress` entries, for example for an OTLP collector.
+# -- More egress rules of the API, as complete `NetworkPolicy` `egress` entries.
 networkPolicyExtraEgress: []
 
 # The imprint and the privacy policy. The web app, the landing page and the documentation link them.
