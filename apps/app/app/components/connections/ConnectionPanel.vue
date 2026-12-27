@@ -1,27 +1,28 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from '@lucide/vue'
-import { connectionLevels, connectionRuleActions } from '@calbridge/api-client'
-import type { Schemas } from '@calbridge/api-client'
+import { CircleAlert, CircleCheck, Pause, Play, Trash2 } from '@lucide/vue'
+import { ApiError } from '@calbridge/api-client'
 
 // The side sheet that edits the level and the rules of one connection. It is a dialog: the focus
 // stays inside, goes to the sheet when it opens and back to what opened it. On a phone it fills the
 // screen. A failed save keeps the input and offers the save again. Closing with unsaved changes asks.
 const props = defineProps<{
   connectionId: string | null
-  sourceName: string
-  targetName: string
+  /** The row of the list for this connection: its names, and whether it still exists. */
+  row: ConnectionRow | undefined
+  /** The connection as the list has it, the newest status. */
+  live: Connection | undefined
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const failureText = useFailureText()
 const notify = useNotify()
-const { updateConnection } = useMutations()
+const { updateConnection, pauseConnection, resumeConnection, deleteConnection } = useMutations()
 
 const query = useConnectionQuery(() => props.connectionId)
 const connection = computed(() => query.data.value ?? null)
 const editor = useConnectionDraft(connection)
-const { draft, dirty, errors, valid } = editor
+const { dirty, valid } = editor
 
 const open = computed({
   get: () => props.connectionId !== null,
@@ -33,7 +34,8 @@ const discardOpen = ref(false)
 const showErrors = ref(false)
 const saved = ref(false)
 const failure = ref<string | null>(null)
-const ending = computed(() => connection.value?.state === 'ending')
+const actionFailure = ref<string | null>(null)
+const ending = computed(() => (props.live ?? connection.value)?.state === 'ending')
 const busy = computed(() => updateConnection.isLoading.value)
 
 watch(
@@ -42,6 +44,7 @@ watch(
     showErrors.value = false
     saved.value = false
     failure.value = null
+    actionFailure.value = null
   },
 )
 
@@ -60,13 +63,6 @@ function discard() {
   emit('close')
 }
 
-const levelOptions = computed(() =>
-  connectionLevels.map((value) => ({ value, label: t(`connections.level.${value}`) })),
-)
-const actionOptions = computed(() =>
-  connectionRuleActions.map((value) => ({ value, label: t(`connections.action.${value}`) })),
-)
-
 async function save() {
   if (!props.connectionId || ending.value) return
   showErrors.value = true
@@ -82,8 +78,49 @@ async function save() {
   }
 }
 
-function ruleError(key: number): string | undefined {
-  return showErrors.value ? errors.value.rules[key] : undefined
+// The status comes from the list, which is read again while the page is open. A connection that
+// is gone from it was deleted: the panel closes.
+watch(
+  () => props.row,
+  (row, before) => {
+    if (!row && before && before.id === props.connectionId) emit('close')
+  },
+)
+
+const current = computed(() => props.live ?? connection.value)
+const paused = computed(() => current.value?.state === 'paused')
+const acting = computed(() => pauseConnection.isLoading.value || resumeConnection.isLoading.value)
+const deleting = computed(() => deleteConnection.isLoading.value)
+const deleteOpen = ref(false)
+const keepOpen = ref(false)
+// The way out when the copies cannot be removed.
+const canKeep = computed(
+  () => ending.value && current.value?.keep_copies === false && current.value.status.error !== null,
+)
+
+async function act(run: () => Promise<unknown>, done: string) {
+  actionFailure.value = null
+  try {
+    await run()
+    notify.success(done)
+  } catch (error) {
+    // Deleted in another tab: there is nothing left to show.
+    if (error instanceof ApiError && error.code === 'not_found') emit('close')
+    else actionFailure.value = failureText(error)
+  }
+}
+
+function togglePause() {
+  const id = props.connectionId
+  if (!id) return
+  if (paused.value) void act(() => resumeConnection.mutateAsync(id), t('connections.panel.resumed'))
+  else void act(() => pauseConnection.mutateAsync(id), t('connections.panel.paused'))
+}
+
+function remove(copies: 'remove' | 'keep') {
+  const id = props.connectionId
+  if (!id) return
+  void act(() => deleteConnection.mutateAsync({ id, copies }), t('connections.panel.deleteStarted'))
 }
 </script>
 
@@ -97,7 +134,12 @@ function ruleError(key: number): string | undefined {
       <UiSheetHeader>
         <UiSheetTitle>{{ t('connections.panel.title') }}</UiSheetTitle>
         <UiSheetDescription>
-          {{ t('connections.panel.description', { source: sourceName, target: targetName }) }}
+          {{
+            t('connections.panel.description', {
+              source: row?.sourceName ?? '',
+              target: row?.targetName ?? '',
+            })
+          }}
         </UiSheetDescription>
       </UiSheetHeader>
 
@@ -125,112 +167,37 @@ function ruleError(key: number): string | undefined {
             <CircleAlert />
             <UiAlertDescription>{{ t('connections.panel.endingNote') }}</UiAlertDescription>
           </UiAlert>
+
+          <ConnectionsConnectionState v-if="current && row" :connection="current" :row="row" />
+
+          <UiAlert v-if="actionFailure" variant="destructive" role="alert">
+            <CircleAlert />
+            <UiAlertDescription>{{ actionFailure }}</UiAlertDescription>
+          </UiAlert>
+          <div v-if="!ending" class="flex flex-col gap-2">
+            <div class="flex flex-wrap gap-2">
+              <UiButton type="button" variant="outline" :disabled="dirty || acting" @click="togglePause">
+                <Play v-if="paused" /><Pause v-else />
+                {{ paused ? t('connections.panel.resume') : t('connections.panel.pause') }}
+              </UiButton>
+              <UiButton type="button" variant="outline" :disabled="deleting" @click="deleteOpen = true">
+                <Trash2 />{{ t('connections.panel.delete') }}
+              </UiButton>
+            </div>
+            <p v-if="dirty" class="text-sm text-muted-foreground">{{ t('connections.panel.saveFirst') }}</p>
+          </div>
+          <div v-else-if="canKeep">
+            <UiButton type="button" variant="outline" :disabled="deleting" @click="keepOpen = true">
+              {{ t('connections.panel.keepAndDelete') }}
+            </UiButton>
+          </div>
           <p class="text-sm text-muted-foreground">{{ t('connections.panel.overwriteNote') }}</p>
 
-          <fieldset class="flex flex-col gap-4" :disabled="ending || busy">
-            <SelectField
-              :model-value="draft.level"
-              :label="t('connections.panel.level')"
-              :options="levelOptions"
-              :hint="t(`connections.levelHelp.${draft.level}`)"
-              @update:model-value="editor.setLevel($event as Schemas['ConnectionLevel'])"
-            />
-            <SelectField
-              v-model="draft.maxLevel"
-              :label="t('connections.panel.maxLevel')"
-              :options="levelOptions"
-              :hint="t('connections.panel.maxLevelHint')"
-              :error="showErrors ? errors.maxLevel : undefined"
-            />
-
-            <div class="flex flex-col gap-1">
-              <h3 class="font-semibold">{{ t('connections.panel.rules') }}</h3>
-              <p class="text-sm text-muted-foreground">{{ t('connections.panel.rulesHint') }}</p>
-            </div>
-            <p v-if="draft.rules.length === 0" class="text-sm text-muted-foreground">
-              {{ t('connections.panel.rulesEmpty') }}
-            </p>
-            <ol v-else class="flex flex-col gap-3">
-              <li v-for="(rule, index) in draft.rules" :key="rule.key">
-                <fieldset class="flex flex-col gap-3 rounded-md border p-3">
-                  <legend class="px-1 text-sm font-medium">
-                    {{ t('connections.panel.rule', { number: index + 1 }) }}
-                  </legend>
-                  <TextField
-                    v-model="rule.titleWord"
-                    :label="t('connections.panel.titleWord')"
-                    :hint="t('connections.panel.titleWordHint')"
-                    :maxlength="100"
-                  />
-                  <div class="flex flex-col gap-2">
-                    <label class="flex items-center gap-2 text-sm">
-                      <UiCheckbox
-                        :model-value="rule.allDay"
-                        @update:model-value="rule.allDay = $event === true"
-                      />
-                      {{ t('connections.panel.onlyAllDay') }}
-                    </label>
-                    <label class="flex items-center gap-2 text-sm">
-                      <UiCheckbox
-                        :model-value="rule.weekend"
-                        @update:model-value="rule.weekend = $event === true"
-                      />
-                      {{ t('connections.panel.onlyWeekend') }}
-                    </label>
-                    <label class="flex items-center gap-2 text-sm">
-                      <UiCheckbox
-                        :model-value="rule.private"
-                        @update:model-value="rule.private = $event === true"
-                      />
-                      {{ t('connections.panel.onlyPrivate') }}
-                    </label>
-                  </div>
-                  <SelectField
-                    v-model="rule.action"
-                    :label="t('connections.panel.action')"
-                    :options="actionOptions"
-                    :error="ruleError(rule.key)"
-                  />
-                  <div class="flex flex-wrap gap-2">
-                    <UiButton
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      :disabled="index === 0"
-                      :aria-label="t('connections.panel.moveUp', { number: index + 1 })"
-                      @click="editor.move(rule.key, -1)"
-                    >
-                      <ArrowUp />
-                    </UiButton>
-                    <UiButton
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      :disabled="index === draft.rules.length - 1"
-                      :aria-label="t('connections.panel.moveDown', { number: index + 1 })"
-                      @click="editor.move(rule.key, 1)"
-                    >
-                      <ArrowDown />
-                    </UiButton>
-                    <UiButton
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      :aria-label="t('connections.panel.removeRule', { number: index + 1 })"
-                      @click="editor.remove(rule.key)"
-                    >
-                      <Trash2 />
-                    </UiButton>
-                  </div>
-                </fieldset>
-              </li>
-            </ol>
-            <div>
-              <UiButton type="button" variant="outline" @click="editor.addRule()"
-                ><Plus />{{ t('connections.panel.addRule') }}</UiButton
-              >
-            </div>
-          </fieldset>
+          <ConnectionsConnectionFields
+            :editor="editor"
+            :show-errors="showErrors"
+            :disabled="ending || busy"
+          />
 
           <UiAlert v-if="failure" variant="destructive" role="alert">
             <CircleAlert />
@@ -266,6 +233,17 @@ function ruleError(key: number): string | undefined {
       </div>
     </CustomSheetContent>
   </UiSheet>
+
+  <ConnectionsDeleteConnectionDialog v-model:open="deleteOpen" @confirm="remove" />
+
+  <ConfirmDialog
+    v-model:open="keepOpen"
+    :title="t('connections.panel.keepAndDelete')"
+    :description="t('connections.delete.keepText')"
+    :confirm-label="t('connections.panel.keepAndDelete')"
+    :cancel-label="t('dialog.cancel')"
+    @confirm="remove('keep')"
+  />
 
   <ConfirmDialog
     v-model:open="discardOpen"

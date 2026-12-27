@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { CircleAlert, LayoutList, Workflow } from '@lucide/vue'
+import { CircleAlert, LayoutList, Plus, Workflow } from '@lucide/vue'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
@@ -64,6 +64,9 @@ const refreshFailed = computed(
 )
 
 const chosen = computed(() => rows.value.find((row) => row.id === selected.value))
+const live = computed(() => connectionItems.value.find((c) => c.id === selected.value))
+const creating = ref(false)
+const canCreate = computed(() => status.value === 'content' || status.value === 'empty-connections')
 
 function retry() {
   void grants.refetch()
@@ -73,9 +76,14 @@ function retry() {
 
 <template>
   <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
-    <header class="flex flex-col gap-2">
-      <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
-      <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex flex-col gap-2">
+        <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
+        <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
+      </div>
+      <UiButton v-if="status === 'content'" @click="creating = true">
+        <Plus />{{ t('connections.create.open') }}
+      </UiButton>
     </header>
 
     <div
@@ -113,6 +121,7 @@ function retry() {
     >
       <h2 class="font-semibold">{{ t('connections.empty.noConnectionsTitle') }}</h2>
       <p class="text-muted-foreground">{{ t('connections.empty.noConnectionsText') }}</p>
+      <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
     </section>
 
     <template v-else>
@@ -137,9 +146,15 @@ function retry() {
 
     <ConnectionsConnectionPanel
       :connection-id="selected"
-      :source-name="chosen?.sourceName ?? ''"
-      :target-name="chosen?.targetName ?? ''"
+      :row="chosen"
+      :live="live"
       @close="selected = null"
+    />
+    <ConnectionsNewConnectionSheet
+      v-if="canCreate"
+      v-model:open="creating"
+      :grants="grantItems"
+      @created="selected = $event"
     />
   </div>
 </template>

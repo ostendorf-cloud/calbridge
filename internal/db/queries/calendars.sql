@@ -184,3 +184,10 @@ SELECT id, grant_id, display_name, color, access_role, tracked, created_at
 FROM calendars
 WHERE organization_id = @organization_id
 ORDER BY created_at, id;
+
+-- One calendar with what decides whether it can be a source or a target of a connection.
+-- name: GetCalendarForConnection :one
+SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes
+FROM calendars c
+JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
+WHERE c.id = @id AND c.organization_id = @organization_id;

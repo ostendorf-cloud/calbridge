@@ -142,7 +142,50 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: [connectionsKey, 'connections'] }),
   })
 
+  const refreshConnections = () => void cache.invalidateQueries({ key: [connectionsKey] })
+
+  // The create can switch the reading of the source on, so the calendars are read again too.
+  const createConnection = useMutation({
+    mutation: async (input: Schemas['ConnectionCreate']) =>
+      body(await $api.POST('/v1/connections', { body: input })),
+    onSettled: () => {
+      refreshConnections()
+      void cache.invalidateQueries({ key: ['grants'] })
+    },
+  })
+
+  const pauseConnection = useMutation({
+    mutation: async (id: string) =>
+      body(
+        await $api.POST('/v1/connections/{connection_id}/pause', { params: { path: { connection_id: id } } }),
+      ),
+    onSettled: refreshConnections,
+  })
+
+  const resumeConnection = useMutation({
+    mutation: async (id: string) =>
+      body(
+        await $api.POST('/v1/connections/{connection_id}/resume', {
+          params: { path: { connection_id: id } },
+        }),
+      ),
+    onSettled: refreshConnections,
+  })
+
+  const deleteConnection = useMutation({
+    mutation: async (input: { id: string; copies: 'remove' | 'keep' }) => {
+      await $api.DELETE('/v1/connections/{connection_id}', {
+        params: { path: { connection_id: input.id }, query: { copies: input.copies } },
+      })
+    },
+    onSettled: refreshConnections,
+  })
+
   return {
+    createConnection,
+    pauseConnection,
+    resumeConnection,
+    deleteConnection,
     offerShare,
     changeLevel,
     endShare,

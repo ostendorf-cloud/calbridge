@@ -53,7 +53,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'copies',
       title: 'Kopien von Terminen',
       paragraphs: [
-        'Die folgenden Angaben gelten, wenn für Ihr Konto eine Verbindung besteht. Wir speichern dann den Quellkalender, den Zielkalender, die Stufe, den Zustand, die Kennung des Termins in der Quelle, die Kennung der Kopie und einen Hash der übertragenen Felder.',
+        'Die folgenden Angaben gelten, wenn für Ihr Konto eine Verbindung besteht. Wir speichern dann den Quellkalender, den Zielkalender, die Stufe, die höchste Stufe, den Zustand, Ihre Regeln samt den Wörtern aus Titeln, die Sie darin eingeben, die Kennung des Termins in der Quelle, die Kennung der Kopie und einen Hash der übertragenen Felder. Außerdem speichern wir, wann die Verbindung zuletzt lief und zuletzt gelang, sowie den Code des letzten Fehlers und die betroffene Seite (Quelle oder Ziel).',
+        'Wenn Sie eine Verbindung löschen, wählen Sie, ob calbridge die Kopien entfernt oder im Zielkalender stehen lässt. Diese Wahl speichern wir, bis die Verbindung gelöscht ist. Stehen gelassene Kopien ändert calbridge nicht mehr.',
         'In den Zielkalender schreibt calbridge je nach Stufe: bei „Beschäftigt“ den festen Titel „Busy“ und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt calbridge nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.',
         'Die Kopien einer verschwundenen Quelle entfernt calbridge nach 14 Tagen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
@@ -157,7 +158,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'copies',
       title: 'Copies of events',
       paragraphs: [
-        'The following applies if a connection exists for your account. We then store the source calendar, the target calendar, the level, the state, the ID of the event in the source, the ID of the copy and a hash of the copied fields.',
+        'The following applies if a connection exists for your account. We then store the source calendar, the target calendar, the level, the highest level, the state, your rules with the words of titles you type into them, the ID of the event in the source, the ID of the copy and a hash of the copied fields. We also store when the connection last ran and last worked, the code of the last error and the affected side (source or target).',
+        'When you delete a connection, you choose whether calbridge removes the copies or leaves them in the target calendar. We store this choice until the connection is deleted. calbridge no longer changes copies it left.',
         'calbridge writes into the target calendar by level: with "Busy" the fixed title "Busy" and the times, with "Title" also the title, with "Details" also the description and the location. calbridge never writes attendees. The copy carries a hidden marker with an ID.',
         'calbridge removes the copies of a vanished source after 14 days. The basis is Art. 6(1)(b) GDPR.',
       ],

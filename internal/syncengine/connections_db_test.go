@@ -6,8 +6,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 )
 
@@ -29,6 +31,13 @@ func (e *dbEnv) grantWithCalendar(t *testing.T, org uuid.UUID, provider, provide
 		t.Fatal(err)
 	}
 	return grant, calendar
+}
+
+func (e *dbEnv) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := e.owner.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // connectionOf makes an active connection between two calendars.
@@ -69,8 +78,25 @@ func TestPgConnections(t *testing.T) {
 		Source: syncengine.Calendar{GrantID: sourceGrant, Provider: "google", ID: "source@example.com"},
 		Target: syncengine.Calendar{GrantID: targetGrant, Provider: "microsoft", ID: "AAMk-target"},
 	}
-	if got != want {
-		t.Errorf("Connection = %+v, want %+v", got, want)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Connection (-want +got):\n%s", diff)
+	}
+
+	e.exec(t, `UPDATE connections SET max_level = 'details' WHERE id = $1`, id)
+	e.exec(t, `INSERT INTO connection_rules (id, organization_id, connection_id, position, match, action, created_at, updated_at)
+		VALUES ($1, $3, $4, 1, '{"all_day": true}', 'skip', now(), now()), ($2, $3, $4, 0, '{"title_word": "lunch"}', 'details', now(), now())`,
+		uuid.New(), uuid.New(), org, id)
+	got, err = conns.Connection(t.Context(), id)
+	if err != nil {
+		t.Fatalf("Connection: %v", err)
+	}
+	want.MaxLevel = syncengine.LevelDetails
+	want.Rules = []projection.Rule{
+		{Match: projection.Match{TitleWord: "lunch"}, Action: projection.ActionDetails},
+		{Match: projection.Match{AllDay: true}, Action: projection.ActionSkip},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Connection with settings (-want +got):\n%s", diff)
 	}
 
 	if _, err := conns.Connection(t.Context(), uuid.New()); !errors.Is(err, syncengine.ErrConnectionNotFound) {

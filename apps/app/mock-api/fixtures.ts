@@ -38,7 +38,16 @@ const cal = (
   color: string,
   access_role: Schemas['GrantCalendar']['access_role'],
   last_error_code: string | null = null,
-): Schemas['GrantCalendar'] => ({ id: id(n), name, color, access_role, tracked: true, last_error_code })
+  writable = access_role !== 'reader',
+): Schemas['GrantCalendar'] => ({
+  id: id(n),
+  name,
+  color,
+  access_role,
+  tracked: true,
+  writable,
+  last_error_code,
+})
 
 export function makeGrants(): Schemas['Grant'][] {
   return [
@@ -52,7 +61,7 @@ export function makeGrants(): Schemas['Grant'][] {
       created_at: '2026-12-01T09:00:00Z',
       calendars: [
         cal(101, 'Home', '#1a73e8', 'owner'),
-        cal(102, 'Family', '#188038', 'writer'),
+        cal(102, 'Family', '#188038', 'writer', null, false),
         cal(103, 'Holidays', '#9334e6', 'reader'),
       ],
     },
@@ -64,7 +73,10 @@ export function makeGrants(): Schemas['Grant'][] {
       status_reason: null,
       poll_interval_seconds: 900,
       created_at: '2026-12-02T09:00:00Z',
-      calendars: [cal(111, 'Work', '#d93025', 'owner'), cal(112, 'Team', '#e37400', 'writer', 'forbidden')],
+      calendars: [
+        cal(111, 'Work', '#d93025', 'owner'),
+        cal(112, 'Team', '#e37400', 'writer', 'forbidden', false),
+      ],
     },
     {
       id: id(12),
@@ -111,7 +123,15 @@ const status = (
   copies_synced: number,
   copies_needs_attention: number,
   last_synced_at: string | null,
-): Schemas['ConnectionStatus'] => ({ copies_synced, copies_needs_attention, last_synced_at })
+  error: Schemas['ConnectionError'] = null,
+): Schemas['ConnectionStatus'] => ({
+  copies_synced,
+  copies_needs_attention,
+  last_synced_at,
+  last_run_at: last_synced_at,
+  next_run_at: last_synced_at === null ? null : '2026-12-21T08:35:00Z',
+  error,
+})
 
 const rule = (
   n: number,
@@ -131,6 +151,7 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'busy',
       max_level: 'title',
       state: 'active',
+      keep_copies: false,
       status: status(42, 0, synced),
       updated_at: updated,
       rules: [rule(1, 0, { title_word: 'dentist' }, 'skip'), rule(2, 1, { title_word: 'lunch' }, 'title')],
@@ -142,7 +163,8 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'title',
       max_level: 'title',
       state: 'active',
-      status: status(17, 0, synced),
+      keep_copies: false,
+      status: status(17, 0, synced, { code: 'unavailable', calendar: 'target' }),
       updated_at: updated,
       rules: [rule(3, 0, { all_day: true }, 'busy')],
     },
@@ -153,6 +175,7 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'busy',
       max_level: 'busy',
       state: 'paused',
+      keep_copies: false,
       status: status(8, 0, synced),
       updated_at: updated,
       rules: [],
@@ -164,6 +187,7 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'details',
       max_level: 'details',
       state: 'active',
+      keep_copies: false,
       status: status(30, 2, synced),
       updated_at: updated,
       rules: [],
@@ -175,7 +199,8 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'title',
       max_level: 'title',
       state: 'ending',
-      status: status(5, 0, synced),
+      keep_copies: false,
+      status: status(5, 0, synced, { code: 'reauthorize', calendar: 'target' }),
       updated_at: updated,
       rules: [],
     },
@@ -186,6 +211,7 @@ export function makeConnections(): Schemas['ConnectionDetail'][] {
       level: 'busy',
       max_level: 'busy',
       state: 'active',
+      keep_copies: false,
       status: status(12, 0, synced),
       updated_at: updated,
       rules: [],

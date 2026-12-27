@@ -4,6 +4,7 @@ package account
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -72,9 +73,23 @@ type ExportConnection struct {
 	SourceCalendarID uuid.UUID `json:"source_calendar_id"`
 	TargetCalendarID uuid.UUID `json:"target_calendar_id"`
 	Level            string    `json:"level"`
-	State            string    `json:"state"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	// MaxLevel is null when no highest level is set: it is the level then.
+	MaxLevel  *string                `json:"max_level"`
+	Rules     []ExportConnectionRule `json:"rules"`
+	State     string                 `json:"state"`
+	CreatedAt time.Time              `json:"created_at"`
+	UpdatedAt time.Time              `json:"updated_at"`
+	// The last run of the sync, and why it failed. The code is null when it worked.
+	LastRunAt     *time.Time `json:"last_run_at"`
+	LastSyncedAt  *time.Time `json:"last_synced_at"`
+	LastErrorCode *string    `json:"last_error_code"`
+}
+
+// ExportConnectionRule is one rule of a connection, in the order it is kept. Its match can hold
+// a word of a title that the person typed.
+type ExportConnectionRule struct {
+	Match  json.RawMessage `json:"match"`
+	Action string          `json:"action"`
 }
 
 // ExportAccount is the row of the account.
@@ -235,14 +250,28 @@ func exportCalendars(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, o
 			AccessRole: c.AccessRole, Tracked: c.Tracked, CreatedAt: c.CreatedAt,
 		})
 	}
+	rules, err := q.ListConnectionRulesOfOrganization(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("list connection rules: %w", err)
+	}
+	byConnection := map[uuid.UUID][]ExportConnectionRule{}
+	for _, r := range rules {
+		byConnection[r.ConnectionID] = append(byConnection[r.ConnectionID], ExportConnectionRule{Match: r.Match, Action: r.Action})
+	}
 	connections, err := q.ListConnectionsOfOrganization(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("list connections: %w", err)
 	}
 	for _, c := range connections {
+		ruleList := byConnection[c.ID]
+		if ruleList == nil {
+			ruleList = []ExportConnectionRule{}
+		}
 		out.Connections = append(out.Connections, ExportConnection{
 			ID: c.ID, SourceCalendarID: c.SourceCalendarID, TargetCalendarID: c.TargetCalendarID,
-			Level: c.Level, State: c.State, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+			Level: c.Level, MaxLevel: c.MaxLevel, Rules: ruleList, State: c.State,
+			CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+			LastRunAt: c.LastRunAt, LastSyncedAt: c.LastSyncedAt, LastErrorCode: c.LastErrorCode,
 		})
 	}
 	return nil

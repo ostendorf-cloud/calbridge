@@ -109,6 +109,16 @@ func (e *env) connect(t *testing.T, p person) connected {
 			[]any{c.Connection, p.Org, c.Source, c.Target, p.Account, now},
 		},
 		{
+			`INSERT INTO connection_rules (id, organization_id, connection_id, position, match, action, created_at, updated_at)
+			VALUES ($1, $2, $3, 0, '{"title_word": "lunch"}', 'skip', $4, $4)`,
+			[]any{uuid.New(), p.Org, c.Connection, now},
+		},
+		{
+			`INSERT INTO connection_sync_state (connection_id, organization_id, last_run_at, last_synced_at, last_error_code, last_error_side, created_at, updated_at)
+			VALUES ($1, $2, $3, $3, 'unavailable', 'target', $3, $3)`,
+			[]any{c.Connection, p.Org, now},
+		},
+		{
 			`INSERT INTO copies (id, organization_id, connection_id, source_instance_key, target_event_id, content_hash, state, created_at, updated_at)
 			VALUES ($1, $2, $3, 'evt-1', 'target-1', $4, 'synced', $5, $5)`,
 			[]any{c.Copy, p.Org, c.Connection, bytes.Repeat([]byte{3}, 32), now},

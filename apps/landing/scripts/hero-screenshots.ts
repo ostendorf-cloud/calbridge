@@ -3,10 +3,9 @@
 // `task landing:hero-screenshots`: takes the screenshots of the hero.
 //
 // They show the connections view of the built web app (apps/app/.output/public) on its mock API,
-// because the routes of the connections still answer 501 in the real server. It is the real
-// interface with example data. One file for each language, color mode and width, as WebP in
-// public/screens. The files are committed. Run it again after a visible change to the connections
-// view.
+// so they need no server, database or provider. It is the real interface with example data. One file
+// for each language, color mode and width, as WebP in public/screens. The files are committed. Run it
+// again after a visible change to the connections view.
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'

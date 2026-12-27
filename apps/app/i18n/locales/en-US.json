@@ -228,7 +228,10 @@
       "unknown": "Something went wrong. Try again.",
       "identity_in_use": "This passkey belongs to another account already.",
       "signin_failed": "The sign-in did not work. Try again.",
-      "passkey_invalid": "The passkey could not be added. Try again."
+      "passkey_invalid": "The passkey could not be added. Try again.",
+      "connection_exists": "A connection between these two calendars in this direction exists already.",
+      "connection_limit_reached": "You have reached the highest number of connections.",
+      "target_not_writable": "calbridge cannot write into this target calendar."
     },
     "field": {
       "required": "This is required.",
@@ -360,7 +363,15 @@
       "discardTitle": "Discard your changes?",
       "discardText": "The changes to this connection are not saved. If you close it now, they are lost.",
       "discardConfirm": "Discard changes",
-      "keepEditing": "Keep editing"
+      "keepEditing": "Keep editing",
+      "pause": "Pause",
+      "resume": "Resume",
+      "paused": "The connection is paused.",
+      "resumed": "The connection runs again.",
+      "delete": "Delete",
+      "deleteStarted": "The connection is being deleted.",
+      "keepAndDelete": "Keep the copies and delete the connection",
+      "saveFirst": "Save or discard your changes before you pause or resume."
     },
     "errors": {
       "conditionRequired": "Choose at least one condition.",
@@ -368,7 +379,69 @@
       "raiseAboveMax": "This is above the highest level of the connection.",
       "maxBelowLevel": "The highest level cannot be below the level."
     },
-    "refreshFailed": "The status could not be refreshed. What you see may be out of date."
+    "refreshFailed": "The status could not be refreshed. What you see may be out of date.",
+    "create": {
+      "open": "New connection",
+      "title": "New connection",
+      "description": "Choose the calendar to copy from, the calendar to copy into and how much of each event is copied.",
+      "source": "Source calendar",
+      "target": "Target calendar",
+      "choose": "Choose a calendar",
+      "noWritable": "None of your connected calendars can receive copies. calbridge needs a calendar the account owns, with permission to write.",
+      "onlySource": "Only the source calendar can receive copies, and it cannot be its own target. Choose another source calendar.",
+      "firstRun": "The first copy starts at the next sync, usually within a few minutes.",
+      "submit": "Create connection",
+      "creating": "Creating",
+      "created": "The connection is created.",
+      "failed": "The connection could not be created. Your input is still here.",
+      "discardTitle": "Discard this connection?",
+      "discardText": "The connection is not created. If you close now, your input is lost."
+    },
+    "delete": {
+      "title": "Delete this connection?",
+      "text": "calbridge stops copying between these two calendars. Choose what happens to the copies in the target calendar.",
+      "copies": "Copies in the target calendar",
+      "remove": "Remove the copies",
+      "removeText": "calbridge deletes the events it created in the target calendar. Your other events stay.",
+      "keep": "Keep the copies",
+      "keepText": "The copies stay, and calbridge no longer updates them. If you connect the same calendars again, a second set of copies is added.",
+      "confirm": "Delete connection"
+    },
+    "state": {
+      "title": "State",
+      "lastRun": "Last run",
+      "nextRun": "Next run",
+      "copies": "Copies",
+      "attention": "Copies that need attention",
+      "never": "Not yet"
+    },
+    "errorShort": {
+      "reauthorize": "Sign-in no longer works",
+      "forbidden": "Access refused",
+      "not_found": "Calendar not found",
+      "target_not_owned": "Target belongs to someone else",
+      "write_not_granted": "Writing is not allowed",
+      "rate_limited": "The provider asks to wait",
+      "unavailable": "The provider did not answer",
+      "invalid_response": "Unexpected answer of the provider",
+      "unfinished": "The copy is not finished yet",
+      "internal": "calbridge failed"
+    },
+    "errorText": {
+      "reauthorize": "calbridge can no longer sign in to {account}. Connect {account} again on the calendars page.",
+      "reauthorize_either": "calbridge can no longer sign in to one of the two accounts. Connect it again on the calendars page.",
+      "forbidden": "The provider refuses access to the calendar {calendar} of {account}. Check the calendar at the provider, or delete the connection.",
+      "forbidden_either": "The provider refuses access to one of the two calendars. Check them at the provider, or delete the connection.",
+      "not_found": "The calendar {calendar} of {account} was not found. Check it at the provider, or delete the connection.",
+      "not_found_either": "One of the two calendars was not found. Check them at the provider, or delete the connection.",
+      "write_not_granted": "calbridge may not write to {account}. Connect {account} again on the calendars page and allow writing.",
+      "target_not_owned": "The calendar {calendar} does not belong to {account}, so calbridge does not change it. Choose a target calendar that the account owns in a new connection. While this connection is ending, keep the copies.",
+      "rate_limited": "The provider asks calbridge to wait. You do not have to do anything: the next run tries again.",
+      "unavailable": "The provider did not answer. You do not have to do anything: the next run tries again.",
+      "invalid_response": "The provider sent an answer calbridge cannot read. You do not have to do anything: the next run tries again.",
+      "unfinished": "The last run did not finish in time. You do not have to do anything: the next run goes on.",
+      "internal": "calbridge failed during the last run. You do not have to do anything: the next run tries again."
+    }
   },
   "icloud": {
     "connectTitle": "Connect iCloud",

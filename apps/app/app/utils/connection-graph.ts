@@ -153,11 +153,23 @@ function calendarHealth(grant: Grant, calendar: Grant['calendars'][number]): Cal
   return grant.status === 'needs_attention' || calendar.last_error_code !== null ? 'needs_attention' : 'ok'
 }
 
-/** The health of a connection, from its state, its copies and the two accounts it runs between. */
+type ErrorCode = Schemas['ConnectionErrorCode']
+
+// The errors a person has to act on. The others pass by themselves and show only as text.
+const needsAPerson: readonly ErrorCode[] = [
+  'reauthorize',
+  'write_not_granted',
+  'target_not_owned',
+  'forbidden',
+  'not_found',
+]
+
+/** The health of a connection, from its state, its last run, its copies and its two accounts. */
 export function connectionStatus(connection: Connection, grants: readonly Grant[]): ConnectionHealth {
   if (connection.state === 'ending') return 'ending'
   if (connection.state === 'paused') return 'paused'
   if (connection.status.copies_needs_attention > 0) return 'needs_attention'
+  if (connection.status.error && needsAPerson.includes(connection.status.error.code)) return 'needs_attention'
   for (const grant of grants) {
     for (const calendar of grant.calendars) {
       const ends =
@@ -393,6 +405,8 @@ export interface ConnectionRow {
   copiesSynced: number
   copiesNeedsAttention: number
   lastSyncedAt: string | null
+  /** Why the last run failed, null when it worked. */
+  errorCode: ErrorCode | null
 }
 
 /** The same connections as the graph shows, as rows for the list. A connection to an unknown calendar is left out. */
@@ -422,6 +436,7 @@ export function connectionRows(
       copiesSynced: connection.status.copies_synced,
       copiesNeedsAttention: connection.status.copies_needs_attention,
       lastSyncedAt: connection.status.last_synced_at,
+      errorCode: connection.status.error?.code ?? null,
     })
   }
   return rows

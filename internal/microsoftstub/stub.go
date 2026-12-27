@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-package main
+// Package microsoftstub is a fake Microsoft identity platform and Microsoft Graph for local runs
+// and tests of the Microsoft 365 connector. It signs in anyone who types an e-mail address and
+// keeps events in memory, so it never runs in production. The command cmd/microsoft-stub serves
+// it.
+package microsoftstub
 
 import (
 	"crypto/rand"
@@ -25,9 +29,9 @@ const (
 	defaultScope = "offline_access User.Read Calendars.ReadWrite"
 )
 
-// stub is a fake Microsoft identity platform and Microsoft Graph for local runs and tests. It
+// Stub is a fake Microsoft identity platform and Microsoft Graph for local runs and tests. It
 // signs in anyone who types an e-mail address. It never runs in production.
-type stub struct {
+type Stub struct {
 	// graphURL is the Graph base as the API sees it. Links in answers are built from it.
 	graphURL     string
 	clientID     string
@@ -39,6 +43,10 @@ type stub struct {
 	codes   map[string]grant
 	refresh map[string]grant
 	access  map[string]string
+	// events are by e-mail address, calendar and event ID.
+	events map[calendarKey]map[string]Event
+	// more are the calendars of a person beside the two everybody has.
+	more map[string][]string
 }
 
 // grant is what a code or a refresh token stands for.
@@ -50,14 +58,17 @@ type grant struct {
 	expires     time.Time
 }
 
-func newStub(graphURL, clientID, secret string, redirectURIs []string) *stub {
-	return &stub{
+// New returns a stub. graphURL is the Graph base as the API sees it.
+func New(graphURL, clientID, secret string, redirectURIs []string) *Stub {
+	return &Stub{
 		graphURL: graphURL, clientID: clientID, clientSecret: secret, redirectURIs: redirectURIs,
 		now: time.Now, codes: map[string]grant{}, refresh: map[string]grant{}, access: map[string]string{},
+		events: map[calendarKey]map[string]Event{}, more: map[string][]string{},
 	}
 }
 
-func (s *stub) handler() http.Handler {
+// Handler serves the sign-in, Graph and the control routes of the tests under /stub/.
+func (s *Stub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
@@ -68,6 +79,13 @@ func (s *stub) handler() http.Handler {
 	mux.HandleFunc("GET /v1.0/me", s.graph(s.me))
 	mux.HandleFunc("GET /v1.0/me/calendars", s.graph(s.calendars))
 	mux.HandleFunc("GET /v1.0/me/calendars/{id}/calendarView/delta", s.graph(s.delta))
+	mux.HandleFunc("POST /v1.0/me/calendars/{id}/events", s.graph(s.createEvent))
+	mux.HandleFunc("PATCH /v1.0/me/calendars/{id}/events/{event}", s.graph(s.updateEvent))
+	mux.HandleFunc("DELETE /v1.0/me/calendars/{id}/events/{event}", s.graph(s.deleteEvent))
+	mux.HandleFunc("POST /v1.0/$batch", s.graph(s.batch))
+	mux.HandleFunc("GET /stub/{email}/calendars/{id}/events", s.listStub)
+	mux.HandleFunc("POST /stub/{email}/calendars/{id}/events", s.putStub)
+	mux.HandleFunc("DELETE /stub/{email}/calendars/{id}/events/{event}", s.deleteStub)
 	return mux
 }
 
@@ -77,7 +95,7 @@ type request struct {
 }
 
 // check validates the parameters of an authorization request.
-func (s *stub) check(p url.Values) (request, string) {
+func (s *Stub) check(p url.Values) (request, string) {
 	r := request{
 		ClientID: p.Get("client_id"), RedirectURI: p.Get("redirect_uri"), State: p.Get("state"),
 		Scope: p.Get("scope"), Challenge: p.Get("code_challenge"),
@@ -119,7 +137,7 @@ var formPage = template.Must(template.New("form").Parse(`<!doctype html>
 </body></html>
 `))
 
-func (s *stub) showForm(w http.ResponseWriter, r *http.Request) {
+func (s *Stub) showForm(w http.ResponseWriter, r *http.Request) {
 	req, bad := s.check(r.URL.Query())
 	if bad != "" {
 		http.Error(w, bad, http.StatusBadRequest)
@@ -131,7 +149,7 @@ func (s *stub) showForm(w http.ResponseWriter, r *http.Request) {
 	_ = formPage.Execute(w, req)
 }
 
-func (s *stub) approve(w http.ResponseWriter, r *http.Request) {
+func (s *Stub) approve(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -162,7 +180,7 @@ func (s *stub) approve(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, u.String(), http.StatusSeeOther)
 }
 
-func (s *stub) token(w http.ResponseWriter, r *http.Request) {
+func (s *Stub) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if err := r.ParseForm(); err != nil {
 		tokenError(w, "invalid_request")
@@ -242,7 +260,7 @@ func pkceMatches(challenge, verifier string) bool {
 
 // graph wraps a Graph handler: the bearer token must be one the stub issued. The handler gets
 // the e-mail address of the person it belongs to.
-func (s *stub) graph(next func(w http.ResponseWriter, r *http.Request, email string)) http.HandlerFunc {
+func (s *Stub) graph(next func(w http.ResponseWriter, r *http.Request, email string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		s.mu.Lock()
@@ -259,7 +277,7 @@ func (s *stub) graph(next func(w http.ResponseWriter, r *http.Request, email str
 	}
 }
 
-func (s *stub) me(w http.ResponseWriter, _ *http.Request, email string) {
+func (s *Stub) me(w http.ResponseWriter, _ *http.Request, email string) {
 	sum := sha256.Sum256([]byte(email))
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"id": hex.EncodeToString(sum[:16]), "mail": email, "userPrincipalName": email,
@@ -268,8 +286,8 @@ func (s *stub) me(w http.ResponseWriter, _ *http.Request, email string) {
 
 // calendars answers the same two calendars for everybody: their own one and one they can only
 // read, like a calendar of holidays that has no owner of their address.
-func (s *stub) calendars(w http.ResponseWriter, _ *http.Request, email string) {
-	_ = json.NewEncoder(w).Encode(map[string]any{"value": []map[string]any{
+func (s *Stub) calendars(w http.ResponseWriter, _ *http.Request, email string) {
+	list := []map[string]any{
 		{
 			"id": "calendar", "name": "Calendar", "hexColor": "#0078d4", "canEdit": true,
 			"isDefaultCalendar": true, "owner": map[string]string{"address": email},
@@ -277,15 +295,15 @@ func (s *stub) calendars(w http.ResponseWriter, _ *http.Request, email string) {
 		{
 			"id": "holidays", "name": "Holidays", "hexColor": "#107c10", "canEdit": false,
 		},
-	}})
-}
-
-// delta answers an empty calendar with a delta link under the Graph base, so the next pass
-// passes the check of the connector for links.
-func (s *stub) delta(w http.ResponseWriter, r *http.Request, _ string) {
-	link := s.graphURL + "/me/calendars/" + url.PathEscape(r.PathValue("id")) + "/calendarView/delta?" +
-		url.Values{"$deltatoken": {randomHex(8)}}.Encode()
-	_ = json.NewEncoder(w).Encode(map[string]any{"value": []any{}, "@odata.deltaLink": link})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range s.more[email] {
+		list = append(list, map[string]any{
+			"id": id, "name": id, "hexColor": "#8764b8", "canEdit": true, "owner": map[string]string{"address": email},
+		})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"value": list})
 }
 
 func randomHex(n int) string {

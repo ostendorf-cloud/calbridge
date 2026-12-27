@@ -48,11 +48,11 @@ func (a Action) level() (Level, bool) {
 
 // Match holds the conditions of a rule. Every set condition must hold.
 type Match struct {
-	Private bool
-	AllDay  bool
-	Weekend bool
+	Private bool `json:"private,omitempty"`
+	AllDay  bool `json:"all_day,omitempty"`
+	Weekend bool `json:"weekend,omitempty"`
 	// TitleWord matches a whole word of the title, ignoring case.
-	TitleWord string
+	TitleWord string `json:"title_word,omitempty"`
 }
 
 func (m Match) empty() bool {

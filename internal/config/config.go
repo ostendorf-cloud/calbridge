@@ -103,6 +103,9 @@ type Config struct {
 	AuthRateLimit int
 	// Share holds the limits of sharing between accounts.
 	Share ShareLimits
+	// ConnectionMaxPerOrganization is how many connections an organization has at once, those
+	// that are ending included.
+	ConnectionMaxPerOrganization int
 	// SMTP is the mail server. Without a host, no mail goes out.
 	SMTP SMTP
 	// Microsoft holds the settings of the Microsoft 365 connector. The zero value means
@@ -376,6 +379,7 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.DatabaseWait = wait
 
 	cfg.AuthRateLimit = r.count("AUTH_RATE_LIMIT", 20)
+	cfg.ConnectionMaxPerOrganization = r.count("CONNECTION_MAX_PER_ORGANIZATION", 20)
 	cfg.Share = ShareLimits{
 		MaxOpenOffers:   r.count("SHARE_MAX_OPEN_OFFERS", 10),
 		MaxAccepted:     r.count("SHARE_MAX_ACCEPTED", 20),

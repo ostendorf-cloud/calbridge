@@ -189,6 +189,16 @@ func newWorld(t *testing.T, owner *pgx.Conn) world {
 			[]any{w.connA, w.orgA, calA1, calA2, w.connB, w.orgB, calB1, calB2, now},
 		},
 		{
+			`INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
+			VALUES ($1, $2, $5, $5), ($3, $4, $5, $5)`,
+			[]any{w.connA, w.orgA, w.connB, w.orgB, now},
+		},
+		{
+			`INSERT INTO connection_rules (id, organization_id, connection_id, position, match, action, created_at, updated_at)
+			VALUES ($1, $2, $3, 0, '{"all_day": true}', 'skip', $7, $7), ($4, $5, $6, 0, '{"all_day": true}', 'skip', $7, $7)`,
+			[]any{uuid.New(), w.orgA, w.connA, uuid.New(), w.orgB, w.connB, now},
+		},
+		{
 			`INSERT INTO push_channels (id, organization_id, calendar_id, provider, provider_resource_id, token_hash, expires_at, renew_at, created_at)
 			VALUES ($1, $2, $3, 'microsoft', 'sub-a', $7, $8, $8, $9), ($4, $5, $6, 'microsoft', 'sub-b', $7, $8, $8, $9)`,
 			[]any{uuid.New(), w.orgA, calA1, uuid.New(), w.orgB, calB1, bytes.Repeat([]byte{2}, 32), later, now},
@@ -238,6 +248,36 @@ func wantCode(t *testing.T, err error, code, text string) {
 	if pgErr.Code != code || !strings.Contains(pgErr.Message, text) {
 		t.Errorf("error = %s %q, want %s with %q", pgErr.Code, pgErr.Message, code, text)
 	}
+}
+
+// TestExpiredAttentionLeavesOutPausedConnections runs the function of the sweep as the API role.
+func TestExpiredAttentionLeavesOutPausedConnections(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	now := time.Now().UTC()
+	if _, err := owner.Exec(t.Context(),
+		`INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, needs_attention_since, created_at, updated_at)
+		 VALUES ($1, $2, $3, 'a', 'needs_attention', $7, $7, $7), ($4, $5, $6, 'b', 'needs_attention', $7, $7, $7)`,
+		uuid.New(), w.orgA, w.connA, uuid.New(), w.orgB, w.connB, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(t.Context(), `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB); err != nil {
+		t.Fatal(err)
+	}
+	inTx(t, connect(t, dbtest.APIURL(url)), nil, func(tx pgx.Tx) {
+		rows, err := tx.Query(t.Context(), `SELECT connection_id FROM expired_attention_connections($1, 10)`, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []uuid.UUID{w.connA}) {
+			t.Errorf("connections = %v, want only the active one %v", got, w.connA)
+		}
+	})
 }
 
 func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
@@ -356,6 +396,29 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 				uuid.New(), now, w.connA, w.orgB)
 			wantCode(t, err, "42501", "row-level security")
 		}},
+		{"A sees and changes its own rules and run state only", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			for _, table := range []string{"connection_rules", "connection_sync_state"} {
+				if n := countRows(t, tx, `SELECT count(*) FROM `+table); n != 1 { //nolint:gosec // The names are the constants above.
+					t.Errorf("A sees %d rows of %s, want 1", n, table)
+				}
+				for _, stmt := range []string{`UPDATE ` + table + ` SET updated_at = now()`, `DELETE FROM ` + table} {
+					tag, err := tx.Exec(t.Context(), stmt+` WHERE organization_id = $1`, w.orgB)
+					if err != nil || tag.RowsAffected() != 0 {
+						t.Errorf("%s of B: %v rows, %v", stmt, tag.RowsAffected(), err)
+					}
+				}
+			}
+		}},
+		{"A cannot insert a rule of B", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			_, err := tx.Exec(t.Context(), `INSERT INTO connection_rules (id, organization_id, connection_id, position, match, action, created_at, updated_at)
+				VALUES ($1, $2, $3, 1, '{}', 'skip', $4, $4)`, uuid.New(), w.orgB, w.connB, now)
+			wantCode(t, err, "42501", "row-level security")
+		}},
+		{"A cannot insert a run state of B", &w.orgA, func(t *testing.T, tx pgx.Tx) {
+			_, err := tx.Exec(t.Context(), `INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
+				VALUES ($1, $2, $3, $3)`, w.connB, w.orgB, now)
+			wantCode(t, err, "42501", "row-level security")
+		}},
 		{"the API role looks a connection up and claims one without a setting", nil, func(t *testing.T, tx pgx.Tx) {
 			var org uuid.UUID
 			var grant uuid.UUID
@@ -371,7 +434,7 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 			}
 		}},
 		{"without a setting no table shows a row", nil, func(t *testing.T, tx pgx.Tx) {
-			for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "push_channels"} {
+			for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "connection_rules", "connection_sync_state", "push_channels"} {
 				if n := countRows(t, tx, `SELECT count(*) FROM `+table); n != 0 { //nolint:gosec // The names are the constants above.
 					t.Errorf("%s shows %d rows without a setting", table, n)
 				}
@@ -449,7 +512,7 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "push_channels"} {
+		for _, table := range []string{"organization_members", "shares", "audit_events", "connections", "connection_rules", "connection_sync_state", "push_channels"} {
 			var n int
 			if err := api.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 { //nolint:gosec // The names are the constants above.
 				t.Errorf("%s shows %d rows after a committed transaction, %v", table, n, err)

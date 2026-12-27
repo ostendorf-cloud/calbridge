@@ -209,6 +209,11 @@ func (e *env) connection(t *testing.T, source, target, state string) uuid.UUID {
 		VALUES ($1, $2, $3, $4, 'busy', $5, now(), now())`, id, e.org, e.calendar(t, source), e.calendar(t, target), state); err != nil {
 		t.Fatal(err)
 	}
+	// The row a pass locks.
+	if _, err := e.owner.Exec(t.Context(), `INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
+		VALUES ($1, $2, now(), now())`, id, e.org); err != nil {
+		t.Fatal(err)
+	}
 	return id
 }
 

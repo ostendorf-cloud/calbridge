@@ -815,6 +815,14 @@ func (s *Store) views(ctx context.Context, org uuid.UUID, only *uuid.UUID) ([]Gr
 func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, tracked bool) error {
 	var n int64
 	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		// The lock of the organization comes first: a create of a connection holds it, so a
+		// calendar is not switched off while a new connection starts to use it.
+		if _, err := q.LockOrganization(ctx, org); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return err
+		}
 		if !tracked {
 			inUse, err := q.CalendarInUse(ctx, sqlcgen.CalendarInUseParams{OrganizationID: org, GrantID: grant, CalendarID: calendar})
 			if err != nil {
@@ -832,6 +840,9 @@ func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, 
 	})
 	if errors.Is(err, ErrInUse) {
 		return ErrInUse
+	}
+	if errors.Is(err, ErrNotFound) {
+		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("set tracked: %w", err)

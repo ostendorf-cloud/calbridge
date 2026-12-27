@@ -116,7 +116,7 @@ func TestTriggerSkipsAConnectionThatIsBeingPassed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if _, err := tx.Exec(t.Context(), `SELECT id FROM connections WHERE id = $1 FOR NO KEY UPDATE`, locked); err != nil {
+	if _, err := tx.Exec(t.Context(), `SELECT connection_id FROM connection_sync_state WHERE connection_id = $1 FOR NO KEY UPDATE`, locked); err != nil {
 		t.Fatal(err)
 	}
 

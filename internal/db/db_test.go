@@ -61,13 +61,13 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 	want := []string{
-		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connections", "copies", "deleted_organizations", "identities", "invitations",
+		"accounts", "audit_events", "calendar_grants", "calendar_sync_state", "calendars", "connect_attempts", "connection_rules", "connection_sync_state", "connections", "copies", "deleted_organizations", "identities", "invitations",
 		"organization_members", "organizations", "passkey_ceremonies", "passkey_credentials", "push_channels", "sessions", "shares", "signin_attempts",
 	}
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=16") {
+	if !strings.Contains(logs.String(), "applied=17") {
 		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
 	}
 
@@ -117,8 +117,8 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
-	if got := tables(t, url); len(got) != 19 {
-		t.Errorf("tables after up again = %v, want 19", got)
+	if got := tables(t, url); len(got) != 21 {
+		t.Errorf("tables after up again = %v, want 21", got)
 	}
 }
 
@@ -146,6 +146,59 @@ func TestMigrateAppliesALowerVersionLate(t *testing.T) {
 	}
 	if !slices.Contains(tables(t, url), "connect_attempts") {
 		t.Error("version 11 was not applied")
+	}
+}
+
+// A database of the release before has connections without settings and without a run state.
+func TestMigrationGivesEveryConnectionARunState(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	provider := newProvider(t, url)
+	if _, err := provider.UpTo(ctx, 16); err != nil {
+		t.Fatalf("up to the release before: %v", err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	now := time.Now().UTC()
+	org, grant, source, target, connection := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO organizations (id, name, kind, created_at, updated_at) VALUES ($1, 'A', 'shared', $2, $2)`, []any{org, now}},
+		{`INSERT INTO calendar_grants (id, organization_id, provider, provider_account_id, provider_email, scopes,
+			credential_ciphertext, credential_nonce, credential_key_id, status, created_at, updated_at)
+			VALUES ($1, $2, 'google', 'sub', 'a@example.org', '{}', '\x01', $3, 'k', 'ok', $4, $4)`, []any{grant, org, bytes.Repeat([]byte{1}, 12), now}},
+		{`INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
+			VALUES ($1, $3, $4, 'source', 'C', '', 'owner', true, $5), ($2, $3, $4, 'target', 'C', '', 'owner', false, $5)`, []any{source, target, org, grant, now}},
+		{`INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, 'busy', 'active', $5, $5)`, []any{connection, org, source, target, now}},
+	} {
+		if err := exec(t, conn, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("fixture: %v", err)
+		}
+	}
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	var claimed uuid.UUID
+	if err := conn.QueryRow(ctx, `SELECT id FROM claim_connection('{}'::uuid[])`).Scan(&claimed); err != nil || claimed != connection {
+		t.Errorf("claim after the migration = %v, %v, want %v", claimed, err, connection)
+	}
+	var (
+		maxLevel *string
+		keep     bool
+	)
+	if err := conn.QueryRow(ctx, `SELECT max_level, keep_copies FROM connections WHERE id = $1`, connection).Scan(&maxLevel, &keep); err != nil || maxLevel != nil || keep {
+		t.Errorf("settings after the migration = %v, %v, %v", maxLevel, keep, err)
+	}
+	if err := exec(t, conn, `UPDATE connections SET keep_copies = true WHERE id = $1`, connection); err == nil {
+		t.Error("an active connection took keep_copies")
 	}
 }
 

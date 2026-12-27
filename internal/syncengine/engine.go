@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package syncengine writes a copy of every source event of a connection into its target
-// calendar, keeps the copies in step and removes them again (decisions 0001 and 0002).
+// calendar, keeps the copies in step and removes them again (decisions 0001 and 0014).
 //
 // The engine offers functions and runs nothing by itself: Pass for one connection, Sweep for the
 // copies that waited too long, End and RemoveCopies for the end of a connection. A caller runs
@@ -28,10 +28,9 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
-	"github.com/ostendorf-cloud/calbridge/internal/projection"
 )
 
-// GracePeriod is how long a copy stays needs_attention before Sweep removes it (decision 0002).
+// GracePeriod is how long a copy stays needs_attention before Sweep removes it (decision 0014).
 const GracePeriod = 14 * 24 * time.Hour
 
 // sweepPage is how many connections Sweep takes from the store at once.
@@ -51,13 +50,46 @@ const (
 	CodeConnectionMissing connector.Code = "connection_missing"
 )
 
+// Side says which calendar of a connection an error is about.
+type Side string
+
+// The sides of a connection. An empty Side is neither.
+const (
+	SideSource Side = "source"
+	SideTarget Side = "target"
+)
+
 // Error carries one code and never provider text.
 type Error struct {
 	Code connector.Code
+	Side Side
+	// cause is the error the code and the side come from, when there is one.
+	cause error
 }
 
 // Error returns the code.
 func (e *Error) Error() string { return "syncengine: " + string(e.Code) }
+
+// Unwrap returns the cause.
+func (e *Error) Unwrap() error { return e.cause }
+
+// SideOf returns the calendar an error of the engine is about, or "".
+func SideOf(err error) Side {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Side
+	}
+	return ""
+}
+
+// onSide names the calendar of an error that has a code. An error without one stays as it is.
+func onSide(side Side, err error) error {
+	code := CodeOf(err)
+	if code == "" {
+		return err
+	}
+	return &Error{Code: code, Side: side, cause: err}
+}
 
 // CodeOf returns the code of an error of the engine or of a connector, or "" for any other
 // error.
@@ -83,6 +115,9 @@ var DefaultLimits = Limits{PerSecond: 5, Burst: 10}
 // Result counts what a pass wrote.
 type Result struct {
 	Created, Updated, Deleted int
+	// Skipped is set when the pass did nothing: the connection is paused, or it ends and keeps
+	// its copies.
+	Skipped bool
 }
 
 // Engine writes copies. The zero value is not ready: set Connections, Providers and Store.
@@ -164,8 +199,11 @@ func (e *Engine) Pass(ctx context.Context, connectionID uuid.UUID) (Result, erro
 	}
 	switch conn.State {
 	case ConnectionPaused:
-		return Result{}, nil
+		return Result{Skipped: true}, nil
 	case ConnectionEnding:
+		if conn.KeepCopies {
+			return Result{Skipped: true}, nil
+		}
 		_, err := e.End(ctx, connectionID)
 		return Result{}, err
 	case ConnectionActive:
@@ -184,16 +222,17 @@ func (e *Engine) fail(ctx context.Context, conn Connection, err error) error {
 	if code == "" {
 		return err
 	}
+	out := &Error{Code: code, Side: SideOf(err), cause: err}
 	if !slices.Contains(attentionCodes, code) {
 		e.logger().WarnContext(ctx, "copies pass stopped", "connection", conn.ID, "code", code)
-		return &Error{Code: code}
+		return out
 	}
 	if _, serr := e.Store.SetState(context.WithoutCancel(ctx), conn.OrganizationID, conn.ID,
 		[]State{StateSynced}, StateNeedsAttention, e.now()); serr != nil {
-		return fmt.Errorf("mark the copies: %w", errors.Join(&Error{Code: code}, serr))
+		return fmt.Errorf("mark the copies: %w", errors.Join(out, serr))
 	}
 	e.logger().WarnContext(ctx, "copies need attention", "connection", conn.ID, "code", code)
-	return &Error{Code: code}
+	return out
 }
 
 // attentionCodes are the codes of a calendar or a credential that cannot be used: the copies
@@ -207,11 +246,11 @@ var attentionCodes = []connector.Code{
 func (e *Engine) providers(ctx context.Context, conn Connection) (src, tgt Provider, err error) {
 	src, err = e.Providers.Provider(ctx, conn.OrganizationID, conn.Source.GrantID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("provider of the source: %w", err)
+		return nil, nil, fmt.Errorf("provider of the source: %w", onSide(SideSource, err))
 	}
 	tgt, err = e.Providers.Provider(ctx, conn.OrganizationID, conn.Target.GrantID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("provider of the target: %w", err)
+		return nil, nil, fmt.Errorf("provider of the target: %w", onSide(SideTarget, err))
 	}
 	return src, tgt, nil
 }
@@ -258,11 +297,11 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 
 	source, err := e.list(ctx, conn.Source, srcProv, now)
 	if err != nil {
-		return res, err
+		return res, onSide(SideSource, err)
 	}
 	targetEvents, err := e.list(ctx, conn.Target, tgtProv, now)
 	if err != nil {
-		return res, err
+		return res, onSide(SideTarget, err)
 	}
 	live, err := e.Store.List(ctx, conn.OrganizationID, conn.ID)
 	if err != nil {
@@ -277,7 +316,7 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 
 	// A copy is never the source of another copy: an event with a marker is left out.
 	// An event that has no copy is not seen: its row, if any, goes with the rows of gone sources.
-	pc := projection.Connection{Level: projection.Level(conn.Level)}
+	pc := conn.projection()
 	var events []connector.Event
 	want := map[string]connector.Copy{}
 	seen := map[string]bool{}
@@ -342,13 +381,13 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 	return res, nil
 }
 
-// targetFailure gives a refusal of the target calendar its own code. A write that is forbidden
-// means the credential may not write there.
+// targetFailure names the target as the calendar of an error, and gives its refusal its own
+// code. A write that is forbidden means the credential may not write there.
 func targetFailure(err error) error {
 	if connector.CodeOf(err) == connector.CodeForbidden {
-		return &Error{Code: CodeTargetNotOwned}
+		return &Error{Code: CodeTargetNotOwned, Side: SideTarget, cause: err}
 	}
-	return err
+	return onSide(SideTarget, err)
 }
 
 // write creates or updates the copy of one source event.
@@ -433,17 +472,21 @@ func (e *Engine) RemoveCopies(ctx context.Context, connectionID uuid.UUID) (rema
 // End removes every copy of the connection: it sets them to removing and deletes the target
 // events and the rows. A delete that fails leaves the row in removing, so the next call
 // tries again. It reports whether copies remain, so the caller can remove the connection once
-// none do.
+// none do. A connection that keeps its copies is left alone: its copies remain.
 func (e *Engine) End(ctx context.Context, connectionID uuid.UUID) (remaining bool, err error) {
 	conn, err := e.Connections.Connection(ctx, connectionID)
 	if err != nil {
 		return false, fmt.Errorf("load the connection: %w", err)
 	}
+	if conn.KeepCopies {
+		return true, nil
+	}
 	if _, err := e.Store.SetState(ctx, conn.OrganizationID, conn.ID,
 		[]State{StateSynced, StateNeedsAttention}, StateRemoving, e.now()); err != nil {
 		return false, fmt.Errorf("mark the copies removing: %w", err)
 	}
-	return e.drain(ctx, conn)
+	remaining, err = e.drain(ctx, conn)
+	return remaining, targetFailure(err)
 }
 
 // drain deletes the copies of the connection that are removing.
@@ -532,6 +575,11 @@ func (e *Engine) Sweep(ctx context.Context, now time.Time) error {
 }
 
 func (e *Engine) sweepConnection(ctx context.Context, ref ConnectionRef, before, now time.Time) error {
+	conn, connErr := e.Connections.Connection(ctx, ref.ConnectionID)
+	// The 14 days do not run out during a pause, and copies that are to be kept are never swept.
+	if connErr == nil && (conn.State == ConnectionPaused || conn.KeepCopies) {
+		return nil
+	}
 	n, err := e.Store.ExpireToRemoving(ctx, ref.OrganizationID, ref.ConnectionID, before, now)
 	if err != nil {
 		return err
@@ -539,14 +587,13 @@ func (e *Engine) sweepConnection(ctx context.Context, ref ConnectionRef, before,
 	if n == 0 {
 		return nil
 	}
-	conn, err := e.Connections.Connection(ctx, ref.ConnectionID)
-	if errors.Is(err, ErrConnectionNotFound) {
+	if errors.Is(connErr, ErrConnectionNotFound) {
 		e.logger().WarnContext(ctx, "copies without a connection", "connection", ref.ConnectionID)
 		return &Error{Code: CodeConnectionMissing}
 	}
-	if err != nil {
-		return fmt.Errorf("load the connection: %w", err)
+	if connErr != nil {
+		return fmt.Errorf("load the connection: %w", connErr)
 	}
 	_, err = e.drain(ctx, conn)
-	return err
+	return targetFailure(err)
 }

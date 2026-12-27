@@ -42,6 +42,7 @@ function editName(row: ConnectionRow): string {
           <UiTableCell>{{ t(`connections.level.${row.level}`) }}</UiTableCell>
           <UiTableCell>
             <ConnectionsHealthMark :kind="row.health" :label="t(`connections.health.${row.health}`)" />
+            <div v-if="row.errorCode" class="text-xs">{{ t(`connections.errorShort.${row.errorCode}`) }}</div>
             <div class="text-xs text-muted-foreground">
               {{ t('connections.list.copies', { count: row.copiesSynced }, row.copiesSynced) }} ·
               {{
@@ -77,6 +78,7 @@ function editName(row: ConnectionRow): string {
           <span>{{ t(`connections.level.${row.level}`) }}</span>
           <ConnectionsHealthMark :kind="row.health" :label="t(`connections.health.${row.health}`)" />
         </div>
+        <div v-if="row.errorCode" class="text-xs">{{ t(`connections.errorShort.${row.errorCode}`) }}</div>
         <div class="text-xs text-muted-foreground">
           {{ t('connections.list.copies', { count: row.copiesSynced }, row.copiesSynced) }} ·
           {{

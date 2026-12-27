@@ -267,6 +267,8 @@ api:
   shareMaxOpenOffers: ""
   # -- Accepted shares of one organization (`CALBRIDGE_SHARE_MAX_ACCEPTED`), for example `40`. Empty uses the default of the server, 20.
   shareMaxAccepted: ""
+  # -- Connections of one organization (`CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION`), for example `40`. Empty uses the default of the server, 20.
+  connectionMaxPerOrganization: ""
   # -- Share offers one organization sends in 24 hours (`CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY`), for example `10`. Empty uses the default of the server, 5.
   shareMaxOffersPerDay: ""
   # -- How long a share offer is valid, `1h` to `2160h` (`CALBRIDGE_SHARE_OFFER_TTL`), for example `72h`. Empty uses the default of the server, 336 hours.

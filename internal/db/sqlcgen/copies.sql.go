@@ -24,6 +24,24 @@ func (q *Queries) CountCopiesOfOrganization(ctx context.Context, organizationID 
 	return count, err
 }
 
+const deleteCopiesOfConnection = `-- name: DeleteCopiesOfConnection :execrows
+DELETE FROM copies WHERE organization_id = $1 AND connection_id = $2
+`
+
+type DeleteCopiesOfConnectionParams struct {
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+}
+
+// Forgets the copies of a connection. The events in the target calendar stay.
+func (q *Queries) DeleteCopiesOfConnection(ctx context.Context, arg DeleteCopiesOfConnectionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCopiesOfConnection, arg.OrganizationID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteCopiesOfOrganization = `-- name: DeleteCopiesOfOrganization :execrows
 DELETE FROM copies WHERE organization_id = $1
 `
@@ -177,6 +195,27 @@ func (q *Queries) ListCopies(ctx context.Context, arg ListCopiesParams) ([]Copy,
 		return nil, err
 	}
 	return items, nil
+}
+
+const restartAttention = `-- name: RestartAttention :execrows
+UPDATE copies
+SET needs_attention_since = $1::timestamptz, updated_at = $1
+WHERE organization_id = $2 AND connection_id = $3 AND state = 'needs_attention'
+`
+
+type RestartAttentionParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+}
+
+// The 14 days of the copies that need attention start again.
+func (q *Queries) RestartAttention(ctx context.Context, arg RestartAttentionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restartAttention, arg.Now, arg.OrganizationID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setConnectionCopiesState = `-- name: SetConnectionCopiesState :execrows

@@ -214,7 +214,7 @@ tasks:
       - pnpm --filter @calbridge/app exec prettier --check . ../../packages --ignore-path ../../.prettierignore
 
   check:app-mock-e2e:
-    desc: Browser tests of the connections view and the iCloud connect on the mock API (apps/app/mock-api), which serves the built web app on the host, with Chromium and axe. Needs no container, because the routes of the connections answer 501 in the server and iCloud is not reachable
+    desc: Browser tests of the connections view and the iCloud connect on the mock API (apps/app/mock-api), which serves the built web app on the host, with Chromium and axe. Needs no container and no provider
     deps: [build:app, install:web-browsers]
     cmds:
       - pnpm --filter @calbridge/app exec playwright test --config playwright.mock.config.ts
@@ -440,7 +440,7 @@ tasks:
       - pnpm --filter @calbridge/app exec nuxt dev --host localhost --port 3000
 
   dev:mock:
-    desc: The web app with reload on localhost:3000 against the mock API on localhost:8081, for the views whose routes the server answers with 501 (the connections). Sign-in is not needed, the mock has one account
+    desc: The web app with reload on localhost:3000 against the mock API on localhost:8081, so the web app runs without the server, a database and a provider. Sign-in is not needed, the mock has one account
     deps: [dev:mock-api, dev:mock-app]
 
   dev:mock-api:
