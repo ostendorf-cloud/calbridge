@@ -115,7 +115,7 @@ tags:
   - name: Push
     description: Push notifications of the calendar providers.
   - name: Connections
-    description: One direction of copies from a source calendar into a target calendar, and its rules. Defined, not yet implemented.
+    description: One direction of copies from a source calendar into a target calendar, and its rules.
 paths:
   /healthz:
     get:
