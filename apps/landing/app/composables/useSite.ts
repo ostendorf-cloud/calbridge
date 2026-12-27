@@ -27,3 +27,9 @@ export function useSiteLinks() {
     }
   })
 }
+
+// A link is rendered from a list with no entry or one, not from an element with v-if: the file
+// server removes the element of an empty address, and Vue would expect a comment in its place.
+export function oneOrNone(address: string | null): string[] {
+  return address ? [address] : []
+}

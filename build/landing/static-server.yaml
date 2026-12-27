@@ -6,6 +6,25 @@ variables:
   repository_url: {type: url}
   imprint_url: {type: url}
   privacy_url: {type: url}
+  # The hosting, Cloudflare and mail blocks of the privacy page. Any text switches one on.
+  privacy_self_hosting: {type: text}
+  privacy_hetzner_hosting: {type: text}
+  privacy_cloudflare: {type: text}
+  privacy_hetzner_mail: {type: text}
+  # The operator of the imprint and the privacy page. Without the name, the street, the postal
+  # code, the city and the email address both pages show their title and one sentence.
+  operator_name: {type: text}
+  operator_street: {type: text}
+  operator_postal_code: {type: text}
+  operator_city: {type: text}
+  operator_email: {type: text}
+  operator_country: {type: text}
+  operator_phone: {type: text}
+  operator_representative: {type: text}
+  operator_register: {type: text}
+  operator_vat_id: {type: text}
+  operator_content_responsible: {type: text}
+  operator_data_protection: {type: text}
 
 derived:
   # robots.txt names the sitemap of the docs only when the docs share the host of this page.

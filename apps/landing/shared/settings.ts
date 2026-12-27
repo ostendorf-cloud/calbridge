@@ -18,7 +18,7 @@ export interface Settings {
   docsUrl: string
   /** The source repository. */
   repositoryUrl: string
-  /** The imprint and the privacy policy, hosted by the operator. A running image can set them empty: no link then. */
+  /** The imprint and the privacy policy. There is no default: no address, no link. */
   imprintUrl: string
   privacyUrl: string
   /** The sitemap of the documentation when it shares the host of this site, for robots.txt. Empty means none. */
@@ -31,8 +31,8 @@ const defaults: Settings = {
   siteUrl: 'https://calbridge.de',
   docsUrl: 'https://docs.calbridge.de',
   repositoryUrl: 'https://github.com/ostendorf-cloud/calbridge',
-  imprintUrl: 'https://simon-ostendorf.de/imprint',
-  privacyUrl: 'https://simon-ostendorf.de/privacy',
+  imprintUrl: '',
+  privacyUrl: '',
   docsSitemap: '',
   basePath: '',
 }
@@ -93,9 +93,9 @@ export function docsLink(settings: Settings, locale: string, path = ''): string 
   return `${settings.docsUrl}${prefix}${path}`
 }
 
-/** The address of this site in one locale. */
-export function pageUrl(settings: Settings, locale: string): string {
-  return `${settings.siteUrl}/${locale}`
+/** The address of a page of this site in one locale. The start page has no path. No trailing slash. */
+export function pageUrl(settings: Settings, locale: string, path = ''): string {
+  return `${settings.siteUrl}/${locale}${path}`
 }
 
 /** The address of the license file in the repository. */

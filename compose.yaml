@@ -157,9 +157,9 @@ services:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
       # The address the browser calls, so it names the published port of the API.
       STATIC_SERVER_VAR_API_URL: http://localhost:${API_PORT:-8080}
-      # The links to the imprint and the privacy policy, hosted elsewhere.
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      # The links to the imprint and the privacy policy: the pages of the landing page.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-http://localhost:${LANDING_PORT:-3200}/privacy}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:
@@ -185,9 +185,10 @@ services:
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
       STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
-      # The links to the imprint and the privacy policy, hosted elsewhere. Empty means no link.
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      # The links to the imprint and the privacy policy: the pages of the landing page. Empty means
+      # no link.
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-http://localhost:${LANDING_PORT:-3200}/privacy}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:
@@ -214,8 +215,14 @@ services:
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
       STATIC_SERVER_VAR_DOCS_URL: ${LANDING_DOCS_URL:-http://localhost:${DOCS_PORT:-3100}}
       STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/calbridge}
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-http://localhost:${LANDING_PORT:-3200}/privacy}
+      # An invented operator, so the legal pages show their text locally.
+      STATIC_SERVER_VAR_OPERATOR_NAME: Example Operator
+      STATIC_SERVER_VAR_OPERATOR_STREET: Example Street 1
+      STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE: "12345"
+      STATIC_SERVER_VAR_OPERATOR_CITY: Example City
+      STATIC_SERVER_VAR_OPERATOR_EMAIL: legal@example.com
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { rootPage } from '../shared/root-page'
 import { buildHead, localeSitemapXml, robotsTxt, sitemapXml, structuredData } from '../shared/seo'
 import { readSettings } from '../shared/settings'
 
@@ -12,6 +11,17 @@ describe('buildHead', () => {
   it('names the canonical address of the locale', () => {
     const { link } = buildHead(input)
     expect(link).toContainEqual({ rel: 'canonical', href: 'https://calbridge.de/de-DE' })
+  })
+
+  it('takes the path of a page into the canonical and the alternate links, without structured data', () => {
+    const { link, script } = buildHead({ ...input, path: '/imprint' })
+    expect(link).toContainEqual({ rel: 'canonical', href: 'https://calbridge.de/de-DE/imprint' })
+    expect(link).toContainEqual({
+      rel: 'alternate',
+      hreflang: 'x-default',
+      href: 'https://calbridge.de/en-US/imprint',
+    })
+    expect(script).toEqual([])
   })
 
   it('lists every language and a default as alternates', () => {
@@ -114,12 +124,6 @@ describe('robotsTxt and sitemapXml', () => {
     expect(text).toContain('Sitemap: https://docs.calbridge.de/sitemap_index.xml\n')
   })
 
-  it('writes the base path into the links of the root page', () => {
-    const page = rootPage(readSettings({ CALBRIDGE_LANDING_BASE: '/site' }))
-    expect(page).toContain('href="/site/en-US"')
-    expect(page).toContain('src="/site/choose-language.js"')
-  })
-
   it('lists one sitemap for each locale in the index', () => {
     const xml = sitemapXml(settings)
     expect(xml).toContain('<sitemap>')
@@ -127,26 +131,17 @@ describe('robotsTxt and sitemapXml', () => {
     expect(xml).toContain('<loc>https://calbridge.de/sitemap-de-DE.xml</loc>')
   })
 
-  it('lists the page of a locale once with the alternates', () => {
+  it('lists the start page and the legal pages of a locale with their alternates', () => {
     const xml = localeSitemapXml(settings, 'de-DE')
-    expect(xml.split('<url>')).toHaveLength(2)
-    expect(xml).toContain('<loc>https://calbridge.de/de-DE</loc>')
-    expect(xml).toContain('hreflang="x-default" href="https://calbridge.de/en-US"')
+    expect(xml.split('<url>')).toHaveLength(4)
+    for (const path of ['', '/imprint', '/privacy']) {
+      expect(xml).toContain(`<loc>https://calbridge.de/de-DE${path}</loc>`)
+      expect(xml).toContain(`hreflang="x-default" href="https://calbridge.de/en-US${path}"`)
+    }
   })
 
   it('follows another address of the site', () => {
     const other = readSettings({ CALBRIDGE_LANDING_URL: 'https://example.com' })
     expect(localeSitemapXml(other, 'en-US')).toContain('<loc>https://example.com/en-US</loc>')
-  })
-})
-
-describe('rootPage', () => {
-  it('links both languages, loads its script from a file and is not indexed', () => {
-    const page = rootPage(settings)
-    expect(page).toContain('href="/en-US"')
-    expect(page).toContain('href="/de-DE"')
-    expect(page).toContain('<script src="/choose-language.js"></script>')
-    // The browser tests parse the built page and check that it has no inline code.
-    expect(page).toContain('noindex')
   })
 })

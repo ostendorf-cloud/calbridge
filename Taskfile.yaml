@@ -225,7 +225,7 @@ tasks:
       - task: build:landing
 
   check:landing-e2e:
-    desc: Browser tests of the generated landing page, served by a small file server on the host, in both languages, both color modes and at 1440 and 360 pixels, with an accessibility scan
+    desc: Browser tests of the build of the landing image, served by a small file server on the host, in both languages, both color modes and at 1440 and 360 pixels, with an accessibility scan
     deps: [build:landing, install:web-browsers]
     cmds:
       - pnpm --filter @calbridge/landing exec playwright test
@@ -244,7 +244,7 @@ tasks:
       - pnpm --filter @calbridge/landing exec prettier --check . --ignore-path ../../.prettierignore
 
   check:landing-test:
-    desc: Vitest tests of the settings, the head, the files for search engines and the choice of the language
+    desc: Vitest tests of the settings, the head, the files for search engines, the color scheme and the privacy text
     deps: [install:web]
     cmds:
       - pnpm --filter @calbridge/landing exec vitest run
@@ -432,6 +432,8 @@ tasks:
     desc: Build the landing page as static files in apps/landing/.output/public
     run: once
     deps: [prepare:landing]
+    # The placeholders the image build takes too, so the browser tests run on the build of the image.
+    dotenv: [build/landing/build.env]
     cmds:
       - pnpm --filter @calbridge/landing exec nuxt generate
 

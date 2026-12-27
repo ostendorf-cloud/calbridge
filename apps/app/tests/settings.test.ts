@@ -5,16 +5,16 @@ import { loadSettings, parseSettings, SettingsError } from '../app/utils/runtime
 
 const valid = {
   api_url: 'https://api.example.com/',
-  imprint_url: 'https://simon-ostendorf.de/imprint',
-  privacy_url: 'https://simon-ostendorf.de/privacy',
+  imprint_url: 'https://example.com/imprint',
+  privacy_url: 'https://example.com/privacy',
 }
 
 describe('parseSettings', () => {
   it('reads the three addresses and cuts the trailing slash of the API', () => {
     expect(parseSettings(valid)).toEqual({
       api_url: 'https://api.example.com',
-      imprint_url: 'https://simon-ostendorf.de/imprint',
-      privacy_url: 'https://simon-ostendorf.de/privacy',
+      imprint_url: 'https://example.com/imprint',
+      privacy_url: 'https://example.com/privacy',
     })
   })
 

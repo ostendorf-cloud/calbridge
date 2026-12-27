@@ -9,8 +9,8 @@ describe('readSettings', () => {
       siteUrl: 'https://calbridge.de',
       docsUrl: 'https://docs.calbridge.de',
       repositoryUrl: 'https://github.com/ostendorf-cloud/calbridge',
-      imprintUrl: 'https://simon-ostendorf.de/imprint',
-      privacyUrl: 'https://simon-ostendorf.de/privacy',
+      imprintUrl: '',
+      privacyUrl: '',
       docsSitemap: '',
       basePath: '',
     })
@@ -51,8 +51,8 @@ describe('legal addresses', () => {
     })
   })
 
-  it('stay the defaults for an empty variable; the running image removes a link with an empty setting', () => {
-    expect(readSettings({ [variables.imprintUrl]: '' }).imprintUrl).toBe('https://simon-ostendorf.de/imprint')
+  it('have no default: an unset or empty variable gives no link', () => {
+    expect(readSettings({ [variables.imprintUrl]: '' })).toMatchObject({ imprintUrl: '', privacyUrl: '' })
   })
 
   it('refuses a value that is no http address', () => {
@@ -92,5 +92,9 @@ describe('docsLink', () => {
 describe('pageUrl', () => {
   it('puts the locale into the address of the page', () => {
     expect(pageUrl(readSettings({}), 'de-DE')).toBe('https://calbridge.de/de-DE')
+  })
+
+  it('adds the path of a page without a trailing slash', () => {
+    expect(pageUrl(readSettings({}), 'de-DE', '/imprint')).toBe('https://calbridge.de/de-DE/imprint')
   })
 })

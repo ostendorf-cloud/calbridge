@@ -29,7 +29,7 @@ In development. Sign-in and connecting calendar accounts work. Connections canno
 - the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, and settings. It speaks English and German and has a light, a dark and a system color mode. The connections page cannot load connections yet, because their API routes answer `501`.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
-- the landing page for `calbridge.de` and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
+- the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
 - account deletion and export as an operator command, also for an account with connected calendars (decision [0010](decisions/0010-account-deletion-in-two-phases.md)).
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
@@ -192,3 +192,5 @@ A person who chooses "Hide My Email" gets a relay address of Apple (`privaterela
 ## 📄 License
 
 [Elastic License 2.0](LICENSE)
+
+The legal texts of the imprint and the privacy page are not under this license. All rights are reserved for them, see [NOTICE](NOTICE).

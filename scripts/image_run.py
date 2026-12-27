@@ -5,7 +5,8 @@ Runs the Compose profile `app` in a project of its own on free ports, waits unti
 check of the API image succeeds inside its container, until `/readyz` answers on the host,
 until the answers carry the security headers and until an invitation can be made with the
 command of the image, until the web app, the landing page and the docs site are healthy and
-until their pages answer 200 with a Content-Security-Policy header. Then it stops everything and
+until their pages answer 200 with a Content-Security-Policy header and the imprint names the
+operator of Compose. Then it stops everything and
 removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
@@ -105,7 +106,7 @@ def api_problems(fetch: Fetch) -> list[str]:
 SITE_PAGES = {
     # The web app is a single page app: a page of each language, and its settings.
     "app": ("/en-US/sign-in", "/de-DE/sign-in", "/config.json"),
-    "landing": ("/en-US", "/de-DE"),
+    "landing": ("/en-US", "/de-DE", "/en-US/imprint", "/de-DE/privacy"),
     "docs": (
         "/getting-started/what-calbridge-does",
         "/de-DE/getting-started/what-calbridge-does",
@@ -115,13 +116,17 @@ SITE_PAGES = {
 FetchSite = Callable[[str, str], tuple[int, dict[str, str], str]]
 
 
+# A part of the body a page has to hold. Compose gives the landing page an invented operator.
+SITE_BODIES = {("landing", "/en-US/imprint"): "Example Operator"}
+
+
 def site_problems(fetch: FetchSite) -> list[str]:
     """Loads the pages of both sites and returns what is wrong, empty when all is well."""
     problems: list[str] = []
     for site, paths in SITE_PAGES.items():
         for path in paths:
             try:
-                status, headers, _ = fetch(site, path)
+                status, headers, body = fetch(site, path)
             except OSError as error:
                 problems.append(f"{site} {path}: {error}")
                 continue
@@ -130,6 +135,9 @@ def site_problems(fetch: FetchSite) -> list[str]:
                 problems.append(f"{site} {path}: status {status}, want 200")
             if "default-src" not in lowered.get("content-security-policy", ""):
                 problems.append(f"{site} {path}: no Content-Security-Policy header")
+            want = SITE_BODIES.get((site, path), "")
+            if want not in body:
+                problems.append(f"{site} {path}: the body lacks {want}")
     return problems
 
 

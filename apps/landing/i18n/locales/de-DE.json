@@ -11,8 +11,7 @@
   },
   "preferences": {
     "languageCurrent": "Sprache: {name}",
-    "theme": "Darstellung",
-    "themeCurrent": "Darstellung: {name}"
+    "theme": "Darstellung"
   },
   "theme": {
     "system": "System",
@@ -98,17 +97,28 @@
   },
   "footer": {
     "label": "Fußzeile",
-    "copyright": "© 2026 calbridge. Source available unter der Elastic License 2.0.",
+    "copyright": "© {year} calbridge",
+    "license": "Source available unter der Elastic License 2.0.",
     "docs": "Dokumentation",
     "github": "Repository",
     "legalLabel": "Rechtliches",
     "imprint": "Impressum",
-    "privacy": "Datenschutz",
-    "newTab": "(öffnet in einem neuen Tab)"
+    "privacy": "Datenschutz"
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
     "text": "Die Adresse ist falsch, oder die Seite ist umgezogen.",
     "home": "Zur Startseite"
+  },
+  "imprint": {
+    "title": "Impressum",
+    "description": "Wer für diese Website von calbridge verantwortlich ist und wie du Kontakt aufnimmst."
+  },
+  "privacy": {
+    "title": "Datenschutzerklärung",
+    "description": "Welche Daten die Startseite, die App und die Dokumentation von calbridge verarbeiten, und wie lange."
+  },
+  "legal": {
+    "missing": "Der Betreiber dieser Installation hat die Angaben für diese Seite nicht eingetragen."
   }
 }

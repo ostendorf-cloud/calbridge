@@ -11,8 +11,7 @@
   },
   "preferences": {
     "languageCurrent": "Language: {name}",
-    "theme": "Theme",
-    "themeCurrent": "Theme: {name}"
+    "theme": "Theme"
   },
   "theme": {
     "system": "System",
@@ -98,17 +97,28 @@
   },
   "footer": {
     "label": "Footer",
-    "copyright": "© 2026 calbridge. Source available under the Elastic License 2.0.",
+    "copyright": "© {year} calbridge",
+    "license": "Source available under the Elastic License 2.0.",
     "docs": "Documentation",
     "github": "Repository",
     "legalLabel": "Legal",
     "imprint": "Imprint",
-    "privacy": "Privacy",
-    "newTab": "(opens in a new tab)"
+    "privacy": "Privacy"
   },
   "error": {
     "title": "This page does not exist",
     "text": "The address is wrong or the page has moved.",
     "home": "Go to the start page"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who is responsible for this website of calbridge and how to reach them."
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "Which data the landing page, the app and the documentation of calbridge process, and for how long."
+  },
+  "legal": {
+    "missing": "The operator of this installation has not entered the details for this page."
   }
 }

@@ -31,12 +31,16 @@ test('the language switch keeps the page and the choice survives a reload', asyn
 
 test('the color mode switch changes the theme and both themes pass the contrast check', async ({ page }) => {
   await page.goto('/en-US/sign-in')
-  const toggle = page.getByRole('button', { name: /Color mode/ })
   const html = page.locator('html')
-  await toggle.click()
+  const choose = async (name: string) => {
+    await page.getByRole('button', { name: 'Color mode' }).click()
+    await page.getByRole('menuitemradio', { name }).click()
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+  }
+  await choose('Light')
   await expect(html).toHaveClass(/light/)
   await expectAccessible(page)
-  await toggle.click()
+  await choose('Dark')
   await expect(html).toHaveClass(/dark/)
   await expectAccessible(page)
 })
@@ -238,11 +242,11 @@ async function expectLegalLinks(page: Page): Promise<void> {
   // At phone width the sidebar is a menu. The links stay in the page, so a link exists once.
   await expect(page.getByRole('link', { name: 'Imprint' }).first()).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/imprint',
+    `http://localhost:${process.env.LANDING_PORT ?? 3200}/imprint`,
   )
   await expect(page.getByRole('link', { name: 'Privacy' }).first()).toHaveAttribute(
     'href',
-    'https://simon-ostendorf.de/privacy',
+    `http://localhost:${process.env.LANDING_PORT ?? 3200}/privacy`,
   )
 }
 

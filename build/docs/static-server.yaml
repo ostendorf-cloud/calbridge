@@ -2,7 +2,7 @@
 mode: site
 
 variables:
-  # The imprint and the privacy policy, hosted by the operator. Empty means no link.
+  # The imprint and the privacy policy: the pages of the landing page. Empty means no link.
   imprint_url: {type: url}
   privacy_url: {type: url}
 

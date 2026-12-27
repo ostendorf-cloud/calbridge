@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { storeLocale } from '#ui/locale'
+
 /** The language and the color mode of the person, for the places that offer them. */
 export const colorModes = ['light', 'dark', 'system'] as const
 export type ColorMode = (typeof colorModes)[number]
@@ -14,6 +16,8 @@ export function useAppearance() {
   const language = computed({
     get: () => locale.value as string,
     set: (code: string) => {
+      // The choice is stored before the switch, so the page it leads to reads it.
+      storeLocale(code)
       void setLocale(code as typeof locale.value)
     },
   })
@@ -28,12 +32,5 @@ export function useAppearance() {
       colorMode.preference = value
     },
   })
-  const nextMode = computed<ColorMode>(
-    () => colorModes[(colorModes.indexOf(mode.value) + 1) % colorModes.length]!,
-  )
-  function cycleMode() {
-    mode.value = nextMode.value
-  }
-
-  return { languages, language, languageName, mode, nextMode, cycleMode }
+  return { languages, language, languageName, mode }
 }

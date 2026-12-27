@@ -176,7 +176,7 @@ def site_fetcher(
 
 def good_site_answers() -> dict[tuple[str, str], tuple[int, dict[str, str], str]]:
     return {
-        (site, path): (200, POLICY, "<html></html>")
+        (site, path): (200, POLICY, image_run.SITE_BODIES.get((site, path), "<html></html>"))
         for site, paths in image_run.SITE_PAGES.items()
         for path in paths
     }
@@ -186,7 +186,10 @@ class SiteProblemsTest(unittest.TestCase):
     def test_both_languages_of_both_sites_are_checked(self) -> None:
         self.assertEqual(image_run.site_problems(site_fetcher(good_site_answers())), [])
         pages = good_site_answers()
-        self.assertEqual({path for site, path in pages if site == "landing"}, {"/en-US", "/de-DE"})
+        self.assertEqual(
+            {path for site, path in pages if site == "landing"},
+            {"/en-US", "/de-DE", "/en-US/imprint", "/de-DE/privacy"},
+        )
         self.assertEqual(len([key for key in pages if key[0] == "docs"]), 2)
 
     def test_a_page_that_is_not_found_is_a_problem(self) -> None:
@@ -195,6 +198,12 @@ class SiteProblemsTest(unittest.TestCase):
         problems = image_run.site_problems(site_fetcher(answers))
         self.assertEqual(len(problems), 1)
         self.assertIn("landing /de-DE", problems[0])
+
+    def test_an_imprint_without_the_operator_is_a_problem(self) -> None:
+        answers = good_site_answers()
+        answers[("landing", "/en-US/imprint")] = (200, POLICY, "<html></html>")
+        problems = image_run.site_problems(site_fetcher(answers))
+        self.assertEqual(problems, ["landing /en-US/imprint: the body lacks Example Operator"])
 
     def test_a_page_without_a_policy_is_a_problem(self) -> None:
         answers = good_site_answers()

@@ -17,8 +17,7 @@
   "preferences": {
     "language": "Language",
     "theme": "Color mode",
-    "languageNow": "Language: {name}",
-    "colorModeNow": "Color mode: {mode}. Switch to {next}."
+    "languageNow": "Language: {name}"
   },
   "legal": {
     "label": "Legal",

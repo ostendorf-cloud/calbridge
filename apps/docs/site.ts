@@ -14,9 +14,9 @@ export const siteUrl = process.env.CALBRIDGE_DOCS_URL || 'https://docs.calbridge
 // app.config.ts names the same two in duxt.locales.
 export const siteLocales = ['en-US', 'de-DE'] as const
 
-// The links to the imprint and the privacy policy. The image build sets placeholders. A build for
-// development takes the defaults. A running image can set a setting empty: the footer shows no link then.
+// The links to the imprint and the privacy policy. The image build sets placeholders. There is no
+// default: without an address the footer shows no link.
 export const legalUrls = {
-  imprint: process.env.CALBRIDGE_IMPRINT_URL || 'https://simon-ostendorf.de/imprint',
-  privacyPolicy: process.env.CALBRIDGE_PRIVACY_URL || 'https://simon-ostendorf.de/privacy',
+  imprint: process.env.CALBRIDGE_IMPRINT_URL || '',
+  privacyPolicy: process.env.CALBRIDGE_PRIVACY_URL || '',
 }

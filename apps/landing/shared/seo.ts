@@ -9,6 +9,8 @@ export interface HeadInput {
   locale: string
   title: string
   description: string
+  /** The part of the address after the locale, for example `/imprint`. The start page has none. */
+  path?: string
   /** The absolute address of the picture for link previews, with its size. */
   image?: { url: string; width: number; height: number; alt: string }
 }
@@ -19,8 +21,8 @@ const ogLocale = (locale: string) => locale.replace('-', '_')
 type LinkTag = { rel: 'canonical'; href: string } | { rel: 'alternate'; hreflang: string; href: string }
 
 export function buildHead(input: HeadInput) {
-  const { settings, locale, title, description, image } = input
-  const canonical = pageUrl(settings, locale)
+  const { settings, locale, title, description, path = '', image } = input
+  const canonical = pageUrl(settings, locale, path)
   const meta = [
     { name: 'description', content: description },
     { property: 'og:type', content: 'website' },
@@ -50,11 +52,12 @@ export function buildHead(input: HeadInput) {
     ...locales.map((other) => ({
       rel: 'alternate' as const,
       hreflang: other,
-      href: pageUrl(settings, other),
+      href: pageUrl(settings, other, path),
     })),
-    { rel: 'alternate', hreflang: 'x-default', href: pageUrl(settings, defaultLocale) },
+    { rel: 'alternate', hreflang: 'x-default', href: pageUrl(settings, defaultLocale, path) },
   ]
-  const script = [{ type: 'application/ld+json' as const, innerHTML: structuredData(input) }]
+  // The structured data describes the site and the software, which the start page presents.
+  const script = path ? [] : [{ type: 'application/ld+json' as const, innerHTML: structuredData(input) }]
   return { htmlAttrs: { lang: locale }, title, meta, link, script }
 }
 
@@ -122,17 +125,24 @@ export function sitemapXml(settings: Settings): string {
   return `${sitemapHead}<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</sitemapindex>\n`
 }
 
-/** The sitemap of one locale: its page, with the alternate links of every language. */
+// The pages of a locale: the start page, the imprint and the privacy page.
+const paths = ['', '/imprint', '/privacy']
+
+/** The sitemap of one locale: its pages, each with the alternate links of every language. */
 export function localeSitemapXml(settings: Settings, locale: string): string {
-  const alternates = [
-    ...locales.map(
-      (other) => `    <xhtml:link rel="alternate" hreflang="${other}" href="${pageUrl(settings, other)}"/>`,
-    ),
-    `    <xhtml:link rel="alternate" hreflang="x-default" href="${pageUrl(settings, defaultLocale)}"/>`,
-  ].join('\n')
+  const urls = paths.map((path) => {
+    const alternates = [
+      ...locales.map(
+        (other) =>
+          `    <xhtml:link rel="alternate" hreflang="${other}" href="${pageUrl(settings, other, path)}"/>`,
+      ),
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${pageUrl(settings, defaultLocale, path)}"/>`,
+    ].join('\n')
+    return `  <url>\n    <loc>${pageUrl(settings, locale, path)}</loc>\n${alternates}\n  </url>\n`
+  })
   return (
     sitemapHead +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' +
-    `  <url>\n    <loc>${pageUrl(settings, locale)}</loc>\n${alternates}\n  </url>\n</urlset>\n`
+    `${urls.join('')}</urlset>\n`
   )
 }

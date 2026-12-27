@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
-    .rotor { fill: oklch(0.46 0.085 205); }
-    @media (prefers-color-scheme: dark) { .rotor { fill: oklch(0.78 0.1 195); } }
+    .rotor { fill: oklch(0.463 0.079 205.5); }
+    @media (prefers-color-scheme: dark) { .rotor { fill: oklch(0.78 0.09 200); } }
   </style>
   <g class="rotor">
     <path d="M12 12 L10.6 3.2 Q12 1.8 13.4 3.2 Z" />

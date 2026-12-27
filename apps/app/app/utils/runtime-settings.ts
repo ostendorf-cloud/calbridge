@@ -4,9 +4,9 @@
 export interface RuntimeSettings {
   /** Address of the API, for example `https://api.example.com`. No trailing slash. */
   api_url: string
-  /** Where the operator hosts the imprint. */
+  /** Address of the imprint, a page of the landing page. */
   imprint_url: string
-  /** Where the operator hosts the privacy policy. */
+  /** Address of the privacy policy, a page of the landing page. */
   privacy_url: string
 }
 
