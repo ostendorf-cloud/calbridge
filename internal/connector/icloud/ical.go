@@ -24,8 +24,9 @@ const MarkerProperty = "X-CALBRIDGE-COPY-ID"
 // would take very long, like every second since 2010, ends the expansion of that event: the event is
 // left out.
 const (
-	maxOccurrences = 2000
-	maxSteps       = 200000
+	maxOccurrences  = 2000
+	maxSteps        = 200000
+	maxPeriodStarts = 100_000
 )
 
 // parseCalendar reads the events of one calendar object into occurrences inside the window. The
@@ -154,7 +155,7 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		if err != nil {
 			return nil, err
 		}
-		if !subdailyReachable(rule.Options) || !subdailyDatePossible(rule.Options) {
+		if !periodFits(rule.Options) || !subdailyReachable(rule.Options) || !subdailyDatePossible(rule.Options) {
 			return nil, errExpansion
 		}
 		set.RRule(rule)
@@ -308,6 +309,39 @@ func subdailyDatePossible(o rrule.ROption) (possible bool) {
 	}()
 	_, possible = probe.Iterator()()
 	return possible
+}
+
+// periodFits bounds the starts rrule-go buffers before one iterator call
+// returns. A day or less fits after clock normalization. COUNT stops
+// generation, and BYSETPOS retains only distinct selections from the
+// validated positions -366 to -1 and 1 to 366.
+func periodFits(o rrule.ROption) bool {
+	if (o.Count > 0 && o.Count <= maxPeriodStarts) || len(o.Bysetpos) > 0 {
+		return true
+	}
+
+	// Use the effective date lists, including defaults from DTSTART. Other
+	// filters, UNTIL and the read window do not reduce this conservative bound.
+	bound := func(length, maximum int) int {
+		if length == 0 {
+			return maximum
+		}
+		return min(length, maximum)
+	}
+	var days int
+	switch o.Freq {
+	case rrule.YEARLY:
+		months := bound(len(o.Bymonth), 12)
+		days = min(months*bound(len(o.Bymonthday), 31), bound(len(o.Byyearday), 366))
+	case rrule.MONTHLY:
+		days = bound(len(o.Bymonthday), 31)
+	case rrule.WEEKLY:
+		days = bound(len(o.Byweekday), 7)
+	case rrule.DAILY, rrule.HOURLY, rrule.MINUTELY, rrule.SECONDLY:
+		return true
+	}
+	clocks := max(1, len(o.Byhour)) * max(1, len(o.Byminute)) * max(1, len(o.Bysecond))
+	return days*clocks <= maxPeriodStarts
 }
 
 // subdailyReachable checks whether rrule-go can reach a matching clock and position.
