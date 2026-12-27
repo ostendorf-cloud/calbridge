@@ -12,6 +12,11 @@
 // PostgreSQL for the whole test binary, migrates a template database once and
 // hands every test its own copy of it through NewMigrated. A test that needs
 // an empty database, or a package without TestMain, uses New.
+//
+// A run that only fuzzes (-fuzz together with -run '^$') selects no unit test,
+// so Run starts no PostgreSQL for it, neither in the coordinator nor in the
+// fuzz workers. New and NewMigrated skip in such a run, so a fuzz target cannot
+// use a database there.
 package dbtest
 
 import (
@@ -19,6 +24,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -94,6 +100,14 @@ func mustRun() bool { return os.Getenv("CI") != "" }
 // Run starts one PostgreSQL for the tests of a package, migrates the template
 // database and runs the tests. Use it as `os.Exit(dbtest.Run(m))` in TestMain.
 func Run(m *testing.M) int {
+	// The testing flags are not parsed yet in TestMain.
+	if !flag.Parsed() {
+		flag.Parse()
+	}
+	if onlyFuzzing(flagValue("test.fuzz"), flagValue("test.run")) {
+		unavailable = true
+		return m.Run()
+	}
 	if os.Getenv(URLVariable) == "" && !engineAvailable() && !mustRun() {
 		fmt.Fprintln(os.Stderr, "dbtest: no container engine found, the database tests are skipped")
 		unavailable = true
@@ -115,6 +129,12 @@ func Run(m *testing.M) int {
 	shared = inst
 	return m.Run()
 }
+
+// onlyFuzzing reports whether the values of -test.fuzz and -test.run select a
+// fuzz target and no unit test. A plain -fuzz runs the unit tests too.
+func onlyFuzzing(fuzz, run string) bool { return fuzz != "" && run == "^$" }
+
+func flagValue(name string) string { return flag.Lookup(name).Value.String() }
 
 // New returns the URL of an empty database. It uses the PostgreSQL of Run when
 // there is one, and starts its own for this test otherwise.
