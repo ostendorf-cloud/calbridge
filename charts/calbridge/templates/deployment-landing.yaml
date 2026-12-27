@@ -52,17 +52,15 @@ spec:
               value: ":3000"
             - name: STATIC_SERVER_PUBLIC_URL
               value: {{ include "calbridge.landingUrl" . | quote }}
-            {{- if .Values.landing.docsUrl }}
-            - name: STATIC_SERVER_VAR_DOCS_URL
-              value: {{ .Values.landing.docsUrl | quote }}
-            {{- else if .Values.docs.enabled }}
-            - name: STATIC_SERVER_VAR_DOCS_URL
-              value: {{ include "calbridge.docsUrl" . | quote }}
+            {{- /* Both are always set: without the variable the image links the sites of the project. */}}
+            {{- $docsUrl := .Values.landing.docsUrl }}
+            {{- if and (not $docsUrl) .Values.docs.enabled }}
+            {{- $docsUrl = include "calbridge.docsUrl" . }}
             {{- end }}
-            {{- with .Values.landing.repositoryUrl }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ $docsUrl | quote }}
             - name: STATIC_SERVER_VAR_REPOSITORY_URL
-              value: {{ . | quote }}
-            {{- end }}
+              value: {{ .Values.landing.repositoryUrl | quote }}
             {{- with include "calbridge.legalLinks" . }}
             {{- . | nindent 12 }}
             {{- end }}

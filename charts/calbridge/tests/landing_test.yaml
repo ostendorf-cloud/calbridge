@@ -88,8 +88,8 @@ tests:
     set: { landing.enabled: true, landing.ingressHost: landing.example.com }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_APP_URL }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_REPOSITORY_URL }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_REPOSITORY_URL, value: "" } }
 
   - it: links the documentation site of the chart
     template: templates/deployment-landing.yaml
