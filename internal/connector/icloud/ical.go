@@ -149,6 +149,7 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		if !normalizeClock(roption) {
 			return nil, errExpansion
 		}
+		normalizeDates(roption)
 		rule, err := newRule(*roption)
 		if err != nil {
 			return nil, err
@@ -235,6 +236,29 @@ func normalizeClock(o *rrule.ROption) bool {
 		return true
 	}
 	return distinct(&o.Byhour, 24) && distinct(&o.Byminute, 60) && distinct(&o.Bysecond, 60)
+}
+
+// normalizeDates keeps each date filter once because rrule-go scans
+// these lists for each candidate day. A weekday includes its position.
+func normalizeDates(o *rrule.ROption) {
+	o.Bymonth = distinctValues(o.Bymonth)
+	o.Bymonthday = distinctValues(o.Bymonthday)
+	o.Byyearday = distinctValues(o.Byyearday)
+	o.Byweekno = distinctValues(o.Byweekno)
+	o.Byweekday = distinctValues(o.Byweekday)
+	o.Byeaster = distinctValues(o.Byeaster)
+}
+
+func distinctValues[T comparable](values []T) []T {
+	seen := make(map[T]bool)
+	out := values[:0]
+	for _, v := range values {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // newRule confines a constructor panic to this series. The iterator has
