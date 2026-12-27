@@ -460,8 +460,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
         return
       }
+      // A repeated `remove` changes nothing, as at the server.
       if (connection.state === 'ending' && copies === 'remove') {
-        sendProblem(res, problem(409, 'invalid_state', 'The action is not valid in the current state'))
+        res.writeHead(202)
+        res.end()
         return
       }
       // Without copies to remove the connection is gone at once. Otherwise it is ending.
