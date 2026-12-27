@@ -206,10 +206,15 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 }
 
 // occurrences returns the starts of a set between from and to, both included. It stops after
-// maxOccurrences starts, and fails after maxSteps steps of the rule.
-func occurrences(set *rrule.Set, from, to time.Time) ([]time.Time, error) {
+// maxOccurrences starts, and fails after maxSteps steps of the rule. rrule-go panics on some rules
+// it accepted, like a weekly one in year 0 or BYDAY=53MO in a month: such a rule is an error.
+func occurrences(set *rrule.Set, from, to time.Time) (out []time.Time, err error) {
+	defer func() {
+		if recover() != nil {
+			out, err = nil, errors.New("icloud: the rule cannot be expanded")
+		}
+	}()
 	next := set.Iterator()
-	var out []time.Time
 	for steps := 0; ; steps++ {
 		if steps > maxSteps {
 			return nil, errors.New("icloud: the rule takes too many steps")
