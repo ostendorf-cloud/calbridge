@@ -38,13 +38,14 @@ const cal = (
   color: string,
   access_role: Schemas['GrantCalendar']['access_role'],
   last_error_code: string | null = null,
+  writable = access_role !== 'reader',
 ): Schemas['GrantCalendar'] => ({
   id: id(n),
   name,
   color,
   access_role,
   tracked: true,
-  writable: access_role !== 'reader',
+  writable,
   last_error_code,
 })
 
@@ -60,7 +61,7 @@ export function makeGrants(): Schemas['Grant'][] {
       created_at: '2026-12-01T09:00:00Z',
       calendars: [
         cal(101, 'Home', '#1a73e8', 'owner'),
-        cal(102, 'Family', '#188038', 'writer'),
+        cal(102, 'Family', '#188038', 'writer', null, false),
         cal(103, 'Holidays', '#9334e6', 'reader'),
       ],
     },
@@ -72,7 +73,10 @@ export function makeGrants(): Schemas['Grant'][] {
       status_reason: null,
       poll_interval_seconds: 900,
       created_at: '2026-12-02T09:00:00Z',
-      calendars: [cal(111, 'Work', '#d93025', 'owner'), cal(112, 'Team', '#e37400', 'writer', 'forbidden')],
+      calendars: [
+        cal(111, 'Work', '#d93025', 'owner'),
+        cal(112, 'Team', '#e37400', 'writer', 'forbidden', false),
+      ],
     },
     {
       id: id(12),
