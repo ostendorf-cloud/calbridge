@@ -80,7 +80,7 @@
     },
     "sync": {
       "title": "calbridge keeps the copies current",
-      "text": "It overwrites a copy when the source changes and when you delete the connection, you choose whether the copy goes."
+      "text": "It overwrites a copy when the source changes. When you delete the connection, you choose whether the copy goes."
     }
   },
   "source": {
