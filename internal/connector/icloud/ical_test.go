@@ -286,6 +286,54 @@ func TestBuildCopyShapes(t *testing.T) {
 	}
 }
 
+func TestParseCalendarSubdailyUnreachable(t *testing.T) {
+	w := connector.Window{Start: at("2026-01-01T00:00:00Z"), End: at("2026-01-03T00:00:00Z")}
+	for _, rule := range []string{
+		"FREQ=HOURLY;INTERVAL=24;BYHOUR=5",
+		"FREQ=MINUTELY;INTERVAL=1440;BYHOUR=5",
+		"FREQ=SECONDLY;INTERVAL=60;BYSECOND=5",
+		"FREQ=HOURLY;BYSETPOS=2",
+		"FREQ=MINUTELY;BYSETPOS=2",
+		"FREQ=SECONDLY;BYSETPOS=2",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			data := object(
+				"BEGIN:VEVENT", "UID:bad", "DTSTART:20260101T040000Z", "DTEND:20260101T040001Z", "RRULE:"+rule, "END:VEVENT",
+				"BEGIN:VEVENT", "UID:normal", "DTSTART:20260102T100000Z", "DTEND:20260102T110000Z", "SUMMARY:Normal", "END:VEVENT",
+			)
+			got, err := parseCalendar("/h/e.ics", data, w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0].Title != "Normal" {
+				t.Errorf("want only Normal, got %+v", got)
+			}
+		})
+	}
+}
+
+func TestParseCalendarSubdailyReachable(t *testing.T) {
+	w := connector.Window{Start: at("2026-01-01T00:00:00Z"), End: at("2026-01-03T00:00:00Z")}
+	for _, tc := range []struct {
+		rule, first, second string
+	}{
+		{"FREQ=HOURLY;BYHOUR=5,6;BYMINUTE=10,20;BYSECOND=0,30;BYSETPOS=4;COUNT=2", "05:20:30", "06:20:30"},
+		{"FREQ=MINUTELY;BYHOUR=4;BYMINUTE=1,2;BYSECOND=10,20;BYSETPOS=3,-1;COUNT=2", "04:01:20", "04:02:20"},
+		{"FREQ=SECONDLY;INTERVAL=5;BYHOUR=4;BYMINUTE=0;BYSECOND=5,10;BYSETPOS=1;COUNT=2", "04:00:05", "04:00:10"},
+	} {
+		t.Run(tc.rule, func(t *testing.T) {
+			data := object("BEGIN:VEVENT", "UID:series", "DTSTART:20260101T040000Z", "DTEND:20260101T040001Z", "RRULE:"+tc.rule, "END:VEVENT")
+			got, err := parseCalendar("/h/e.ics", data, w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 || !got[0].Start.Equal(at("2026-01-01T"+tc.first+"Z")) || !got[1].Start.Equal(at("2026-01-01T"+tc.second+"Z")) {
+				t.Errorf("want starts %s and %s on January 1 UTC, got %+v", tc.first, tc.second, got)
+			}
+		})
+	}
+}
+
 func TestParseCalendarBoundsTheExpansion(t *testing.T) {
 	// A rule that would produce an occurrence every second since 2010 is left out, and so fast.
 	start := time.Now()
