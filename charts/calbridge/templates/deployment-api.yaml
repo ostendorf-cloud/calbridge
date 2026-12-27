@@ -207,6 +207,10 @@ spec:
             - name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS
               value: {{ int64 . | quote }}
             {{- end }}
+            {{- with .Values.api.connectionMaxPerOrganization }}
+            - name: CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION
+              value: {{ int64 . | quote }}
+            {{- end }}
             {{- with .Values.api.shareMaxAccepted }}
             - name: CALBRIDGE_SHARE_MAX_ACCEPTED
               value: {{ int64 . | quote }}

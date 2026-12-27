@@ -83,6 +83,7 @@ tests:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SYNC_BURST_PER_GRANT }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_ACCEPTED }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_OFFER_TTL }, any: true }
       - notExists: { path: spec.template.spec.volumes }
@@ -131,6 +132,11 @@ tests:
     set: { api.shareMaxOpenOffers: 11 }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SHARE_MAX_OPEN_OFFERS, value: "11" } }
+
+  - it: sets CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION from api.connectionMaxPerOrganization
+    set: { api.connectionMaxPerOrganization: 100000 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION, value: "100000" } }
 
   - it: sets CALBRIDGE_SHARE_MAX_ACCEPTED from api.shareMaxAccepted
     set: { api.shareMaxAccepted: 100000 }

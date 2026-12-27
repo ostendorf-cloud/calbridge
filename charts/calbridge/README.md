@@ -60,6 +60,7 @@ Kubernetes: `>=1.30.0-0`
 | api.appleServiceId | string | `""` | Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `apiUrl` plus `/v1/auth/apple/callback`. |
 | api.appleTeamId | string | `""` | Team ID of the Apple Developer account (`CALBRIDGE_APPLE_TEAM_ID`). |
 | api.authRateLimit | string | `""` | Requests one client address may make in a minute to the sign-in and to the accept of a share (`CALBRIDGE_AUTH_RATE_LIMIT`), for example `100`. Empty uses the default of the server, 20. The server ignores forwarded headers, so behind a proxy all clients share one address, and each replica counts on its own. |
+| api.connectionMaxPerOrganization | string | `""` | Connections of one organization (`CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION`), for example `40`. Empty uses the default of the server, 20. |
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | api.databaseUrlSecretName | string | `""` | Name of the existing Secret with the PostgreSQL connection string of the role `calbridge_api` (`CALBRIDGE_DATABASE_URL`). Required. |
 | api.databaseWait | string | `""` | How long the start waits for the database (`CALBRIDGE_DATABASE_WAIT`), for example `30s`. Empty uses the default of the server, 60 seconds. |

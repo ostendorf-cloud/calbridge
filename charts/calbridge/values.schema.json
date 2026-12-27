@@ -527,6 +527,18 @@
             }
           ]
         },
+        "connectionMaxPerOrganization": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
         "shareMaxOffersPerDay": {
           "anyOf": [
             {

@@ -158,6 +158,7 @@ api:
   syncBurstPerGrant: 5
   shareMaxOpenOffers: 20
   shareMaxAccepted: 40
+  connectionMaxPerOrganization: 40
   shareMaxOffersPerDay: 10
   shareOfferTtl: "72h"
 app:
