@@ -153,6 +153,42 @@ func (q *Queries) FindGrantByAccount(ctx context.Context, arg FindGrantByAccount
 	return id, err
 }
 
+const getCalendarForConnection = `-- name: GetCalendarForConnection :one
+SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes
+FROM calendars c
+JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
+WHERE c.id = $1 AND c.organization_id = $2
+`
+
+type GetCalendarForConnectionParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+type GetCalendarForConnectionRow struct {
+	ID                 uuid.UUID
+	ProviderCalendarID string
+	AccessRole         string
+	GrantID            uuid.UUID
+	Provider           string
+	Scopes             []string
+}
+
+// One calendar with what decides whether it can be a source or a target of a connection.
+func (q *Queries) GetCalendarForConnection(ctx context.Context, arg GetCalendarForConnectionParams) (GetCalendarForConnectionRow, error) {
+	row := q.db.QueryRow(ctx, getCalendarForConnection, arg.ID, arg.OrganizationID)
+	var i GetCalendarForConnectionRow
+	err := row.Scan(
+		&i.ID,
+		&i.ProviderCalendarID,
+		&i.AccessRole,
+		&i.GrantID,
+		&i.Provider,
+		&i.Scopes,
+	)
+	return i, err
+}
+
 const getGrant = `-- name: GetGrant :one
 SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants WHERE id = $1 AND organization_id = $2
 `

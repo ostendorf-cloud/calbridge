@@ -54,3 +54,13 @@ SELECT count(*) FROM copies WHERE organization_id = @organization_id;
 -- calendars stay. The key of the copies refuses to delete a connection that still has copies.
 -- name: DeleteCopiesOfOrganization :execrows
 DELETE FROM copies WHERE organization_id = @organization_id;
+
+-- Forgets the copies of a connection. The events in the target calendar stay.
+-- name: DeleteCopiesOfConnection :execrows
+DELETE FROM copies WHERE organization_id = @organization_id AND connection_id = @connection_id;
+
+-- The 14 days of the copies that need attention start again.
+-- name: RestartAttention :execrows
+UPDATE copies
+SET needs_attention_since = @now::timestamptz, updated_at = @now
+WHERE organization_id = @organization_id AND connection_id = @connection_id AND state = 'needs_attention';

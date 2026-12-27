@@ -93,6 +93,30 @@ type Connection struct {
 	CreatedByAccountID *uuid.UUID
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	MaxLevel           *string
+	KeepCopies         bool
+}
+
+type ConnectionRule struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+	Position       int32
+	Match          []byte
+	Action         string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type ConnectionSyncState struct {
+	ConnectionID   uuid.UUID
+	OrganizationID uuid.UUID
+	LastRunAt      *time.Time
+	LastSyncedAt   *time.Time
+	LastErrorCode  *string
+	LastErrorSide  *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type Copy struct {

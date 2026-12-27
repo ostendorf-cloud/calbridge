@@ -15,7 +15,7 @@ import (
 const claimConnection = `-- name: ClaimConnection :one
 
 
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at FROM claim_connection($1::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies FROM claim_connection($1::uuid[])
 `
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -38,12 +38,14 @@ func (q *Queries) ClaimConnection(ctx context.Context, skip []uuid.UUID) (Connec
 		&i.CreatedByAccountID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxLevel,
+		&i.KeepCopies,
 	)
 	return i, err
 }
 
 const claimSourceConnection = `-- name: ClaimSourceConnection :one
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at FROM claim_source_connection($1::uuid, $2::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies FROM claim_source_connection($1::uuid, $2::uuid[])
 `
 
 type ClaimSourceConnectionParams struct {
@@ -66,6 +68,8 @@ func (q *Queries) ClaimSourceConnection(ctx context.Context, arg ClaimSourceConn
 		&i.CreatedByAccountID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MaxLevel,
+		&i.KeepCopies,
 	)
 	return i, err
 }
@@ -79,6 +83,20 @@ func (q *Queries) CountConnectionsOfOrganization(ctx context.Context, organizati
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteConnectionRules = `-- name: DeleteConnectionRules :exec
+DELETE FROM connection_rules WHERE organization_id = $1 AND connection_id = $2
+`
+
+type DeleteConnectionRulesParams struct {
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+}
+
+func (q *Queries) DeleteConnectionRules(ctx context.Context, arg DeleteConnectionRulesParams) error {
+	_, err := q.db.Exec(ctx, deleteConnectionRules, arg.OrganizationID, arg.ConnectionID)
+	return err
 }
 
 const deleteConnectionsOfOrganization = `-- name: DeleteConnectionsOfOrganization :execrows
@@ -136,46 +154,265 @@ func (q *Queries) EndConnectionsOfOrganization(ctx context.Context, arg EndConne
 }
 
 const insertConnection = `-- name: InsertConnection :exec
-INSERT INTO connections (
-    id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id,
-    created_at, updated_at
+WITH connection AS (
+    INSERT INTO connections (
+        id, organization_id, source_calendar_id, target_calendar_id, level, max_level, state,
+        created_by_account_id, created_at, updated_at
+    )
+    VALUES (
+        $2, $3, $4, $5, $6, $7, $8,
+        $9, $1, $1
+    )
+    RETURNING id, organization_id
 )
-VALUES (
-    $1, $2, $3, $4, $5, $6, $7,
-    $8, $8
-)
+INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
+SELECT id, organization_id, $1, $1 FROM connection
 `
 
 type InsertConnectionParams struct {
+	Now                time.Time
 	ID                 uuid.UUID
 	OrganizationID     uuid.UUID
 	SourceCalendarID   uuid.UUID
 	TargetCalendarID   uuid.UUID
 	Level              string
+	MaxLevel           *string
 	State              string
 	CreatedByAccountID *uuid.UUID
-	Now                time.Time
 }
 
+// A connection with its run state. The row of the run state is what a pass locks.
 func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionParams) error {
 	_, err := q.db.Exec(ctx, insertConnection,
+		arg.Now,
 		arg.ID,
 		arg.OrganizationID,
 		arg.SourceCalendarID,
 		arg.TargetCalendarID,
 		arg.Level,
+		arg.MaxLevel,
 		arg.State,
 		arg.CreatedByAccountID,
-		arg.Now,
 	)
 	return err
 }
 
-const listConnectionsOfOrganization = `-- name: ListConnectionsOfOrganization :many
-SELECT id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at
-FROM connections
+const insertConnectionRule = `-- name: InsertConnectionRule :exec
+INSERT INTO connection_rules (id, organization_id, connection_id, position, match, action, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertConnectionRuleParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+	Position       int32
+	Match          []byte
+	Action         string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+func (q *Queries) InsertConnectionRule(ctx context.Context, arg InsertConnectionRuleParams) error {
+	_, err := q.db.Exec(ctx, insertConnectionRule,
+		arg.ID,
+		arg.OrganizationID,
+		arg.ConnectionID,
+		arg.Position,
+		arg.Match,
+		arg.Action,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const listConnectionRules = `-- name: ListConnectionRules :many
+SELECT id, position, match, action, created_at
+FROM connection_rules
+WHERE organization_id = $1 AND connection_id = $2
+ORDER BY position
+LIMIT $3
+`
+
+type ListConnectionRulesParams struct {
+	OrganizationID uuid.UUID
+	ConnectionID   uuid.UUID
+	RowLimit       int32
+}
+
+type ListConnectionRulesRow struct {
+	ID        uuid.UUID
+	Position  int32
+	Match     []byte
+	Action    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListConnectionRules(ctx context.Context, arg ListConnectionRulesParams) ([]ListConnectionRulesRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionRules, arg.OrganizationID, arg.ConnectionID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionRulesRow{}
+	for rows.Next() {
+		var i ListConnectionRulesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Position,
+			&i.Match,
+			&i.Action,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConnectionRulesOfOrganization = `-- name: ListConnectionRulesOfOrganization :many
+SELECT connection_id, position, match, action
+FROM connection_rules
 WHERE organization_id = $1
-ORDER BY created_at, id
+ORDER BY connection_id, position
+`
+
+type ListConnectionRulesOfOrganizationRow struct {
+	ConnectionID uuid.UUID
+	Position     int32
+	Match        []byte
+	Action       string
+}
+
+// The rules of every connection of the organization for the export.
+func (q *Queries) ListConnectionRulesOfOrganization(ctx context.Context, organizationID uuid.UUID) ([]ListConnectionRulesOfOrganizationRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionRulesOfOrganization, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionRulesOfOrganizationRow{}
+	for rows.Next() {
+		var i ListConnectionRulesOfOrganizationRow
+		if err := rows.Scan(
+			&i.ConnectionID,
+			&i.Position,
+			&i.Match,
+			&i.Action,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConnectionViews = `-- name: ListConnectionViews :many
+SELECT c.id, c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.keep_copies,
+       c.created_at, c.updated_at,
+       s.last_run_at, s.last_synced_at, s.last_error_code, s.last_error_side,
+       (SELECT count(*) FROM copies p
+        WHERE p.organization_id = c.organization_id AND p.connection_id = c.id
+          AND p.state = 'synced' AND p.target_event_id <> '')::bigint AS copies_synced,
+       (SELECT count(*) FROM copies p
+        WHERE p.organization_id = c.organization_id AND p.connection_id = c.id
+          AND p.state = 'needs_attention')::bigint AS copies_needs_attention
+FROM connections c
+JOIN connection_sync_state s ON s.connection_id = c.id AND s.organization_id = c.organization_id
+WHERE c.organization_id = $1
+  AND ($2::uuid IS NULL OR c.id = $2::uuid)
+  AND ($3::timestamptz IS NULL
+       OR (c.created_at, c.id) > ($3::timestamptz, $4::uuid))
+ORDER BY c.created_at, c.id
+LIMIT $5
+`
+
+type ListConnectionViewsParams struct {
+	OrganizationID uuid.UUID
+	ID             *uuid.UUID
+	CursorAt       *time.Time
+	CursorID       *uuid.UUID
+	RowLimit       int32
+}
+
+type ListConnectionViewsRow struct {
+	ID                   uuid.UUID
+	SourceCalendarID     uuid.UUID
+	TargetCalendarID     uuid.UUID
+	Level                string
+	MaxLevel             *string
+	State                string
+	KeepCopies           bool
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	LastRunAt            *time.Time
+	LastSyncedAt         *time.Time
+	LastErrorCode        *string
+	LastErrorSide        *string
+	CopiesSynced         int64
+	CopiesNeedsAttention int64
+}
+
+// A page of the connections of the organization with their run state and the counts of their
+// copies, the oldest first, after the keyset cursor (created_at, id). With an ID it is that one
+// connection. A copy without a target event is not there yet, so it does not count as synced.
+func (q *Queries) ListConnectionViews(ctx context.Context, arg ListConnectionViewsParams) ([]ListConnectionViewsRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionViews,
+		arg.OrganizationID,
+		arg.ID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConnectionViewsRow{}
+	for rows.Next() {
+		var i ListConnectionViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceCalendarID,
+			&i.TargetCalendarID,
+			&i.Level,
+			&i.MaxLevel,
+			&i.State,
+			&i.KeepCopies,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.LastRunAt,
+			&i.LastSyncedAt,
+			&i.LastErrorCode,
+			&i.LastErrorSide,
+			&i.CopiesSynced,
+			&i.CopiesNeedsAttention,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConnectionsOfOrganization = `-- name: ListConnectionsOfOrganization :many
+SELECT c.id, c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.created_at, c.updated_at,
+       s.last_run_at, s.last_synced_at, s.last_error_code
+FROM connections c
+JOIN connection_sync_state s ON s.connection_id = c.id AND s.organization_id = c.organization_id
+WHERE c.organization_id = $1
+ORDER BY c.created_at, c.id
 `
 
 type ListConnectionsOfOrganizationRow struct {
@@ -183,9 +420,13 @@ type ListConnectionsOfOrganizationRow struct {
 	SourceCalendarID uuid.UUID
 	TargetCalendarID uuid.UUID
 	Level            string
+	MaxLevel         *string
 	State            string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	LastRunAt        *time.Time
+	LastSyncedAt     *time.Time
+	LastErrorCode    *string
 }
 
 // The connections of the organization for the export.
@@ -203,9 +444,13 @@ func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizatio
 			&i.SourceCalendarID,
 			&i.TargetCalendarID,
 			&i.Level,
+			&i.MaxLevel,
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LastRunAt,
+			&i.LastSyncedAt,
+			&i.LastErrorCode,
 		); err != nil {
 			return nil, err
 		}
@@ -215,4 +460,103 @@ func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizatio
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockConnection = `-- name: LockConnection :one
+SELECT id, level, max_level, state, keep_copies
+FROM connections
+WHERE id = $1 AND organization_id = $2
+FOR NO KEY UPDATE
+`
+
+type LockConnectionParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+type LockConnectionRow struct {
+	ID         uuid.UUID
+	Level      string
+	MaxLevel   *string
+	State      string
+	KeepCopies bool
+}
+
+// One connection, locked against another change of it until the transaction ends. A pass does
+// not hold this lock.
+func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) (LockConnectionRow, error) {
+	row := q.db.QueryRow(ctx, lockConnection, arg.ID, arg.OrganizationID)
+	var i LockConnectionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Level,
+		&i.MaxLevel,
+		&i.State,
+		&i.KeepCopies,
+	)
+	return i, err
+}
+
+const saveConnectionRunState = `-- name: SaveConnectionRunState :exec
+UPDATE connection_sync_state
+SET last_run_at = $1::timestamptz,
+    last_synced_at = CASE WHEN $2::text IS NULL THEN $1::timestamptz ELSE last_synced_at END,
+    last_error_code = $2::text,
+    last_error_side = $3::text,
+    updated_at = $4::timestamptz
+WHERE connection_id = $5 AND organization_id = $6
+`
+
+type SaveConnectionRunStateParams struct {
+	RunAt          time.Time
+	ErrorCode      *string
+	ErrorSide      *string
+	Now            time.Time
+	ConnectionID   uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// The outcome of a pass that ran. A pass that worked has no error code and moves last_synced_at.
+func (q *Queries) SaveConnectionRunState(ctx context.Context, arg SaveConnectionRunStateParams) error {
+	_, err := q.db.Exec(ctx, saveConnectionRunState,
+		arg.RunAt,
+		arg.ErrorCode,
+		arg.ErrorSide,
+		arg.Now,
+		arg.ConnectionID,
+		arg.OrganizationID,
+	)
+	return err
+}
+
+const updateConnection = `-- name: UpdateConnection :execrows
+UPDATE connections
+SET level = $1, max_level = $2, state = $3, keep_copies = $4, updated_at = $5
+WHERE id = $6 AND organization_id = $7
+`
+
+type UpdateConnectionParams struct {
+	Level          string
+	MaxLevel       *string
+	State          string
+	KeepCopies     bool
+	Now            time.Time
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) UpdateConnection(ctx context.Context, arg UpdateConnectionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateConnection,
+		arg.Level,
+		arg.MaxLevel,
+		arg.State,
+		arg.KeepCopies,
+		arg.Now,
+		arg.ID,
+		arg.OrganizationID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
