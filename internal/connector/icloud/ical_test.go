@@ -3,11 +3,14 @@
 package icloud
 
 import (
+	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/emersion/go-ical"
 	"github.com/google/go-cmp/cmp"
 	"github.com/teambition/rrule-go"
 
@@ -477,6 +480,122 @@ func TestParseCalendarLeavesOutARuleThatPanics(t *testing.T) {
 			}
 			if len(events) != 1 || events[0].Title != "Normal" {
 				t.Fatalf("got %+v, want only the event Normal", events)
+			}
+		})
+	}
+}
+
+func TestPeriodLimitLeavesOutOnlyTheOversizedSeries(t *testing.T) {
+	t.Parallel()
+	// 366 days with 5 minutes and 55 seconds each. UNTIL leaves one start.
+	data := object(
+		"BEGIN:VEVENT", "UID:dense", "DTSTART:20261222T090000Z", "DTEND:20261222T090100Z",
+		"RRULE:FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYMINUTE=0,1,2,3,4;BYSECOND="+clockList(55)+";UNTIL=20261222T090000Z", "END:VEVENT",
+		"BEGIN:VEVENT", "UID:normal", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "SUMMARY:Normal", "END:VEVENT",
+	)
+	cal, err := ical.NewDecoder(strings.NewReader(data)).Decode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := expand("/cal/a.ics", cal.Children[0], nil, newZones(cal), win); !errors.Is(err, errExpansion) {
+		t.Errorf("expand error = %v, want errExpansion", err)
+	}
+	events, err := parseCalendar("/cal/a.ics", data, win)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Title != "Normal" || !events[0].Start.Equal(at("2026-12-22T10:00:00Z")) {
+		t.Errorf("got %+v, want only Normal at 10:00 UTC", events)
+	}
+}
+
+func clockList(n int) string {
+	values := make([]string, n)
+	for i := range values {
+		values[i] = strconv.Itoa(i)
+	}
+	return strings.Join(values, ",")
+}
+
+func TestPeriodFits(t *testing.T) {
+	t.Parallel()
+	clocks := func(h, m, s int) string {
+		return ";BYHOUR=" + clockList(h) + ";BYMINUTE=" + clockList(m) + ";BYSECOND=" + clockList(s)
+	}
+	full := clocks(24, 60, 60)
+	five := "MONTHLY;BYMONTHDAY=1,2,3,4,5"
+	over := five + clocks(20, 25, 41)
+	const weekdays = ";BYDAY=MO,TU,WE,TH,FR,SA,SU"
+	for _, tc := range []struct {
+		name, rule string
+		want       bool
+	}{
+		{"at limit", five + clocks(20, 25, 40), true},
+		{"over limit", over, false},
+		{"limited count", over + ";COUNT=100000", true},
+		{"large count", over + ";COUNT=100001", false},
+		{"unlimited", over + ";COUNT=0", false},
+		{"positions", over + ";BYSETPOS=1,-1", true},
+		{"366 days fit", "YEARLY" + weekdays + clocks(1, 7, 39), true},
+		{"all days", "YEARLY" + weekdays + clocks(1, 5, 55), false},
+		{"full month", "MONTHLY" + weekdays + clocks(1, 55, 60), false},
+		{"full week", "WEEKLY" + weekdays + clocks(4, 60, 60), false},
+		{"one weekday", "WEEKLY;BYDAY=MO" + full, true},
+		{"default date", "YEARLY" + full, true},
+		{"one year day", "YEARLY;BYYEARDAY=-1" + full, true},
+		{"one month", "YEARLY;BYMONTH=3;BYMONTHDAY=2" + full, true},
+		{"two months", "YEARLY;BYMONTH=3,4;BYMONTHDAY=2" + full, false},
+		{"omitted clocks", "YEARLY" + weekdays, true},
+		{"omitted hour", "MONTHLY" + weekdays + ";BYMINUTE=" + clockList(60) + ";BYSECOND=" + clockList(60), false},
+		{"repeated seconds", five + clocks(20, 25, 40) + ",0,1", true},
+		{"daily", "DAILY" + full, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			o, err := rrule.StrToROption("FREQ=" + tc.rule)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.Dtstart = at("2024-01-01T00:00:00Z")
+			if !normalizeClock(o) {
+				t.Fatal("invalid clock")
+			}
+			rule, err := newRule(*o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := periodFits(rule.Options); got != tc.want {
+				t.Errorf("periodFits = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseCalendarPeriodStarts(t *testing.T) {
+	t.Parallel()
+	start := at("2026-12-01T09:00:00Z")
+	for _, tc := range []struct {
+		name, rule string
+		next       time.Time
+	}{
+		{"yearly", "YEARLY;COUNT=2", start.AddDate(1, 0, 0)},
+		{"monthly", "MONTHLY;COUNT=2", start.AddDate(0, 1, 0)},
+		{"weekly", "WEEKLY;COUNT=2", start.AddDate(0, 0, 7)},
+		{"restricted year", "YEARLY;BYMONTH=12;BYMONTHDAY=1;BYMINUTE=" + clockList(60) + ";BYSECOND=" + clockList(60) + ";UNTIL=20261201T090001Z", start.Add(time.Second)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data := object("BEGIN:VEVENT", "UID:series", "DTSTART:20261201T090000Z", "DTEND:20261201T090100Z", "RRULE:FREQ="+tc.rule, "END:VEVENT")
+			events, err := parseCalendar("/cal/a.ics", data, win)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Time
+			for _, event := range events {
+				got = append(got, event.Start.UTC())
+			}
+			if diff := cmp.Diff([]time.Time{start, tc.next}, got); diff != "" {
+				t.Errorf("starts (-want +got)\n%s", diff)
 			}
 		})
 	}
