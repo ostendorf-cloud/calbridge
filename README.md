@@ -15,18 +15,18 @@
 
 ## ✨ What it is
 
-calbridge writes copies of events from one calendar into another, across providers. A person draws a connection from a source calendar to a target calendar and sets what the target gets: busy only, the title without details, or all details without attendees. calbridge owns the copies: it overwrites them when the source changes and removes them when the connection ends.
+calbridge writes copies of events from one calendar into another, across providers. A person draws a connection from a source calendar to a target calendar and sets what the target gets: busy only, the title without details, or all details without attendees. calbridge owns the copies: it overwrites them when the source changes and, when a connection is deleted, removes them or leaves them, as the person chooses.
 
 Accounts are by invitation. The data model separates every account's data from the first migration, so the service can open later without a rebuild.
 
 ## 🚧 Status
 
-In development. Sign-in and connecting calendar accounts work. Connections cannot be created in the web app or through the API yet, so nothing is copied for a user. This version holds:
+In development. Sign-in, connecting calendar accounts and connections between your own calendars work, in the web app and through the API. This version holds:
 
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
 - the invitation model and the operator command that creates, lists and revokes invitations,
-- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, and settings. It speaks English and German and has a light, a dark and a system color mode. The connections page cannot load connections yet, because their API routes answer `501`.
+- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, which creates, changes, pauses and deletes connections, and settings. It speaks English and German and has a light, a dark and a system color mode.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
@@ -45,13 +45,13 @@ In development. Sign-in and connecting calendar accounts work. Connections canno
 - the poller in `serve`, which reads every tracked calendar on an interval (`CALBRIDGE_SYNC_INTERVAL`, 5 minutes by default) and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
 - the iCloud connector, which reads over CalDAV with an Apple ID and an app-specific password: discovery with partition hosts, the calendar list with roles, `sync-collection` with the ctag and a full listing as fallback, and the writes of a copy with its marker (it is a `Reader` and a `Writer`, and an app-specific password always allows writes, so an iCloud grant is never read-only). The routes `POST /v1/grants/icloud`, `PUT /v1/grants/icloud/{grant_id}/credential` and `PATCH /v1/grants/{grant_id}` connect an account, replace a rejected password and set the read interval of a grant (15 minutes by default, between 5 minutes and 24 hours). A rejected password puts the grant into `needs_attention` with the reason `reauthorize`. iCloud is on when the encryption keys are set.
 
-- the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. Connections are made by SQL until the API exists. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
-- the detail levels and per-event rules as a tested Go package (`internal/projection`). The sync engine applies the level of a connection, but not the per-event rules yet.
+- the sync engine in `internal/syncengine`, which writes a copy of every source event of the window into the target calendar, keeps it in step, overwrites a hand edit, and removes copies when a source goes away for 14 days, on request or when a connection ends. The Google and Microsoft connectors can write. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
+- the detail levels and per-event rules as a tested Go package (`internal/projection`). The sync engine applies the level, the highest level and the rules of a connection.
 
 - Google push channels, off by default (`CALBRIDGE_GOOGLE_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). A watch channel for every Google calendar that is the source of an active connection makes a notification start a sync pass of its connections within seconds. A channel is renewed before it ends. Polling stays the floor and is not changed.
 - Microsoft change notifications, off by default (`CALBRIDGE_MICROSOFT_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). They use the same push channels: a subscription for every Microsoft calendar that is the source of an active connection, renewed in place, with the lifecycle notifications of Microsoft.
 
-Not there yet: the API that creates and serves connections, the way to create one in the web app, the per-event rules in the sync engine, and push notifications of iCloud. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
+Not there yet: connections from or into calendars another person shares, and push notifications of iCloud. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
 ## 🛠️ Development
 
@@ -94,7 +94,7 @@ The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so
 
 ### Sign in locally
 
-With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only. With the same commands, "Connect Microsoft 365" on the calendars page opens the Microsoft stub, which accepts any e-mail address and lists two calendars, `Calendar` and `Holidays`.
+With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only. With the same commands, "Connect Microsoft 365" on the calendars page opens the Microsoft stub, which accepts any e-mail address and lists two calendars, `Calendar` and `Holidays`. The stub keeps events in memory: `POST /stub/<email>/calendars/<id>/events` adds one and `GET` on the same path lists them.
 
 The flags of `invite create` are in the [reference of the commands](docs/04.reference/2.commands.md).
 

@@ -30,7 +30,7 @@
     "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält calbridge die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "calbridge ist noch in Entwicklung: Die Anmeldung funktioniert, und Kalenderkonten lassen sich verbinden. Verbindungen zwischen Kalendern kannst du noch nicht anlegen, deshalb wird noch nichts kopiert. Zugang bekommst du später auf Einladung.",
+    "note": "calbridge ist noch in Entwicklung: Verbindungen zwischen deinen eigenen Kalendern funktionieren. Kalender, die eine andere Person teilt, lassen sich noch nicht verbinden. Zugang bekommst du später auf Einladung.",
     "pictureAlt": "Das Logo von calbridge: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
     "screenshot": "Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
   },
@@ -56,7 +56,7 @@
     },
     "copies": {
       "title": "Um die Kopien kümmert sich calbridge",
-      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn eine Verbindung endet, entfernt calbridge alle ihre Kopien."
+      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung löschst, legst du fest, ob calbridge ihre Kopien entfernt oder stehen lässt."
     },
     "vanished": {
       "title": "14 Tage Frist, wenn eine Quelle verschwindet",
@@ -80,7 +80,7 @@
     },
     "sync": {
       "title": "Die Kopien bleiben aktuell",
-      "text": "Wenn sich die Quelle ändert, überschreibt calbridge die Kopie. Endet die Verbindung, wird die Kopie entfernt."
+      "text": "Wenn sich die Quelle ändert, überschreibt calbridge die Kopie. Löschst du die Verbindung, legst du fest, ob die Kopie bleibt."
     }
   },
   "source": {
