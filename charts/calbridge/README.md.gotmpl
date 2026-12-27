@@ -1,0 +1,46 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.description" . }}
+
+{{- /* The version is not part of this file: a release changes it, and the file would go stale. */}}
+
+{{ template "chart.homepageLine" . }}
+
+The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a sign-in provider and two hosts on the same site.
+
+The chart starts with the first release after `0.1.0`. That release is the first one with the chart and with the image of the web app. The page [Install calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
+
+`my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and a sign-in provider:
+
+```yaml
+apiUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
+api:
+  databaseUrlSecretName: "calbridge-database"
+  googleClientId: "CLIENT_ID"
+  googleClientSecretName: "calbridge-google"
+migrate:
+  databaseUrlSecretName: "calbridge-database-owner"
+```
+
+Install it from the OCI registry. `<version>` is the number of a [release](https://github.com/ostendorf-cloud/calbridge/releases) without the `v`:
+
+```sh
+helm install calbridge oci://ghcr.io/ostendorf-cloud/charts/calbridge --version <version> \
+  --namespace calbridge --values my-values.yaml
+helm test calbridge --namespace calbridge
+```
+
+Set `landing.enabled` and `docs.enabled` to install the landing page and the documentation site. Each needs `publicUrl` or `ingressHost`. The landing page has an imprint and a privacy page, filled by `operator` and the `privacy…` switches. Their legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+
+An HTTPRoute needs `httpRouteParentRefs` of its component, so each component can sit on another Gateway.
+
+The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them through the NetworkPolicy. The web app, the landing page and the documentation site answer on port 3000.
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}

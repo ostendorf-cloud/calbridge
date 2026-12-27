@@ -27,6 +27,11 @@ tasks:
       - check:app-mock-e2e
       - check:app-test
       - check:app-typecheck
+      - check:chart-docs
+      - check:chart-install
+      - check:chart-kubeconform
+      - check:chart-lint
+      - check:chart-unittest
       - check:docs-build
       - check:docs-links
       - check:docs-lint
@@ -57,6 +62,45 @@ tasks:
     desc: Lint of the OpenAPI file
     cmds:
       - vacuum lint --no-banner --details --ruleset api/vacuum.yaml api/openapi.yaml
+
+  check:chart-docs:
+    desc: Fails when the README of the chart is not the one helm-docs writes
+    vars:
+      # The command text differs from the one of check:generate, because task runs a command of
+      # a variable once and hands its output to every task that has the same text.
+      TMP:
+        sh: mktemp -d -t chart-docs.XXXXXX
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - helm-docs --chart-search-root charts --log-level error --dry-run > "{{.TMP}}/README.md"
+      - git diff --no-index --exit-code -- charts/calbridge/README.md "{{.TMP}}/README.md"
+
+  check:chart-install:
+    desc: Installs the chart into a throwaway k3s cluster that enforces NetworkPolicy, with the images built from this tree, proves the policies and a real use with the stubs, upgrades it twice and runs helm test after each step. Needs a container engine that may run a privileged container
+    cmds:
+      - "{{.COMPOSE}} --profile app build api app landing docs google-stub microsoft-stub"
+      - python scripts/chart_install.py "{{.COMPOSE}}"
+
+  check:chart-kubeconform:
+    desc: The rendered chart is valid Kubernetes, with every values file in ci/
+    vars:
+      SCHEMAS: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{`{{.Group}}`}}/{{`{{.ResourceKind}}`}}_{{`{{.ResourceAPIVersion}}`}}.json"
+    cmds:
+      - for: [minimal-values.yaml, all-values.yaml, hardening-off-values.yaml]
+        cmd: helm template calbridge charts/calbridge --values charts/calbridge/ci/{{.ITEM}} | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+
+  check:chart-lint:
+    desc: Lint of the chart with every values file in ci/
+    cmds:
+      - ct lint --charts charts/calbridge --check-version-increment=false --validate-maintainers=false --validate-chart-schema=false --validate-yaml=false
+
+  check:chart-unittest:
+    desc: Unit tests of the chart templates
+    deps: [install:helm-unittest]
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.tmp/helm-plugins"
+    cmds:
+      - helm unittest charts/calbridge
 
   check:commit-signatures:
     desc: GitHub reports every commit of the pull request as verified. Skipped outside a pull request
@@ -300,12 +344,18 @@ tasks:
       - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
       - sqlc generate
       - task: generate:api-client
+      - task: generate:chart
 
   generate:api-client:
     desc: Generate the TypeScript API types from api/openapi.yaml
     deps: [install:web]
     cmds:
       - pnpm --filter @calbridge/api-client exec node scripts/generate.ts
+
+  generate:chart:
+    desc: Write the README of the chart with helm-docs
+    cmds:
+      - helm-docs --chart-search-root charts --log-level error
 
   generate:windows-zones:
     desc: Render the table of Windows to IANA time zones from the pinned CLDR release. Needs network, so check:generate does not run it
@@ -339,6 +389,14 @@ tasks:
     desc: Build the image of the API
     cmds:
       - "{{.COMPOSE}} --profile app build api"
+
+  install:helm-unittest:
+    desc: Install the helm-unittest plugin at a pinned version into .tmp/helm-plugins, after a checksum check
+    run: once
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.tmp/helm-plugins"
+    cmds:
+      - python scripts/install_helm_plugin.py
 
   install:web:
     desc: Install the packages of the web workspace from the lockfile
@@ -550,7 +608,7 @@ tasks:
       - release-me changelog
 
   release:verify:
-    desc: Check that RELEASE_TAG is on main. Runs only in the release workflow.
+    desc: Check that RELEASE_TAG is on main and matches the versions of the chart. Runs only in the release workflow.
     cmds:
       - python scripts/release.py verify
 
@@ -560,14 +618,21 @@ tasks:
       - python scripts/release.py verify-release
 
   release:image:
-    desc: Build the release image of the API. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    desc: Build one release image (api, app, landing or docs). With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
     vars:
       IMAGE: '{{.IMAGE | default "api"}}'
       PUBLISH: '{{.PUBLISH | default "false"}}'
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
 
+  release:chart:
+    desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
+
   release:publish:
-    desc: Make the draft release public once its image is there. Runs only in the release workflow.
+    desc: Make the draft release public once the images and the chart are in the registry. Runs only in the release workflow.
     cmds:
       - python scripts/release.py publish

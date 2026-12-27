@@ -2,8 +2,10 @@
 """Tests of the release steps, with every command replaced by a recorder."""
 
 import json
+import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -16,6 +18,21 @@ import release  # noqa: E402
 
 DIGEST = "sha256:" + "a" * 64
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+CHART = 'apiVersion: v2\nversion: 1.2.3\nappVersion: "1.2.3"\n'
+REPO = "o/calbridge"
+WORKFLOW = (ROOT / ".github" / "workflows" / "release.yaml").read_text(encoding="utf-8")
+# What the pinned Helm prints for a version that a public chart on ghcr does not have.
+HELM_NOT_FOUND = (
+    'Error: failed to perform "FetchReference" on source: '
+    "ghcr.io/stefanprodan/charts/podinfo:99.99.99: not found\n"
+)
+
+
+def job(name: str) -> str:
+    """The text of one job of the release workflow."""
+    found = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", WORKFLOW, re.M | re.S)
+    assert found, name
+    return found.group(1)
 
 
 class Recorder:
@@ -106,8 +123,8 @@ class BuildCommandTest(unittest.TestCase):
         self.assertEqual(command[-1], ".")
 
     def test_the_sites_build_from_their_own_containerfile_into_their_own_package(self) -> None:
-        self.assertEqual(release.IMAGES, ("api", "landing", "docs"))
-        for name in ("landing", "docs"):
+        self.assertEqual(release.IMAGES, ("api", "app", "landing", "docs"))
+        for name in ("app", "landing", "docs"):
             command = release.build_command(name, "1.2.3", "r" * 40, "O", "2026", "", False)
             self.assertIn(f"build/{name}/Containerfile", command)
             self.assertIn(f"ghcr.io/o/calbridge-{name}:1.2.3", command)
@@ -203,8 +220,21 @@ class ReleaseImageTest(unittest.TestCase):
 
 
 class VerifyTagTest(unittest.TestCase):
-    def test_a_tag_on_main_passes(self) -> None:
-        release.verify_tag(Recorder(), "v1.2.3")
+    def test_a_tag_on_main_with_a_matching_chart_passes(self) -> None:
+        run = Recorder({"git show": CHART})
+        release.verify_tag(run, "v1.2.3")
+        self.assertEqual(
+            run.starting("git show"),
+            [["git", "show", "refs/tags/v1.2.3:charts/calbridge/Chart.yaml"]],
+        )
+
+    def test_a_tag_whose_chart_has_another_version_is_refused(self) -> None:
+        for chart in (
+            'version: 1.2.2\nappVersion: "1.2.3"\n',
+            'version: 1.2.3\nappVersion: "1.2.2"\n',
+        ):
+            with self.subTest(chart=chart), self.assertRaisesRegex(ValueError, "the tag is 1.2.3"):
+                release.verify_tag(Recorder({"git show": chart}), "v1.2.3")
 
     def test_a_tag_off_main_is_refused(self) -> None:
         run = Recorder({"git merge-base": failure("")})
@@ -216,9 +246,156 @@ class VerifyTagTest(unittest.TestCase):
             release.verify_tag(Recorder(), "main")
 
     def test_a_manual_run_needs_the_release(self) -> None:
-        release.verify_tag(Recorder({"gh release list": "v1.2.2\nv1.2.3\n"}), "v1.2.3", True)
+        found = {"gh release list": "v1.2.2\nv1.2.3\n", "git show": CHART}
+        release.verify_tag(Recorder(found), "v1.2.3", True)
         with self.assertRaisesRegex(ValueError, "no GitHub release"):
             release.verify_tag(Recorder({"gh release list": "v1.2.2\n"}), "v1.2.3", True)
+
+
+class Pushes(Recorder):
+    """A recorder whose first pushes of the chart fail."""
+
+    def __init__(self, failures: int, rules: Mapping[str, str | Exception]) -> None:
+        super().__init__(rules)
+        self.failures = failures
+
+    def __call__(
+        self, command: Sequence[str], env: Mapping[str, str] | None = None, stdin: str | None = None
+    ) -> str:
+        answer = super().__call__(command, env, stdin)
+        if command[:2] == ["helm", "push"] and self.failures:
+            self.failures -= 1
+            raise failure("not found")
+        return answer
+
+
+class ChartTest(unittest.TestCase):
+    NEW = {
+        "helm pull": failure(HELM_NOT_FOUND),
+        "cosign verify": failure("no signatures found"),
+        "helm push": f"Pushed: x\nDigest: {DIGEST}\n",
+    }
+
+    def chart_file(self, text: str = CHART) -> Path:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "charts" / "calbridge" / "Chart.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        return path
+
+    def call(self, run: Recorder, publish: bool = True, **kwargs: object) -> None:
+        kwargs.setdefault("chart_path", self.chart_file())
+        kwargs.setdefault("sleep", lambda _seconds: None)
+        release.release_chart(run, "v1.2.3", "Owner", REPO, publish, **kwargs)  # type: ignore[arg-type]
+
+    def test_the_answer_of_helm_to_a_missing_version_counts_as_absent(self) -> None:
+        with self.assertRaises(release.Missing):
+            release.lookup(Recorder({"helm": failure(HELM_NOT_FOUND)}), ["helm"])
+
+    def test_the_versions_of_the_chart_must_match_the_tag(self) -> None:
+        release.check_chart_versions(CHART, "1.2.3")
+        with self.assertRaises(ValueError):
+            release.check_chart_versions(CHART, "1.2.4")
+        run = Recorder()
+        with self.assertRaises(ValueError):
+            self.call(run, chart_path=self.chart_file('version: 0.0.0\nappVersion: "0.0.0"\n'))
+        self.assertEqual(run.commands, [])
+
+    def test_the_chart_of_the_repository_has_both_versions(self) -> None:
+        version, app_version = release.chart_versions(release.chart_file().read_text())
+        self.assertEqual(version, app_version)
+
+    def test_without_publish_the_chart_is_only_packaged(self) -> None:
+        run = Recorder()
+        self.call(run, False)
+        self.assertEqual(len(run.commands), 1)
+        self.assertEqual(run.commands[0][:2], ["helm", "package"])
+
+    def test_a_new_chart_is_pushed_and_signed(self) -> None:
+        run = Recorder(self.NEW)
+        self.call(run)
+        push = run.starting("helm push")
+        self.assertEqual(len(push), 1)
+        self.assertEqual(Path(push[0][2]).name, "calbridge-1.2.3.tgz")
+        self.assertEqual(push[0][3], "oci://ghcr.io/owner/charts")
+        self.assertEqual(
+            run.starting("cosign sign"),
+            [["cosign", "sign", "--yes", f"ghcr.io/owner/charts/calbridge@{DIGEST}"]],
+        )
+
+    def test_the_first_chart_of_a_package_that_does_not_exist_is_pushed(self) -> None:
+        denied = failure("response status code 403: denied: requested access is denied")
+        run = Recorder({**self.NEW, "helm pull": denied, "gh api": failure("HTTP 404")})
+        self.call(run)
+        self.assertEqual(len(run.starting("helm push")), 1)
+        self.assertEqual(
+            run.starting("gh api")[0][2], "orgs/owner/packages/container/charts%2Fcalbridge"
+        )
+
+    def test_a_denied_answer_for_an_existing_package_pushes_nothing(self) -> None:
+        run = Recorder({**self.NEW, "helm pull": failure("403: denied")})
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.call(run)
+        self.assertEqual(run.starting("helm push"), [])
+
+    def test_an_unclear_lookup_pushes_nothing(self) -> None:
+        run = Recorder({**self.NEW, "helm pull": failure("connection refused")})
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.call(run)
+        self.assertEqual(run.starting("helm push"), [])
+
+    def test_a_refused_first_push_is_tried_again_after_a_wait(self) -> None:
+        run = Pushes(1, self.NEW)
+        sleeps: list[float] = []
+        self.call(run, sleep=sleeps.append)
+        self.assertEqual(len(run.starting("helm push")), 2)
+        self.assertEqual(sleeps, [release.CHART_PUSH_WAIT_SECONDS])
+        self.assertEqual(len(run.starting("cosign sign")), 1)
+
+    def test_a_push_that_is_refused_every_time_fails_the_run(self) -> None:
+        run = Pushes(99, self.NEW)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.call(run)
+        self.assertEqual(len(run.starting("helm push")), release.CHART_PUSH_ATTEMPTS)
+        self.assertEqual(run.starting("cosign sign"), [])
+
+    def test_a_published_chart_is_never_pushed_again(self) -> None:
+        run = Recorder({"helm pull": f"Digest: {DIGEST}", "cosign verify": "ok"})
+        self.call(run)
+        self.assertEqual(run.starting("helm push"), [])
+        self.assertEqual(run.starting("cosign sign"), [])
+
+    def test_a_published_chart_without_a_signature_is_only_signed(self) -> None:
+        run = Recorder({**self.NEW, "helm pull": f"Digest: {DIGEST}"})
+        self.call(run)
+        self.assertEqual(run.starting("helm push"), [])
+        self.assertEqual(len(run.starting("cosign sign")), 1)
+
+    def test_an_answer_without_exactly_one_digest_signs_nothing(self) -> None:
+        for output in ("", f"Digest: {DIGEST}\nDigest: {DIGEST}\n"):
+            run = Recorder({"helm pull": output})
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                self.call(run)
+            self.assertEqual(run.starting("cosign"), [])
+
+
+class WorkflowTest(unittest.TestCase):
+    def test_the_matrix_is_every_image(self) -> None:
+        found = re.search(r"image: \[([^\]]+)\]", job("images"))
+        assert found
+        self.assertEqual(tuple(found.group(1).split(", ")), release.IMAGES)
+
+    def test_the_chart_comes_after_the_images(self) -> None:
+        self.assertIn("needs: [release, images]\n", job("chart"))
+        self.assertIn("needs.images.result == 'success'", job("chart"))
+        self.assertIn("install_args: python task helm cosign gh\n", job("chart"))
+
+    def test_publish_needs_the_images_and_the_chart(self) -> None:
+        self.assertIn("needs: [release, images, chart]\n", job("publish"))
+        self.assertIn(
+            "needs.images.result == 'success' && needs.chart.result == 'success'", job("publish")
+        )
 
 
 class PublishReleaseTest(unittest.TestCase):

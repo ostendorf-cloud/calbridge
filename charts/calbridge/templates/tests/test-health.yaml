@@ -1,0 +1,39 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- /*
+The health check subcommand of the image calls /healthz at the address it listens on. Pointed at the Service it checks the
+Service. The image has no shell and no curl.
+*/}}
+{{- $ctx := dict "root" . "component" "test" }}
+{{- $api := dict "root" . "component" "api" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  annotations:
+    {{- include "calbridge.annotations" (dict "root" . "extra" (dict "helm.sh/hook" "test" "helm.sh/hook-delete-policy" "before-hook-creation")) | nindent 4 }}
+spec:
+  # A Service takes a moment to route to a new pod, so a failed check runs again. A real failure ends at the timeout of `helm test`.
+  restartPolicy: OnFailure
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with include "calbridge.podSecurityContext" .Values.api }}
+  securityContext:
+    {{- . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: healthcheck
+      image: {{ include "calbridge.image" (dict "root" . "values" .Values.api) | quote }}
+      imagePullPolicy: {{ .Values.api.imagePullPolicy }}
+      args: ["healthcheck"]
+      {{- with include "calbridge.securityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      env:
+        - name: CALBRIDGE_LISTEN_ADDR
+          value: {{ printf "%s:%d" (include "calbridge.componentName" $api) (int .Values.api.servicePort) | quote }}

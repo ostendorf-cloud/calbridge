@@ -1,0 +1,104 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.landing.enabled }}
+{{- $ctx := dict "root" . "component" "landing" "values" .Values.landing }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.landing.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.landing.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "calbridge.labels" (dict "root" . "component" "landing" "extra" .Values.landing.podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "calbridge.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      {{- with include "calbridge.podSecurityContext" .Values.landing }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: landing
+          image: {{ include "calbridge.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.landing.imagePullPolicy }}
+          {{- with include "calbridge.securityContext" .Values.landing }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: STATIC_SERVER_LISTEN_ADDR
+              value: ":3000"
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ include "calbridge.landingUrl" . | quote }}
+            {{- /* Both are always set: without the variable the image links the sites of the project. */}}
+            {{- $docsUrl := .Values.landing.docsUrl }}
+            {{- if and (not $docsUrl) .Values.docs.enabled }}
+            {{- $docsUrl = include "calbridge.docsUrl" . }}
+            {{- end }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ $docsUrl | quote }}
+            - name: STATIC_SERVER_VAR_REPOSITORY_URL
+              value: {{ .Values.landing.repositoryUrl | quote }}
+            {{- with include "calbridge.legalLinks" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with include "calbridge.legalVariables" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.landing.behindTlsProxy | quote }}
+            {{- with .Values.landing.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.landing.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.landing.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.landing.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "calbridge.scheduling" .Values.landing | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: landing page
+templates:
+  - templates/deployment-landing.yaml
+  - templates/service-landing.yaml
+  - templates/serviceaccount-landing.yaml
+  - templates/ingress-landing.yaml
+  - templates/httproute-landing.yaml
+  - templates/networkpolicy-landing.yaml
+  - templates/NOTES.txt
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: renders nothing by default, also with the Ingress, the route and the policy switched on
+    set: { landing.ingressEnabled: true, landing.httpRouteEnabled: true, networkPolicyEnabled: true }
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/service-landing.yaml
+      - templates/serviceaccount-landing.yaml
+      - templates/ingress-landing.yaml
+      - templates/httproute-landing.yaml
+      - templates/networkpolicy-landing.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: installs the image of the release without a token and with both probes
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal: { path: metadata.name, value: calbridge-landing }
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/calbridge-landing:9.9.9" }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet', value: { path: /healthz, port: http } }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet', value: { path: /healthz, port: http } }
+
+  - it: takes a digest in place of the tag
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, landing.imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/calbridge-landing@sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+  - it: takes its address from the host of the Ingress
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://landing.example.com" } }
+
+  - it: takes an explicit address before the host
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, landing.publicUrl: "https://example.com/landing" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://example.com/landing" } }
+
+  - it: fails without an address, so no default of the image becomes the address
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true }
+    asserts:
+      - failedTemplate: { errorMessage: "set landing.publicUrl or landing.ingressHost" }
+
+  - it: links no legal page without an address and an operator
+    template: templates/deployment-landing.yaml
+    set: { imprintUrl: "", privacyUrl: "", app.enabled: false, landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL }, any: true }
+
+  - it: takes own legal addresses
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: links its own legal pages once the operator is complete
+    template: templates/deployment-landing.yaml
+    set: { imprintUrl: "", privacyUrl: "", app.enabled: false, landing.enabled: true, landing.ingressHost: landing.example.com, operator.name: Example Operator, operator.street: Example Street 1, operator.postalCode: "12345", operator.city: Example City, operator.email: legal@example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://landing.example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://landing.example.com/privacy" } }
+
+  - it: links no documentation, repository and web app without an address
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_APP_URL }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_REPOSITORY_URL, value: "" } }
+
+  - it: links the documentation site of the chart
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://docs.example.com" } }
+
+  - it: takes its own documentation and repository addresses first
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, docs.enabled: true, docs.ingressHost: docs.example.com, landing.docsUrl: "https://example.com/docs", landing.repositoryUrl: "https://git.example.com/calbridge" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://example.com/docs" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_REPOSITORY_URL, value: "https://git.example.com/calbridge" } }
+
+  - it: gives no variable for a switch that is off, because the image takes any text as on
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: false, privacyCloudflare: false }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL }, any: true }
+
+  - it: switches the blocks of the privacy page on
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: true, privacyHetznerHosting: true, privacyCloudflare: true, privacyHetznerMail: true }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" } }
+
+  - it: gives one variable for each value of the operator that is set
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, operator.postalCode: "12345", operator.vatId: DE000000000, operator.contentResponsible: Example Editor }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "12345" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_VAT_ID, value: "DE000000000" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE, value: "Example Editor" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
+
+  - it: says in the release notes that the legal pages have no text without the operator
+    templates: [templates/NOTES.txt]
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - matchRegexRaw: { pattern: "show no text until operator.name" }
+
+  - it: listens on port 3000
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].ports[0].containerPort', value: 3000 }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LISTEN_ADDR, value: ":3000" } }

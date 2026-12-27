@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: web app
+templates:
+  - templates/deployment-app.yaml
+  - templates/service-app.yaml
+  - templates/serviceaccount-app.yaml
+  - templates/ingress-app.yaml
+  - templates/httproute-app.yaml
+  - templates/networkpolicy-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: installs the web app with the address of the API, on port 3000
+    template: templates/deployment-app.yaml
+    asserts:
+      - equal: { path: metadata.name, value: calbridge-app }
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/calbridge-app:9.9.9" }
+      - equal: { path: 'spec.template.spec.containers[0].ports[0].containerPort', value: 3000 }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LISTEN_ADDR, value: ":3000" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://app.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: links the pages of the landing page once the operator is complete
+    template: templates/deployment-app.yaml
+    set:
+      imprintUrl: ""
+      privacyUrl: ""
+      landing.enabled: true
+      landing.ingressHost: example.com
+      operator: { name: Example Operator, street: Example Street 1, postalCode: "12345", city: Example City, email: legal@example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: takes an explicit address before the page of the landing page
+    template: templates/deployment-app.yaml
+    set:
+      imprintUrl: "https://example.org/imprint"
+      privacyUrl: ""
+      landing.enabled: true
+      landing.ingressHost: example.com
+      operator: { name: Example Operator, street: Example Street 1, postalCode: "12345", city: Example City, email: legal@example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.org/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: can leave the web app out
+    set:
+      app.enabled: false
+      imprintUrl: ""
+      privacyUrl: ""
+      app.ingressEnabled: true
+      app.httpRouteEnabled: true
+      networkPolicyEnabled: true
+    templates:
+      - templates/deployment-app.yaml
+      - templates/service-app.yaml
+      - templates/serviceaccount-app.yaml
+      - templates/ingress-app.yaml
+      - templates/httproute-app.yaml
+      - templates/networkpolicy-app.yaml
+    asserts:
+      - hasDocuments: { count: 0 }

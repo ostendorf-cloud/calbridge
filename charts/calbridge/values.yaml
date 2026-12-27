@@ -1,0 +1,543 @@
+# SPDX-License-Identifier: Elastic-2.0
+# A secret is never a value: the chart takes the names of existing Secrets.
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name prefix.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+# -- Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key.
+additionalLabels: {}
+# -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
+additionalAnnotations: {}
+
+# The two addresses, each an origin without a path or a trailing slash. App and API must be on the same
+# site, for example two hosts below one domain, because the session cookie is `SameSite=Lax`.
+
+# -- Address of the API as browsers reach it (`CALBRIDGE_API_URL`), for example `https://api.example.com`. Empty means `https://` plus `api.ingressHost`. One of both is required, also with `app.enabled: false`. App and API must be on the same site (`SameSite=Lax`).
+apiUrl: ""
+# -- Address of the web app (`CALBRIDGE_APP_URL`), for example `https://app.example.com`. Empty means `https://` plus `app.ingressHost`. One of both is required, also with `app.enabled: false`. Its host is the relying party ID of the passkeys: a change of the host makes every stored passkey unusable.
+appUrl: ""
+
+# -- Create the NetworkPolicies. They limit what reaches the pods and what the pods reach. A NetworkPolicy knows addresses, not host names, and it sees the port of the pod: a Service whose port differs from its pod port needs `networkPolicyExtraEgress`.
+networkPolicyEnabled: false
+# -- Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
+networkPolicyIngressFrom: []
+# -- Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
+networkPolicyMetricsFrom: []
+# -- Peers of PostgreSQL for the API and the migration, in the form of `NetworkPolicy` `to` entries. The default is every pod of the cluster. A database outside the cluster needs an `ipBlock`. Empty allows every destination.
+networkPolicyDatabaseTo:
+  - namespaceSelector: {}
+# -- Port of the PostgreSQL pods.
+networkPolicyDatabasePort: 5432
+# -- Peers of Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination.
+networkPolicyProvidersTo:
+  - ipBlock:
+      cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+        - 169.254.0.0/16
+        - 224.0.0.0/4
+  - ipBlock:
+      cidr: 2000::/3
+# -- Peers of the mail server on the port `api.smtpPort`. The rule exists only with `api.smtpHost`. The default is every public address. A mail server in the cluster or a private network needs its own entry. Empty allows every destination.
+networkPolicySmtpTo:
+  - ipBlock:
+      cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+        - 169.254.0.0/16
+        - 224.0.0.0/4
+  - ipBlock:
+      cidr: 2000::/3
+# -- More egress rules of the API, as complete `NetworkPolicy` `egress` entries.
+networkPolicyExtraEgress: []
+
+# The imprint and the privacy policy. The web app, the landing page and the documentation link them.
+# The web app does not start without both.
+
+# -- Address of the imprint. Empty means the page of the landing page, when `landing.enabled` and the five required `operator` values are set, else no link. With `app.enabled` the chart does not render without an address.
+imprintUrl: ""
+# -- Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`.
+privacyUrl: ""
+# -- The privacy page of the landing page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacySelfHosting: false
+# -- The privacy page says that you host on a rented server in the European Union. It wins over `privacySelfHosting`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyHetznerHosting: false
+# -- The privacy page describes that requests pass through the proxy of Cloudflare. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyCloudflare: false
+# -- The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyHetznerMail: false
+# The operator that the imprint and the privacy page of the landing page name. The five first values are
+# required: without them both pages show their title and one sentence.
+operator:
+  # -- Name of the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  name: ""
+  # -- Street and house number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  street: ""
+  # -- Postal code. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  postalCode: ""
+  # -- City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  city: ""
+  # -- Email address. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  email: ""
+  # -- Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  country: ""
+  # -- Phone number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  phone: ""
+  # -- Who represents the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  representative: ""
+  # -- Register entry. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  register: ""
+  # -- VAT ID. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  vatId: ""
+  # -- Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  contentResponsible: ""
+  # -- Contact for data protection. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  dataProtection: ""
+# The API server.
+api:
+  # -- Repository of the API image.
+  imageRepository: "ghcr.io/ostendorf-cloud/calbridge-api"
+  # -- Tag of the API image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the API image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of API pods. Each pod counts the limit of `api.authRateLimit` on its own.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 8080
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `api.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute. Keep `/`: the API and the web app sit at the root of their host.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- Log level of the server and the migration: `debug`, `info`, `warn` or `error` (`CALBRIDGE_LOG_LEVEL`).
+  logLevel: "info"
+  # -- Seconds the server waits between failing `/readyz` and closing the listener (`CALBRIDGE_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
+  shutdownDrainSeconds: 5
+  # -- Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://app2.example.com]`.
+  allowedOrigins: []
+  # -- Host names the API answers to besides the one of `apiUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`.
+  allowedHosts: []
+  # -- Name of the existing Secret with the PostgreSQL connection string of the role `calbridge_api` (`CALBRIDGE_DATABASE_URL`). Required.
+  databaseUrlSecretName: ""
+  # -- Key in that Secret.
+  databaseUrlSecretKey: "url"
+  # -- How long the start waits for the database (`CALBRIDGE_DATABASE_WAIT`), for example `30s`. Empty uses the default of the server, 60 seconds.
+  databaseWait: ""
+  # -- Requests one client address may make in a minute to the sign-in and to the accept of a share (`CALBRIDGE_AUTH_RATE_LIMIT`), for example `100`. Empty uses the default of the server, 20. The server ignores forwarded headers, so behind a proxy all clients share one address, and each replica counts on its own.
+  authRateLimit: ""
+  # -- Name of the existing Secret with the keys that encrypt credentials and sync tokens (`CALBRIDGE_ENCRYPTION_KEYS`), entries `id:base64` of 32 bytes, separated by commas. Required with a calendar connector. With the keys, the iCloud connector is on. Keep the keys: a restore needs them.
+  encryptionKeysSecretName: ""
+  # -- Key in that Secret.
+  encryptionKeysSecretKey: "keys"
+  # -- ID of the key that encrypts new data (`CALBRIDGE_ENCRYPTION_KEY_ID`). Set it together with `api.encryptionKeysSecretName`.
+  encryptionKeyId: ""
+  # -- Client ID of the sign-in with Google (`CALBRIDGE_GOOGLE_CLIENT_ID`). Its redirect address is `apiUrl` plus `/v1/auth/google/callback`.
+  googleClientId: ""
+  # -- Name of the existing Secret with its client secret (`CALBRIDGE_GOOGLE_CLIENT_SECRET`).
+  googleClientSecretName: ""
+  # -- Key in that Secret.
+  googleClientSecretKey: "clientSecret"
+  # -- Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `apiUrl` plus `/v1/auth/microsoft/callback`.
+  signinMicrosoftClientId: ""
+  # -- Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`).
+  signinMicrosoftClientSecretName: ""
+  # -- Key in that Secret.
+  signinMicrosoftClientSecretKey: "clientSecret"
+  # -- Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `apiUrl` plus `/v1/auth/apple/callback`.
+  appleServiceId: ""
+  # -- Team ID of the Apple Developer account (`CALBRIDGE_APPLE_TEAM_ID`).
+  appleTeamId: ""
+  # -- ID of the key for Sign in with Apple (`CALBRIDGE_APPLE_KEY_ID`).
+  appleKeyId: ""
+  # -- Name of the existing Secret with that key, the `.p8` file of Apple (`CALBRIDGE_APPLE_PRIVATE_KEY`).
+  applePrivateKeySecretName: ""
+  # -- Key in that Secret.
+  applePrivateKeySecretKey: "privateKey"
+  # -- Client ID of the Google calendar connector (`CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID`). Needs the encryption keys. Its redirect address is `apiUrl` plus `/v1/connect/google/callback`.
+  googleCalendarClientId: ""
+  # -- Name of the existing Secret with its client secret (`CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`).
+  googleCalendarClientSecretName: ""
+  # -- Key in that Secret.
+  googleCalendarClientSecretKey: "clientSecret"
+  # -- Client ID of the Microsoft 365 connector (`CALBRIDGE_MICROSOFT_CLIENT_ID`). Needs the encryption keys. Its redirect address is `apiUrl` plus `/v1/connect/microsoft/callback`.
+  microsoftClientId: ""
+  # -- Name of the existing Secret with its client secret (`CALBRIDGE_MICROSOFT_CLIENT_SECRET`).
+  microsoftClientSecretName: ""
+  # -- Key in that Secret.
+  microsoftClientSecretKey: "clientSecret"
+  # -- Tenant of the Microsoft 365 connector: `common`, `organizations`, `consumers`, a tenant ID or a domain such as `example.com` (`CALBRIDGE_MICROSOFT_TENANT`). Empty uses the default of the server, `common`.
+  microsoftTenant: ""
+  # -- Push notifications of Google Calendar on top of polling (`CALBRIDGE_GOOGLE_PUSH`). Needs the Google calendar connector and an `https` `apiUrl` that Google reaches from the internet.
+  googlePush: false
+  # -- Change notifications of Microsoft Graph on top of polling (`CALBRIDGE_MICROSOFT_PUSH`). Needs the Microsoft 365 connector and an `https` `apiUrl` that Microsoft reaches from the internet.
+  microsoftPush: false
+  # -- Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out.
+  smtpHost: ""
+  # -- Port of the mail server (`CALBRIDGE_SMTP_PORT`). The server needs STARTTLS. Used with `api.smtpHost`.
+  smtpPort: 587
+  # -- Sender address (`CALBRIDGE_SMTP_FROM`), for example `calbridge@example.com`. Required with `api.smtpHost`.
+  smtpFrom: ""
+  # -- User name at the mail server (`CALBRIDGE_SMTP_USERNAME`). Set it together with `api.smtpPasswordSecretName`.
+  smtpUsername: ""
+  # -- Name of the existing Secret with the password of the mail server (`CALBRIDGE_SMTP_PASSWORD`).
+  smtpPasswordSecretName: ""
+  # -- Key in that Secret.
+  smtpPasswordSecretKey: "password"
+  # -- Time between two polls of every calendar, `1m` to `24h` (`CALBRIDGE_SYNC_INTERVAL`), for example `10m`. Empty uses the default of the server, 5 minutes.
+  syncInterval: ""
+  # -- Requests per second to one connected account, 0.1 to 50 (`CALBRIDGE_SYNC_RATE_PER_GRANT`), for example `2`. Empty uses the default of the server, 5.
+  syncRatePerGrant: ""
+  # -- Requests at once to one connected account, 1 to 100 (`CALBRIDGE_SYNC_BURST_PER_GRANT`), for example `5`. Empty uses the default of the server, 10.
+  syncBurstPerGrant: ""
+  # -- Open share offers of one organization (`CALBRIDGE_SHARE_MAX_OPEN_OFFERS`), for example `20`. Empty uses the default of the server, 10.
+  shareMaxOpenOffers: ""
+  # -- Accepted shares of one organization (`CALBRIDGE_SHARE_MAX_ACCEPTED`), for example `40`. Empty uses the default of the server, 20.
+  shareMaxAccepted: ""
+  # -- Share offers one organization sends in 24 hours (`CALBRIDGE_SHARE_MAX_OFFERS_PER_DAY`), for example `10`. Empty uses the default of the server, 5.
+  shareMaxOffersPerDay: ""
+  # -- How long a share offer is valid, `1h` to `2160h` (`CALBRIDGE_SHARE_OFFER_TTL`), for example `72h`. Empty uses the default of the server, 336 hours.
+  shareOfferTtl: ""
+
+# The web app, a static site that calls the API from the browser.
+app:
+  # -- Install the web app.
+  enabled: true
+  # -- Repository of the web app image.
+  imageRepository: "ghcr.io/ostendorf-cloud/calbridge-app"
+  # -- Tag of the web app image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the web app image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the web app image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of web app pods.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 3000
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `app.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute. Keep `/`: the API and the web app sit at the root of their host.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+
+# The landing page, a static site with the imprint and the privacy page.
+landing:
+  # -- Install the landing page.
+  enabled: false
+  # -- Repository of the landing page image.
+  imageRepository: "ghcr.io/ostendorf-cloud/calbridge-landing"
+  # -- Tag of the landing page image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the landing page image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the landing page image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of landing page pods.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 3000
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `landing.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+
+  # -- Address of the landing page as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `landing.ingressHost`. One of both is required with `landing.enabled`.
+  publicUrl: ""
+  # -- Address of the documentation that the landing page links. Empty means the one of `docs`, when `docs.enabled`, else no link.
+  docsUrl: ""
+  # -- Address of the source repository that the landing page links. Empty means no link.
+  repositoryUrl: ""
+
+# The documentation site, a static site.
+docs:
+  # -- Install the documentation site.
+  enabled: false
+  # -- Repository of the documentation site image.
+  imageRepository: "ghcr.io/ostendorf-cloud/calbridge-docs"
+  # -- Tag of the documentation site image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the documentation site image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the documentation site image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of documentation site pods.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 3000
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `docs.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `docs.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+
+  # -- Address of the documentation site as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `docs.ingressHost`. One of both is required with `docs.enabled`.
+  publicUrl: ""
+
+# The migration of the database, a Job before an install and an upgrade. It takes the image, the
+# hardening, the labels, the volumes and the scheduling of `api`.
+migrate:
+  # -- Name of the existing Secret with the PostgreSQL connection string of the owner of the tables (`CALBRIDGE_MIGRATION_DATABASE_URL`). Required. The Job also reads the Secret of `api.databaseUrlSecretName`.
+  databaseUrlSecretName: ""
+  # -- Key in that Secret.
+  databaseUrlSecretKey: "url"
+  # -- How long the migration waits for the database (`CALBRIDGE_DATABASE_WAIT`). Empty uses the default of the server.
+  databaseWait: ""
+  # -- Seconds the Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
+  deadlineSeconds: 240
+  # -- Resources of the migration container.
+  resources: {}
+  # -- More environment variables of the migration container, in the form of a container `env` list.
+  extraEnv: []

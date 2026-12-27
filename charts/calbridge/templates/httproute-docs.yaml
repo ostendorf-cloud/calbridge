@@ -1,0 +1,30 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if and .Values.docs.enabled .Values.docs.httpRouteEnabled }}
+{{- $ctx := dict "root" . "component" "docs" "values" .Values.docs }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.docs.httpRouteAnnotations) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.docs.httpRouteParentRefs }}
+  {{- fail "set docs.httpRouteParentRefs" }}
+  {{- end }}
+  parentRefs:
+    {{- toYaml .Values.docs.httpRouteParentRefs | nindent 4 }}
+  hostnames:
+    - {{ required "set docs.ingressHost" .Values.docs.ingressHost | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ .Values.docs.ingressPath | quote }}
+      backendRefs:
+        - name: {{ include "calbridge.componentName" $ctx }}
+          port: {{ .Values.docs.servicePort }}
+{{- end }}

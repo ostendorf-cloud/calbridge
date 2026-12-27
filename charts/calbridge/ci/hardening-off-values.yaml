@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Elastic-2.0
+# The container hardening switched off, with contexts of the operator. It renders on its own.
+apiUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
+api:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    fsGroup: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
+  databaseUrlSecretName: "calbridge-database"
+app:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    fsGroup: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
+landing:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    fsGroup: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
+  enabled: true
+  ingressHost: "landing.example.com"
+docs:
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    fsGroup: 65532
+  securityContext:
+    readOnlyRootFilesystem: true
+  enabled: true
+  ingressHost: "docs.example.com"
+migrate:
+  databaseUrlSecretName: "calbridge-database-owner"

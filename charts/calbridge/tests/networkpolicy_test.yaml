@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: network policies
+templates:
+  - templates/networkpolicy-api.yaml
+  - templates/networkpolicy-app.yaml
+  - templates/networkpolicy-landing.yaml
+  - templates/networkpolicy-docs.yaml
+  - templates/networkpolicy-migrate.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates no policy by default
+    templates:
+      - templates/networkpolicy-api.yaml
+      - templates/networkpolicy-app.yaml
+      - templates/networkpolicy-landing.yaml
+      - templates/networkpolicy-docs.yaml
+      - templates/networkpolicy-migrate.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: limits ingress to the test pod and any source of the HTTP port
+    template: templates/networkpolicy-api.yaml
+    set: { networkPolicyEnabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - lengthEqual: { path: spec.ingress, count: 2 }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - notExists: { path: 'spec.ingress[1].from' }
+
+  - it: opens the metrics port only to the named peers
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyEnabled: true
+      networkPolicyMetricsFrom: [{ podSelector: {} }]
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 3 }
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+
+  - it: allows DNS, PostgreSQL and the providers by default
+    template: templates/networkpolicy-api.yaml
+    set: { networkPolicyEnabled: true }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+      - equal: { path: 'spec.egress[0]', value: { ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] } }
+      - equal: { path: 'spec.egress[1]', value: { ports: [{ port: 5432, protocol: TCP }], to: [{ namespaceSelector: {} }] } }
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 443, protocol: TCP }] }
+      - equal:
+          path: spec.egress[2].to
+          value:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+                except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/4]
+            - ipBlock: { cidr: "2000::/3" }
+
+  - it: allows the mail server with api.smtpHost only
+    template: templates/networkpolicy-api.yaml
+    set: { networkPolicyEnabled: true, api.smtpHost: smtp.example.com, api.smtpFrom: calbridge@example.com }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 4 }
+      - equal: { path: 'spec.egress[3].ports', value: [{ port: 587, protocol: TCP }] }
+      - equal:
+          path: spec.egress[3].to
+          value:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+                except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/4]
+            - ipBlock: { cidr: "2000::/3" }
+
+  - it: takes own peers for every rule, and the extra rules
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyEnabled: true
+      api.smtpHost: smtp.example.com
+      api.smtpFrom: calbridge@example.com
+      api.smtpPort: 2525
+      networkPolicyDatabaseTo: [{ ipBlock: { cidr: 192.0.2.1/32 } }]
+      networkPolicyDatabasePort: 6000
+      networkPolicyProvidersTo: [{ ipBlock: { cidr: 192.0.2.2/32 } }]
+      networkPolicySmtpTo: [{ ipBlock: { cidr: 192.0.2.3/32 } }]
+      networkPolicyExtraEgress: [{ ports: [{ port: 4318, protocol: TCP }] }]
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 5 }
+      - equal: { path: 'spec.egress[1]', value: { ports: [{ port: 6000, protocol: TCP }], to: [{ ipBlock: { cidr: 192.0.2.1/32 } }] } }
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 192.0.2.2/32 } }] }
+      - equal: { path: 'spec.egress[3]', value: { ports: [{ port: 2525, protocol: TCP }], to: [{ ipBlock: { cidr: 192.0.2.3/32 } }] } }
+      - equal: { path: 'spec.egress[4]', value: { ports: [{ port: 4318, protocol: TCP }] } }
+
+  - it: lets the migration reach DNS and PostgreSQL only, before the Job
+    template: templates/networkpolicy-migrate.yaml
+    set: { networkPolicyEnabled: true }
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: "pre-install,pre-upgrade" }
+      - equal: { path: 'metadata.annotations["helm.sh/hook-weight"]', value: "-10" }
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.ingress }
+      - lengthEqual: { path: spec.egress, count: 2 }
+      - equal: { path: 'spec.egress[1]', value: { ports: [{ port: 5432, protocol: TCP }], to: [{ namespaceSelector: {} }] } }
+
+  - it: allows the web app no egress
+    template: templates/networkpolicy-app.yaml
+    set: { networkPolicyEnabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.egress }
+      - lengthEqual: { path: spec.ingress, count: 1 }
+
+  - it: allows the landing page ingress on the HTTP port and no egress
+    template: templates/networkpolicy-landing.yaml
+    set: { networkPolicyEnabled: true, landing.enabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.egress }
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }] }] }
+
+  - it: allows the documentation site ingress on the HTTP port and no egress
+    template: templates/networkpolicy-docs.yaml
+    set: { networkPolicyEnabled: true, docs.enabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.egress }
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }] }] }

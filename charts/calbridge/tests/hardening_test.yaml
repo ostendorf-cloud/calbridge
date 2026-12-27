@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: container hardening switch
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-app.yaml
+  - templates/deployment-landing.yaml
+  - templates/deployment-docs.yaml
+  - templates/job-migrate.yaml
+  - templates/tests/test-health.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: hardens deployment-api by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-api with the hardening off and no values
+    template: templates/deployment-api.yaml
+    set: { api.hardeningEnabled: false, app.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-app by default
+    template: templates/deployment-app.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-app with the hardening off and no values
+    template: templates/deployment-app.yaml
+    set: { api.hardeningEnabled: false, app.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-landing by default
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-landing with the hardening off and no values
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, landing.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-docs by default
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-docs with the hardening off and no values
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com, docs.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens job-migrate by default
+    template: templates/job-migrate.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on job-migrate with the hardening off and no values
+    template: templates/job-migrate.yaml
+    set: { api.hardeningEnabled: false, app.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: passes the security context values through with the hardening off
+    template: templates/deployment-api.yaml
+    set:
+      api.hardeningEnabled: false
+      api.podSecurityContext: { runAsUser: 1000 }
+      api.securityContext: { readOnlyRootFilesystem: false }
+    asserts:
+      - equal: { path: spec.template.spec.securityContext, value: { runAsUser: 1000 } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { readOnlyRootFilesystem: false } }
+
+  - it: hardens the pod of the helm test
+    template: templates/tests/test-health.yaml
+    asserts:
+      - equal: { path: spec.securityContext.runAsNonRoot, value: true }
+      - equal: { path: 'spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }

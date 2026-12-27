@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: Elastic-2.0
+# A throwaway PostgreSQL and the Google and Microsoft stubs for the install check only. The chart
+# never ships them. They live in their own namespace behind a NetworkPolicy: only pods of the
+# namespace `calbridge` reach them. The check creates the ConfigMap
+# `postgres-init` from build/postgres/initdb/, then applies this file with
+# `--namespace calbridge-backing`. The stubs sign in anyone, with the client secrets of compose.yaml.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgres
+  labels:
+    app: postgres
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: postgres
+      # The check pulls the pinned image on the host, tags it so and loads it into the cluster.
+      image: localhost/calbridge-ci-postgres:local
+      imagePullPolicy: Never
+      env:
+        - name: POSTGRES_USER
+          value: calbridge
+        - name: POSTGRES_PASSWORD
+          value: calbridge
+        - name: POSTGRES_DB
+          value: calbridge
+      ports:
+        - containerPort: 5432
+      # Over TCP: the server that runs the files of the ConfigMap listens on the socket only.
+      readinessProbe:
+        exec:
+          command: ["pg_isready", "-h", "127.0.0.1", "-U", "calbridge", "-d", "calbridge"]
+        periodSeconds: 2
+        failureThreshold: 30
+      volumeMounts:
+        - name: init
+          mountPath: /docker-entrypoint-initdb.d
+  volumes:
+    - name: init
+      configMap:
+        name: postgres-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: google-stub
+  labels:
+    app: google-stub
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: google-stub
+      image: localhost/calbridge-google-stub:local
+      imagePullPolicy: Never
+      env:
+        # The check signs in from a pod, so the issuer is also the address of the browser.
+        - name: STUB_ISSUER
+          value: http://google-stub.calbridge-backing:8090
+        - name: STUB_CLIENT_ID
+          value: calbridge-local
+        - name: STUB_CLIENT_SECRET
+          value: calbridge-local-secret
+        - name: STUB_REDIRECT_URIS
+          value: http://localhost:8080/v1/auth/google/callback
+      ports:
+        - containerPort: 8090
+      readinessProbe:
+        exec:
+          command: ["/google-stub", "healthcheck"]
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: google-stub
+spec:
+  selector:
+    app: google-stub
+  ports:
+    - port: 8090
+      targetPort: 8090
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: microsoft-stub
+  labels:
+    app: microsoft-stub
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: microsoft-stub
+      image: localhost/calbridge-microsoft-stub:local
+      imagePullPolicy: Never
+      env:
+        - name: STUB_CLIENT_ID
+          value: calbridge-local-microsoft
+        - name: STUB_CLIENT_SECRET
+          value: calbridge-local-microsoft-secret
+        - name: STUB_REDIRECT_URIS
+          value: http://localhost:8080/v1/connect/microsoft/callback
+        - name: STUB_GRAPH_URL
+          value: http://microsoft-stub.calbridge-backing:8091/v1.0
+      ports:
+        - containerPort: 8091
+      readinessProbe:
+        exec:
+          command: ["/microsoft-stub", "healthcheck"]
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: microsoft-stub
+spec:
+  selector:
+    app: microsoft-stub
+  ports:
+    - port: 8091
+      targetPort: 8091
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backing
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: calbridge

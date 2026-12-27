@@ -1,0 +1,23 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.docs.enabled }}
+{{- $ctx := dict "root" . "component" "docs" "values" .Values.docs }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "calbridge.componentName" $ctx }}
+  labels:
+    {{- include "calbridge.labels" $ctx | nindent 4 }}
+  {{- with include "calbridge.annotations" (dict "root" . "extra" .Values.docs.serviceAnnotations) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.docs.serviceType }}
+  selector:
+    {{- include "calbridge.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.docs.servicePort }}
+      targetPort: http
+      protocol: TCP
+{{- end }}

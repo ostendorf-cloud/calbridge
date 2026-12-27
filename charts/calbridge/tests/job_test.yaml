@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: migration
+templates:
+  - templates/job-migrate.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: calbridge
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: migrates before an install and an upgrade
+    asserts:
+      - equal: { path: metadata.name, value: calbridge-migrate }
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: "pre-install,pre-upgrade" }
+      - equal: { path: 'spec.template.spec.containers[0].args', value: [migrate] }
+      - equal: { path: spec.activeDeadlineSeconds, value: 240 }
+
+  - it: has both database URLs and no other setting of the API
+    set:
+      api.encryptionKeysSecretName: keys-secret
+      api.encryptionKeyId: k1
+      api.extraEnv: [{ name: FROM_API, value: "yes" }]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: CALBRIDGE_LOG_LEVEL, value: info }
+            - { name: CALBRIDGE_DATABASE_URL, valueFrom: { secretKeyRef: { name: calbridge-database, key: url } } }
+            - { name: CALBRIDGE_MIGRATION_DATABASE_URL, valueFrom: { secretKeyRef: { name: calbridge-database-owner, key: url } } }
+
+  - it: waits for the database as long as told
+    set: { migrate.databaseWait: 30s }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_DATABASE_WAIT, value: "30s" } }

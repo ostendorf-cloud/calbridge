@@ -7,3 +7,10 @@ changelog-source: squash
 signoff: Simon Ostendorf <github@simon-ostendorf.de>
 # A release stays a draft until the workflow has attached every asset and published every package.
 github-release-draft-until-assets-attach: true
+# The only file that holds the version. The images take it from the tag.
+files:
+  - path: charts/calbridge/Chart.yaml
+    updater: helm
+  - path: charts/calbridge/Chart.yaml
+    updater: yaml
+    key: appVersion
