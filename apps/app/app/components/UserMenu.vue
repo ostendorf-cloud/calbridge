@@ -46,7 +46,7 @@ async function signOut() {
             <UiDropdownMenuSubContent>
               <UiDropdownMenuRadioGroup v-model="language">
                 <UiDropdownMenuRadioItem v-for="item in languages" :key="item.code" :value="item.code">
-                  <LocaleFlag :code="item.code" />
+                  <CustomLocaleFlag :code="item.code" />
                   {{ item.name }}
                 </UiDropdownMenuRadioItem>
               </UiDropdownMenuRadioGroup>

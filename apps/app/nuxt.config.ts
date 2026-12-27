@@ -49,7 +49,7 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // The app sets no cookie. The choice lives in localStorage: see plugins/02.locale.client.ts.
+    // The app sets no cookie. A choice of the language lives in localStorage, under the key of #ui/locale.
     detectBrowserLanguage: false,
   },
 })
