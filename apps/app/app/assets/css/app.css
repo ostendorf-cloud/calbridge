@@ -1,72 +1,74 @@
 /* SPDX-License-Identifier: Elastic-2.0 */
 /*
- * The brand of the app: calm neutral grays and one restrained accent in a deep blue.
- * It overrides the tokens of the UI library. The accent is the role `primary`: it marks the
- * main action and the focus ring, and nothing else.
- * This is the only place of the app with color values.
+ * The one color scheme of calbridge: the teal #00656e of the badge in the README
+ * (oklch 0.463 0.079 205.5), white or very pale teal surfaces in light, and a lighter value of the
+ * same hue in dark. The tokens override those of the UI library. The web app, the landing page and
+ * the documentation hold the same :root and .dark blocks, and apps/landing/tests/colors.test.ts
+ * fails when the three files differ. The accent is the role `primary`: it marks the main action and
+ * the focus ring. This is the only place of the app with color values.
  */
 :root {
   --radius: 0.5rem;
 
   --background: oklch(1 0 0);
-  --foreground: oklch(0.21 0.005 260);
+  --foreground: oklch(0.21 0.005 250);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.005 260);
+  --card-foreground: oklch(0.21 0.005 250);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.005 260);
+  --popover-foreground: oklch(0.21 0.005 250);
 
-  --primary: oklch(0.47 0.14 262);
+  --primary: oklch(0.463 0.079 205.5);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.003 260);
-  --secondary-foreground: oklch(0.27 0.005 260);
-  --muted: oklch(0.968 0.003 260);
-  --muted-foreground: oklch(0.49 0.01 260);
-  --accent: oklch(0.955 0.004 260);
-  --accent-foreground: oklch(0.21 0.005 260);
+  --secondary: oklch(0.975 0.012 205.5);
+  --secondary-foreground: oklch(0.27 0.005 250);
+  --muted: oklch(0.975 0.012 205.5);
+  --muted-foreground: oklch(0.49 0.01 250);
+  --accent: oklch(0.95 0.024 205.5);
+  --accent-foreground: oklch(0.21 0.005 250);
   --destructive: oklch(0.5 0.19 27);
 
-  --border: oklch(0.92 0.003 260);
-  --input: oklch(0.62 0.01 260);
-  --ring: oklch(0.47 0.14 262);
+  --border: oklch(0.92 0.003 250);
+  --input: oklch(0.62 0.01 250);
+  --ring: oklch(0.463 0.079 205.5);
 
-  --sidebar: oklch(0.985 0.002 260);
-  --sidebar-foreground: oklch(0.27 0.005 260);
-  --sidebar-primary: oklch(0.47 0.14 262);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.27 0.005 250);
+  --sidebar-primary: oklch(0.463 0.079 205.5);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.955 0.004 260);
-  --sidebar-accent-foreground: oklch(0.21 0.005 260);
-  --sidebar-border: oklch(0.92 0.003 260);
-  --sidebar-ring: oklch(0.47 0.14 262);
+  --sidebar-accent: oklch(0.95 0.024 205.5);
+  --sidebar-accent-foreground: oklch(0.21 0.005 250);
+  --sidebar-border: oklch(0.92 0.003 250);
+  --sidebar-ring: oklch(0.463 0.079 205.5);
 }
 
 .dark {
-  --background: oklch(0.17 0.005 260);
-  --foreground: oklch(0.96 0.003 260);
-  --card: oklch(0.2 0.005 260);
-  --card-foreground: oklch(0.96 0.003 260);
-  --popover: oklch(0.22 0.005 260);
-  --popover-foreground: oklch(0.96 0.003 260);
+  --background: oklch(0.17 0.005 250);
+  --foreground: oklch(0.96 0.003 250);
+  --card: oklch(0.2 0.005 250);
+  --card-foreground: oklch(0.96 0.003 250);
+  --popover: oklch(0.22 0.005 250);
+  --popover-foreground: oklch(0.96 0.003 250);
 
-  --primary: oklch(0.76 0.12 255);
-  --primary-foreground: oklch(0.17 0.01 260);
-  --secondary: oklch(0.26 0.005 260);
-  --secondary-foreground: oklch(0.96 0.003 260);
-  --muted: oklch(0.26 0.005 260);
-  --muted-foreground: oklch(0.72 0.01 260);
-  --accent: oklch(0.3 0.006 260);
-  --accent-foreground: oklch(0.96 0.003 260);
+  --primary: oklch(0.78 0.09 200);
+  --primary-foreground: oklch(0.17 0.01 250);
+  --secondary: oklch(0.26 0.005 250);
+  --secondary-foreground: oklch(0.96 0.003 250);
+  --muted: oklch(0.26 0.005 250);
+  --muted-foreground: oklch(0.72 0.01 250);
+  --accent: oklch(0.3 0.006 250);
+  --accent-foreground: oklch(0.96 0.003 250);
   --destructive: oklch(0.7 0.16 25);
 
-  --border: oklch(0.3 0.005 260);
-  --input: oklch(0.56 0.01 260);
-  --ring: oklch(0.76 0.12 255);
+  --border: oklch(0.3 0.005 250);
+  --input: oklch(0.56 0.01 250);
+  --ring: oklch(0.78 0.09 200);
 
-  --sidebar: oklch(0.2 0.005 260);
-  --sidebar-foreground: oklch(0.96 0.003 260);
-  --sidebar-primary: oklch(0.76 0.12 255);
-  --sidebar-primary-foreground: oklch(0.17 0.01 260);
-  --sidebar-accent: oklch(0.3 0.006 260);
-  --sidebar-accent-foreground: oklch(0.96 0.003 260);
-  --sidebar-border: oklch(0.3 0.005 260);
-  --sidebar-ring: oklch(0.76 0.12 255);
+  --sidebar: oklch(0.2 0.005 250);
+  --sidebar-foreground: oklch(0.96 0.003 250);
+  --sidebar-primary: oklch(0.78 0.09 200);
+  --sidebar-primary-foreground: oklch(0.17 0.01 250);
+  --sidebar-accent: oklch(0.3 0.006 250);
+  --sidebar-accent-foreground: oklch(0.96 0.003 250);
+  --sidebar-border: oklch(0.3 0.005 250);
+  --sidebar-ring: oklch(0.78 0.09 200);
 }
