@@ -34,6 +34,8 @@ x-api-environment: &api-environment
   # A key for local use only, so the server starts with a connector. Never use it anywhere else.
   CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
   CALBRIDGE_ENCRYPTION_KEY_ID: development
+  # How often calendars are read and connections are synced. SYNC_INTERVAL=1m is the shortest.
+  CALBRIDGE_SYNC_INTERVAL: ${SYNC_INTERVAL:-5m}
 
 x-api-build: &api-build
   context: .

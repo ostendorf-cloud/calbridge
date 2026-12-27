@@ -14,9 +14,9 @@ import {
   me,
 } from './fixtures.ts'
 
-// A small stand-in for the API while the routes of the connections answer 501. It also answers the
-// routes of the iCloud connect, the replace of its password and the read interval of a grant, so the
-// browser tests need no iCloud. It serves the fixtures with the types of the contract, so the app
+// A small stand-in for the API, so the browser tests need no database and no provider. It answers the
+// routes of the connections, of the iCloud connect, of the replace of its password and of the read
+// interval of a grant. It serves the fixtures with the types of the contract, so the app
 // uses the generated client unchanged and moves to the real API by the address in /config.json.
 // Never ships: it only runs in `task dev:mock` and in the browser tests.
 
@@ -158,7 +158,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Credentials', 'true')
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
     res.setHeader('Vary', 'Origin')
   }
@@ -315,6 +315,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           color: '#34c759',
           access_role: 'owner',
           tracked: true,
+          writable: true,
           last_error_code: null,
         },
       ],
@@ -371,6 +372,64 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, grant)
     return
   }
+  if (req.method === 'POST' && path === '/v1/connections') {
+    const body = (await readJson(req)) as Schemas['ConnectionCreate'] | undefined
+    if (!body || !validUpdate(body) || !body.source_calendar_id || !body.target_calendar_id) {
+      sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
+      return
+    }
+    const known = connections.some(
+      (c) =>
+        c.source_calendar_id === body.source_calendar_id && c.target_calendar_id === body.target_calendar_id,
+    )
+    if (known) {
+      sendProblem(res, problem(409, 'connection_exists', 'The connection exists already'))
+      return
+    }
+    const created: Schemas['ConnectionDetail'] = {
+      id: id((nextRule += 1)),
+      source_calendar_id: body.source_calendar_id,
+      target_calendar_id: body.target_calendar_id,
+      level: body.level,
+      max_level: body.max_level ?? body.level,
+      state: 'active',
+      keep_copies: false,
+      status: {
+        copies_synced: 0,
+        copies_needs_attention: 0,
+        last_run_at: null,
+        last_synced_at: null,
+        next_run_at: null,
+        error: null,
+      },
+      updated_at: new Date().toISOString(),
+      rules: (body.rules ?? []).map((rule, position) => ({
+        id: id((nextRule += 1)),
+        position,
+        match: rule.match,
+        action: rule.action,
+      })),
+    }
+    connections.push(created)
+    send(res, 201, created)
+    return
+  }
+  const action = /^\/v1\/connections\/([^/]+)\/(pause|resume)$/.exec(path)
+  if (req.method === 'POST' && action) {
+    const connection = connections.find((c) => c.id === action[1])
+    if (!connection) {
+      sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+      return
+    }
+    if (connection.state === 'ending') {
+      sendProblem(res, problem(409, 'invalid_state', 'The action is not valid in the current state'))
+      return
+    }
+    connection.state = action[2] === 'pause' ? 'paused' : 'active'
+    connection.updated_at = new Date().toISOString()
+    send(res, 200, connection)
+    return
+  }
   if (req.method === 'GET' && path === '/v1/connections') {
     listReads += 1
     // From the second read on, the changing connection reports copies that need attention.
@@ -393,6 +452,26 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (req.method === 'GET') {
       send(res, 200, connection)
+      return
+    }
+    if (req.method === 'DELETE') {
+      const copies = url.searchParams.get('copies')
+      if (copies !== 'remove' && copies !== 'keep') {
+        sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
+        return
+      }
+      if (connection.state === 'ending' && copies === 'remove') {
+        sendProblem(res, problem(409, 'invalid_state', 'The action is not valid in the current state'))
+        return
+      }
+      // Without copies to remove the connection is gone at once. Otherwise it is ending.
+      if (copies === 'keep') connections = connections.filter((c) => c !== connection)
+      else {
+        connection.state = 'ending'
+        connection.updated_at = new Date().toISOString()
+      }
+      res.writeHead(202)
+      res.end()
       return
     }
     if (req.method === 'PATCH') {

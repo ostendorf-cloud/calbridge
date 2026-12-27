@@ -329,7 +329,7 @@ class RealUseTest(unittest.TestCase):
                 self.assertNotRegex(line, r"\$\{?(link|token|authorize)")
 
     def test_waits_for_a_calendar_that_the_microsoft_stub_holds(self) -> None:
-        stub = (ROOT / "cmd" / "microsoft-stub" / "stub.go").read_text(encoding="utf-8")
+        stub = (ROOT / "internal" / "microsoftstub" / "stub.go").read_text(encoding="utf-8")
         self.assertIn(f'"name": "{chart_install.CALENDAR}"', stub)
 
     def test_a_failed_use_fails_the_check(self) -> None:

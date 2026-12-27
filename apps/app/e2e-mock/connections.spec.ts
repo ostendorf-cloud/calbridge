@@ -4,9 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
 import { connectionIds } from '../mock-api/fixtures'
 
-// The view of the connections against the mock API: the routes answer 501 in the real server, so
-// the data is fixtures. Elements are found by role and label, as a person using a screen reader
-// would find them.
+// The view of the connections against the mock API, so the data is fixtures. Elements are found by
+// role and label, as a person using a screen reader would find them.
 
 const page_ = '/en-US/connections'
 
@@ -344,5 +343,96 @@ for (const locale of ['en-US', 'de-DE']) {
         expect(apart, `label ${i} and a calendar`).toBe(true)
       }
     }
+  })
+}
+
+test('a connection is created with a rule, and its panel opens', async ({ page }) => {
+  await page.goto(`${page_}?view=list`)
+  await page.getByRole('button', { name: 'New connection' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New connection' })
+  await sheet.getByRole('button', { name: 'Create connection' }).click()
+  await expect(sheet.getByText('This is required.').first()).toBeVisible()
+
+  // Read-only calendars and the source itself are no target.
+  await sheet.getByLabel('Source calendar').selectOption({ label: 'Family (anna@example.org)' })
+  const options = sheet.getByLabel('Target calendar').locator('option')
+  await expect(options.filter({ hasText: 'Holidays' })).toHaveCount(0)
+  await expect(options.filter({ hasText: 'Family' })).toHaveCount(0)
+  await sheet.getByLabel('Target calendar').selectOption({ label: 'Home (anna@example.org)' })
+  await sheet.getByRole('button', { name: 'Add a rule' }).click()
+  await sheet.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('gym')
+  await expect(sheet.getByText('The first copy starts at the next sync')).toBeVisible()
+  await expectAccessible(page)
+  await sheet.getByRole('button', { name: 'Create connection' }).click()
+
+  await expect(sheet).toBeHidden()
+  await expect(page).toHaveURL(/connection=/)
+  await expect(panel(page).getByRole('region', { name: 'State' })).toContainText('Not yet')
+  await expect(panel(page).getByRole('group', { name: 'Rule 1' })).toBeVisible()
+})
+
+test('a connection is paused and resumed with the keyboard', async ({ page }) => {
+  await page.goto(`${page_}?view=list&connection=${connectionIds.homeToWork}`)
+  const dialog = panel(page)
+  await dialog.getByRole('button', { name: 'Pause' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('region', { name: 'State' })).toContainText('Paused')
+  await dialog.getByRole('button', { name: 'Resume' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('button', { name: 'Pause' })).toBeVisible()
+
+  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await expect(dialog.getByRole('button', { name: 'Pause' })).toBeDisabled()
+})
+
+test('a delete that removes the copies leaves the connection ending', async ({ page }) => {
+  await page.goto(`${page_}?view=list&connection=${connectionIds.homeToWork}`)
+  const dialog = panel(page)
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Delete this connection?' })
+  await expect(ask.getByRole('radio', { name: 'Remove the copies' })).toBeChecked()
+  await expectAccessible(page)
+  await ask.getByRole('button', { name: 'Delete connection' }).click()
+  await expect(dialog.getByText('This connection is ending. It no longer changes.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+})
+
+test('a delete that keeps the copies removes the connection and closes the panel', async ({ page }) => {
+  await page.goto(`${page_}?view=list&connection=${connectionIds.homeToWork}`)
+  await panel(page).getByRole('button', { name: 'Delete' }).click()
+  const ask = page.getByRole('alertdialog')
+  await ask.getByRole('radio', { name: 'Keep the copies' }).check()
+  await ask.getByRole('button', { name: 'Delete connection' }).click()
+  await expect(panel(page)).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Edit the connection from Home to Work' })).toHaveCount(0)
+})
+
+test('an error says what to do, and an ending connection offers to keep the copies', async ({ page }) => {
+  await page.goto(`${page_}?view=list`)
+  await expect(page.getByRole('row', { name: /The provider did not answer/ })).toBeVisible()
+  await page.goto(`${page_}?view=list&connection=${connectionIds.familyToWork}`)
+  const dialog = panel(page)
+  await expect(dialog.getByRole('region', { name: 'State' })).toContainText(
+    'Connect anna@work.example again on the calendars page.',
+  )
+  await dialog.getByRole('button', { name: 'Keep the copies and delete the connection' }).click()
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Keep the copies and delete the connection' })
+    .click()
+  await expect(dialog).toBeHidden()
+})
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`creating on a phone has no violation and no sideways scroll in ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto(page_)
+    await page.getByRole('button', { name: 'New connection' }).click()
+    await expect(page.getByRole('dialog', { name: 'New connection' })).toBeVisible()
+    await expectAccessible(page)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth),
+    ).toBe(false)
   })
 }

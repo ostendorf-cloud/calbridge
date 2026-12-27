@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { approveAtGoogle, approveAtMicrosoft, expectAccessible, signUp, uniqueEmail } from './fixtures'
-import { createInvitation, setShareToken } from './stack'
+import { createInvitation, putStubEvent, stubSubjects, setShareToken } from './stack'
 
 test('the root and the unprefixed paths go to the language of the person', async ({ page }) => {
   await page.goto('/')
@@ -400,6 +400,38 @@ test('a Microsoft 365 account is connected, a calendar is turned on and the acco
       .getByRole('heading', { name: 'No calendar account connected' }),
   ).toBeVisible()
   await expectAccessible(page)
+})
+
+test('a connection copies an event, and a delete can keep the copy', async ({ page }) => {
+  // The worker passes the connection once in each sync interval, one minute in this stack.
+  test.setTimeout(240_000)
+  const owner = uniqueEmail('owner')
+  const email = uniqueEmail('microsoft')
+  await signUp(page, createInvitation(owner), owner)
+  await page.getByRole('link', { name: 'Connect Microsoft 365' }).click()
+  await approveAtMicrosoft(page, email)
+  await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
+  await putStubEvent(email, 'holidays', 'Public holiday')
+
+  await page.getByRole('link', { name: 'Connections' }).click()
+  await page.getByRole('button', { name: 'New connection' }).click()
+  const sheet = page.getByRole('dialog', { name: 'New connection' })
+  await sheet.getByLabel('Source calendar').selectOption({ label: `Holidays (${email})` })
+  await sheet.getByLabel('Target calendar').selectOption({ label: `Calendar (${email})` })
+  await sheet.getByLabel('Level', { exact: true }).selectOption('title')
+  await sheet.getByRole('button', { name: 'Create connection' }).click()
+  await expect
+    .poll(() => stubSubjects(email, 'calendar'), { timeout: 180_000, intervals: [2000] })
+    .toEqual(['Public holiday'])
+
+  const panel = page.getByRole('dialog', { name: 'Connection' })
+  await panel.getByRole('button', { name: 'Delete' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Delete this connection?' })
+  await ask.getByRole('radio', { name: 'Keep the copies' }).check()
+  await ask.getByRole('button', { name: 'Delete connection' }).click()
+  // The connection is ending until the next pass of the worker removes it.
+  await expect(panel).toBeHidden({ timeout: 180_000 })
+  expect(await stubSubjects(email, 'calendar')).toEqual(['Public holiday'])
 })
 
 test('an old path says the page does not exist for a signed-in person', async ({ page }) => {

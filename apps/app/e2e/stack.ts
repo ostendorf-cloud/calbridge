@@ -20,6 +20,34 @@ function compose(args: string[], input?: string): string {
   return execFileSync(command ?? '', [...rest, ...args], { encoding: 'utf8', input })
 }
 
+/** Adds an event of one hour, tomorrow, to a calendar of the Microsoft stub. */
+export async function putStubEvent(email: string, calendar: string, subject: string): Promise<void> {
+  const start = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  const response = await fetch(stubEventsUrl(email, calendar), {
+    method: 'POST',
+    body: JSON.stringify({
+      subject,
+      start: start.toISOString(),
+      end: new Date(start.getTime() + 60 * 60 * 1000).toISOString(),
+    }),
+  })
+  if (!response.ok) throw new Error(`the stub answered ${response.status}`)
+}
+
+/** The subjects of the events of a calendar of the Microsoft stub. */
+export async function stubSubjects(email: string, calendar: string): Promise<string[]> {
+  const response = await fetch(stubEventsUrl(email, calendar))
+  if (!response.ok) throw new Error(`the stub answered ${response.status}`)
+  const body = (await response.json()) as { value: { subject: string }[] }
+  return body.value.map((event) => event.subject)
+}
+
+function stubEventsUrl(email: string, calendar: string): string {
+  const stub = process.env.E2E_MICROSOFT_STUB_URL
+  if (!stub) throw new Error('E2E_MICROSOFT_STUB_URL is not set. Run task check:app-e2e.')
+  return `${stub}/stub/${encodeURIComponent(email)}/calendars/${calendar}/events`
+}
+
 /** Makes an invitation with the command of the API image. Returns the path and the fragment of its link. */
 export function createInvitation(email: string): { path: string; hash: string } {
   const output = compose(['exec', '-T', 'api', '/calbridge-server', 'invite', 'create', '--email', email])

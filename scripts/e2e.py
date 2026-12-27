@@ -57,6 +57,9 @@ def environment(
         **values,
         "E2E_APP_URL": f"http://localhost:{values['APP_PORT']}",
         "E2E_API_URL": f"http://localhost:{values['API_PORT']}",
+        "E2E_MICROSOFT_STUB_URL": f"http://localhost:{values['MICROSOFT_STUB_PORT']}",
+        # The shortest interval, so a test sees a copy soon.
+        "SYNC_INTERVAL": "1m",
         "E2E_COMPOSE": compose,
         "E2E_PROJECT": project,
     }
