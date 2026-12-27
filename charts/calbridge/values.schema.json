@@ -30,11 +30,13 @@
     },
     "apiUrl": {
       "type": "string",
-      "pattern": "^(https?://[^/?#@\\s]+)?$"
+      "pattern": "^(https?://[^/?#@\\s]+)?$",
+      "not": {"pattern": "^(https://[^/]*:443|http://[^/]*:80|https?://[^/]*\\.(:[0-9]+)?)$"}
     },
     "appUrl": {
       "type": "string",
-      "pattern": "^(https?://[^/?#@\\s]+)?$"
+      "pattern": "^(https?://[^/?#@\\s]+)?$",
+      "not": {"pattern": "^(https://[^/]*:443|http://[^/]*:80|https?://[^/]*\\.(:[0-9]+)?)$"}
     },
     "networkPolicyEnabled": {
       "type": "boolean"
@@ -334,13 +336,15 @@
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^https?://[^/?#@\\s]+$"
+            "pattern": "^https?://[^/?#@\\s]+$",
+            "not": {"pattern": "^(https://[^/]*:443|http://[^/]*:80|https?://[^/]*\\.(:[0-9]+)?)$"}
           }
         },
         "allowedHosts": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*)(:[0-9]{1,5})?$"
           }
         },
         "databaseUrlSecretName": {

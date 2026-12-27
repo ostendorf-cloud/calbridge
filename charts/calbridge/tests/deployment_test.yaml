@@ -216,3 +216,43 @@ tests:
     set: { appUrl: "https://example.com/app" }
     asserts:
       - failedTemplate: {}
+
+  - it: refuses the default port of https in apiUrl
+    set: { apiUrl: "https://api.example.com:443" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses the default port of https in appUrl
+    set: { appUrl: "https://app.example.com:443" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses the default port of http in appUrl
+    set: { appUrl: "http://app.example.com:80" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a trailing dot in appUrl
+    set: { appUrl: "https://app.example.com." }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses the default port in an allowed origin
+    set: { api.allowedOrigins: ["https://a.example.com:443"] }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a scheme in an allowed host
+    set: { api.allowedHosts: ["https://b.example.com"] }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a trailing dot in an allowed host
+    set: { api.allowedHosts: ["b.example.com."] }
+    asserts:
+      - failedTemplate: {}
+
+  - it: takes other ports and IP addresses
+    set: { apiUrl: "https://api.example.com:8443", appUrl: "http://localhost:8000", api.allowedOrigins: ["https://a.example.com:4433"], api.allowedHosts: ["[::1]:8080", "10.0.0.1", "b.example.com:443"] }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "http://localhost:8000" } }
