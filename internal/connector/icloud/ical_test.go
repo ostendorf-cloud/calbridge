@@ -324,6 +324,92 @@ func TestParseCalendarSubdailyUnreachable(t *testing.T) {
 	}
 }
 
+func TestNormalizeDates(t *testing.T) {
+	t.Parallel()
+	days := []rrule.Weekday{rrule.MO, rrule.MO.Nth(1), rrule.MO.Nth(-1), rrule.TU}
+	o := rrule.ROption{
+		Bymonth: []int{2, 1, 2}, Bymonthday: []int{-1, 1, -1},
+		Byyearday: []int{1, -1, 1}, Byweekno: []int{-2, 2, -2},
+		Byweekday: slices.Repeat(days, 2), Byeaster: []int{0, -1, 0},
+	}
+	normalizeDates(&o)
+	if !slices.Equal(o.Bymonth, []int{2, 1}) || !slices.Equal(o.Bymonthday, []int{-1, 1}) ||
+		!slices.Equal(o.Byyearday, []int{1, -1}) || !slices.Equal(o.Byweekno, []int{-2, 2}) ||
+		!slices.Equal(o.Byweekday, days) || !slices.Equal(o.Byeaster, []int{0, -1}) {
+		t.Errorf("wrong date filters after normalization: %+v", o)
+	}
+}
+
+func TestParseCalendarSubdailyDates(t *testing.T) {
+	t.Parallel()
+	t.Run("repeated month", func(t *testing.T) {
+		t.Parallel()
+		rule := "FREQ=SECONDLY;BYHOUR=3;BYMONTH=" + strings.Repeat("2,", 200000) + "2;BYMONTHDAY=30"
+		checkImpossibleDate(t, rule)
+	})
+
+	for _, rule := range []string{
+		"FREQ=SECONDLY;BYHOUR=3;BYMONTH=2;BYMONTHDAY=30",
+		"FREQ=SECONDLY;BYHOUR=22;BYMONTH=2;BYMONTHDAY=30",
+		"FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=-30",
+		"FREQ=MINUTELY;BYMONTH=2;BYYEARDAY=1",
+		"FREQ=HOURLY;BYMONTH=2;BYWEEKNO=1",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			t.Parallel()
+			o, err := rrule.StrToROption(rule)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.Dtstart = at("2026-01-01T04:00:00Z")
+			if subdailyDatePossible(*o) {
+				t.Fatal("date filters cannot match")
+			}
+
+			checkImpossibleDate(t, rule)
+		})
+	}
+
+	for _, tc := range []struct {
+		rule, start, want string
+	}{
+		{"FREQ=SECONDLY;BYHOUR=3;BYMONTH=2;BYMONTHDAY=29;COUNT=1", ":20260101T040000Z", "2028-02-29T03:00:00Z"},
+		{"FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30,-1;BYDAY=SA;COUNT=1", ":20260101T040000Z", "2026-02-28T00:00:00Z"},
+		// The last Easter in range is already Monday in UTC.
+		{"FREQ=MINUTELY;BYEASTER=0;COUNT=1", ";TZID=America/New_York:99990328T230000", "9999-03-29T03:00:00Z"},
+	} {
+		t.Run(tc.rule, func(t *testing.T) {
+			t.Parallel()
+			want := at(tc.want)
+			w := connector.Window{Start: want.Add(-time.Hour), End: want.Add(time.Hour)}
+			data := object("BEGIN:VEVENT", "UID:series", "DTSTART"+tc.start, "DURATION:PT1S", "RRULE:"+tc.rule, "END:VEVENT")
+			got, err := parseCalendar("/h/e.ics", data, w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || !got[0].Start.Equal(want) {
+				t.Errorf("want one start at %s, got %+v", want, got)
+			}
+		})
+	}
+}
+
+func checkImpossibleDate(t *testing.T, rule string) {
+	t.Helper()
+	w := connector.Window{Start: at("2026-01-01T00:00:00Z"), End: at("2026-01-03T00:00:00Z")}
+	data := object(
+		"BEGIN:VEVENT", "UID:bad", "DTSTART:20260101T040000Z", "DTEND:20260101T040001Z", "RRULE:"+rule, "END:VEVENT",
+		"BEGIN:VEVENT", "UID:normal", "DTSTART:20260102T100000Z", "DTEND:20260102T110000Z", "SUMMARY:Normal", "END:VEVENT",
+	)
+	got, err := parseCalendar("/h/e.ics", data, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Title != "Normal" || !got[0].Start.Equal(at("2026-01-02T10:00:00Z")) {
+		t.Errorf("want only Normal on January 2, got %+v", got)
+	}
+}
+
 func TestParseCalendarSubdailyReachable(t *testing.T) {
 	w := connector.Window{Start: at("2026-01-01T00:00:00Z"), End: at("2026-01-03T00:00:00Z")}
 	for _, tc := range []struct {
