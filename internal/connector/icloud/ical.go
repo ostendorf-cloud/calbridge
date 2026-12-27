@@ -143,18 +143,21 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 	dur := end.Sub(start)
 
 	set := rrule.Set{}
+	set.DTStart(start) // Setting it after RRule would rebuild the rule.
 	if roption != nil {
 		roption.Dtstart = start
-		rule, err := rrule.NewRRule(*roption)
+		if !normalizeClock(roption) {
+			return nil, errExpansion
+		}
+		rule, err := newRule(*roption)
 		if err != nil {
 			return nil, err
 		}
 		if !subdailyReachable(rule.Options) {
-			return nil, errors.New("icloud: the rule cannot be expanded")
+			return nil, errExpansion
 		}
 		set.RRule(rule)
 	}
-	set.DTStart(start)
 	for _, p := range rdates {
 		for _, v := range splitValues(p.Value) {
 			if t, err := zones.parseValue(&p, v); err == nil {
@@ -207,6 +210,42 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		_ = emit(o, true, rid)
 	}
 	return out, nil
+}
+
+var errExpansion = errors.New("icloud: the rule cannot be expanded")
+
+// normalizeClock makes BYSETPOS and COUNT operate on distinct clock times.
+// Before rrule-go allocates the combinations, bound them to 24*60*60 for
+// daily and coarser rules and 60*60 for hourly rules. Omitted lists keep
+// their DTSTART defaults.
+func normalizeClock(o *rrule.ROption) bool {
+	distinct := func(values *[]int, limit int) bool {
+		var seen [60]bool
+		out := (*values)[:0]
+		for _, v := range *values {
+			if v < 0 || v >= limit {
+				return false
+			}
+			if !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+		*values = out
+		return true
+	}
+	return distinct(&o.Byhour, 24) && distinct(&o.Byminute, 60) && distinct(&o.Bysecond, 60)
+}
+
+// newRule confines a constructor panic to this series. The iterator has
+// separate recovery in occurrences.
+func newRule(o rrule.ROption) (rule *rrule.RRule, err error) {
+	defer func() {
+		if recover() != nil {
+			rule, err = nil, errExpansion
+		}
+	}()
+	return rrule.NewRRule(o)
 }
 
 // subdailyReachable checks whether rrule-go can reach a matching clock and position.
@@ -273,7 +312,7 @@ func subdailyReachable(o rrule.ROption) bool {
 func occurrences(set *rrule.Set, from, to time.Time) (out []time.Time, err error) {
 	defer func() {
 		if recover() != nil {
-			out, err = nil, errors.New("icloud: the rule cannot be expanded")
+			out, err = nil, errExpansion
 		}
 	}()
 	next := set.Iterator()
