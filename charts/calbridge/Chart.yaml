@@ -4,8 +4,8 @@ name: calbridge
 description: Copies events from one calendar into another across Microsoft 365, Google and iCloud, with its API server, web app, landing page and documentation site.
 type: application
 # The release sets version and appVersion to the release version.
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/ostendorf-cloud/calbridge
 sources:

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+### Features
+
+- **connections:** create, change, pause and delete connections ([#46](https://github.com/ostendorf-cloud/calbridge/pull/46))
+- **landing:** name the database backup copies at Hetzner ([#44](https://github.com/ostendorf-cloud/calbridge/pull/44))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.1.0...v0.2.0) (2026-12-27)
 
 ### Features
