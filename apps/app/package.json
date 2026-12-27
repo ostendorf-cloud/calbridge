@@ -8,7 +8,7 @@
     "@calbridge/api-client": "workspace:*",
     "@lucide/vue": "1.93.0",
     "@nuxtjs/i18n": "10.8.0",
-    "@ostendorf-cloud/ui": "0.5.2",
+    "@ostendorf-cloud/ui": "0.6.0",
     "@pinia/colada": "2.0.3",
     "@pinia/nuxt": "1.0.4",
     "@xyflow/vue": "2.1.0",

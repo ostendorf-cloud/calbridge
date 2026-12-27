@@ -42,6 +42,7 @@ privacySelfHosting: true
 privacyHetznerHosting: true
 privacyCloudflare: true
 privacyHetznerMail: true
+privacyHetznerDatabaseBackupDays: 30
 operator:
   name: "Example Operator"
   street: "Example Street 1"

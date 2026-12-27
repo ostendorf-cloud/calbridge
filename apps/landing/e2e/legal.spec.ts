@@ -24,9 +24,20 @@ const titles = {
   'de-DE': { imprint: 'Impressum', privacy: 'Datenschutzerklärung' },
 }
 const blocks = {
-  'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
-  'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
+  'en-US': [
+    'Hosting on a rented server',
+    'Delivery through Cloudflare',
+    'Copies at Hetzner',
+    'Server log files',
+  ],
+  'de-DE': [
+    'Hosting auf einem gemieteten Server',
+    'Auslieferung über Cloudflare',
+    'Kopien bei Hetzner',
+    'Server-Log-Dateien',
+  ],
 }
+const days = { 'en-US': 'for up to 30 days', 'de-DE': 'bis zu 30 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 const missing = {
   'en-US': 'The operator of this installation has not entered the details for this page.',
@@ -98,6 +109,7 @@ for (const locale of locales) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     }
     await expect(page.getByText(mail[locale])).toBeVisible()
+    await expect(page.locator('section#copies-at-hetzner')).toContainText(days[locale])
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)

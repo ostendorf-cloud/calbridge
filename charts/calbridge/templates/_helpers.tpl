@@ -226,7 +226,8 @@ addresses, else the pages of the landing page once the operator is complete, els
 
 {{/*
 What the legal pages of the landing page show. The image takes any text of a privacy switch as on,
-also `false`, so a switch that is off gives no variable.
+also `false`, so a switch that is off gives no variable. A number of days that is `0` gives no
+variable either.
 */}}
 {{- define "calbridge.legalVariables" -}}
 {{- if .Values.privacySelfHosting }}
@@ -244,6 +245,10 @@ also `false`, so a switch that is off gives no variable.
 {{- if .Values.privacyHetznerMail }}
 - name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
   value: "true"
+{{- end }}
+{{- with .Values.privacyHetznerDatabaseBackupDays }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS
+  value: {{ . | int | quote }}
 {{- end }}
 {{- range $key, $value := .Values.operator }}
 {{- with $value }}

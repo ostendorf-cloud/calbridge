@@ -106,21 +106,23 @@ tests:
 
   - it: gives no variable for a switch that is off, because the image takes any text as on
     template: templates/deployment-landing.yaml
-    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: false, privacyCloudflare: false }
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: false, privacyCloudflare: false, privacyHetznerDatabaseBackupDays: 0 }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS }, any: true }
 
   - it: switches the blocks of the privacy page on
     template: templates/deployment-landing.yaml
-    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: true, privacyHetznerHosting: true, privacyCloudflare: true, privacyHetznerMail: true }
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, privacySelfHosting: true, privacyHetznerHosting: true, privacyCloudflare: true, privacyHetznerMail: true, privacyHetznerDatabaseBackupDays: 30 }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS, value: "30" } }
 
   - it: gives one variable for each value of the operator that is set
     template: templates/deployment-landing.yaml

@@ -77,6 +77,8 @@ privacyHetznerHosting: false
 privacyCloudflare: false
 # -- The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
 privacyHetznerMail: false
+# -- Longest time in days that deleted data stays in the database backups at Hetzner Online GmbH in Germany. The privacy page then names these copies. `0` means no such text. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyHetznerDatabaseBackupDays: 0
 # The operator that the imprint and the privacy page of the landing page name. The five first values are
 # required: without them both pages show their title and one sentence.
 operator:

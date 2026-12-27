@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import {
   cloudflarePlaceholder,
+  hetznerDatabaseBackupDaysPlaceholder,
   hetznerHostingPlaceholder,
   hetznerMailPlaceholder,
   operatorPlaceholders,
@@ -10,7 +11,8 @@ import {
 import { browserStorage, privacySections } from '../legal/text'
 
 // The shared blocks of the library with the sections of calbridge between them. The deployment
-// chooses the blocks on hosting, Cloudflare and mail.
+// chooses the blocks on hosting, Cloudflare and mail, and the days that the block on the copies
+// of the database names. Without days that block is not shown.
 const { t, locale } = useI18n()
 const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
@@ -34,6 +36,7 @@ useLegalHead(
       :hetzner-hosting="hetznerHostingPlaceholder"
     />
     <LegalCloudflare :locale="locale" :cloudflare="cloudflarePlaceholder" />
+    <LegalCopies :locale="locale" :database-backup-days="hetznerDatabaseBackupDaysPlaceholder" />
     <LegalController :locale="locale" :operator="operatorPlaceholders" />
     <LegalRights :locale="locale" />
     <LegalEncryption :locale="locale" :cloudflare="cloudflarePlaceholder" />
