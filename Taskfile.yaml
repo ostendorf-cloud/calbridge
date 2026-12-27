@@ -156,6 +156,7 @@ tasks:
       FUZZTIME: '{{.FUZZTIME | default "10s"}}'
     cmds:
       - for:
+          - {pkg: ./internal/connector/icloud, target: FuzzParseCalendar}
           - {pkg: ./internal/invitation, target: FuzzParseToken}
           - {pkg: ./internal/projection, target: FuzzProject}
           - {pkg: ./internal/secretbox, target: FuzzParseKeys}

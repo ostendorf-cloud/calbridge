@@ -309,11 +309,40 @@ func TestParseCalendarBoundsTheExpansion(t *testing.T) {
 	}
 }
 
+func TestParseCalendarLeavesOutARuleThatPanics(t *testing.T) {
+	cases := []struct {
+		name, start, rule string
+	}{
+		{"weekly in year 0", "00000101T000000", "FREQ=WEEKLY;UNTIL=00000101"},
+		{"monthly in year 0", "00000101T000000", "FREQ=MONTHLY"},
+		{"weekday outside the month", "20260101T040000", "FREQ=MONTHLY;BYDAY=53MO"},
+		{"Easter offset outside the year", "20260101T000000", "FREQ=YEARLY;BYEASTER=400"},
+		{"interval that overflows", "20260101T040000", "FREQ=MONTHLY;INTERVAL=9223372036854775807"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data := object(
+				"BEGIN:VEVENT", "UID:bad", "DTSTART:"+tc.start, "RRULE:"+tc.rule, "END:VEVENT",
+				"BEGIN:VEVENT", "UID:normal", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "SUMMARY:Normal", "END:VEVENT",
+			)
+			events, err := parseCalendar("/cal/a.ics", data, win)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 1 || events[0].Title != "Normal" {
+				t.Fatalf("got %+v, want only the event Normal", events)
+			}
+		})
+	}
+}
+
 func FuzzParseCalendar(f *testing.F) {
 	f.Add(object("BEGIN:VEVENT", "UID:1", "DTSTART:20261222T100000Z", "DTEND:20261222T110000Z", "SUMMARY:A", "END:VEVENT"))
 	f.Add(object("BEGIN:VEVENT", "UID:s", "DTSTART;VALUE=DATE:20261224", "RRULE:FREQ=DAILY;COUNT=3", "EXDATE;VALUE=DATE:20261225", "END:VEVENT"))
 	f.Add(object("BEGIN:VEVENT", "UID:s", "DTSTART;TZID=Europe/Berlin:20261222T100000", "RRULE:FREQ=WEEKLY;UNTIL=20270101T000000Z", "END:VEVENT",
 		"BEGIN:VEVENT", "UID:s", "RECURRENCE-ID;TZID=Europe/Berlin:20261229T100000", "DTSTART:20261229T120000Z", "END:VEVENT"))
+	// Found by fuzzing: rrule-go panics on a weekly rule in year 0.
+	f.Add(object("BEGIN:VEVENT", "UID:1", "DTSTART:00000101T000000", "RRULE:FREQ=WEEKLY;UNTIL=00000101", "END:VEVENT"))
 	f.Fuzz(func(t *testing.T, data string) {
 		// Any input is an error or a list of events. It never panics and never takes long.
 		events, err := parseCalendar("/h/e.ics", data, win)
