@@ -142,7 +142,7 @@ func (w *world) api(method, target, body string, want int, cookies ...*http.Cook
 func (w *world) connect(email string) map[string]string {
 	w.t.Helper()
 	before := w.calendars()
-	start := w.api(http.MethodGet, "/v1/connect/microsoft/start", "", http.StatusSeeOther)
+	start := w.api(http.MethodGet, "/v1/connect/microsoft/start", "", http.StatusFound)
 	authorize, err := url.Parse(start.Header().Get("Location"))
 	if err != nil {
 		w.t.Fatal(err)
@@ -164,7 +164,7 @@ func (w *world) connect(email string) map[string]string {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.api(http.MethodGet, back.RequestURI(), "", http.StatusSeeOther, start.Result().Cookies()...)
+	w.api(http.MethodGet, back.RequestURI(), "", http.StatusFound, start.Result().Cookies()...)
 
 	added := map[string]string{}
 	for id, name := range w.calendars() {

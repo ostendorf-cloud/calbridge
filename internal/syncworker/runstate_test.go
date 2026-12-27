@@ -30,7 +30,7 @@ func (e *env) runState(t *testing.T, id uuid.UUID) runState {
 
 func (e *env) needsAttention(t *testing.T, providerCalendar, status string) {
 	t.Helper()
-	if _, err := e.owner.Exec(t.Context(), `UPDATE calendar_grants SET status = $2, status_reason = NULL
+	if _, err := e.owner.Exec(t.Context(), `UPDATE calendar_grants SET status = $2, status_reason = CASE WHEN $2 = 'ok' THEN NULL ELSE 'reauthorize' END
 		WHERE id = (SELECT grant_id FROM calendars WHERE provider_calendar_id = $1)`, providerCalendar, status); err != nil {
 		t.Fatal(err)
 	}
