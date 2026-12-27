@@ -225,6 +225,10 @@ func TestExportHoldsCalendarAccountsCalendarsAndConnections(t *testing.T) {
 	if c := got.Connections[0]; c.ID != fx.Connection || c.SourceCalendarID != fx.Source || c.TargetCalendarID != fx.Target || c.Level != "title" || c.State != "active" {
 		t.Errorf("connection = %+v", c)
 	}
+	if c := got.Connections[0]; len(c.Rules) != 1 || c.Rules[0].Action != "skip" || !strings.Contains(string(c.Rules[0].Match), "lunch") ||
+		c.MaxLevel != nil || c.LastRunAt == nil || c.LastSyncedAt == nil || c.LastErrorCode == nil || *c.LastErrorCode != "unavailable" {
+		t.Errorf("settings and run state of the connection = %+v", c)
+	}
 
 	data, err := json.Marshal(got)
 	if err != nil {
