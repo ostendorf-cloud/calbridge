@@ -250,6 +250,36 @@ func wantCode(t *testing.T, err error, code, text string) {
 	}
 }
 
+// TestExpiredAttentionLeavesOutPausedConnections runs the function of the sweep as the API role.
+func TestExpiredAttentionLeavesOutPausedConnections(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	now := time.Now().UTC()
+	if _, err := owner.Exec(t.Context(),
+		`INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, needs_attention_since, created_at, updated_at)
+		 VALUES ($1, $2, $3, 'a', 'needs_attention', $7, $7, $7), ($4, $5, $6, 'b', 'needs_attention', $7, $7, $7)`,
+		uuid.New(), w.orgA, w.connA, uuid.New(), w.orgB, w.connB, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(t.Context(), `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB); err != nil {
+		t.Fatal(err)
+	}
+	inTx(t, connect(t, dbtest.APIURL(url)), nil, func(tx pgx.Tx) {
+		rows, err := tx.Query(t.Context(), `SELECT connection_id FROM expired_attention_connections($1, 10)`, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []uuid.UUID{w.connA}) {
+			t.Errorf("connections = %v, want only the active one %v", got, w.connA)
+		}
+	})
+}
+
 func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 	url := dbtest.NewMigrated(t)
 	w := newWorld(t, connect(t, url))
