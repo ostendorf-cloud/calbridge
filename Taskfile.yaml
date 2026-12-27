@@ -608,7 +608,7 @@ tasks:
       - release-me changelog
 
   release:verify:
-    desc: Check that RELEASE_TAG is on main. Runs only in the release workflow.
+    desc: Check that RELEASE_TAG is on main and matches the versions of the chart. Runs only in the release workflow.
     cmds:
       - python scripts/release.py verify
 
@@ -618,14 +618,21 @@ tasks:
       - python scripts/release.py verify-release
 
   release:image:
-    desc: Build the release image of the API. With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    desc: Build one release image (api, app, landing or docs). With PUBLISH=true push it with its SBOM and sign it. Needs RELEASE_TAG and REPO_OWNER.
     vars:
       IMAGE: '{{.IMAGE | default "api"}}'
       PUBLISH: '{{.PUBLISH | default "false"}}'
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.IMAGE}}
 
+  release:chart:
+    desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER.
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
+
   release:publish:
-    desc: Make the draft release public once its image is there. Runs only in the release workflow.
+    desc: Make the draft release public once the images and the chart are in the registry. Runs only in the release workflow.
     cmds:
       - python scripts/release.py publish

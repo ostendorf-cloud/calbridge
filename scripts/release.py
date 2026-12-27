@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Elastic-2.0
-"""The publish steps of a release: the images of the API, the landing page and the docs site.
+"""The publish steps of a release: the images and the chart.
 
 The release workflow calls these steps through the tasks `release:verify`,
-`release:verify-release`, `release:image` and `release:publish`. Without `--publish` a step
-builds what it can without pushing or signing anything. With `--publish` it refuses to run
-outside the workflow `release` of GitHub Actions.
+`release:verify-release`, `release:image`, `release:chart` and `release:publish`. Without
+`--publish` a step builds what it can without pushing or signing anything. With `--publish` it
+refuses to run outside the workflow `release` of GitHub Actions.
 
 The tag comes from RELEASE_TAG, for example `v1.2.3`. The registry owner comes
 from REPO_OWNER and is written in lower case. The revision is the full commit
 hash of the checkout.
 
-A step completes what is missing and never overwrites: an image that is already in the
-registry is only signed if it has no signature.
+A step completes what is missing and never overwrites: an image or a chart that is already
+in the registry is only signed if it has no signature.
 
 Usage:
     python scripts/release.py verify
     python scripts/release.py verify-release
-    python scripts/release.py [--publish] image api|landing|docs
+    python scripts/release.py [--publish] image api|app|landing|docs
+    python scripts/release.py [--publish] chart
     python scripts/release.py publish
 """
 
@@ -29,17 +30,18 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
 
 REGISTRY = "ghcr.io"
+# The one chart of the repository.
+CHART = "calbridge"
 # One platform for now: the multi-platform build comes with the deployment task.
 IMAGE_PLATFORMS = ("linux/amd64",)
-IMAGES = ("api", "landing", "docs")
-
-
+IMAGES = ("api", "app", "landing", "docs")
 WORKFLOW = "release"
 # The scanner of the build writes one SBOM attestation per platform into the image index. The
 # signature of the index covers them. The scanner is pinned like every other image.
@@ -51,7 +53,7 @@ OIDC_ISSUER = "https://token.actions.githubusercontent.com"
 TAG_PATTERN = re.compile(r"v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)")
 DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}\b")
 # What a registry or a tool says about something that is not there. Any other error stops the run.
-# buildx prints the reference with its tag before "not found", gh prints "HTTP 404". A bare
+# buildx and helm print the reference with its tag before "not found", gh prints "HTTP 404". A bare
 # "not found" or 404 is not enough: a missing program or the tag 1.2.404 would match.
 NOT_FOUND = re.compile(
     rf"{re.escape(REGISTRY)}/[\w./-]+:[\w.-]+: not found"
@@ -61,6 +63,11 @@ NOT_FOUND = re.compile(
 # ghcr answers like this for a package that does not exist yet, and for one it refuses.
 DENIED = re.compile(r"\bdenied\b|\bunauthorized\b|\b40[13]\b", re.I)
 NO_SIGNATURE = re.compile(r"no signatures found|no matching signatures", re.I)
+# The first push of a chart creates its package, and the registry can answer "not found" for the
+# manifest it has just received. The next try finds the package. Every try starts with a lookup,
+# so a chart that arrived is never pushed again.
+CHART_PUSH_ATTEMPTS = 3
+CHART_PUSH_WAIT_SECONDS = 15
 Runner = Callable[[Sequence[str], Mapping[str, str] | None, str | None], str]
 
 
@@ -263,20 +270,94 @@ def release_image(
     sign_if_missing(run, reference, digest, repository)
 
 
+def chart_file() -> Path:
+    """The Chart.yaml of the chart in this repository."""
+    return Path(__file__).resolve().parent.parent / "charts" / CHART / "Chart.yaml"
+
+
+def chart_versions(text: str) -> tuple[str, str]:
+    """The `version` and the `appVersion` of a Chart.yaml."""
+    version = re.search(r"^version:\s*[\"']?([^\s\"']+)", text, re.M)
+    app_version = re.search(r"^appVersion:\s*[\"']?([^\s\"']+)", text, re.M)
+    if not version or not app_version:
+        raise ValueError("Chart.yaml has no version or no appVersion")
+    return version.group(1), app_version.group(1)
+
+
+def check_chart_versions(text: str, version: str) -> None:
+    """The tag and both versions of the chart must agree."""
+    chart_version, app_version = chart_versions(text)
+    if chart_version != version or app_version != version:
+        raise ValueError(
+            f"the tag is {version}, the chart {CHART} has version {chart_version} "
+            f"and appVersion {app_version}"
+        )
+
+
+def release_chart(
+    run: Runner,
+    tag: str,
+    owner: str,
+    repository: str,
+    publish: bool,
+    dist: Path | None = None,
+    chart_path: Path | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Packages the chart and with publish pushes it as OCI and signs its digest."""
+    version = version_from_tag(tag)
+    chart_path = chart_path or chart_file()
+    check_chart_versions(chart_path.read_text(), version)
+    charts = registry_path(owner, "charts")
+    dist = dist or chart_path.parent.parent.parent / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    run(["helm", "package", str(chart_path.parent), "--destination", str(dist)], None, None)
+    if not publish:
+        return
+    reference = f"{charts}/{CHART}"
+    # Helm reads the login that the workflow wrote for Docker.
+    env = {"HELM_REGISTRY_CONFIG": str(Path.home() / ".docker" / "config.json")}
+    package = str(dist / f"{CHART}-{version}.tgz")
+    for attempt in range(1, CHART_PUSH_ATTEMPTS + 1):
+        with tempfile.TemporaryDirectory() as tmp:
+            pull = ["helm", "pull", f"oci://{reference}", "--version", version]
+            try:
+                output = lookup(
+                    run,
+                    [*pull, "--destination", tmp],
+                    env,
+                    lambda: package_exists(run, owner, f"charts/{CHART}"),
+                )
+                break
+            except Missing:
+                pass
+        try:
+            output = run(["helm", "push", package, f"oci://{charts}"], env, None)
+            break
+        except subprocess.CalledProcessError:
+            if attempt == CHART_PUSH_ATTEMPTS:
+                raise
+            sleep(CHART_PUSH_WAIT_SECONDS)
+    found = DIGEST_PATTERN.findall(output)
+    if len(found) != 1:
+        raise ValueError(f"helm did not print exactly one digest for {reference}:{version}")
+    sign_if_missing(run, reference, found[0], repository)
+
+
 def publish_release(run: Runner, tag: str) -> None:
-    """Makes the draft release public once the image is there. Does nothing to a public one."""
+    """Makes the draft release public once everything is there. Does nothing to a public one."""
     version_from_tag(tag)
     run(["gh", "release", "edit", tag, "--draft=false"], None, None)
 
 
 def verify_tag(run: Runner, tag: str, check_release: bool = False) -> None:
-    """Before anything is built: the tag is on main.
+    """Before anything is built: the tag is on main and matches the chart.
 
     A manual run also looks for the release. A draft release is listed only to a token with push
     access, so a run that has just created the release does not look: it takes the tag from the
     release step instead.
     """
-    version_from_tag(tag)
+    version = version_from_tag(tag)
     try:
         run(["git", "merge-base", "--is-ancestor", f"refs/tags/{tag}", "origin/main"], None, None)
     except subprocess.CalledProcessError as error:
@@ -299,6 +380,8 @@ def verify_tag(run: Runner, tag: str, check_release: bool = False) -> None:
         )
         if tag not in listing.split():
             raise ValueError(f"there is no GitHub release for {tag}")
+    shown = run(["git", "show", f"refs/tags/{tag}:charts/{CHART}/Chart.yaml"], None, None)
+    check_chart_versions(shown, version)
 
 
 def subprocess_runner(
@@ -335,7 +418,7 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="step", required=True)
     image = sub.add_parser("image")
     image.add_argument("name", choices=IMAGES)
-    for step in ("verify", "verify-release", "publish"):
+    for step in ("chart", "verify", "verify-release", "publish"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
 
@@ -352,6 +435,8 @@ def main(argv: list[str]) -> int:
             release_image(
                 run, args.name, tag, owner, repository, revision, args.publish, datetime.now(UTC)
             )
+        elif args.step == "chart":
+            release_chart(run, tag, owner, repository, args.publish)
         elif args.step in ("verify", "verify-release"):
             verify_tag(run, tag, args.step == "verify-release")
         else:

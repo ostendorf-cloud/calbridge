@@ -2,20 +2,21 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
-# signs and publishes the images of the API, the landing page and the docs site. Only when they
-# are there does it make the release public. Nobody runs a release by hand. The images are built
-# for linux/amd64 only. The multi-platform build comes with the deployment.
+# signs and publishes the images of the API, the web app, the landing page and the docs site, then
+# the Helm chart. Only when both are there does it make the release public. Nobody runs a release
+# by hand. The images are built for linux/amd64 only. The multi-platform build comes with the
+# deployment.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
-# release. A repeat completes what is missing: an image that is in the registry is only signed if
-# it has no signature. A version in the registry is never overwritten.
+# release. A repeat completes what is missing: an image or a chart that is in the registry is only
+# signed if it has no signature. A version in the registry is never overwritten.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# After the first release the packages calbridge-api, calbridge-landing and calbridge-docs can be made
-# public in the settings of GitHub.
+# After the first release the packages calbridge-api, calbridge-app, calbridge-landing,
+# calbridge-docs and charts/calbridge can be made public in the settings of GitHub.
 name: release
 
 on:
@@ -154,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, landing, docs]
+        image: [api, app, landing, docs]
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}
@@ -177,12 +178,46 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when the image is there.
-  publish:
+  # The chart comes after the images it points at.
+  chart:
     needs: [release, images]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       needs.images.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task helm cosign gh
+      # Helm and cosign read the login this step writes.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
+      - run: task release:chart PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The release becomes public only when the images and the chart are there.
+  publish:
+    needs: [release, images, chart]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.images.result == 'success' && needs.chart.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
