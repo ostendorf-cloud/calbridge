@@ -51,6 +51,11 @@ func (e *Engine) call(ctx context.Context, cal Calendar, fn func() error) error 
 	lim := e.limiter(cal.GrantID)
 	for attempt := 0; ; attempt++ {
 		if err := lim.Wait(ctx); err != nil {
+			// The limiter refuses a wait that would end after the deadline, before the context
+			// is done. It is the time limit of the caller all the same.
+			if _, limited := ctx.Deadline(); limited && ctx.Err() == nil {
+				err = errors.Join(context.DeadlineExceeded, err)
+			}
 			return fmt.Errorf("wait for the rate limit: %w", err)
 		}
 		err := fn()

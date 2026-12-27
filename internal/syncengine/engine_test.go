@@ -5,6 +5,7 @@ package syncengine_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 )
 
@@ -718,5 +720,92 @@ func TestTargetThatRefusesWritesReachesTheGracePeriod(t *testing.T) {
 	}
 	if len(h.w.events("B")) != 0 || len(h.store.rowsOf(conn)) != 0 {
 		t.Errorf("B = %d events, rows = %d: the grace period must run out", len(h.w.events("B")), len(h.store.rowsOf(conn)))
+	}
+}
+
+func TestRulesAndHighestLevelReachTheCopy(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	conn := h.connect("A", "B", syncengine.LevelBusy)
+	c := h.conns.m[conn]
+	c.MaxLevel = syncengine.LevelTitle
+	c.Rules = []projection.Rule{
+		{Match: projection.Match{TitleWord: "secret"}, Action: projection.ActionSkip},
+		{Match: projection.Match{TitleWord: "team"}, Action: projection.ActionTitle},
+	}
+	h.conns.m[conn] = c
+	h.w.put("A", timed("e1", "Team meeting", 1))
+	h.w.put("A", timed("e2", "secret plan", 2))
+	h.w.put("A", timed("e3", "Dentist", 3))
+	h.pass(conn)
+
+	var titles []string
+	for _, ev := range h.w.events("B") {
+		titles = append(titles, ev.Title)
+	}
+	slices.Sort(titles)
+	if diff := cmp.Diff([]string{"Busy", "Team meeting"}, titles); diff != "" {
+		t.Errorf("titles (-want +got):\n%s", diff)
+	}
+}
+
+func TestSweepLeavesAPausedConnectionAndKeptCopies(t *testing.T) {
+	t.Parallel()
+
+	for name, set := range map[string]func(*syncengine.Connection){
+		"paused": func(c *syncengine.Connection) { c.State = syncengine.ConnectionPaused },
+		"kept":   func(c *syncengine.Connection) { c.State, c.KeepCopies = syncengine.ConnectionEnding, true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			conn := h.connect("A", "B", syncengine.LevelBusy)
+			h.w.put("A", timed("e1", "One", 1))
+			h.pass(conn)
+			h.w.fail("list", "A", &connector.Error{Code: connector.CodeNotFound}, -1)
+			_, _ = h.e.Pass(context.Background(), conn)
+			h.w.clearFailures()
+			c := h.conns.m[conn]
+			set(&c)
+			h.conns.m[conn] = c
+
+			if err := h.e.Sweep(context.Background(), epoch.Add(15*24*time.Hour)); err != nil {
+				t.Fatalf("Sweep: %v", err)
+			}
+			if res := h.pass(conn); !res.Skipped {
+				t.Errorf("result = %+v, want skipped", res)
+			}
+			if len(h.w.events("B")) != 1 || h.store.states(conn)[syncengine.StateNeedsAttention] != 1 {
+				t.Errorf("B = %d events, states = %v", len(h.w.events("B")), h.store.states(conn))
+			}
+		})
+	}
+}
+
+func TestErrorsNameTheCalendar(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name, op, cal string
+		code          connector.Code
+		wantCode      connector.Code
+		wantSide      syncengine.Side
+	}{
+		{"list of the source", "list", "A", connector.CodeUnavailable, connector.CodeUnavailable, syncengine.SideSource},
+		{"list of the target", "list", "B", connector.CodeUnavailable, connector.CodeUnavailable, syncengine.SideTarget},
+		{"a refused write", "create", "B", connector.CodeForbidden, syncengine.CodeTargetNotOwned, syncengine.SideTarget},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			conn := h.connect("A", "B", syncengine.LevelBusy)
+			h.w.put("A", timed("e1", "One", 1))
+			h.w.fail(tt.op, tt.cal, &connector.Error{Code: tt.code}, -1)
+			_, err := h.e.Pass(context.Background(), conn)
+			if syncengine.CodeOf(err) != tt.wantCode || syncengine.SideOf(err) != tt.wantSide {
+				t.Errorf("code = %q, side = %q, want %q and %q", syncengine.CodeOf(err), syncengine.SideOf(err), tt.wantCode, tt.wantSide)
+			}
+		})
 	}
 }

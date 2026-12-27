@@ -153,6 +153,23 @@ func (q *Queries) EndConnectionsOfOrganization(ctx context.Context, arg EndConne
 	return result.RowsAffected(), nil
 }
 
+const getConnectionKeepCopies = `-- name: GetConnectionKeepCopies :one
+SELECT keep_copies FROM connections WHERE id = $1 AND organization_id = $2
+`
+
+type GetConnectionKeepCopiesParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+// Whether the copies of a connection stay, for the sync engine.
+func (q *Queries) GetConnectionKeepCopies(ctx context.Context, arg GetConnectionKeepCopiesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getConnectionKeepCopies, arg.ID, arg.OrganizationID)
+	var keep_copies bool
+	err := row.Scan(&keep_copies)
+	return keep_copies, err
+}
+
 const insertConnection = `-- name: InsertConnection :exec
 WITH connection AS (
     INSERT INTO connections (

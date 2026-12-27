@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/projection"
 )
 
 // State is the state of a copy (decision 0001).
@@ -59,7 +60,20 @@ type Connection struct {
 	OrganizationID uuid.UUID
 	Source, Target Calendar
 	Level          Level
-	State          ConnectionState
+	// MaxLevel is the ceiling of the rules. Empty means Level.
+	MaxLevel Level
+	// Rules are in the order they are kept.
+	Rules []projection.Rule
+	State ConnectionState
+	// KeepCopies is set for an ending connection whose copies stay in the target.
+	KeepCopies bool
+}
+
+// projection is the part of the connection that decides a copy.
+func (c Connection) projection() projection.Connection {
+	return projection.Connection{
+		Level: projection.Level(c.Level), MaxLevel: projection.Level(c.MaxLevel), Rules: c.Rules,
+	}
 }
 
 // ErrConnectionNotFound is the answer of a ConnectionSource for a connection that does not
@@ -69,8 +83,8 @@ var ErrConnectionNotFound = errors.New("syncengine: connection not found")
 // ErrCopyNotFound is the answer of a Store for a copy that does not exist for the organization.
 var ErrCopyNotFound = errors.New("syncengine: copy not found")
 
-// ConnectionSource gives the connection of an ID. The connections table comes with its own
-// task: the engine knows it only through this interface.
+// ConnectionSource gives the connection of an ID. The engine knows the connections table only
+// through this interface.
 type ConnectionSource interface {
 	Connection(ctx context.Context, id uuid.UUID) (Connection, error)
 }

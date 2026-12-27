@@ -53,6 +53,10 @@ WHERE c.organization_id = @organization_id
 ORDER BY c.created_at, c.id
 LIMIT @row_limit;
 
+-- Whether the copies of a connection stay, for the sync engine.
+-- name: GetConnectionKeepCopies :one
+SELECT keep_copies FROM connections WHERE id = @id AND organization_id = @organization_id;
+
 -- One connection, locked against another change of it until the transaction ends. A pass does
 -- not hold this lock.
 -- name: LockConnection :one
