@@ -33,7 +33,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'sign-in',
       title: 'Anmeldung',
       paragraphs: [
-        'Sie melden sich mit Google, Microsoft, Apple oder einem Passkey an. Jede Anmeldeart ist eine Identität Ihres Kontos. Dazu speichern wir den Anbieter, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse und die Zeitpunkte, zu denen die Identität hinzugefügt und zuletzt benutzt wurde. Von Google fragen wir die Berechtigungen „openid email profile“ an, von Microsoft „openid email“ und von Apple „email“. Ein Zugriffstoken der Anmeldung bewahren wir nicht auf.',
+        'Sie melden sich mit OpenID Connect, Google, Microsoft, Apple oder einem Passkey an. Jede Anmeldeart ist eine Identität Ihres Kontos. Dazu speichern wir den Anbieter, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse und die Zeitpunkte, zu denen die Identität hinzugefügt und zuletzt benutzt wurde. Bei OpenID Connect speichern wir den Aussteller, Ihre Kennung bei ihm und Ihre bestätigte E-Mail-Adresse. Wir fragen „openid email“ an. Von Google fragen wir die Berechtigungen „openid email profile“ an, von Microsoft „openid email“ und von Apple „email“. Ein Zugriffstoken der Anmeldung bewahren wir nicht auf.',
         'Zu einem Passkey speichern wir seine Kennung, den öffentlichen Schlüssel, seinen Zähler, die Übertragungswege, die Modellkennung des Geräts (AAGUID) und die Angaben, ob er gesichert werden kann und gesichert ist. Den privaten Schlüssel und biometrische Daten erhalten wir nie.',
         'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens und ihren Zeitpunkten. Die Sitzung endet nach 30 Tagen, nach 7 Tagen ohne Nutzung oder wenn Sie sich abmelden. Ihr Eintrag bleibt gespeichert, bis das Konto gelöscht wird.',
         'Für eine begonnene Anmeldung und eine begonnene Verbindung eines Kalenderkontos speichern wir Prüfwerte und die Einmalwerte, die wir zur Prüfung der Antwort des Anbieters brauchen; sie gelten 10 Minuten, für einen Passkey 5 Minuten. Bei einer Anmeldung mit einer Einladung speichern wir außerdem das Token der Einladung selbst, bis die Anmeldung endet oder der Eintrag gelöscht wird. Einen abgelaufenen Eintrag löscht der Server, sobald der nächste Vorgang derselben Art beginnt.',
@@ -61,9 +61,9 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
     },
     {
       id: 'providers',
-      title: 'Empfänger: Google, Microsoft und Apple',
+      title: 'Empfänger der Anmelde- und Kalenderdaten',
       paragraphs: [
-        'Für die Anmeldung und den Abgleich gehen Daten nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei calbridge anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft calbridge dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.',
+        'Für die Anmeldung und den Abgleich gehen Daten nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn der Betreiber OpenID Connect anbietet und Sie es wählen, erhält der von ihm gewählte Anbieter Ihre Anmeldeanfrage. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei calbridge anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft calbridge dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.',
         'Wenn der Betreiber Push-Benachrichtigungen eingeschaltet hat, meldet Google oder Microsoft calbridge eine Änderung in einem Kalender. Dafür speichern wir die Kennungen des Kanals, einen Hash und die Zeitpunkte. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -138,7 +138,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'sign-in',
       title: 'Sign-in',
       paragraphs: [
-        'You sign in with Google, Microsoft, Apple or a passkey. Each sign-in method is an identity of your account. For it we store the provider, the ID under which it knows you, your email address and the times at which the identity was added and last used. From Google we ask for the scopes "openid email profile", from Microsoft "openid email" and from Apple "email". We keep no access token of the sign-in.',
+        'You sign in with OpenID Connect, Google, Microsoft, Apple or a passkey. Each sign-in method is an identity of your account. For it we store the provider, the ID under which it knows you, your email address and the times at which the identity was added and last used. For OpenID Connect we store the issuer, your subject identifier and your verified email address. We request the scopes "openid email". From Google we ask for the scopes "openid email profile", from Microsoft "openid email" and from Apple "email". We keep no access token of the sign-in.',
         'For a passkey we store its ID, the public key, its counter, the transports, the model ID of the device (AAGUID) and whether it can be backed up and is backed up. We never receive the private key or biometric data.',
         'For each sign-in we store a session with a hash of its token and its times. The session ends after 30 days, after 7 days without use or when you sign out. Its entry stays stored until the account is deleted.',
         'For a started sign-in and a started connect of a calendar account we store check values and the one-time values that we need to check the answer of the provider. They are valid for 10 minutes, for a passkey 5 minutes. For a sign-in with an invitation we also store the token of the invitation itself until the sign-in ends or the entry is deleted. The server deletes an expired entry as soon as the next one of its kind starts.',
@@ -166,9 +166,9 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
     },
     {
       id: 'providers',
-      title: 'Recipients: Google, Microsoft and Apple',
+      title: 'Recipients of sign-in and calendar data',
       paragraphs: [
-        'For the sign-in and the sync, data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to calbridge. If you connect a calendar account, calbridge reads your calendars and events there and writes the copies there.',
+        'For the sign-in and the sync, data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If the operator offers OpenID Connect and you choose it, the provider selected by the operator receives your sign-in request. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to calbridge. If you connect a calendar account, calbridge reads your calendars and events there and writes the copies there.',
         'If the operator has switched on push notifications, Google or Microsoft tells calbridge about a change in a calendar. For this we store the IDs of the channel, a hash and the times. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
