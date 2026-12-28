@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Shared calendars
+
+Offer a source calendar, set the level and let the recipient choose a target. Ending the share removes its copies. Account export version 3 uses a share ID for a shared source.
+
 ### API upgrades
 
 The migration can run while the old API still serves requests. Only the new API can create connections from shared calendars. The chart uses `Recreate` to stop the old API before the new one starts. Expect a short interruption with one replica.
