@@ -512,5 +512,9 @@
         "other": "A sign-in with a passkey was refused because its counter went back."
       }
     }
+  },
+  "footer": {
+    "version": "Version {value}",
+    "build": "Development build {value}"
   }
 }

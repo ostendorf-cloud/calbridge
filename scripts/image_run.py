@@ -26,6 +26,11 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from html.parser import HTMLParser
+
+from release import version_from_tag
+
+RELEASE_TAG = "v1.2.3"
 
 TIMEOUT_SECONDS = 180.0
 INTERVAL_SECONDS = 2.0
@@ -120,6 +125,43 @@ FetchSite = Callable[[str, str], tuple[int, dict[str, str], str]]
 SITE_BODIES = {("landing", "/en-US/imprint"): "Example Operator"}
 
 
+class FooterRelease(HTMLParser):
+    """Read the visible tag inside a footer link, ignoring the screen reader label."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.footer = False
+        self.link = False
+        self.label = False
+        self.text = ""
+        self.matches = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "footer":
+            self.footer = True
+        elif tag == "a" and self.footer:
+            url = f"https://github.com/ostendorf-cloud/calbridge/releases/tag/{RELEASE_TAG}"
+            self.link = attributes.get("href") == url
+            self.text = ""
+        elif tag == "span" and self.link:
+            self.label = "sr-only" in (attributes.get("class") or "").split()
+
+    def handle_data(self, data: str) -> None:
+        if self.link and not self.label:
+            self.text += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "span":
+            self.label = False
+        elif tag == "a":
+            if self.link and self.text.strip() == RELEASE_TAG:
+                self.matches += 1
+            self.link = False
+        elif tag == "footer":
+            self.footer = False
+
+
 def site_problems(fetch: FetchSite) -> list[str]:
     """Loads the pages of both sites and returns what is wrong, empty when all is well."""
     problems: list[str] = []
@@ -135,6 +177,11 @@ def site_problems(fetch: FetchSite) -> list[str]:
                 problems.append(f"{site} {path}: status {status}, want 200")
             if "default-src" not in lowered.get("content-security-policy", ""):
                 problems.append(f"{site} {path}: no Content-Security-Policy header")
+            if site != "app" and status == 200:
+                release = FooterRelease()
+                release.feed(body)
+                if release.matches != 1:
+                    problems.append(f"{site} {path}: expected one footer link to {RELEASE_TAG}")
             want = SITE_BODIES.get((site, path), "")
             if want not in body:
                 problems.append(f"{site} {path}: the body lacks {want}")
@@ -210,6 +257,7 @@ def real_steps(compose: str) -> Steps:
     site_ports = {"app": app_port, "landing": landing_port, "docs": docs_port}
     env = {
         **os.environ,
+        "VERSION": version_from_tag(RELEASE_TAG),
         "API_PORT": str(api_port),
         "METRICS_PORT": str(free_port()),
         "POSTGRES_PORT": str(free_port()),

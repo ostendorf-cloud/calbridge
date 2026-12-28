@@ -5,6 +5,7 @@ import socket
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -174,15 +175,41 @@ def site_fetcher(
     return fetch
 
 
+FOOTER = (
+    '<footer><a href="https://github.com/ostendorf-cloud/calbridge/releases/tag/v1.2.3">'
+    '<span class="sr-only">Version 1.2.3</span><span aria-hidden="true">v1.2.3</span></a></footer>'
+)
+
+
 def good_site_answers() -> dict[tuple[str, str], tuple[int, dict[str, str], str]]:
     return {
-        (site, path): (200, POLICY, image_run.SITE_BODIES.get((site, path), "<html></html>"))
+        (site, path): (200, POLICY, image_run.SITE_BODIES.get((site, path), "") + FOOTER)
         for site, paths in image_run.SITE_PAGES.items()
         for path in paths
     }
 
 
 class SiteProblemsTest(unittest.TestCase):
+    def test_compose_builds_the_fixture_version(self) -> None:
+        with patch("image_run.subprocess.run") as run:
+            image_run.real_steps("docker compose").up()
+            self.assertEqual(run.call_args.kwargs["env"]["VERSION"], "1.2.3")
+
+    def test_release_must_be_a_footer_link_with_the_exact_tag_and_destination(self) -> None:
+        for body in (
+            "",
+            f"<script>{FOOTER}</script>",
+            FOOTER.replace("footer", "main"),
+            FOOTER.replace(">v1.2.3", ">v1.2.4"),
+            FOOTER.replace("/v1.2.3", "/v1.2.30"),
+            FOOTER + FOOTER,
+        ):
+            with self.subTest(body=body):
+                answers = good_site_answers()
+                answers[("landing", "/de-DE")] = (200, POLICY, body)
+                answers[("docs", "/getting-started/what-calbridge-does")] = (200, POLICY, body)
+                self.assertEqual(len(image_run.site_problems(site_fetcher(answers))), 2)
+
     def test_both_languages_of_both_sites_are_checked(self) -> None:
         self.assertEqual(image_run.site_problems(site_fetcher(good_site_answers())), [])
         pages = good_site_answers()
@@ -201,14 +228,14 @@ class SiteProblemsTest(unittest.TestCase):
 
     def test_an_imprint_without_the_operator_is_a_problem(self) -> None:
         answers = good_site_answers()
-        answers[("landing", "/en-US/imprint")] = (200, POLICY, "<html></html>")
+        answers[("landing", "/en-US/imprint")] = (200, POLICY, FOOTER)
         problems = image_run.site_problems(site_fetcher(answers))
         self.assertEqual(problems, ["landing /en-US/imprint: the body lacks Example Operator"])
 
     def test_a_page_without_a_policy_is_a_problem(self) -> None:
         answers = good_site_answers()
         key = ("docs", "/de-DE/getting-started/what-calbridge-does")
-        answers[key] = (200, {}, "")
+        answers[key] = (200, {}, FOOTER)
         problems = image_run.site_problems(site_fetcher(answers))
         self.assertEqual(len(problems), 1)
         self.assertIn("Content-Security-Policy", problems[0])

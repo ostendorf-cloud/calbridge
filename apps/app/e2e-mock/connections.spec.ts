@@ -461,3 +461,11 @@ for (const scheme of ['light', 'dark'] as const) {
     ).toBe(false)
   })
 }
+
+test('the sidebar shows the development build after the legal links', async ({ page }) => {
+  await page.goto(page_)
+  const legal = page.getByRole('navigation', { name: 'Legal' })
+  await expect(legal.getByRole('link')).toHaveCount(2)
+  await expect(legal.getByRole('listitem').last().getByText('dev', { exact: true })).toBeVisible()
+  await expect(legal.getByText('Development build dev', { exact: true })).toBeAttached()
+})

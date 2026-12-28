@@ -107,3 +107,16 @@ test('says once that an identity is linked', async ({ page }) => {
   await expect(page.getByText('The Microsoft identity is linked.')).toHaveCount(1)
   await expect(page).toHaveURL(/\/settings$/)
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  test(`the development build remains visible on sign-in in ${locale}`, async ({ page }) => {
+    await signedOut(page)
+    await page.goto(`/${locale}/sign-in`)
+    const legal = page.getByRole('navigation').filter({ hasText: 'dev' })
+    await expect(legal.getByText('dev', { exact: true })).toBeVisible()
+    await expect(legal.locator('li:last-child .sr-only')).toHaveText(
+      locale === 'de-DE' ? 'Entwicklungsstand dev' : 'Development build dev',
+    )
+    await expect(legal.getByRole('link')).toHaveCount(2)
+  })
+}

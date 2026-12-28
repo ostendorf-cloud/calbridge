@@ -103,7 +103,9 @@
     "github": "Repository",
     "legalLabel": "Rechtliches",
     "imprint": "Impressum",
-    "privacy": "Datenschutz"
+    "privacy": "Datenschutz",
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}"
   },
   "error": {
     "title": "Diese Seite gibt es nicht",

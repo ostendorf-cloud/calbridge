@@ -143,6 +143,12 @@ for (const { locale, heading } of pages) {
     test('links the imprint and the privacy page from the footer, as the settings say', async ({ page }) => {
       await page.goto(`/${locale}`)
       const legal = page.getByRole('contentinfo').getByRole('navigation', { name: /Legal|Rechtliches/ })
+      const build = legal.getByText('dev', { exact: true })
+      await expect(build).toBeVisible()
+      await expect(build.locator('..').locator('.sr-only')).toHaveText(
+        locale === 'de-DE' ? 'Entwicklungsstand dev' : 'Development build dev',
+      )
+      await expect(legal.locator('a[href*="/releases/tag/"]')).toHaveCount(0)
       await expect(legal.getByRole('link', { name: /Imprint|Impressum/ })).toHaveAttribute('href', imprint)
       await expect(legal.getByRole('link', { name: /Privacy|Datenschutz/ })).toHaveAttribute('href', privacy)
     })
@@ -155,7 +161,9 @@ for (const { locale, heading } of pages) {
       const page = await context.newPage()
       await page.goto(`${emptyLegalSite}/${locale}`)
       await expect(page.getByRole('contentinfo')).toBeVisible()
-      await expect(page.getByRole('navigation', { name: /Legal|Rechtliches/ })).toHaveCount(0)
+      const legal = page.getByRole('contentinfo').getByRole('navigation', { name: /Legal|Rechtliches/ })
+      await expect(legal.getByRole('link')).toHaveCount(0)
+      await expect(legal.getByText('dev', { exact: true })).toBeVisible()
       await expect(page.locator(`a[href="${imprint}"], a[href="${privacy}"]`)).toHaveCount(0)
       await expect(page.getByRole('contentinfo').getByRole('link', { name: /Repository/ })).toHaveAttribute(
         'href',
@@ -449,6 +457,7 @@ test('the root page links both languages without a script', async ({ browser, ba
 test('an unknown address answers 404 with the page of the site', async ({ page }) => {
   const response = await page.goto('/no-such-page')
   expect(response?.status()).toBe(404)
+  await expect(page.getByRole('contentinfo').getByText('dev', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
 

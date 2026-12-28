@@ -8,6 +8,7 @@ export default defineNuxtConfig({
 
   // The shared UI library.
   extends: ['@ostendorf-cloud/ui'],
+  runtimeConfig: { public: { appVersion: process.env.VERSION?.trim() || 'dev' } },
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
 

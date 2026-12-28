@@ -1,0 +1,10 @@
+{
+  "footer": {
+    "legal": "Rechtliches",
+    "links": "Links",
+    "repository": "GitHub",
+    "docs": "Dokumentation",
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}"
+  }
+}

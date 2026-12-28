@@ -28,6 +28,7 @@ ENV CALBRIDGE_DOCS_URL=https://__ss_origin__.invalid/__ss_base__ \
 # The layer finds the root of the repository by a .git entry, and reads the pages from there.
 # The build reads no history, so an empty folder is enough.
 # The result is in apps/docs/.output/public.
+ARG VERSION=dev
 RUN mkdir .git && pnpm --filter @calbridge/docs exec nuxt generate
 
 # The base image of the sibling project static-server, pinned by its digest.

@@ -512,5 +512,9 @@
         "other": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil dessen Zähler zurückgegangen ist."
       }
     }
+  },
+  "footer": {
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}"
   }
 }
