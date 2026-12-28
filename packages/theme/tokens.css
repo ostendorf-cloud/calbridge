@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Elastic-2.0 */
 
 :root {
+  --brand-hue: 120;
   --radius: 0.5rem;
 
   --background: oklch(1 0 0);
@@ -10,28 +11,28 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.21 0.005 250);
 
-  --primary: oklch(0.46 0.11 35);
+  --primary: oklch(0.47 0.12 var(--brand-hue));
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.975 0.012 35);
+  --secondary: oklch(0.975 0.012 var(--brand-hue));
   --secondary-foreground: oklch(0.27 0.005 250);
-  --muted: oklch(0.975 0.012 35);
+  --muted: var(--secondary);
   --muted-foreground: oklch(0.45 0.01 250);
-  --accent: oklch(0.95 0.024 35);
+  --accent: oklch(0.95 0.024 var(--brand-hue));
   --accent-foreground: oklch(0.21 0.005 250);
   --destructive: oklch(0.5 0.19 27);
 
   --border: oklch(0.92 0.003 250);
   --input: oklch(0.55 0.01 250);
-  --ring: oklch(0.46 0.11 35);
+  --ring: var(--primary);
 
   --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.27 0.005 250);
-  --sidebar-primary: oklch(0.46 0.11 35);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.024 35);
+  --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: oklch(0.21 0.005 250);
   --sidebar-border: oklch(0.92 0.003 250);
-  --sidebar-ring: oklch(0.46 0.11 35);
+  --sidebar-ring: var(--primary);
 }
 
 .dark {
@@ -42,7 +43,7 @@
   --popover: oklch(0.22 0.005 250);
   --popover-foreground: oklch(0.96 0.003 250);
 
-  --primary: oklch(0.78 0.09 35);
+  --primary: oklch(0.79 0.14 var(--brand-hue));
   --primary-foreground: oklch(0.17 0.01 250);
   --secondary: oklch(0.26 0.005 250);
   --secondary-foreground: oklch(0.96 0.003 250);
@@ -54,16 +55,16 @@
 
   --border: oklch(0.3 0.005 250);
   --input: oklch(0.64 0.01 250);
-  --ring: oklch(0.78 0.09 35);
+  --ring: var(--primary);
 
   --sidebar: oklch(0.2 0.005 250);
   --sidebar-foreground: oklch(0.96 0.003 250);
-  --sidebar-primary: oklch(0.78 0.09 35);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.17 0.01 250);
-  --sidebar-accent: oklch(0.3 0.006 250);
+  --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: oklch(0.96 0.003 250);
   --sidebar-border: oklch(0.3 0.005 250);
-  --sidebar-ring: oklch(0.78 0.09 35);
+  --sidebar-ring: var(--primary);
 }
 
 /* Separate the focus ring from filled buttons and graph labels of the same color. */

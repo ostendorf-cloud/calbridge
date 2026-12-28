@@ -1,13 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-  <style>
-    .mark { stroke: #8a3d2b; }
-    @media (prefers-color-scheme: dark) { .mark { stroke: #eba390; } }
-  </style>
-  <g class="mark">
-    <rect x="1" y="5" width="7" height="14" rx="1.6" />
-    <path d="M1 9h7" />
-    <rect x="16" y="5" width="7" height="14" rx="1.6" />
-    <path d="M16 9h7" />
-    <path d="M9.5 14h4.5M12 12l2 2-2 2" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <style>path { stroke: #536400 } @media (prefers-color-scheme: dark) { path { stroke: #afc758 } }</style>
+  <path d="M1 6.6a1.6 1.6 0 0 1 1.6-1.6h3.8a1.6 1.6 0 0 1 1.6 1.6v10.8a1.6 1.6 0 0 1-1.6 1.6h-3.8A1.6 1.6 0 0 1 1 17.4ZM1 9h7M16 6.6a1.6 1.6 0 0 1 1.6-1.6h3.8a1.6 1.6 0 0 1 1.6 1.6v10.8a1.6 1.6 0 0 1-1.6 1.6h-3.8A1.6 1.6 0 0 1 16 17.4ZM16 9h7M9.5 14h4.5M12 12l2 2-2 2" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
