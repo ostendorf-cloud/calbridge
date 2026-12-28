@@ -53,19 +53,20 @@ func (q *Queries) ExistsAccountWithEmail(ctx context.Context, email string) (boo
 
 const getIdentityByProviderSubject = `-- name: GetIdentityByProviderSubject :one
 
-SELECT id, account_id, provider, subject, email, created_at, last_used_at
+SELECT id, account_id, provider, subject, email, created_at, last_used_at, issuer
 FROM identities
-WHERE provider = $1 AND subject = $2
+WHERE provider = $1 AND issuer = $2 AND subject = $3
 `
 
 type GetIdentityByProviderSubjectParams struct {
 	Provider string
+	Issuer   string
 	Subject  string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
 func (q *Queries) GetIdentityByProviderSubject(ctx context.Context, arg GetIdentityByProviderSubjectParams) (Identity, error) {
-	row := q.db.QueryRow(ctx, getIdentityByProviderSubject, arg.Provider, arg.Subject)
+	row := q.db.QueryRow(ctx, getIdentityByProviderSubject, arg.Provider, arg.Issuer, arg.Subject)
 	var i Identity
 	err := row.Scan(
 		&i.ID,
@@ -75,12 +76,13 @@ func (q *Queries) GetIdentityByProviderSubject(ctx context.Context, arg GetIdent
 		&i.Email,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
 
 const getIdentityOfAccount = `-- name: GetIdentityOfAccount :one
-SELECT id, account_id, provider, subject, email, created_at, last_used_at
+SELECT id, account_id, provider, subject, email, created_at, last_used_at, issuer
 FROM identities
 WHERE id = $1 AND account_id = $2
 `
@@ -101,14 +103,15 @@ func (q *Queries) GetIdentityOfAccount(ctx context.Context, arg GetIdentityOfAcc
 		&i.Email,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.Issuer,
 	)
 	return i, err
 }
 
 const insertIdentity = `-- name: InsertIdentity :one
-INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
-RETURNING id, account_id, provider, subject, email, created_at, last_used_at
+INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at, issuer)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
+RETURNING id, account_id, provider, subject, email, created_at, last_used_at, issuer
 `
 
 type InsertIdentityParams struct {
@@ -118,6 +121,7 @@ type InsertIdentityParams struct {
 	Subject   string
 	Email     string
 	Now       time.Time
+	Issuer    string
 }
 
 func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) (Identity, error) {
@@ -128,6 +132,7 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 		arg.Subject,
 		arg.Email,
 		arg.Now,
+		arg.Issuer,
 	)
 	var i Identity
 	err := row.Scan(
@@ -138,6 +143,7 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 		&i.Email,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.Issuer,
 	)
 	return i, err
 }

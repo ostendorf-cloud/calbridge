@@ -48,6 +48,8 @@ const (
 const (
 	// ProviderGoogle is the provider of the sign-in with Google.
 	ProviderGoogle = "google"
+	// ProviderOIDC identifies the operator’s issuer.
+	ProviderOIDC = "oidc"
 	// ProviderMicrosoft is the provider of the sign-in with Microsoft.
 	ProviderMicrosoft = "microsoft"
 	// ProviderApple is the provider of the sign-in with Apple.
@@ -78,6 +80,7 @@ var (
 
 // Claims is what a provider vouches for after a sign-in.
 type Claims struct {
+	Issuer  string
 	Subject string
 	// Email is verified by the provider and normalized.
 	Email  string
@@ -245,7 +248,7 @@ func (s *Service) ResolveSignIn(ctx context.Context, tx pgx.Tx, provider string,
 	now := s.now()
 
 	known, err := q.GetIdentityByProviderSubject(ctx, sqlcgen.GetIdentityByProviderSubjectParams{
-		Provider: provider, Subject: claims.Subject,
+		Provider: provider, Issuer: claims.Issuer, Subject: claims.Subject,
 	})
 	switch {
 	case err == nil:
@@ -298,7 +301,7 @@ func (s *Service) addIdentity(ctx context.Context, tx pgx.Tx, accountID, id uuid
 	now := s.now()
 	q := sqlcgen.New(tx)
 	if _, err := q.InsertIdentity(ctx, sqlcgen.InsertIdentityParams{
-		ID: id, AccountID: accountID, Provider: provider, Subject: claims.Subject, Email: claims.Email, Now: now,
+		ID: id, AccountID: accountID, Provider: provider, Issuer: claims.Issuer, Subject: claims.Subject, Email: claims.Email, Now: now,
 	}); err != nil {
 		return fmt.Errorf("insert identity: %w", err)
 	}
@@ -334,7 +337,7 @@ func (s *Service) auditIdentity(ctx context.Context, tx pgx.Tx, accountID, ident
 func (s *Service) LinkIdentity(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, provider string, claims Claims) error {
 	q := sqlcgen.New(tx)
 	known, err := q.GetIdentityByProviderSubject(ctx, sqlcgen.GetIdentityByProviderSubjectParams{
-		Provider: provider, Subject: claims.Subject,
+		Provider: provider, Issuer: claims.Issuer, Subject: claims.Subject,
 	})
 	switch {
 	case err == nil:

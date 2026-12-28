@@ -809,3 +809,70 @@ func TestAccountDeletingState(t *testing.T) {
 		}
 	}
 }
+
+func TestIssuerMigration(t *testing.T) {
+	ctx := t.Context()
+	url := dbtest.New(t)
+	p := newProvider(t, url)
+	if _, err := p.UpTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	c, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close(ctx) }()
+	run := func(query string, args ...any) {
+		t.Helper()
+		if _, err := c.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("INSERT INTO accounts (id,display_name,state,created_at,updated_at) VALUES (uuidv7(),'A','active',now(),now())")
+	run("INSERT INTO identities (id,account_id,provider,subject,email,created_at,last_used_at) SELECT uuidv7(),id,'google','s','a@example.org',now(),now() FROM accounts")
+	snapshot := func() string {
+		t.Helper()
+		var s string
+		if err := c.QueryRow(ctx, "SELECT row_to_json(i)::text FROM identities i WHERE provider='google'").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := snapshot()
+	var after string
+	for i := range 2 {
+		if _, err := p.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 && snapshot() != after {
+			t.Fatal("identity changed on second upgrade")
+		}
+		after = snapshot()
+		for _, tc := range []struct {
+			provider, issuer string
+			ok               bool
+		}{
+			{"google", "", false}, {"apple", "a", false}, {"unknown", "", false}, {"oidc", "", false}, {"oidc", "a", true}, {"oidc", "a", false}, {"oidc", "b", true},
+		} {
+			_, err := c.Exec(ctx, "INSERT INTO identities (id,account_id,provider,subject,email,created_at,last_used_at,issuer) SELECT uuidv7(),id,$1,'s','a@example.org',now(),now(),$2 FROM accounts", tc.provider, tc.issuer)
+			if (err == nil) != tc.ok {
+				t.Fatalf("%v: %v", tc, err)
+			}
+		}
+		if _, err := p.DownTo(ctx, 17); err == nil {
+			t.Fatal("downgraded with identities")
+		}
+		run("DELETE FROM identities WHERE provider='oidc'")
+		run("INSERT INTO signin_attempts (id,browser_hash,state_hash,nonce,code_verifier,provider,created_at,expires_at) VALUES (uuidv7(),repeat('x',32)::bytea,repeat('y',32)::bytea,'n','v','oidc',now(),now())")
+		if _, err := p.DownTo(ctx, 17); err == nil {
+			t.Fatal("downgraded with attempt")
+		}
+		run("DELETE FROM signin_attempts")
+		if _, err := p.DownTo(ctx, 17); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot() != before {
+			t.Fatal("legacy identity changed")
+		}
+	}
+}

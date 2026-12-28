@@ -1,14 +1,14 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: GetIdentityByProviderSubject :one
-SELECT id, account_id, provider, subject, email, created_at, last_used_at
+SELECT id, account_id, provider, subject, email, created_at, last_used_at, issuer
 FROM identities
-WHERE provider = @provider AND subject = @subject;
+WHERE provider = @provider AND issuer = @issuer AND subject = @subject;
 
 -- name: InsertIdentity :one
-INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at)
-VALUES (@id, @account_id, @provider, @subject, @email, @now, @now)
-RETURNING id, account_id, provider, subject, email, created_at, last_used_at;
+INSERT INTO identities (id, account_id, provider, subject, email, created_at, last_used_at, issuer)
+VALUES (@id, @account_id, @provider, @subject, @email, @now, @now, @issuer)
+RETURNING id, account_id, provider, subject, email, created_at, last_used_at, issuer;
 
 -- name: TouchIdentity :exec
 UPDATE identities
@@ -31,7 +31,7 @@ ORDER BY created_at, id
 LIMIT @row_limit;
 
 -- name: GetIdentityOfAccount :one
-SELECT id, account_id, provider, subject, email, created_at, last_used_at
+SELECT id, account_id, provider, subject, email, created_at, last_used_at, issuer
 FROM identities
 WHERE id = @id AND account_id = @account_id;
 
