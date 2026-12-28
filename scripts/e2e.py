@@ -23,6 +23,10 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from release import version_from_tag
+
+RELEASE_TAG = "v1.2.3"
+
 TIMEOUT_SECONDS = 240.0
 INTERVAL_SECONDS = 2.0
 PORT_NAMES = (
@@ -55,6 +59,8 @@ def environment(
     return {
         **base,
         **values,
+        "VERSION": version_from_tag(RELEASE_TAG),
+        "E2E_RELEASE_TAG": RELEASE_TAG,
         "E2E_APP_URL": f"http://localhost:{values['APP_PORT']}",
         "E2E_API_URL": f"http://localhost:{values['API_PORT']}",
         "E2E_MICROSOFT_STUB_URL": f"http://localhost:{values['MICROSOFT_STUB_PORT']}",

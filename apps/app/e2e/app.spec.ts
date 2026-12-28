@@ -239,6 +239,13 @@ test('the calendars page has no horizontal scroll at 360 pixels', async ({ page 
 })
 
 async function expectLegalLinks(page: Page): Promise<void> {
+  const tag = process.env.E2E_RELEASE_TAG ?? 'v1.2.3'
+  const release = page.getByRole('link', { name: `Version ${tag.slice(1)}`, exact: true })
+  await expect(release).toHaveAttribute(
+    'href',
+    `https://github.com/ostendorf-cloud/calbridge/releases/tag/${tag}`,
+  )
+  await expect(release.getByText(tag, { exact: true })).toBeVisible()
   // At phone width the sidebar is a menu. The links stay in the page, so a link exists once.
   await expect(page.getByRole('link', { name: 'Imprint' }).first()).toHaveAttribute(
     'href',
