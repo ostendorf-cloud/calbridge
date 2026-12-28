@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// After visiting another article, Duxt can reuse the previous language's titles
-// on the way back. Let its collection watchers settle before refreshing the tree.
+// The locale changes before the destination page has loaded its payload.
+// Refresh Duxt's tree once the new page owns the navigation data, or a return
+// to an earlier article can leave the previous language's titles in place.
 export default defineNuxtPlugin((nuxt) => {
-  nuxt.hook('i18n:localeSwitched', async () => {
-    await nextTick()
-    const keys = Object.keys(nuxt.payload.data).filter((key) => key.startsWith('duxt-navigation-'))
-    await nuxt.runWithContext(() => refreshNuxtData(keys))
+  nuxt.hook('i18n:localeSwitched', () => {
+    nuxt.hooks.hookOnce('page:finish', async () => {
+      const keys = Object.keys(nuxt.payload.data).filter((key) => key.startsWith('duxt-navigation-'))
+      await nuxt.runWithContext(() => refreshNuxtData(keys))
+    })
   })
 })

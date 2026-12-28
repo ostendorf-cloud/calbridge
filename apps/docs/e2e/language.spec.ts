@@ -93,6 +93,8 @@ test('opens a prefixed English article before switching to German', async ({ pag
   await hydrated(page)
   await switchLanguage(page, english, german)
   await checkArticle(page, german)
+  await switchLanguage(page, german, english)
+  await checkArticle(page, english)
 })
 
 test('opens the prefixed root at the first English article', async ({ page }) => {
