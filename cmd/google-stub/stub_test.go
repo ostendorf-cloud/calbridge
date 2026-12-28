@@ -16,6 +16,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/oidc"
 )
 
 const redirect = "http://localhost:8080/v1/auth/google/callback"
@@ -217,3 +220,42 @@ func TestCodeWorksOnceAndOnlyForItsOwner(t *testing.T) {
 }
 
 func t0() context.Context { return context.Background() }
+
+func TestOIDCDiscoveryAndSignIn(t *testing.T) {
+	t.Parallel()
+	const callback = "https://api.example.org/v1/auth/oidc/callback"
+	stub := newStub("", "id", "secret", []string{callback})
+	server := httptest.NewTLSServer(stub.handler())
+	defer server.Close()
+	stub.issuer = server.URL
+	client, err := oidc.New(config.SigninOIDC{Issuer: server.URL, ClientID: "id", ClientSecret: "secret"}, callback, server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(client.AuthCodeURL("st", "no", verifier))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := u.Query()
+	form.Set("email", "a@example.org")
+	browser := server.Client()
+	browser.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+u.Path, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := browser.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	loc, err := resp.Location()
+	if err != nil || loc.Query().Get("state") != "st" {
+		t.Fatal("missing callback")
+	}
+	claims, err := client.Exchange(t.Context(), loc.Query().Get("code"), verifier, "no")
+	if err != nil || claims.Issuer != server.URL || claims.Email != "a@example.org" {
+		t.Fatalf("exchange: %v", err)
+	}
+}
