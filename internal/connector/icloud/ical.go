@@ -515,19 +515,15 @@ func addSubdaily(set *rrule.Set, o rrule.ROption, from, to time.Time) error {
 			return time.Date(day.Year(), day.Month(), day.Day(), second/3600, second/60%60, second%60, 0, start.Location())
 		}
 		for ; slot < int64(clock.units); slot += interval {
-			base := int(slot) * width
-			if day.Equal(last) && atSecond(base).After(end) {
-				return nil
-			}
 			if !clock.matches(int(slot)) {
 				continue
 			}
+			base := int(slot) * width
 			for _, offset := range offsets {
 				t := atSecond(base + offset)
-				if t.After(end) {
-					return nil
-				}
-				if t.Before(start) {
+				// time.Date can move a missing spring hour forward. A later
+				// local slot can still fall within the window.
+				if t.Before(start) || t.After(end) {
 					continue
 				}
 				count++

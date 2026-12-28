@@ -446,6 +446,12 @@ func checkStarts(t *testing.T, data, from, to string, want []string) {
 func TestParseCalendarSubdailyStarts(t *testing.T) {
 	t.Parallel()
 	const leap = "HOURLY;BYMONTH=2;BYMONTHDAY=29"
+	berlinStarts := []string{
+		"/e#2026-03-29T01:00:00Z 2026-03-29T01:00:00Z",
+		"/e#2026-03-29T01:05:00Z 2026-03-29T01:05:00Z",
+		"/e#2026-03-29T01:10:00Z 2026-03-29T01:10:00Z",
+		"/e#2026-03-29T01:15:00Z 2026-03-29T01:15:00Z",
+	}
 	for _, tc := range []struct {
 		name, start, rule, from, to string
 		extra, want                 []string
@@ -464,6 +470,14 @@ func TestParseCalendarSubdailyStarts(t *testing.T) {
 			"civil hours across DST", ";TZID=America/New_York:20260307T230000", "HOURLY;INTERVAL=5;BYDAY=SU;BYMINUTE=45,15;BYSECOND=30,0;BYSETPOS=-1,1",
 			"2026-03-08T00:00:00Z", "2026-03-08T09:00:00Z", nil,
 			[]string{"/e#2026-03-08T08:15:00Z 2026-03-08T08:15:00Z", "/e#2026-03-08T08:45:30Z 2026-03-08T08:45:30Z"},
+		},
+		{
+			"Berlin spring gap before inclusive until", ";TZID=Europe/Berlin:20260322T030000", "MINUTELY;INTERVAL=5;BYDAY=SU;BYHOUR=3;UNTIL=20260329T011500Z",
+			"2026-03-28T00:00:00Z", "2026-05-01T00:00:00Z", nil, berlinStarts,
+		},
+		{
+			"Berlin spring gap before exclusive end", ";TZID=Europe/Berlin:20260322T030000", "SECONDLY;INTERVAL=300;BYDAY=SU;BYHOUR=3",
+			"2026-03-28T00:00:00Z", "2026-03-29T01:20:00Z", nil, berlinStarts,
 		},
 		{
 			"until includes last second", ":20280229T015959Z", "SECONDLY;BYMONTHDAY=29;UNTIL=20280229T020000Z",
