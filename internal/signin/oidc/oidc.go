@@ -19,6 +19,9 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
+// Match the clock skew go-oidc permits for the not-before claim.
+const clockSkew = 5 * time.Minute
+
 // Client uses the endpoints discovered at startup.
 type Client struct {
 	issuer   string
@@ -81,7 +84,7 @@ func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (si
 	raw, _ := tok.Extra("id_token").(string)
 	id, err := c.verifier.Verify(ctx, raw)
 	if err != nil || id.Issuer != c.issuer || id.Subject == "" || nonce == "" || id.Nonce != nonce ||
-		id.IssuedAt.IsZero() || id.IssuedAt.After(time.Now()) {
+		id.IssuedAt.IsZero() || id.IssuedAt.After(time.Now().Add(clockSkew)) {
 		return signin.Claims{}, errToken
 	}
 	var claims struct {

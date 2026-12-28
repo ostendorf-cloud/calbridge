@@ -44,6 +44,11 @@ type fake struct {
 
 func newFake(t *testing.T, overrides ...map[string]string) *fake {
 	t.Helper()
+	return newFakeWithRedirect(t, "", overrides...)
+}
+
+func newFakeWithRedirect(t *testing.T, redirect string, overrides ...map[string]string) *fake {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +73,6 @@ func newFake(t *testing.T, overrides ...map[string]string) *fake {
 		status := f.status
 		f.mu.Unlock()
 		if status != http.StatusOK {
-			if status == 307 {
-				w.Header().Set("Location", "/auth")
-			}
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 			return
@@ -90,7 +92,17 @@ func newFake(t *testing.T, overrides ...map[string]string) *fake {
 	mux.HandleFunc("/auth", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://api.example/v1/auth/oidc/callback", http.StatusFound)
 	})
-	f.srv = httptest.NewTLSServer(mux)
+	f.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case redirect:
+			http.Redirect(w, r, "/redirected", http.StatusTemporaryRedirect)
+			return
+		case "/redirected":
+			t.Error("client followed redirect from " + redirect)
+			r.URL.Path = redirect
+		}
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(f.srv.Close)
 	return f
 }
@@ -143,6 +155,24 @@ func TestDiscovery(t *testing.T) {
 	}
 }
 
+func TestRedirects(t *testing.T) {
+	t.Parallel()
+
+	t.Run("discovery", func(t *testing.T) {
+		f := newFakeWithRedirect(t, "/.well-known/openid-configuration")
+		if _, err := oidc.New(config.SigninOIDC{Issuer: f.srv.URL}, "", f.srv.Client().Transport); err == nil {
+			t.Error("accepted redirected discovery")
+		}
+	})
+	t.Run("token", func(t *testing.T) {
+		f := newFakeWithRedirect(t, "/token")
+		f.claims = f.validClaims()
+		if _, err := f.client(t).Exchange(t.Context(), "code-1", verifier, nonce); err == nil {
+			t.Error("accepted redirected token exchange")
+		}
+	})
+}
+
 func TestAuthCodeURL(t *testing.T) {
 	t.Parallel()
 
@@ -182,7 +212,8 @@ func TestExchange(t *testing.T) {
 		{name: "valid", nonce: nonce},
 		{name: "wrong party", nonce: nonce, wantErr: true, mutate: func(_ *fake, c map[string]any) { c["azp"] = "other" }},
 		{name: "multiple audiences", nonce: nonce, wantErr: true, mutate: func(_ *fake, c map[string]any) { c["aud"] = []string{clientID, "other"} }},
-		{name: "redirect", nonce: nonce, wantErr: true, mutate: func(f *fake, _ map[string]any) { f.status = 307 }},
+		{name: "clock skew", nonce: nonce, mutate: func(_ *fake, c map[string]any) { c["iat"] = time.Now().Add(2 * time.Second).Unix() }},
+		{name: "future issuance", nonce: nonce, wantErr: true, mutate: func(_ *fake, c map[string]any) { c["iat"] = time.Now().Add(6 * time.Minute).Unix() }},
 		{name: "text true", wantErr: true, nonce: nonce, mutate: func(_ *fake, c map[string]any) { c["email_verified"] = "true" }},
 		{name: "wrong audience", nonce: nonce, wantErr: true, mutate: func(_ *fake, c map[string]any) { c["aud"] = "other" }},
 		{name: "wrong issuer", nonce: nonce, wantErr: true, mutate: func(_ *fake, c map[string]any) { c["iss"] = "https://evil.example" }},
