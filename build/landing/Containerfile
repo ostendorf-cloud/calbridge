@@ -21,6 +21,7 @@ COPY apps/landing ./apps/landing
 # build/landing/build.env holds them, and the task build:landing reads the same file.
 COPY build/landing/build.env /tmp/build.env
 # The result is in apps/landing/.output/public.
+ARG VERSION=dev
 RUN set -a && . /tmp/build.env && set +a && pnpm --filter @calbridge/landing exec nuxt generate
 
 # The base image of the sibling project static-server, pinned by its digest.

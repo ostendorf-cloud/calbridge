@@ -237,6 +237,7 @@ tasks:
     desc: The documentation site exports as static files in apps/docs/.output/public
     cmds:
       - task: build:docs
+      - pnpm --filter @calbridge/docs exec node scripts/check-footer.ts
 
   check:docs-lint:
     desc: ESLint and Prettier of the documentation site

@@ -22,6 +22,7 @@ COPY packages ./packages
 # is not part of the build: static-server generates /config.json from its settings.
 ENV NUXT_APP_BASE_URL=/__ss_base__/
 # The result is in apps/app/.output/public.
+ARG VERSION=dev
 RUN pnpm --filter @calbridge/app exec nuxt generate
 
 # The base image of the sibling project static-server, pinned by its digest.

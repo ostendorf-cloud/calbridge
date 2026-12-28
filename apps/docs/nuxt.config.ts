@@ -15,7 +15,7 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference', '@ostendorf-cloud/ui'],
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   telemetry: false,
@@ -36,10 +36,14 @@ export default defineNuxtConfig({
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
-  runtimeConfig: { public: { legal: legalUrls } },
+  runtimeConfig: { public: { appVersion: process.env.VERSION?.trim() || 'dev', legal: legalUrls } },
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   i18n: {
+    locales: [
+      { code: 'en-US', language: 'en-US', name: 'English (US)', file: 'en-US.json' },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
+    ],
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
     detectBrowserLanguage: { fallbackLocale: 'en-US' },

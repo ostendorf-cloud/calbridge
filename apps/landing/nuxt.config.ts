@@ -22,7 +22,7 @@ export default defineNuxtConfig({
 
   devServer: { host: '127.0.0.1', port: 3200 },
 
-  runtimeConfig: { public: { ...settings } },
+  runtimeConfig: { public: { appVersion: process.env.VERSION?.trim() || 'dev', ...settings } },
 
   nitro: {
     // static-server compresses nothing when a request arrives, so the build writes .gz and .br files.

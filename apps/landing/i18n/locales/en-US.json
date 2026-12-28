@@ -103,7 +103,9 @@
     "github": "Repository",
     "legalLabel": "Legal",
     "imprint": "Imprint",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "version": "Version {value}",
+    "build": "Development build {value}"
   },
   "error": {
     "title": "This page does not exist",
