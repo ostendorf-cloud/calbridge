@@ -108,6 +108,8 @@ func shareError(err error) error {
 		return problem.Invalid(problem.Field("email", gen.InvalidFormat))
 	case errors.Is(err, share.ErrLevel):
 		return problem.Invalid(problem.Field("level", gen.InvalidFormat))
+	case errors.Is(err, share.ErrBound):
+		return problem.InvalidState("The share already has a source")
 	case errors.Is(err, share.ErrClosed):
 		return problem.InvalidState("The share is ended or the offer expired")
 	}
@@ -191,7 +193,7 @@ func (h *Shares) AcceptShare(ctx context.Context, request gen.AcceptShareRequest
 	return gen.AcceptShare200JSONResponse(shareOf(s)), nil
 }
 
-// UpdateShare changes the level of a share.
+// UpdateShare sets a source or changes the level of a share.
 func (h *Shares) UpdateShare(ctx context.Context, request gen.UpdateShareRequestObject) (gen.UpdateShareResponseObject, error) {
 	account, org, err := h.actor(ctx)
 	if err != nil {

@@ -55,6 +55,7 @@ var (
 	ErrLevel = errors.New("share: unknown level")
 	// ErrClosed is the answer when a level changes on a share that is ended or expired.
 	ErrClosed = errors.New("share: the share is ended or the offer expired")
+	ErrBound  = errors.New("share: the source is already set")
 )
 
 // The names of the limits in a LimitError.
@@ -515,7 +516,7 @@ func (s *Service) Change(ctx context.Context, actor, orgID, shareID uuid.UUID, l
 		}
 		if source != nil {
 			if row.SourceCalendarID != nil {
-				return ErrClosed
+				return ErrBound
 			}
 			if err := bind(ctx, q, now, actor, orgID, shareID, source, row.ToOrganizationID); err != nil {
 				return err

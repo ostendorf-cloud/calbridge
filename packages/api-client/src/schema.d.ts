@@ -856,7 +856,7 @@ export interface paths {
         put?: never;
         /**
          * Offer a share
-         * @description Offers to share calendars with the person behind an e-mail address, and mails
+         * @description Offers one calendar to the person behind an e-mail address and mails
          *     them a link. A limit stops the offer with `share_limit_reached`, and `limit`
          *     names it.
          */
@@ -903,8 +903,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change the level of a share
-         * @description Only the offering side changes the level. For the other side the share is not found.
+         * Bind a source or change the level of a share
+         * @description Only the offering side can set the source once and change the level. The offer must be live or accepted.
          */
         patch: operations["updateShare"];
         trace?: never;
@@ -920,7 +920,7 @@ export interface paths {
         put?: never;
         /**
          * End a share
-         * @description Ends the share for both sides. Repeating the call succeeds.
+         * @description Ends the share for both sides and queues removal of its copies. Repeating the call succeeds.
          */
         post: operations["endShare"];
         delete?: never;
@@ -948,7 +948,11 @@ export interface paths {
          * @description Creates a connection that copies the source calendar into the target calendar, in
          *     the state `active`. The first copy starts at the next run of the sync, so after one
          *     sync interval at most. Reading is switched on for the source calendar. The rules are
-         *     part of the create, so nothing is copied before a rule that hides it exists.
+         *     part of a local connection from the start.
+         *
+         *     For an accepted, bound share, send only `share_id` and `target_calendar_id`.
+         *     The sender sets the level. A shared connection cannot be paused or edited.
+         *     Its source is represented by `share_id` and `share_label` instead of a calendar ID.
          *
          *     - `validation_failed`: a calendar is unknown, source and target are the same
          *       calendar, or the levels and rules do not fit.
@@ -988,7 +992,9 @@ export interface paths {
          *     - `keep`: calbridge forgets them and calls no provider. The events stay, and
          *       calbridge never copies them on.
          *
-         *     While a connection is `ending` with `remove`, a second delete with `keep` replaces
+         *     A shared connection accepts only `remove` and also ends the share.
+         *
+         *     While a local connection is `ending` with `remove`, a second delete with `keep` replaces
          *     it, for example when the target calendar can no longer be written. `keep` never
          *     goes back to `remove`.
          */
@@ -3178,7 +3184,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The address and the level of the offer. */
+        /** @description The address, level and optional tracked source calendar of the offer. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateShareRequest"];
@@ -3205,6 +3211,15 @@ export interface operations {
             };
             /** @description There is no valid session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The source calendar is unavailable. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3285,7 +3300,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The new level. */
+        /** @description The tracked source calendar, the new level or both. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateShareRequest"];
@@ -3328,7 +3343,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The share is ended or the offer expired. */
+            /** @description The share is ended, the offer expired or the source was already set. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3428,7 +3443,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The two calendars, the level and, optionally, the highest level and the rules. */
+        /** @description Two local calendars with settings, or a received share ID and a writable target. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ConnectionCreate"];
@@ -3462,7 +3477,16 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The target cannot be written (`target_not_writable`), or the direction is taken (`connection_exists`). */
+            /** @description The share does not exist for this receiver. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The target cannot be written, the share is unavailable or the direction is taken. */
             409: {
                 headers: {
                     [name: string]: unknown;

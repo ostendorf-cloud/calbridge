@@ -1491,12 +1491,12 @@ paths:
       tags: [Shares]
       summary: Offer a share
       description: |
-        Offers to share calendars with the person behind an e-mail address, and mails
+        Offers one calendar to the person behind an e-mail address and mails
         them a link. A limit stops the offer with `share_limit_reached`, and `limit`
         names it.
       requestBody:
         required: true
-        description: The address and the level of the offer.
+        description: The address, level and optional tracked source calendar of the offer.
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CreateShareRequest" }
@@ -1513,6 +1513,11 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "401":
           description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The source calendar is unavailable.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1561,13 +1566,13 @@ paths:
     patch:
       operationId: updateShare
       tags: [Shares]
-      summary: Change the level of a share
-      description: Only the offering side changes the level. For the other side the share is not found.
+      summary: Bind a source or change the level of a share
+      description: Only the offering side can set the source once and change the level. The offer must be live or accepted.
       parameters:
         - { $ref: "#/components/parameters/ShareId" }
       requestBody:
         required: true
-        description: The new level.
+        description: The tracked source calendar, the new level or both.
         content:
           application/json:
             schema: { $ref: "#/components/schemas/UpdateShareRequest" }
@@ -1593,7 +1598,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: The share is ended or the offer expired.
+          description: The share is ended, the offer expired or the source was already set.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1602,7 +1607,7 @@ paths:
       operationId: endShare
       tags: [Shares]
       summary: End a share
-      description: Ends the share for both sides. Repeating the call succeeds.
+      description: Ends the share for both sides and queues removal of its copies. Repeating the call succeeds.
       parameters:
         - { $ref: "#/components/parameters/ShareId" }
       responses:
@@ -1655,7 +1660,11 @@ paths:
         Creates a connection that copies the source calendar into the target calendar, in
         the state `active`. The first copy starts at the next run of the sync, so after one
         sync interval at most. Reading is switched on for the source calendar. The rules are
-        part of the create, so nothing is copied before a rule that hides it exists.
+        part of a local connection from the start.
+
+        For an accepted, bound share, send only `share_id` and `target_calendar_id`.
+        The sender sets the level. A shared connection cannot be paused or edited.
+        Its source is represented by `share_id` and `share_label` instead of a calendar ID.
 
         - `validation_failed`: a calendar is unknown, source and target are the same
           calendar, or the levels and rules do not fit.
@@ -1666,7 +1675,7 @@ paths:
           those that are `ending` included.
       requestBody:
         required: true
-        description: The two calendars, the level and, optionally, the highest level and the rules.
+        description: Two local calendars with settings, or a received share ID and a writable target.
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ConnectionCreate" }
@@ -1697,8 +1706,13 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The share does not exist for this receiver.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: The target cannot be written (`target_not_writable`), or the direction is taken (`connection_exists`).
+          description: The target cannot be written, the share is unavailable or the direction is taken.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1796,7 +1810,9 @@ paths:
         - `keep`: calbridge forgets them and calls no provider. The events stay, and
           calbridge never copies them on.
 
-        While a connection is `ending` with `remove`, a second delete with `keep` replaces
+        A shared connection accepts only `remove` and also ends the share.
+
+        While a local connection is `ending` with `remove`, a second delete with `keep` replaces
         it, for example when the target calendar can no longer be written. `keep` never
         goes back to `remove`.
       parameters:

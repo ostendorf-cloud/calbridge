@@ -28,6 +28,7 @@ import (
 // The errors of connections.
 var (
 	ErrNotFound          = errors.New("connection: not found")
+	ErrUnavailable       = errors.New("connection: share is unavailable")
 	ErrExists            = errors.New("connection: the direction is taken")
 	ErrLimit             = errors.New("connection: limit reached")
 	ErrTargetNotWritable = errors.New("connection: the target cannot be written")
@@ -230,7 +231,7 @@ func (s *Service) Create(ctx context.Context, actor, orgID uuid.UUID, in Create)
 				return ErrNotFound
 			}
 			if h.State != "accepted" || h.SourceCalendarID == nil {
-				return ErrExists
+				return ErrUnavailable
 			}
 			owner = h.FromOrganizationID
 			source.ID = *h.SourceCalendarID
@@ -443,7 +444,11 @@ func (s *Service) Delete(ctx context.Context, actor, orgID, id uuid.UUID, keep b
 			return &InvalidError{Field: "share_id", Reason: ReasonInvalid}
 		}
 		shares := share.Service{Pool: s.Pool, Now: s.Now}
-		return shares.End(ctx, actor, orgID, *current.ShareID)
+		err := shares.End(ctx, actor, orgID, *current.ShareID)
+		if errors.Is(err, share.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
 	}
 	_, err = s.change(ctx, actor, orgID, id, func(_ *sqlcgen.Queries, row *sqlcgen.LockConnectionRow, _ time.Time) (bool, error) {
 		if row.State == StateEnding && (row.KeepCopies || !keep) {

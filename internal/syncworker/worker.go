@@ -94,7 +94,7 @@ func (w *Worker) Tick(ctx context.Context) {
 		id, ok, err := w.passOne(ctx, skip)
 		if err != nil {
 			if ctx.Err() == nil {
-				w.logger().ErrorContext(ctx, "sync worker database error", "error", err)
+				w.logger().ErrorContext(ctx, "sync worker database error", "type", fmt.Sprintf("%T", err))
 			}
 			break
 		}
@@ -107,11 +107,11 @@ func (w *Worker) Tick(ctx context.Context) {
 		return
 	}
 	if err := w.Engine.Sweep(ctx, w.now()); err != nil {
-		w.logger().ErrorContext(ctx, "copies sweep failed", "code", syncengine.CodeOf(err), "error", err)
+		w.logger().ErrorContext(ctx, "copies sweep failed", "code", syncengine.CodeOf(err))
 	}
 	if w.Deletions != nil && ctx.Err() == nil {
 		if err := w.Deletions.FinishDeletions(ctx); err != nil {
-			w.logger().ErrorContext(ctx, "account deletions failed", "error", err)
+			w.logger().ErrorContext(ctx, "account deletions failed", "type", fmt.Sprintf("%T", err))
 		}
 	}
 }
@@ -223,6 +223,15 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 	}
 	switch {
 	case ending && passErr == nil && !remaining:
+		// Take the share lock only after provider I/O, before deleting the connection.
+		if row.ShareID != nil {
+			if _, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{
+				ID: *row.ShareID, OrganizationID: row.OrganizationID,
+			}); err != nil {
+				rollback()
+				return row.ID, false, fmt.Errorf("lock ended share: %w", err)
+			}
+		}
 		// The key of the copies refuses this while copies remain.
 		if _, err := q.DeleteEndedConnection(ctx, sqlcgen.DeleteEndedConnectionParams{
 			ID: row.ID, OrganizationID: row.OrganizationID,
@@ -297,7 +306,7 @@ func outcome(err error, timedOut bool) (code, side *string) {
 func (p *Passer) log(ctx context.Context, row sqlcgen.Connection, res syncengine.Result, remaining bool, err error, took time.Duration) {
 	if err != nil {
 		p.logger().ErrorContext(ctx, "copies pass failed", "connection", row.ID, "state", row.State,
-			"code", syncengine.CodeOf(err), "error", err, "duration_ms", took.Milliseconds())
+			"code", syncengine.CodeOf(err), "duration_ms", took.Milliseconds())
 		return
 	}
 	if row.State == string(syncengine.ConnectionEnding) {

@@ -374,7 +374,7 @@ func TestSharedCalendar(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := connection.Create{ShareID: &offered.ID, TargetCalendarID: target}
-	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, connection.ErrExists) {
+	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, connection.ErrUnavailable) {
 		t.Fatalf("unbound: %v", err)
 	}
 	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); !errors.Is(err, share.ErrNotFound) {

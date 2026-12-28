@@ -49,6 +49,8 @@ func connectionError(err error) error {
 		return problem.Invalid(problem.Field(invalid.Field, code))
 	case errors.Is(err, connection.ErrNotFound):
 		return problem.ErrNotFound
+	case errors.Is(err, connection.ErrUnavailable):
+		return problem.InvalidState("The share needs an accepted offer and a source")
 	case errors.Is(err, connection.ErrExists):
 		return problem.ErrConnectionExists
 	case errors.Is(err, connection.ErrLimit):
