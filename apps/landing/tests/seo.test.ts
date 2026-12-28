@@ -69,12 +69,13 @@ describe('structured data', () => {
     const [site, software] = data['@graph']
     expect(site).toMatchObject({
       '@type': 'WebSite',
+      name: 'Calbridge',
       url: 'https://calbridge.de/de-DE',
       inLanguage: 'de-DE',
     })
     expect(software).toMatchObject({
       '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
-      name: 'calbridge',
+      name: 'Calbridge',
       license: 'https://github.com/ostendorf-cloud/calbridge/blob/main/LICENSE',
       codeRepository: 'https://github.com/ostendorf-cloud/calbridge',
       description: 'Beschreibung',

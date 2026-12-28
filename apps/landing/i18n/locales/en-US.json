@@ -1,10 +1,7 @@
 {
-  "app": {
-    "name": "calbridge"
-  },
   "meta": {
-    "title": "calbridge: copy calendar events across providers",
-    "description": "calbridge copies events from one calendar into another across Microsoft 365, Google and iCloud, one direction per connection. You choose how much of an event the copy shows. Source available. In development, access will be by invitation."
+    "title": "@:{'app.name'}: copy calendar events across providers",
+    "description": "@:{'app.name'} copies events from one calendar into another across Microsoft 365, Google and iCloud, one direction per connection. You choose how much of an event the copy shows. Source available. In development, access will be by invitation."
   },
   "a11y": {
     "skip": "Skip to the content"
@@ -20,23 +17,23 @@
   },
   "nav": {
     "label": "Main",
-    "home": "calbridge, to the top of the page",
+    "home": "@:{'app.name'}, to the top of the page",
     "docs": "Documentation",
     "repository": "Source repository on GitHub"
   },
   "hero": {
     "eyebrow": "Calendar sync across providers",
     "title": "Copy events from one calendar into another, across providers",
-    "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. calbridge keeps the copies current.",
+    "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. @:{'app.name'} keeps the copies current.",
     "docs": "Documentation",
     "source": "Repository",
     "note": "In development. You choose a source calendar and level. Once the other person accepts, they choose their target calendar. Either of you can end sharing. Access will be by invitation. The operator can offer sign-in through an OpenID Connect provider such as Keycloak.",
-    "pictureAlt": "The calbridge mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet.",
-    "screenshot": "The connections view of calbridge with example accounts: calendars of three accounts and the connections between them"
+    "pictureAlt": "The @:{'app.name'} mark: two calendar sheets joined by an arrow that points from the left sheet to the right sheet.",
+    "screenshot": "The connections view of @:{'app.name'} with example accounts: calendars of three accounts and the connections between them"
   },
   "features": {
     "eyebrow": "Features",
-    "title": "What calbridge does",
+    "title": "What @:{'app.name'} does",
     "intro": "Copies of events, and nothing else.",
     "providers": {
       "title": "Microsoft 365, Google and iCloud",
@@ -55,8 +52,8 @@
       "text": "The content of an event lives in memory during a sync. The store keeps IDs, a hash of the mapped fields and counts."
     },
     "copies": {
-      "title": "calbridge owns the copies",
-      "text": "A copy is overwritten when the source changes. When you delete a connection, you choose whether calbridge removes its copies or leaves them."
+      "title": "@:{'app.name'} owns the copies",
+      "text": "A copy is overwritten when the source changes. When you delete a connection, you choose whether @:{'app.name'} removes its copies or leaves them."
     },
     "vanished": {
       "title": "A vanished source waits 14 days",
@@ -79,25 +76,25 @@
       "text": "Decide whether the target gets busy only, the title, or all details without attendees."
     },
     "sync": {
-      "title": "calbridge keeps the copies current",
+      "title": "@:{'app.name'} keeps the copies current",
       "text": "It overwrites a copy when the source changes. When you delete the connection, you choose whether the copy goes."
     }
   },
   "source": {
     "eyebrow": "Source and license",
     "title": "Source available under the Elastic License 2.0",
-    "text": "The source is in a repository on GitHub. You can read how calbridge works and what it stores.",
+    "text": "The source is in a repository on GitHub. You can read how @:{'app.name'} works and what it stores.",
     "security": "Provider credentials and sync tokens are encrypted with AES-256-GCM, and the data of every account is kept apart. Event content lives in memory during a sync only.",
     "license": "Read the license",
-    "stored": "What calbridge stores"
+    "stored": "What @:{'app.name'} stores"
   },
   "cta": {
-    "title": "Read how calbridge works",
-    "text": "The documentation explains the connections, the levels and the data calbridge stores."
+    "title": "Read how @:{'app.name'} works",
+    "text": "The documentation explains the connections, the levels and the data @:{'app.name'} stores."
   },
   "footer": {
     "label": "Footer",
-    "copyright": "© {year} calbridge",
+    "copyright": "© {year} @:{'app.name'}",
     "license": "Source available under the Elastic License 2.0.",
     "docs": "Documentation",
     "github": "Repository",
@@ -114,11 +111,11 @@
   },
   "imprint": {
     "title": "Imprint",
-    "description": "Who is responsible for this website of calbridge and how to reach them."
+    "description": "Who is responsible for this website of @:{'app.name'} and how to reach them."
   },
   "privacy": {
     "title": "Privacy policy",
-    "description": "Which data the landing page, the app and the documentation of calbridge process, and for how long."
+    "description": "Which data the landing page, the app and the documentation of @:{'app.name'} process, and for how long."
   },
   "legal": {
     "missing": "The operator of this installation has not entered the details for this page."

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import brand from './brand.json' with { type: 'json' }
 import { defaultLocale, licenseUrl, locales, pageUrl, type Settings } from './settings'
 
 // The head of a page and the two files for search engines. Pure functions, so tests can read them.
@@ -26,7 +27,7 @@ export function buildHead(input: HeadInput) {
   const meta = [
     { name: 'description', content: description },
     { property: 'og:type', content: 'website' },
-    { property: 'og:site_name', content: 'calbridge' },
+    { property: 'og:site_name', content: brand.app.name },
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     { property: 'og:url', content: canonical },
@@ -78,14 +79,14 @@ export function structuredData(input: HeadInput): string {
       '@type': 'WebSite',
       // One entity for each language: the address and the language differ, so the identifier does too.
       '@id': `${page}#website`,
-      name: 'calbridge',
+      name: brand.app.name,
       url: page,
       inLanguage: locale,
     },
     {
       '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
       '@id': `${page}#software`,
-      name: 'calbridge',
+      name: brand.app.name,
       headline: title,
       description,
       url: page,

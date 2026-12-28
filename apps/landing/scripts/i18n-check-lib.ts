@@ -16,6 +16,7 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'copy'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +255,30 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+// Remove technical spans individually so prose next to a link or command is still checked.
+export function checkCopy(locale: Locale): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, value] of Object.entries(locale.messages)) {
+    const where = `${locale.name}: ${key}`
+    const prose = value.replace(/https?:\/\/[^\s<>()]+/g, ' ')
+    const text = prose
+      .replace(/[\w.+-]+@[\w.-]+|\b(?:[\w-]+\.)*calbridge\.de\b/g, ' ')
+      .replace(/@calbridge\/[\w-]+|(?:[\w.-]+\/)+calbridge\b/g, ' ')
+      .replace(/`calbridge(?:-server)?(?: [^`]+)?`/g, ' ')
+    if (/\bcalbridge\b/.test(text)) {
+      findings.push({ kind: 'copy', where, detail: 'Use Calbridge for the product name.' })
+    }
+
+    const tools = /\b(?:mise|task)\b/i
+    const english = /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\b.*?\bfrom (?:the )?source\b/is
+    const source = /\baus\s+(?:(?:dem|den)\s+)?quell(?:code|text(?:en)?|en)\b/i
+    const build = /\b(?:bauen|baue?|gebaut|kompilier\w*|erstell\w*)\b/i
+    if (tools.test(prose) || english.test(prose) || (source.test(prose) && build.test(prose))) {
+      findings.push({ kind: 'copy', where, detail: 'Keep developer instructions off the landing page.' })
+    }
+  }
   return findings
 }

@@ -63,7 +63,8 @@ for (const { locale, heading } of pages) {
 
     test('has the head of a page that search engines read', async ({ page }) => {
       await page.goto(`/${locale}`)
-      await expect(page).toHaveTitle(/calbridge/)
+      await expect(page).toHaveTitle(/Calbridge/)
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'Calbridge')
       await expect(page.locator('title')).toHaveCount(1)
       await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{40,}/)
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
@@ -123,7 +124,7 @@ for (const { locale, heading } of pages) {
         page.getByRole('main').getByRole('link', { name: /Elastic|Lizenz lesen|Read the license/ }),
       ).toHaveAttribute('href', `${repository}/blob/main/LICENSE`)
       await expect(
-        page.getByRole('main').getByRole('link', { name: /What calbridge stores|Was calbridge speichert/ }),
+        page.getByRole('main').getByRole('link', { name: /What Calbridge stores|Was Calbridge speichert/ }),
       ).toHaveAttribute('href', `${docs}${prefix}/concepts/stored-data`)
     })
 
@@ -191,9 +192,9 @@ for (const { locale, heading } of pages) {
     const alt = (
       {
         'en-US':
-          'The connections view of calbridge with example accounts: calendars of three accounts and the connections between them',
+          'The connections view of Calbridge with example accounts: calendars of three accounts and the connections between them',
         'de-DE':
-          'Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen',
+          'Die Verbindungsansicht von Calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen',
       } as Record<string, string>
     )[locale]!
 
@@ -418,7 +419,7 @@ test('the header has the documentation, the language, the color mode and the rep
     .locator('a, button')
     .evaluateAll((items) => items.map((i) => i.getAttribute('aria-label') ?? i.textContent?.trim()))
   expect(names).toEqual([
-    'calbridge, to the top of the page',
+    'Calbridge, to the top of the page',
     'Documentation',
     'Language: English',
     'Theme',
@@ -454,7 +455,7 @@ test('the root page links both languages without a script', async ({ browser, ba
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('calbridge')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Calbridge')
   await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE')
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US')
   await expect(page.locator('meta[name="theme-color"][media]')).toHaveCount(2)
@@ -547,3 +548,15 @@ test('localized pages and the selector serve brand assets under a prefix', async
   expect(touch.headers()['content-type']).toBe('image/png')
   expect((await touch.body()).toString('ascii', 1, 4)).toBe('PNG')
 })
+
+for (const { locale } of pages) {
+  for (const path of ['imprint', 'privacy']) {
+    test(`${locale} ${path} resolves the display name`, async ({ page }) => {
+      await page.goto(`/${locale}/${path}`)
+      await expect(page).toHaveTitle(/ \| Calbridge$/)
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Calbridge/)
+      await expect(page.locator('body')).not.toContainText('app.name')
+      if (path === 'privacy') await expect(page.locator('main')).toContainText('Calbridge')
+    })
+  }
+}

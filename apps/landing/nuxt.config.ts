@@ -62,8 +62,8 @@ export default defineNuxtConfig({
     defaultLocale,
     baseUrl: settings.siteUrl,
     locales: [
-      { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
-      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
+      { code: 'en-US', language: 'en-US', name: 'English', files: ['brand.ts', 'en-US.json'] },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', files: ['brand.ts', 'de-DE.json'] },
     ],
     // The module sets no cookie and redirects nothing. The start page of each address without a
     // language picks one, and the header stores the choice.

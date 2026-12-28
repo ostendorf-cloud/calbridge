@@ -50,7 +50,7 @@ test('an address without an invitation cannot sign in', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in with Google' }).click()
   await approveAtGoogle(page, uniqueEmail('stranger'))
   await expect(page).toHaveURL(/\/en-US\/sign-in\?error=not_registered$/)
-  await expect(page.getByRole('alert')).toContainText('no calbridge account yet')
+  await expect(page.getByRole('alert')).toContainText('no Calbridge account yet')
   await expectAccessible(page)
 })
 

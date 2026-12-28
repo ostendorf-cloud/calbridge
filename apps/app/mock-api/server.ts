@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import brand from '../shared/brand.json' with { type: 'json' }
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
@@ -235,7 +236,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     send(res, 200, {
       publicKey: {
-        rp: { id: rpId, name: 'calbridge' },
+        rp: { id: rpId, name: brand.app.name },
         user: { id: 'AZf2oAAAcACAAAAAAAAAAQ', name: me.display_name, displayName: me.display_name },
         challenge,
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }],

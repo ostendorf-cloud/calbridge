@@ -7,6 +7,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  checkCopy,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -18,6 +19,8 @@ import {
   type Locale,
   type Messages,
 } from './i18n-check-lib.ts'
+
+import brand from '../shared/brand.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const sourceLocale = 'en-US'
@@ -36,7 +39,7 @@ async function walk(dir: string): Promise<string[]> {
 const locales: Locale[] = []
 for (const file of (await readdir(localeDir)).filter((name) => name.endsWith('.json')).sort()) {
   const messages = JSON.parse(await readFile(join(localeDir, file), 'utf8')) as Messages
-  locales.push({ name: file.replace(/\.json$/, ''), messages: flatten(messages) })
+  locales.push({ name: file.replace(/\.json$/, ''), messages: flatten({ ...brand, ...messages }) })
 }
 
 const source = locales.find((locale) => locale.name === sourceLocale)
@@ -50,6 +53,7 @@ const codeFiles = (await walk(join(root, 'app'))).filter((file) => /\.(vue|ts)$/
 const sources = await Promise.all(codeFiles.map((file) => readFile(file, 'utf8')))
 
 const findings: Finding[] = [
+  ...locales.flatMap(checkCopy),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -65,6 +69,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Product copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',

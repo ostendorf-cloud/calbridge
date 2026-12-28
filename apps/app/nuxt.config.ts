@@ -53,8 +53,8 @@ export default defineNuxtConfig({
     strategy: 'prefix',
     defaultLocale: 'en-US',
     locales: [
-      { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
-      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
+      { code: 'en-US', language: 'en-US', name: 'English', files: ['brand.ts', 'en-US.json'] },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', files: ['brand.ts', 'de-DE.json'] },
     ],
     // No cookie for the language. A choice of the language lives in localStorage, under the key of #ui/locale.
     detectBrowserLanguage: false,

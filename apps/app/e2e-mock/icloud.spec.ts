@@ -65,7 +65,7 @@ test('changes the read interval and keeps it after a reload', async ({ page }) =
   const select = account(page, 'anna@work.example').getByLabel('Read every')
   await expect(select).toHaveValue('900')
   await select.selectOption('21600')
-  await expect(page.getByText('calbridge now reads anna@work.example every 6 hours.')).toBeVisible()
+  await expect(page.getByText('Calbridge now reads anna@work.example every 6 hours.')).toBeVisible()
   await page.reload()
   await expect(account(page, 'anna@work.example').getByLabel('Read every')).toHaveValue('21600')
   // An account without an interval of its own shows the one of the server.
