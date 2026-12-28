@@ -27,6 +27,18 @@ useHead({ title: () => t('calendars.title') })
 
 const status = useViewState(query, () => items.value.length)
 const grants = computed(() => grantsQuery.data.value ?? [])
+const sources = computed(() =>
+  grants.value.flatMap((g) =>
+    g.calendars.filter((c) => c.tracked).map((c) => ({ value: c.id, label: c.name + ' (' + g.email + ')' })),
+  ),
+)
+async function bind(id: string, source: string) {
+  try {
+    await changeLevel.mutateAsync({ id, source_calendar_id: source })
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
 const grantsStatus = useViewState(grantsQuery, () => grants.value.length)
 const providers = computed(() => providersQuery.data.value ?? [])
 const iCloudName = computed(() => providerName('icloud'))
@@ -262,8 +274,10 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         <ShareList
           v-else
           :shares="offered"
+          :sources="sources"
           offered
           :busy="changeLevel.isLoading.value || endShare.isLoading.value"
+          @bind="bind"
           @level="setLevel"
           @end="askToEnd"
         />
@@ -290,7 +304,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
       </div>
     </template>
 
-    <OfferShareDialog v-model:open="offerOpen" />
+    <OfferShareDialog v-model:open="offerOpen" :sources="sources" />
     <ICloudDialog
       v-model:open="iCloudOpen"
       :grant="replacingGrant"

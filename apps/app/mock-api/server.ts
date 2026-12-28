@@ -61,6 +61,23 @@ async function serveStatic(pathname: string, res: ServerResponse) {
   return false
 }
 
+const id = (n: number): string => `0197f2a0-0000-7000-8000-${String(n).padStart(12, '0')}`
+const received = (): Schemas['Share'] => ({
+  id: id(890),
+  side: 'received',
+  state: 'accepted',
+  other_name: 'Alex',
+  level: 'title',
+  bound: true,
+  connected: false,
+  ending: false,
+  trouble: false,
+  created_at: new Date().toISOString(),
+  accepted_at: new Date().toISOString(),
+  ended_at: null,
+  expires_at: new Date().toISOString(),
+})
+let shares = [received()]
 let grants = makeGrants()
 let connections = makeConnections()
 let auditEntries = makeAuditEntries()
@@ -70,6 +87,7 @@ let nextPasskey = 700
 let listReads = 0
 
 function reset() {
+  shares = [received()]
   auditEntries = makeAuditEntries()
   grants = makeGrants()
   connections = makeConnections()
@@ -134,7 +152,6 @@ function validUpdate(body: unknown): body is Schemas['ConnectionUpdate'] {
 
 let nextRule = 900
 let nextGrant = 500
-const id = (n: number): string => `0197f2a0-0000-7000-8000-${String(n).padStart(12, '0')}`
 // The password the mock refuses the way iCloud refuses a wrong one.
 const rejectedPassword = 'wrong-password'
 
@@ -373,7 +390,30 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'POST' && path === '/v1/connections') {
-    const body = (await readJson(req)) as Schemas['ConnectionCreate'] | undefined
+    const input = (await readJson(req)) as Schemas['ConnectionCreate'] | undefined
+    const shared =
+      input && 'share_id' in input
+        ? shares.find(
+            (s) =>
+              s.id === input.share_id &&
+              s.state === 'accepted' &&
+              !s.connected &&
+              s.bound &&
+              s.side === 'received',
+          )
+        : undefined
+    const body =
+      input && 'share_id' in input
+        ? shared
+          ? {
+              source_calendar_id: shared.id,
+              target_calendar_id: input.target_calendar_id,
+              level: shared.level,
+              max_level: shared.level,
+              rules: [],
+            }
+          : undefined
+        : input
     if (!body || !validUpdate(body) || !body.source_calendar_id || !body.target_calendar_id) {
       sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
       return
@@ -410,6 +450,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         action: rule.action,
       })),
     }
+    if (shared) {
+      delete created.source_calendar_id
+      created.share_id = shared.id
+      created.share_label = shared.other_name + ' · ' + shared.id.slice(-8)
+      shared.connected = true
+      shared.connection_id = created.id
+    }
     connections.push(created)
     send(res, 201, created)
     return
@@ -421,7 +468,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
       return
     }
-    if (connection.state === 'ending') {
+    if (connection.share_id || connection.state === 'ending') {
       sendProblem(res, problem(409, 'invalid_state', 'The action is not valid in the current state'))
       return
     }
@@ -456,9 +503,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (req.method === 'DELETE') {
       const copies = url.searchParams.get('copies')
-      if (copies !== 'remove' && copies !== 'keep') {
+      if (copies !== 'remove' && (copies !== 'keep' || connection.share_id)) {
         sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
         return
+      }
+      const h = shares.find((s) => s.id === connection.share_id)
+      if (h) {
+        h.state = 'ended'
+        h.ending = true
       }
       // A repeated `remove` changes nothing, as at the server.
       if (connection.state === 'ending' && copies === 'remove') {
@@ -478,7 +530,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (req.method === 'PATCH') {
       const body = await readJson(req)
-      if (!validUpdate(body)) {
+      if (connection.share_id || !validUpdate(body)) {
         sendProblem(res, problem(400, 'validation_failed', 'The request is not valid'))
         return
       }
@@ -486,7 +538,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         sendProblem(res, problem(500, 'internal', 'The server failed to handle the request'))
         return
       }
-      if (connection.state === 'ending') {
+      if (connection.share_id || connection.state === 'ending') {
         sendProblem(res, problem(409, 'invalid_state', 'The action is not valid in the current state'))
         return
       }
@@ -524,8 +576,46 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, { items: identities, next_cursor: null })
     return
   }
+  if (req.method === 'POST' && path === '/v1/shares') {
+    const input = (await readJson(req)) as Schemas['CreateShareRequest']
+    const offer: Schemas['Share'] = {
+      ...received(),
+      id: id(++nextRule),
+      other_name: '',
+      to_email: input.email,
+      side: 'offered',
+      level: input.level,
+      state: 'proposed',
+      accepted_at: null,
+      bound: !!input.source_calendar_id,
+      source_calendar_id: input.source_calendar_id,
+    }
+    shares.unshift(offer)
+    send(res, 201, offer)
+    return
+  }
+  const share = shares.find((s) => path === '/v1/shares/' + s.id || path === '/v1/shares/' + s.id + '/end')
+  if (share && req.method === 'PATCH' && share.side === 'offered') {
+    const input = (await readJson(req)) as Schemas['UpdateShareRequest']
+    if (input.source_calendar_id && !share.bound) {
+      share.source_calendar_id = input.source_calendar_id
+      share.bound = true
+    }
+    if (input.level) share.level = input.level
+    send(res, 200, share)
+    return
+  }
+  if (share && req.method === 'POST' && path.endsWith('/end')) {
+    share.state = 'ended'
+    share.ending = share.connected
+    const linked = connections.find((c) => c.share_id === share.id)
+    if (linked) linked.state = 'ending'
+    res.writeHead(204)
+    res.end()
+    return
+  }
   if (req.method === 'GET' && path === '/v1/shares') {
-    send(res, 200, { items: [], next_cursor: null })
+    send(res, 200, { items: shares, next_cursor: null })
     return
   }
   if (req.method === 'GET' && !path.startsWith('/v1/') && (await serveStatic(path, res))) return

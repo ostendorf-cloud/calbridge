@@ -23,6 +23,7 @@ const error = computed(() => {
 <template>
   <section class="flex flex-col gap-2 rounded-md border p-3" :aria-label="t('connections.state.title')">
     <ConnectionsHealthMark :kind="row.health" :label="t(`connections.health.${row.health}`)" />
+    <p v-if="connection.trouble && !error" class="text-sm">{{ t('shares.trouble') }}</p>
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
       <dt class="text-muted-foreground">{{ t('connections.state.lastRun') }}</dt>
       <dd>

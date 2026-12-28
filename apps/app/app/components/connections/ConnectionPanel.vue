@@ -176,7 +176,13 @@ function remove(copies: 'remove' | 'keep') {
           </UiAlert>
           <div v-if="!ending" class="flex flex-col gap-2">
             <div class="flex flex-wrap gap-2">
-              <UiButton type="button" variant="outline" :disabled="dirty || acting" @click="togglePause">
+              <UiButton
+                v-if="!connection.share_id"
+                type="button"
+                variant="outline"
+                :disabled="dirty || acting"
+                @click="togglePause"
+              >
                 <Play v-if="paused" /><Pause v-else />
                 {{ paused ? t('connections.panel.resume') : t('connections.panel.pause') }}
               </UiButton>
@@ -186,14 +192,18 @@ function remove(copies: 'remove' | 'keep') {
             </div>
             <p v-if="dirty" class="text-sm text-muted-foreground">{{ t('connections.panel.saveFirst') }}</p>
           </div>
-          <div v-else-if="canKeep">
+          <div v-else-if="canKeep && !connection.share_id">
             <UiButton type="button" variant="outline" :disabled="deleting" @click="keepOpen = true">
               {{ t('connections.panel.keepAndDelete') }}
             </UiButton>
           </div>
           <p class="text-sm text-muted-foreground">{{ t('connections.panel.overwriteNote') }}</p>
 
+          <p v-if="connection.share_id">
+            {{ t('shares.fixed', { level: t(`connections.level.${connection.level}`) }) }}
+          </p>
           <ConnectionsConnectionFields
+            v-else
             :editor="editor"
             :show-errors="showErrors"
             :disabled="ending || busy"
@@ -221,7 +231,7 @@ function remove(copies: 'remove' | 'keep') {
             {{ t('connections.panel.saved') }}
           </p>
 
-          <div v-if="!ending" class="flex flex-wrap gap-2">
+          <div v-if="!ending && !connection.share_id" class="flex flex-wrap gap-2">
             <UiButton type="submit" :disabled="busy || !dirty">
               {{ busy ? t('connections.panel.saving') : t('connections.panel.save') }}
             </UiButton>
@@ -234,7 +244,11 @@ function remove(copies: 'remove' | 'keep') {
     </CustomSheetContent>
   </UiSheet>
 
-  <ConnectionsDeleteConnectionDialog v-model:open="deleteOpen" @confirm="remove" />
+  <ConnectionsDeleteConnectionDialog
+    v-model:open="deleteOpen"
+    :shared="!!current?.share_id"
+    @confirm="remove"
+  />
 
   <ConfirmDialog
     v-model:open="keepOpen"

@@ -128,7 +128,18 @@
     "levelLabel": "Stufe: {level}",
     "changeLevel": "Stufe ändern",
     "end": "Freigabe beenden",
-    "withdraw": "Angebot zurückziehen"
+    "withdraw": "Angebot zurückziehen",
+    "bind": "Quelle festlegen",
+    "later": "Später festlegen",
+    "tracked": "Nur Kalender mit aktiviertem Abruf stehen zur Wahl. Die Quelle lässt sich danach nicht ändern.",
+    "connected": "Verbunden",
+    "bound": "Quelle festgelegt",
+    "unbound": "Noch keine Quelle",
+    "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt calbridge die Kopien.",
+    "remove": "Damit endet auch die Freigabe. calbridge entfernt die Kopien aus deinem Zielkalender.",
+    "from": "Freigabe von {name} · {ref}",
+    "heading": "Freigaben",
+    "trouble": "Der Abgleich ist unterbrochen. calbridge versucht es erneut."
   },
   "share": {
     "level": {
@@ -154,8 +165,8 @@
   },
   "end": {
     "title": "Diese Freigabe beenden?",
-    "textOffered": "{name} sieht deine Kalender dann nicht mehr, und bei einem offenen Angebot wird der Link ungültig. Du kannst die Freigabe später neu anbieten.",
-    "textReceived": "Du siehst die Kalender von {name} dann nicht mehr. Die Person kann sie dir später neu anbieten.",
+    "textOffered": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textReceived": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
     "confirm": "Freigabe beenden",
     "done": "Die Freigabe wurde beendet."
   },
@@ -511,6 +522,14 @@
       "identity_passkey_counter_rejected": {
         "you": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil dessen Zähler zurückgegangen ist. Möglicherweise wurde der Passkey kopiert.",
         "other": "Eine Anmeldung mit einem Passkey wurde abgelehnt, weil dessen Zähler zurückgegangen ist."
+      },
+      "share_bound": {
+        "you": "Du hast die Quelle festgelegt.",
+        "other": "{name} hat die Quelle festgelegt."
+      },
+      "share_connected": {
+        "you": "Du hast die Freigabe verbunden.",
+        "other": "{name} hat die Freigabe verbunden."
       }
     }
   },

@@ -86,7 +86,7 @@ export function curvePath(curve: Curve): string {
 export type GraphGroup = {
   id: string
   grantId: string
-  provider: Grant['provider']
+  provider: Grant['provider'] | 'shared'
   email: string
   status: Grant['status']
   statusReason: string | null
@@ -168,6 +168,7 @@ const needsAPerson: readonly ErrorCode[] = [
 export function connectionStatus(connection: Connection, grants: readonly Grant[]): ConnectionHealth {
   if (connection.state === 'ending') return 'ending'
   if (connection.state === 'paused') return 'paused'
+  if (connection.trouble) return 'needs_attention'
   if (connection.status.copies_needs_attention > 0) return 'needs_attention'
   if (connection.status.error && needsAPerson.includes(connection.status.error.code)) return 'needs_attention'
   for (const grant of grants) {
@@ -251,9 +252,44 @@ export function buildGraph(
     }
   })
 
+  const shared = connections.filter((c) => c.share_id)
+  if (shared.length) {
+    const column = columns.length
+    const groupId = 'shared-sources'
+    groups.push({
+      id: groupId,
+      grantId: '',
+      provider: 'shared',
+      email: '',
+      status: 'ok',
+      statusReason: null,
+      column,
+      x: column * (width + layout.columnGap),
+      y: 0,
+      width,
+      height: layout.groupHeader + shared.length * (layout.nodeHeight + layout.nodeGap) + layout.groupPadding,
+    })
+    shared.forEach((c, i) => {
+      const node: GraphCalendar = {
+        id: 'share-' + c.share_id,
+        groupId,
+        name: c.share_label ?? '',
+        color: 'transparent',
+        accessRole: 'reader',
+        health: c.trouble ? 'needs_attention' : 'ok',
+        column,
+        x: layout.groupPadding,
+        y: layout.groupHeader + i * (layout.nodeHeight + layout.nodeGap),
+        width: width - 2 * layout.groupPadding,
+        height: layout.nodeHeight,
+      }
+      known.set(node.id, node)
+      calendars.push(node)
+    })
+  }
   const edges: GraphEdge[] = []
   for (const connection of connections) {
-    const from = known.get(connection.source_calendar_id)
+    const from = known.get(connection.source_calendar_id ?? 'share-' + connection.share_id)
     const to = known.get(connection.target_calendar_id)
     if (!from || !to) continue
     // Between columns the arrow runs from the facing sides. Inside a column it leaves and arrives on
@@ -268,7 +304,7 @@ export function buildGraph(
       ...sides,
       id: `connection-${connection.id}`,
       connectionId: connection.id,
-      source: connection.source_calendar_id,
+      source: from.id,
       target: connection.target_calendar_id,
       level: connection.level,
       health: connectionStatus(connection, grants),
@@ -421,7 +457,9 @@ export function connectionRows(
   }
   const rows: ConnectionRow[] = []
   for (const connection of connections) {
-    const source = calendars.get(connection.source_calendar_id)
+    const source = connection.share_id
+      ? { name: connection.share_label ?? '', account: '' }
+      : calendars.get(connection.source_calendar_id ?? '')
     const target = calendars.get(connection.target_calendar_id)
     if (!source || !target) continue
     rows.push({
