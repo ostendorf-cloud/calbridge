@@ -387,18 +387,36 @@ func TestSharedCalendar(t *testing.T) {
 	if _, err := e.svc.Create(ctx, c.account, c.org, input); !errors.Is(err, connection.ErrNotFound) {
 		t.Fatalf("stranger: %v", err)
 	}
-	got, err := e.svc.Create(ctx, b.account, b.org, input)
-	if err != nil || got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
-		t.Fatalf("create = %+v, %v", got, err)
+	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); !errors.Is(err, share.ErrBound) {
+		t.Fatalf("second binding: %v", err)
 	}
-	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, connection.ErrExists) {
-		t.Fatalf("duplicate: %v", err)
+	same := input
+	same.TargetCalendarID = e.calendar(t, b, "google", "source", "owner")
+	var invalid *connection.InvalidError
+	if _, err := e.svc.Create(ctx, b.account, b.org, same); !errors.As(err, &invalid) || invalid.Reason != connection.ReasonNotUnique {
+		t.Fatalf("same calendar: %v", err)
 	}
-	if _, err := e.svc.Pause(ctx, b.account, b.org, got.ID); err == nil {
-		t.Fatal("pause succeeded")
+	readOnly := input
+	readOnly.TargetCalendarID = e.calendar(t, b, "microsoft", "other", "reader")
+	if _, err := e.svc.Create(ctx, b.account, b.org, readOnly); !errors.Is(err, connection.ErrTargetNotWritable) {
+		t.Fatalf("reader: %v", err)
 	}
-	if err := e.svc.Delete(ctx, b.account, b.org, got.ID, true); err == nil {
-		t.Fatal("keep succeeded")
+	got := createSharedOnce(t, e, b, input)
+	if got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
+		t.Fatalf("create = %+v", got)
+	}
+	if _, err := e.svc.Pause(ctx, b.account, b.org, got.ID); !errors.As(err, &invalid) {
+		t.Fatalf("pause: %v", err)
+	}
+	if _, err := e.svc.Resume(ctx, b.account, b.org, got.ID); !errors.As(err, &invalid) {
+		t.Fatalf("resume: %v", err)
+	}
+	level := projection.LevelDetails
+	if _, err := e.svc.Update(ctx, b.account, b.org, got.ID, connection.Update{Level: &level}); !errors.As(err, &invalid) {
+		t.Fatalf("edit: %v", err)
+	}
+	if err := e.svc.Delete(ctx, b.account, b.org, got.ID, true); !errors.As(err, &invalid) {
+		t.Fatalf("keep: %v", err)
 	}
 	var grant uuid.UUID
 	if err := e.owner.QueryRow(ctx, `SELECT grant_id FROM calendars WHERE id=$1`, source).Scan(&grant); err != nil {
@@ -436,5 +454,50 @@ func TestSharedCalendar(t *testing.T) {
 	}
 	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.State != "ending" {
 		t.Fatalf("end = %+v, %v", view, err)
+	}
+}
+
+func createSharedOnce(t *testing.T, e *env, receiver person, in connection.Create) connection.Connection {
+	t.Helper()
+	var wg sync.WaitGroup
+	var made [2]connection.Connection
+	var errs [2]error
+	for i := range made {
+		wg.Go(func() { made[i], errs[i] = e.svc.Create(t.Context(), receiver.account, receiver.org, in) })
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err == nil && errors.Is(errs[1-i], connection.ErrExists) {
+			return made[i]
+		}
+	}
+	t.Fatalf("parallel creates: %v", errs)
+	return connection.Connection{}
+}
+
+func TestExpiredOfferReleasesSource(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t)
+	ctx := t.Context()
+	source := e.calendar(t, a, "google", "source", "reader")
+	var grant uuid.UUID
+	if err := e.owner.QueryRow(ctx, `SELECT grant_id FROM calendars WHERE id=$1`, source).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	e.store.Now = e.svc.Now
+	if err := e.store.SetTracked(ctx, a.org, grant, source, true); err != nil {
+		t.Fatal(err)
+	}
+	svc := share.Service{Pool: e.svc.Pool, Now: e.svc.Now, Mail: &mailtest.Recorder{}, AppURL: "https://app.example.org", Limits: config.ShareLimits{MaxOpenOffers: 5, MaxAccepted: 5, MaxOffersPerDay: 5, OfferTTL: time.Hour}}
+	offered, err := svc.OfferSource(ctx, a.account, a.org, "b@example.org", share.LevelBusy, &source)
+	if err != nil || !offered.Bound {
+		t.Fatalf("offer: %v", err)
+	}
+	if err := e.store.DeleteGrant(ctx, a.org, grant); !errors.Is(err, calendar.ErrInUse) {
+		t.Fatalf("live offer: %v", err)
+	}
+	e.now = e.now.Add(time.Hour)
+	if err := e.store.DeleteGrant(ctx, a.org, grant); err != nil {
+		t.Fatalf("expired offer: %v", err)
 	}
 }
