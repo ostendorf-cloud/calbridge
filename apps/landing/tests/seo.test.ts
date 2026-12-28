@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { browserHead } from '@calbridge/theme/browser'
 import { describe, expect, it } from 'vitest'
 import { buildHead, localeSitemapXml, robotsTxt, sitemapXml, structuredData } from '../shared/seo'
 import { readSettings } from '../shared/settings'
@@ -143,5 +144,17 @@ describe('robotsTxt and sitemapXml', () => {
   it('follows another address of the site', () => {
     const other = readSettings({ CALBRIDGE_LANDING_URL: 'https://example.com' })
     expect(localeSitemapXml(other, 'en-US')).toContain('<loc>https://example.com/en-US</loc>')
+  })
+})
+
+describe('the browser head', () => {
+  it('keeps the deployment prefix and omits the install manifest on public pages', () => {
+    const head = browserHead('/site/', 'dark')
+    expect(head.link.map((item) => item.href)).toEqual([
+      '/site/favicon.svg',
+      '/site/apple-touch-icon-dark.png',
+    ])
+    expect(browserHead('/site/', undefined, true).link.at(-1)?.href).toBe('/site/manifest.json')
+    expect(browserHead('/site/').meta).toHaveLength(2)
   })
 })

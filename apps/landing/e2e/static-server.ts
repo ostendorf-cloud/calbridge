@@ -24,7 +24,6 @@ const settings: [string, string][] = [
   ['https://__ss_repository_url__.invalid', 'https://github.com/ostendorf-cloud/calbridge'],
   ['https://__ss_imprint_url__.invalid', bare ? '' : 'https://example.com/imprint'],
   ['https://__ss_privacy_url__.invalid', bare ? '' : 'https://example.com/privacy'],
-  ['/__ss_base__', ''],
 ]
 
 // The operator, the privacy switches and the days of the backups of the legal pages, all invented.
@@ -112,11 +111,16 @@ function policy(html: string): string {
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
-  const file = await find(url.pathname)
+  const base = url.pathname.startsWith('/site/') ? '/site' : ''
+  const file = await find(url.pathname.slice(base.length))
   const path = file ?? join(root, '404.html')
   let content: Buffer | string = await readFile(path)
   if (['.html', '.js', '.css', '.json', '.txt', '.xml'].includes(extname(path))) {
-    content = fill(settings.reduce((text, [from, to]) => text.replaceAll(from, to), content.toString()))
+    content = fill(
+      settings
+        .reduce((text, [from, to]) => text.replaceAll(from, to), content.toString())
+        .replaceAll('/__ss_base__', base),
+    )
     // As static-server does: an element whose addresses are all empty leaves the page, and so does
     // a line of robots.txt without its address.
     content = content

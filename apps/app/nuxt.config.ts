@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { browserHead } from '@calbridge/theme/browser'
+
+const shell = browserHead((process.env.NUXT_APP_BASE_URL ?? '').replace(/\/*$/, '/'), undefined, true)
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   ssr: false,
@@ -34,7 +38,9 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'en-US' },
+      link: shell.link,
       meta: [
+        ...shell.meta,
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         // The app is behind a sign-in. Every page tells search engines to leave it out. The
         // server (static-server) sends the same as a header.

@@ -120,3 +120,32 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(legal.getByRole('link')).toHaveCount(2)
   })
 }
+
+test('the install assets follow the system and stay available on the error page', async ({ page }) => {
+  await signedOut(page)
+  await page.goto('/en-US/sign-in')
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode })
+    const suffix = mode === 'light' ? '' : '-dark'
+    const manifest = '/manifest' + suffix + '.json'
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifest)
+    const response = await page.request.get(manifest)
+    expect(response.headers()['content-type']).toContain('application/json')
+    const data = await response.json()
+    const themes = page.locator('meta[name="theme-color"]')
+    await expect(themes).toHaveCount(2)
+    for (const tag of await themes.all()) await expect(tag).toHaveAttribute('content', data.theme_color)
+    const touch = '/apple-touch-icon' + suffix + '.png'
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', touch)
+    for (const path of [touch, ...data.icons.map((icon: { src: string }) => '/' + icon.src)]) {
+      const png = await page.request.get(path)
+      expect(png.headers()['content-type']).toBe('image/png')
+      expect((await png.body()).toString('ascii', 1, 4)).toBe('PNG')
+    }
+  }
+  await page.route('**/config.json', (route) => route.fulfill({ json: {} }))
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1, name: 'The app cannot start' })).toBeVisible()
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest-dark.json')
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg')
+})

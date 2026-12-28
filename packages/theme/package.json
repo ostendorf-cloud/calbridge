@@ -5,6 +5,9 @@
   "type": "module",
   "license": "Elastic-2.0",
   "exports": {
-    "./tokens.css": "./tokens.css"
+    "./tokens.css": "./tokens.css",
+    "./mark": "./mark.ts",
+    "./browser": "./browser.ts",
+    "./colors.json": "./colors.json"
   }
 }

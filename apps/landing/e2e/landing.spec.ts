@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import colors from '@calbridge/theme/colors.json' with { type: 'json' }
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page, type Route } from '@playwright/test'
 
@@ -369,7 +370,14 @@ test('the color mode control updates at once, changes the page, and survives a r
     await page.getByRole('menuitemradio', { name }).click()
   }
 
+  const themes = page.locator('meta[name="theme-color"]')
+  await expect(themes).toHaveCount(2)
+  const theme = themes.first()
+  const touch = page.locator('link[rel="apple-touch-icon"]')
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0)
   await choose('Dark')
+  await expect(theme).toHaveAttribute('content', colors.dark)
+  await expect(touch).toHaveAttribute('href', '/apple-touch-icon-dark.png')
   await expect(html).toHaveClass(/dark/)
   expect(await shownThemeIcons(page)).toEqual(['dark'])
 
@@ -378,7 +386,10 @@ test('the color mode control updates at once, changes the page, and survives a r
   await run()
   await expect(html).toHaveClass(/dark/)
 
+  await expect(theme).toHaveAttribute('content', colors.dark)
   await choose('Light')
+  await expect(theme).toHaveAttribute('content', colors.light)
+  await expect(touch).toHaveAttribute('href', '/apple-touch-icon.png')
   expect(await shownThemeIcons(page)).toEqual(['light'])
   await expect(html).not.toHaveClass(/dark/)
 
@@ -446,6 +457,8 @@ test('the root page links both languages without a script', async ({ browser, ba
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('calbridge')
   await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE')
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US')
+  await expect(page.locator('meta[name="theme-color"][media]')).toHaveCount(2)
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png')
   // The script and the style of the page are inline, and the file server allows them by their
   // hashes. No style attribute, which a hash cannot allow.
   await expect(page.locator('script:not([src])')).toHaveCount(1)
@@ -457,6 +470,8 @@ test('the root page links both languages without a script', async ({ browser, ba
 test('an unknown address answers 404 with the page of the site', async ({ page }) => {
   const response = await page.goto('/no-such-page')
   expect(response?.status()).toBe(404)
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg')
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveCount(1)
   await expect(page.getByRole('contentinfo').getByText('dev', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
@@ -515,4 +530,20 @@ test('the language choice survives a reload and shows the flag of the language',
   await page.reload()
   const german = page.getByRole('banner').getByRole('button', { name: 'Sprache: Deutsch' })
   await expect(german.locator('svg rect[fill="#dd0000"]')).toHaveCount(1)
+})
+
+test('localized pages and the selector serve brand assets under a prefix', async ({ request }) => {
+  for (const route of ['/site/', '/site/en-US', '/site/de-DE']) {
+    const html = await (await request.get(route)).text()
+    expect(html).toContain('href="/site/favicon.svg"')
+    expect(html).toContain('href="/site/apple-touch-icon.png"')
+    expect(html).not.toContain('rel="manifest"')
+    expect(html.match(/name="theme-color"/g)).toHaveLength(2)
+  }
+  const icon = await request.get('/site/favicon.svg')
+  expect(icon.headers()['content-type']).toContain('image/svg+xml')
+  expect(await icon.text()).toContain('prefers-color-scheme: dark')
+  const touch = await request.get('/site/apple-touch-icon-dark.png')
+  expect(touch.headers()['content-type']).toBe('image/png')
+  expect((await touch.body()).toString('ascii', 1, 4)).toBe('PNG')
 })
