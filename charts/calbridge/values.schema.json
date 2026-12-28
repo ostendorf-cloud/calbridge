@@ -393,6 +393,22 @@
           "type": "string",
           "minLength": 1
         },
+        "signinOidcIssuer": {
+          "type": "string"
+        },
+        "signinOidcButtonName": {
+          "type": "string"
+        },
+        "signinOidcClientId": {
+          "type": "string"
+        },
+        "signinOidcClientSecretName": {
+          "type": "string"
+        },
+        "signinOidcClientSecretKey": {
+          "type": "string",
+          "minLength": 1
+        },
         "signinMicrosoftClientId": {
           "type": "string"
         },

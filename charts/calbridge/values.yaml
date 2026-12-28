@@ -31,7 +31,7 @@ networkPolicyDatabaseTo:
   - namespaceSelector: {}
 # -- Port of the PostgreSQL pods.
 networkPolicyDatabasePort: 5432
-# -- Peers of Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination.
+# -- Peers of OpenID Connect, Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination.
 networkPolicyProvidersTo:
   - ipBlock:
       cidr: 0.0.0.0/0
@@ -211,6 +211,16 @@ api:
   googleClientSecretName: ""
   # -- Key in that Secret.
   googleClientSecretKey: "clientSecret"
+  # -- Exact HTTPS issuer for OpenID Connect. Register `apiUrl` plus `/v1/auth/oidc/callback`.
+  signinOidcIssuer: ""
+  # -- ID of the confidential OpenID Connect client.
+  signinOidcClientId: ""
+  # -- Existing Secret holding the OpenID Connect client secret.
+  signinOidcClientSecretName: ""
+  # -- Key in the OpenID Connect Secret.
+  signinOidcClientSecretKey: "clientSecret"
+  # -- Optional provider name on the sign-in and link buttons.
+  signinOidcButtonName: ""
   # -- Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `apiUrl` plus `/v1/auth/microsoft/callback`.
   signinMicrosoftClientId: ""
   # -- Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`).
