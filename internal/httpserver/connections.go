@@ -95,10 +95,20 @@ func (h *Connections) CreateConnection(ctx context.Context, request gen.CreateCo
 	if request.Body == nil {
 		return nil, problem.Invalid(problem.Field("body", gen.Required))
 	}
-	b := *request.Body
+	b, err := request.Body.AsLocalConnectionCreate()
+	if err != nil {
+		return nil, problem.Invalid(problem.Field("body", gen.InvalidFormat))
+	}
+	shared, err := request.Body.AsSharedConnectionCreate()
+	if err != nil {
+		return nil, problem.Invalid(problem.Field("body", gen.InvalidFormat))
+	}
 	in := connection.Create{
 		SourceCalendarID: b.SourceCalendarId, TargetCalendarID: b.TargetCalendarId,
 		Level: projection.Level(b.Level),
+	}
+	if shared.ShareId != uuid.Nil {
+		in.ShareID = &shared.ShareId
 	}
 	if b.MaxLevel != nil {
 		in.MaxLevel = projection.Level(*b.MaxLevel)
@@ -238,11 +248,18 @@ func connectionOf(c connection.Connection) gen.Connection {
 		}
 		status.Error = &e
 	}
-	return gen.Connection{
-		Id: c.ID, SourceCalendarId: c.SourceCalendarID, TargetCalendarId: c.TargetCalendarID,
+	out := gen.Connection{
+		Id: c.ID, SourceCalendarId: &c.SourceCalendarID, TargetCalendarId: c.TargetCalendarID,
 		Level: gen.ConnectionLevel(c.Level), MaxLevel: gen.ConnectionLevel(c.MaxLevel),
 		State: gen.ConnectionState(c.State), KeepCopies: c.KeepCopies, Status: status, UpdatedAt: c.UpdatedAt,
 	}
+	if c.ShareID != nil {
+		out.SourceCalendarId = nil
+		out.ShareId = c.ShareID
+		out.ShareLabel = &c.ShareLabel
+		out.Trouble = &c.Trouble
+	}
+	return out
 }
 
 func detailOf(c connection.Connection) gen.ConnectionDetail {
@@ -254,7 +271,7 @@ func detailOf(c connection.Connection) gen.ConnectionDetail {
 		})
 	}
 	return gen.ConnectionDetail{
-		Id: base.Id, SourceCalendarId: base.SourceCalendarId, TargetCalendarId: base.TargetCalendarId,
+		ShareId: base.ShareId, ShareLabel: base.ShareLabel, Trouble: base.Trouble, Id: base.Id, SourceCalendarId: base.SourceCalendarId, TargetCalendarId: base.TargetCalendarId,
 		Level: base.Level, MaxLevel: base.MaxLevel, State: base.State, KeepCopies: base.KeepCopies,
 		Status: base.Status, UpdatedAt: base.UpdatedAt, Rules: rules,
 	}

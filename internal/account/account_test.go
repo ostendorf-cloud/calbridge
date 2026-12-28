@@ -413,8 +413,8 @@ func TestDeleteOfAConnectedAccountIsPending(t *testing.T) {
 			t.Errorf("%s = %d, want %d", query, got, want)
 		}
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE (from_organization_id = $1 OR to_organization_id = $1) AND state <> 'ended'`, w.A.Org); n == 0 {
-		t.Error("the shares ended with the first phase")
+	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE (from_organization_id = $1 OR to_organization_id = $1) AND state <> 'ended'`, w.A.Org); n != 0 {
+		t.Error("shares still open after the first phase")
 	}
 
 	before := dump(t, e.Pool, `SELECT * FROM accounts`) + dump(t, e.Pool, `SELECT * FROM connections`) + dump(t, e.Pool, `SELECT * FROM audit_events`)

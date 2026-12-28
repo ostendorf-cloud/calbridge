@@ -67,7 +67,7 @@ func (s *Service) finishOne(ctx context.Context, accountID uuid.UUID, requestedA
 		var channels []sqlcgen.ListPushChannelsOfOrganizationRow
 		err := db.InOrgTx(ctx, s.Pool, org.ID, func(q *sqlcgen.Queries) error {
 			var err error
-			if connections, err = q.CountConnectionsOfOrganization(ctx, org.ID); err != nil {
+			if connections, err = q.CountDeletionConnections(ctx, org.ID); err != nil {
 				return fmt.Errorf("count connections: %w", err)
 			}
 			if grants, err = q.ListGrants(ctx, org.ID); err != nil {

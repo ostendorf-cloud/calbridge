@@ -5,6 +5,7 @@ package connection_test
 import (
 	"bytes"
 	"errors"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -17,8 +18,10 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/projection"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
 // reader is a connector whose grants may not write.
@@ -348,5 +351,68 @@ func TestEndingAcceptsOnlyKeep(t *testing.T) {
 	}
 	if _, err := e.svc.Resume(t.Context(), p.account, p.org, c.ID); !errors.Is(err, connection.ErrEnding) {
 		t.Errorf("Resume: %v", err)
+	}
+}
+
+func TestSharedCalendar(t *testing.T) {
+	e := newEnv(t)
+	a, b, c := e.person(t), e.person(t), e.person(t)
+	ctx := t.Context()
+	source := e.calendar(t, a, "google", "source", "reader")
+	target := e.calendar(t, b, "microsoft", "target", "owner")
+	recorder := &mailtest.Recorder{}
+	shares := share.Service{Pool: e.svc.Pool, Now: e.svc.Now, Mail: recorder, AppURL: "https://app.example.org", Limits: config.ShareLimits{MaxOpenOffers: 10, MaxAccepted: 10, MaxOffersPerDay: 10, OfferTTL: time.Hour}}
+	offered, err := shares.Offer(ctx, a.account, a.org, "b@example.org", share.LevelDetails)
+	if err != nil {
+		t.Fatal(err)
+	}
+	match := regexp.MustCompile(`/shares/accept#([A-Za-z0-9_-]{43})`).FindStringSubmatch(recorder.Messages()[0].Text)
+	if len(match) != 2 {
+		t.Fatal("missing acceptance link")
+	}
+	if _, err := shares.Accept(ctx, b.account, match[1]); err != nil {
+		t.Fatal(err)
+	}
+	input := connection.Create{ShareID: &offered.ID, TargetCalendarID: target}
+	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, connection.ErrExists) {
+		t.Fatalf("unbound: %v", err)
+	}
+	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); !errors.Is(err, share.ErrNotFound) {
+		t.Fatalf("untracked: %v", err)
+	}
+	e.exec(t, `UPDATE calendars SET tracked = true WHERE id = $1`, source)
+	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Create(ctx, c.account, c.org, input); !errors.Is(err, connection.ErrNotFound) {
+		t.Fatalf("stranger: %v", err)
+	}
+	got, err := e.svc.Create(ctx, b.account, b.org, input)
+	if err != nil || got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
+		t.Fatalf("create = %+v, %v", got, err)
+	}
+	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, connection.ErrExists) {
+		t.Fatalf("duplicate: %v", err)
+	}
+	if _, err := e.svc.Pause(ctx, b.account, b.org, got.ID); err == nil {
+		t.Fatal("pause succeeded")
+	}
+	if err := e.svc.Delete(ctx, b.account, b.org, got.ID, true); err == nil {
+		t.Fatal("keep succeeded")
+	}
+	if _, err := shares.ChangeLevel(ctx, a.account, a.org, offered.ID, share.LevelBusy); err != nil {
+		t.Fatal(err)
+	}
+	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.Level != "busy" {
+		t.Fatalf("downgrade = %+v, %v", view, err)
+	}
+	if err := e.svc.Delete(ctx, b.account, b.org, got.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := shares.End(ctx, a.account, a.org, offered.ID); err != nil {
+		t.Fatal(err)
+	}
+	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.State != "ending" {
+		t.Fatalf("end = %+v, %v", view, err)
 	}
 }

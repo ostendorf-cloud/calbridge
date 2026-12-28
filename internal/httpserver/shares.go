@@ -68,9 +68,13 @@ func decodeCursor(text *string) (*share.Cursor, error) {
 
 func shareOf(s share.Share) gen.Share {
 	out := gen.Share{
-		Id: s.ID, Side: gen.Received, OtherName: s.OtherName, Level: gen.ShareLevel(s.Level),
+		Bound: s.Bound, Connected: s.Connected, Ending: s.Ending, Trouble: s.Trouble, SourceCalendarId: s.SourceCalendarID, ConnectionId: s.ConnectionID, Id: s.ID, Side: gen.Received, OtherName: s.OtherName, Level: gen.ShareLevel(s.Level),
 		State: gen.ShareState(s.State), ExpiresAt: s.ExpiresAt, CreatedAt: s.CreatedAt,
 		AcceptedAt: s.AcceptedAt, EndedAt: s.EndedAt,
+	}
+	if s.ErrorCode != "" {
+		code := gen.ConnectionErrorCode(s.ErrorCode)
+		out.ErrorCode = &code
 	}
 	if s.OfferedByMe {
 		out.Side = gen.Offered
@@ -166,7 +170,7 @@ func (h *Shares) CreateShare(ctx context.Context, request gen.CreateShareRequest
 	if err != nil {
 		return nil, err
 	}
-	s, err := h.Service.Offer(ctx, account, org, request.Body.Email, share.Level(request.Body.Level))
+	s, err := h.Service.OfferSource(ctx, account, org, request.Body.Email, share.Level(request.Body.Level), request.Body.SourceCalendarId)
 	// A mail that failed leaves the offer in place. The person can end it and offer again.
 	if err != nil && !errors.Is(err, share.ErrNotify) {
 		return nil, shareError(err)
@@ -193,7 +197,7 @@ func (h *Shares) UpdateShare(ctx context.Context, request gen.UpdateShareRequest
 	if err != nil {
 		return nil, err
 	}
-	s, err := h.Service.ChangeLevel(ctx, account, org, request.Id, share.Level(request.Body.Level))
+	s, err := h.Service.Change(ctx, account, org, request.Id, (*share.Level)(request.Body.Level), request.Body.SourceCalendarId)
 	if err != nil {
 		return nil, shareError(err)
 	}

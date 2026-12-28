@@ -230,6 +230,12 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 			rollback()
 			return row.ID, false, fmt.Errorf("delete the ended connection: %w", err)
 		}
+		if row.ShareID != nil {
+			if err := q.ApplyShare(ctx, sqlcgen.ApplyShareParams{ID: *row.ShareID, OrganizationID: row.OrganizationID}); err != nil {
+				rollback()
+				return row.ID, false, fmt.Errorf("release shared source: %w", err)
+			}
+		}
 	case !res.Skipped:
 		code, side := outcome(passErr, timedOut)
 		if err := q.SaveConnectionRunState(ctx, sqlcgen.SaveConnectionRunStateParams{

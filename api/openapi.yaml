@@ -1991,9 +1991,16 @@ components:
       example: proposed
     Share:
       type: object
-      required: [id, side, other_name, level, state, expires_at, created_at, accepted_at, ended_at]
+      required: [id, bound, connected, ending, trouble, side, other_name, level, state, expires_at, created_at, accepted_at, ended_at]
       properties:
         id: { type: string, format: uuid, example: 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61 }
+        bound: { type: boolean }
+        connected: { type: boolean }
+        ending: { type: boolean }
+        trouble: { type: boolean }
+        error_code: { $ref: "#/components/schemas/ConnectionErrorCode" }
+        source_calendar_id: { type: string, format: uuid }
+        connection_id: { type: string, format: uuid }
         side: { $ref: "#/components/schemas/ShareSide" }
         other_name:
           type: string
@@ -2017,7 +2024,7 @@ components:
         action:
           type: string
           description: |
-            What happened. The known values are `share.offered`, `share.accepted`,
+            What happened. The known values are `share.offered`, `share.bound`, `share.connected`, `share.accepted`,
             `share.level_changed`, `share.ended`, `share.expired`, `identity.added`,
             `identity.removed` and `identity.passkey_counter_rejected`. Later versions may add values, so a client shows any other
             value in a generic way.
@@ -2046,13 +2053,17 @@ components:
     CreateShareRequest:
       type: object
       required: [email, level]
+      additionalProperties: false
       properties:
+        source_calendar_id: { type: string, format: uuid }
         email: { type: string, minLength: 3, maxLength: 254, example: ben@example.org }
         level: { $ref: "#/components/schemas/ShareLevel" }
     UpdateShareRequest:
       type: object
-      required: [level]
+      minProperties: 1
+      additionalProperties: false
       properties:
+        source_calendar_id: { type: string, format: uuid }
         level: { $ref: "#/components/schemas/ShareLevel" }
     AcceptShareRequest:
       type: object
@@ -2256,10 +2267,13 @@ components:
         error: { $ref: "#/components/schemas/ConnectionError" }
     Connection:
       type: object
-      required: [id, source_calendar_id, target_calendar_id, level, max_level, state, keep_copies, status, updated_at]
+      required: [id, target_calendar_id, level, max_level, state, keep_copies, status, updated_at]
       properties:
         id: { type: string, format: uuid }
         source_calendar_id: { type: string, format: uuid }
+        share_id: { type: string, format: uuid }
+        share_label: { type: string }
+        trouble: { type: boolean }
         target_calendar_id: { type: string, format: uuid }
         level: { $ref: "#/components/schemas/ConnectionLevel" }
         max_level:
@@ -2329,6 +2343,17 @@ components:
               description: The rules in the order they are kept.
               items: { $ref: "#/components/schemas/ConnectionRule" }
     ConnectionCreate:
+      oneOf:
+        - $ref: "#/components/schemas/LocalConnectionCreate"
+        - $ref: "#/components/schemas/SharedConnectionCreate"
+    SharedConnectionCreate:
+      type: object
+      required: [share_id, target_calendar_id]
+      additionalProperties: false
+      properties:
+        share_id: { type: string, format: uuid }
+        target_calendar_id: { type: string, format: uuid }
+    LocalConnectionCreate:
       type: object
       required: [source_calendar_id, target_calendar_id, level]
       additionalProperties: false

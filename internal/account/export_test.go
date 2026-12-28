@@ -48,7 +48,7 @@ func TestExport(t *testing.T) {
 		t.Fatalf("the export is not JSON that reads back: %v", err)
 	}
 
-	if got.Format != "calbridge-account-export" || got.Version != 2 || !got.ExportedAt.Equal(e.Time.Now()) {
+	if got.Format != "calbridge-account-export" || got.Version != 3 || !got.ExportedAt.Equal(e.Time.Now()) {
 		t.Errorf("head = %q %d %v", got.Format, got.Version, got.ExportedAt)
 	}
 	if got.Account.ID != w.A.Account || got.Account.DisplayName != w.A.Name || got.Account.Locale != "en" || got.Account.State != "active" {
@@ -196,8 +196,8 @@ func TestExportHoldsCalendarAccountsCalendarsAndConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Version != account.ExportVersion || account.ExportVersion != 2 {
-		t.Errorf("version = %d, want 2", got.Version)
+	if got.Version != account.ExportVersion || account.ExportVersion != 3 {
+		t.Errorf("version = %d, want 3", got.Version)
 	}
 	if len(got.CalendarAccounts) != 1 {
 		t.Fatalf("calendar accounts = %+v", got.CalendarAccounts)

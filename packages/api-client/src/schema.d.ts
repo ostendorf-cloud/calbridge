@@ -1093,6 +1093,15 @@ export interface components {
              * @example 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61
              */
             id: string;
+            bound: boolean;
+            connected: boolean;
+            ending: boolean;
+            trouble: boolean;
+            error_code?: components["schemas"]["ConnectionErrorCode"];
+            /** Format: uuid */
+            source_calendar_id?: string;
+            /** Format: uuid */
+            connection_id?: string;
             side: components["schemas"]["ShareSide"];
             /**
              * @description The name of the other side. It is empty until the offer is accepted.
@@ -1131,7 +1140,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description What happened. The known values are `share.offered`, `share.accepted`,
+             * @description What happened. The known values are `share.offered`, `share.bound`, `share.connected`, `share.accepted`,
              *     `share.level_changed`, `share.ended`, `share.expired`, `identity.added`,
              *     `identity.removed` and `identity.passkey_counter_rejected`. Later versions may add values, so a client shows any other
              *     value in a generic way.
@@ -1169,12 +1178,16 @@ export interface components {
             next_cursor: string | null;
         };
         CreateShareRequest: {
+            /** Format: uuid */
+            source_calendar_id?: string;
             /** @example ben@example.org */
             email: string;
             level: components["schemas"]["ShareLevel"];
         };
         UpdateShareRequest: {
-            level: components["schemas"]["ShareLevel"];
+            /** Format: uuid */
+            source_calendar_id?: string;
+            level?: components["schemas"]["ShareLevel"];
         };
         AcceptShareRequest: {
             /** @example k3Hq0vQ1xXn4Yt5Lw2m9Rz8uVb7Cd6Ef1Gh0Ij3Kl4M */
@@ -1345,7 +1358,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            source_calendar_id: string;
+            source_calendar_id?: string;
+            /** Format: uuid */
+            share_id?: string;
+            share_label?: string;
+            trouble?: boolean;
             /** Format: uuid */
             target_calendar_id: string;
             level: components["schemas"]["ConnectionLevel"];
@@ -1398,7 +1415,14 @@ export interface components {
             /** @description The rules in the order they are kept. */
             rules: components["schemas"]["ConnectionRule"][];
         };
-        ConnectionCreate: {
+        ConnectionCreate: components["schemas"]["LocalConnectionCreate"] | components["schemas"]["SharedConnectionCreate"];
+        SharedConnectionCreate: {
+            /** Format: uuid */
+            share_id: string;
+            /** Format: uuid */
+            target_calendar_id: string;
+        };
+        LocalConnectionCreate: {
             /** Format: uuid */
             source_calendar_id: string;
             /** Format: uuid */
