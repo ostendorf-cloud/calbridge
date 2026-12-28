@@ -234,10 +234,12 @@ tasks:
       - pnpm --filter @calbridge/app exec vue-tsc --noEmit
 
   check:docs-build:
-    desc: The documentation site exports as static files in apps/docs/.output/public
+    desc: Check the footer and language switch in the static documentation site
+    deps: [install:web-browsers]
     cmds:
       - task: build:docs
       - pnpm --filter @calbridge/docs exec node scripts/check-footer.ts
+      - pnpm --filter @calbridge/docs exec playwright test
 
   check:docs-lint:
     desc: ESLint and Prettier of the documentation site
@@ -601,7 +603,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf bin tmp .tmp apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report
+      - rm -rf bin tmp .tmp apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/docs/test-results apps/docs/playwright-report apps/landing/.output apps/landing/.nuxt apps/landing/test-results apps/landing/playwright-report apps/app/.output apps/app/.nuxt apps/app/test-results apps/app/playwright-report
 
   release:next:
     desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing.
