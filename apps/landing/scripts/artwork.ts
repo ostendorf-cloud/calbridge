@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import brand from '../shared/brand.json' with { type: 'json' }
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 import { calendarPath, strokeWidth } from '@calbridge/theme/mark'
@@ -90,7 +91,7 @@ export async function artwork() {
       `apps/docs/public/wordmark${suffix}.svg`,
       `${svg} viewBox="0 0 132 24">
   <g stroke="${ink}">${mark}</g>
-  <text x="32" y="17.5" font-family="system-ui, sans-serif" font-size="16" font-weight="600" fill="${hex(roles['--foreground']!)}">calbridge</text>
+  <text x="32" y="17.5" font-family="system-ui, sans-serif" font-size="16" font-weight="600" fill="${hex(roles['--foreground']!)}">${brand.app.name}</text>
 </svg>\n`,
     )
     const icons = []
@@ -103,8 +104,8 @@ export async function artwork() {
     files.set(
       `apps/app/public/manifest${suffix}.json`,
       json({
-        name: 'calbridge',
-        short_name: 'calbridge',
+        name: brand.app.name,
+        short_name: brand.app.name,
         start_url: './',
         scope: './',
         display: 'standalone',

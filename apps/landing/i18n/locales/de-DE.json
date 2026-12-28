@@ -1,10 +1,7 @@
 {
-  "app": {
-    "name": "calbridge"
-  },
   "meta": {
-    "title": "calbridge: Termine zwischen Kalenderanbietern kopieren",
-    "description": "Mit calbridge kopierst du Termine aus einem Kalender in einen anderen, auch zwischen Microsoft 365, Google und iCloud. Jede Verbindung kopiert in eine Richtung, und du legst fest, wie viel die Kopie vom Termin zeigt. Source available. Noch in Entwicklung, Zugang gibt es später auf Einladung."
+    "title": "@:{'app.name'}: Termine zwischen Kalenderanbietern kopieren",
+    "description": "Mit @:{'app.name'} kopierst du Termine aus einem Kalender in einen anderen, auch zwischen Microsoft 365, Google und iCloud. Jede Verbindung kopiert in eine Richtung, und du legst fest, wie viel die Kopie vom Termin zeigt. Source available. Noch in Entwicklung, Zugang gibt es später auf Einladung."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -20,23 +17,23 @@
   },
   "nav": {
     "label": "Hauptnavigation",
-    "home": "calbridge, zum Seitenanfang",
+    "home": "@:{'app.name'}, zum Seitenanfang",
     "docs": "Dokumentation",
     "repository": "Repository mit dem Quellcode auf GitHub"
   },
   "hero": {
     "eyebrow": "Kalenderabgleich zwischen Anbietern",
     "title": "Termine von einem Kalender in einen anderen kopieren, auch zwischen Anbietern",
-    "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält calbridge die Kopien aktuell.",
+    "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält @:{'app.name'} die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "calbridge ist noch in Entwicklung. Du gibst einen Quellkalender und die Stufe vor. Nach Annahme der Freigabe wählt die andere Person ihren Zielkalender. Beide können die Freigabe beenden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",
-    "pictureAlt": "Das Logo von calbridge: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
-    "screenshot": "Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
+    "note": "@:{'app.name'} ist noch in Entwicklung. Du gibst einen Quellkalender und die Stufe vor. Nach Annahme der Freigabe wählt die andere Person ihren Zielkalender. Beide können die Freigabe beenden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",
+    "pictureAlt": "Das Logo von @:{'app.name'}: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
+    "screenshot": "Die Verbindungsansicht von @:{'app.name'} mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
   },
   "features": {
     "eyebrow": "Funktionen",
-    "title": "Das macht calbridge",
+    "title": "Das macht @:{'app.name'}",
     "intro": "Es kopiert Termine und macht sonst nichts.",
     "providers": {
       "title": "Microsoft 365, Google und iCloud",
@@ -52,11 +49,11 @@
     },
     "content": {
       "title": "Termininhalte werden nicht gespeichert",
-      "text": "Was in einem Termin steht, hat calbridge nur während eines Abgleichs im Arbeitsspeicher. Gespeichert werden IDs, ein Hash der übertragenen Felder und Zähler."
+      "text": "Was in einem Termin steht, hat @:{'app.name'} nur während eines Abgleichs im Arbeitsspeicher. Gespeichert werden IDs, ein Hash der übertragenen Felder und Zähler."
     },
     "copies": {
-      "title": "Um die Kopien kümmert sich calbridge",
-      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung löschst, legst du fest, ob calbridge ihre Kopien entfernt oder stehen lässt."
+      "title": "Um die Kopien kümmert sich @:{'app.name'}",
+      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung löschst, legst du fest, ob @:{'app.name'} ihre Kopien entfernt oder stehen lässt."
     },
     "vanished": {
       "title": "14 Tage Frist, wenn eine Quelle verschwindet",
@@ -80,24 +77,24 @@
     },
     "sync": {
       "title": "Die Kopien bleiben aktuell",
-      "text": "Wenn sich die Quelle ändert, überschreibt calbridge die Kopie. Löschst du die Verbindung, legst du fest, ob die Kopie bleibt."
+      "text": "Wenn sich die Quelle ändert, überschreibt @:{'app.name'} die Kopie. Löschst du die Verbindung, legst du fest, ob die Kopie bleibt."
     }
   },
   "source": {
     "eyebrow": "Quellcode und Lizenz",
     "title": "Source available unter der Elastic License 2.0",
-    "text": "Der Quellcode liegt in einem Repository auf GitHub. Dort kannst du nachlesen, wie calbridge arbeitet und was es speichert.",
+    "text": "Der Quellcode liegt in einem Repository auf GitHub. Dort kannst du nachlesen, wie @:{'app.name'} arbeitet und was es speichert.",
     "security": "Die Zugangsdaten für die Anbieter und die Sync-Token sind mit AES-256-GCM verschlüsselt, und die Daten jedes Kontos sind von denen der anderen getrennt. Termininhalte liegen nur während eines Abgleichs im Arbeitsspeicher.",
     "license": "Lizenz lesen",
-    "stored": "Was calbridge speichert"
+    "stored": "Was @:{'app.name'} speichert"
   },
   "cta": {
-    "title": "So arbeitet calbridge",
-    "text": "In der Dokumentation steht, wie Verbindungen und Stufen funktionieren und welche Daten calbridge speichert."
+    "title": "So arbeitet @:{'app.name'}",
+    "text": "In der Dokumentation steht, wie Verbindungen und Stufen funktionieren und welche Daten @:{'app.name'} speichert."
   },
   "footer": {
     "label": "Fußzeile",
-    "copyright": "© {year} calbridge",
+    "copyright": "© {year} @:{'app.name'}",
     "license": "Source available unter der Elastic License 2.0.",
     "docs": "Dokumentation",
     "github": "Repository",
@@ -114,11 +111,11 @@
   },
   "imprint": {
     "title": "Impressum",
-    "description": "Wer für diese Website von calbridge verantwortlich ist und wie du Kontakt aufnimmst."
+    "description": "Wer für diese Website von @:{'app.name'} verantwortlich ist und wie du Kontakt aufnimmst."
   },
   "privacy": {
     "title": "Datenschutzerklärung",
-    "description": "Welche Daten die Startseite, die App und die Dokumentation von calbridge verarbeiten, und wie lange."
+    "description": "Welche Daten die Startseite, die App und die Dokumentation von @:{'app.name'} verarbeiten, und wie lange."
   },
   "legal": {
     "missing": "Der Betreiber dieser Installation hat die Angaben für diese Seite nicht eingetragen."

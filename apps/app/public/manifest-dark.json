@@ -1,6 +1,6 @@
 {
-  "name": "calbridge",
-  "short_name": "calbridge",
+  "name": "Calbridge",
+  "short_name": "Calbridge",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

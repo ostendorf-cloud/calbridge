@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/calbridge/internal/brand"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/mail"
@@ -55,7 +56,7 @@ func offerMessage(locale, sender, to, link string, level Level, expiresAt time.T
 		return mail.Message{
 			To:      to,
 			Subject: sender + " offers to share a calendar with you",
-			Text: fmt.Sprintf(`%s offers to share a calendar with you on calbridge.
+			Text: fmt.Sprintf(`%s offers to share a calendar with you on %s.
 
 You would see %s.
 
@@ -63,13 +64,13 @@ To accept the offer, sign in and open this link:
 %s
 
 The offer is valid until %s (UTC). If you do not know the sender, ignore this mail.
-`, sender, levelWords("en", level), link, day),
+`, sender, brand.Name, levelWords("en", level), link, day),
 		}
 	}
 	return mail.Message{
 		To:      to,
 		Subject: sender + " möchte einen Kalender mit dir teilen",
-		Text: fmt.Sprintf(`%s möchte auf calbridge einen Kalender mit dir teilen.
+		Text: fmt.Sprintf(`%s möchte auf %s einen Kalender mit dir teilen.
 
 Du siehst dann %s.
 
@@ -77,7 +78,7 @@ Wenn du das Angebot annehmen willst, melde dich an und öffne diesen Link:
 %s
 
 Das Angebot gilt bis zum %s (UTC). Falls du den Absender nicht kennst, kannst du diese Mail ignorieren.
-`, sender, levelWords("de", level), link, day),
+`, sender, brand.Name, levelWords("de", level), link, day),
 	}
 }
 

@@ -1,5 +1,7 @@
 // Content, all rights reserved. See NOTICE.
 
+import brand from '../../shared/brand.json' with { type: 'json' }
+
 // The own sections of the privacy page of calbridge, and what the browser stores for the app and
 // the documentation beyond the shared text of the library. They describe the code as it is: a change
 // of what the service stores, sends or deletes changes this text in both languages. The German text
@@ -17,7 +19,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Geltungsbereich',
       paragraphs: [
-        'Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von calbridge. calbridge kopiert Termine aus einem Kalender in einen anderen, auch zwischen Microsoft 365, Google und iCloud. Ein Konto gibt es nur auf Einladung.',
+        `Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von ${brand.app.name}. ${brand.app.name} kopiert Termine aus einem Kalender in einen anderen, auch zwischen Microsoft 365, Google und iCloud. Ein Konto gibt es nur auf Einladung.`,
       ],
     },
     {
@@ -25,7 +27,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Konto und Einladung',
       paragraphs: [
         'Zu Ihrem Konto speichern wir einen Anzeigenamen, Ihre Sprache, den Zustand des Kontos und die Zeitpunkte, zu denen es angelegt und geändert wurde. Den Namen und die Sprache übernehmen wir bei der Registrierung, soweit der Anbieter der Anmeldung sie nennt. Nennt er keinen Namen, verwenden wir als Anzeigenamen den Teil Ihrer E-Mail-Adresse vor dem @.',
-        'Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, eine Notiz des Betreibers, die Zeitpunkte, zu denen sie erstellt, eingelöst oder widerrufen wurde und zu denen sie abläuft, und einen Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält. Eine eingelöste Einladung wird mit dem Konto gelöscht. Eine nicht eingelöste Einladung löscht calbridge nicht selbst, sie bleibt gespeichert, bis der Betreiber sie auf Ihre Anfrage entfernt.',
+        `Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, eine Notiz des Betreibers, die Zeitpunkte, zu denen sie erstellt, eingelöst oder widerrufen wurde und zu denen sie abläuft, und einen Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält. Eine eingelöste Einladung wird mit dem Konto gelöscht. Eine nicht eingelöste Einladung löscht ${brand.app.name} nicht selbst, sie bleibt gespeichert, bis der Betreiber sie auf Ihre Anfrage entfernt.`,
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -45,8 +47,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Verbundene Kalenderkonten',
       paragraphs: [
         'Wenn Sie ein Kalenderkonto verbinden, speichern wir den Anbieter, die Kennung und die E-Mail-Adresse des Kalenderkontos, die erteilten Berechtigungen, seinen Zustand und die Zugangsdaten, verschlüsselt mit AES-256-GCM. Bei iCloud sind die Zugangsdaten das app-spezifische Passwort.',
-        'Zu jedem Kalender speichern wir den Namen, die Farbe, Ihre Rolle und ob calbridge ihn liest. Zum Abgleich speichern wir außerdem verschlüsselt das Sync-Token des Anbieters, den Zeitpunkt, einen Fehlercode und die Anzahl der Termine.',
-        'calbridge liest die Termine von 30 Tagen zurück bis 365 Tagen voraus und hält sie nur im Arbeitsspeicher. Wenn Sie ein Kalenderkonto entfernen, löschen wir diese Einträge. Den Zugriff beim Anbieter widerrufen wir dabei nicht. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        `Zu jedem Kalender speichern wir den Namen, die Farbe, Ihre Rolle und ob ${brand.app.name} ihn liest. Zum Abgleich speichern wir außerdem verschlüsselt das Sync-Token des Anbieters, den Zeitpunkt, einen Fehlercode und die Anzahl der Termine.`,
+        `${brand.app.name} liest die Termine von 30 Tagen zurück bis 365 Tagen voraus und hält sie nur im Arbeitsspeicher. Wenn Sie ein Kalenderkonto entfernen, löschen wir diese Einträge. Den Zugriff beim Anbieter widerrufen wir dabei nicht. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
@@ -54,17 +56,17 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Kopien von Terminen',
       paragraphs: [
         'Die folgenden Angaben gelten, wenn für Ihr Konto eine Verbindung besteht. Wir speichern dann den Quellkalender, den Zielkalender, die Stufe, die höchste Stufe, den Zustand, Ihre Regeln samt den Wörtern aus Titeln, die Sie darin eingeben, die Kennung des Termins in der Quelle, die Kennung der Kopie und einen Hash der übertragenen Felder. Außerdem speichern wir, wann die Verbindung zuletzt lief und zuletzt gelang, sowie den Code des letzten Fehlers und die betroffene Seite (Quelle oder Ziel).',
-        'Wenn Sie eine Verbindung löschen, wählen Sie, ob calbridge die Kopien entfernt oder im Zielkalender stehen lässt. Diese Wahl speichern wir, bis die Verbindung gelöscht ist. Stehen gelassene Kopien ändert calbridge nicht mehr.',
-        'In den Zielkalender schreibt calbridge je nach Stufe: bei „Beschäftigt“ den festen Titel „Busy“ und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt calbridge nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.',
-        'Die Kopien einer verschwundenen Quelle entfernt calbridge nach 14 Tagen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        `Wenn Sie eine Verbindung löschen, wählen Sie, ob ${brand.app.name} die Kopien entfernt oder im Zielkalender stehen lässt. Diese Wahl speichern wir, bis die Verbindung gelöscht ist. Stehen gelassene Kopien ändert ${brand.app.name} nicht mehr.`,
+        `In den Zielkalender schreibt ${brand.app.name} je nach Stufe: bei „Beschäftigt“ den festen Titel „Busy“ und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt ${brand.app.name} nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.`,
+        `Die Kopien einer verschwundenen Quelle entfernt ${brand.app.name} nach 14 Tagen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
       id: 'providers',
       title: 'Empfänger der Anmelde- und Kalenderdaten',
       paragraphs: [
-        'Für die Anmeldung und den Abgleich gehen Daten nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn der Betreiber OpenID Connect anbietet und Sie es wählen, erhält der von ihm gewählte Anbieter Ihre Anmeldeanfrage. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei calbridge anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft calbridge dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.',
-        'Wenn der Betreiber Push-Benachrichtigungen eingeschaltet hat, meldet Google oder Microsoft calbridge eine Änderung in einem Kalender. Dafür speichern wir die Kennungen des Kanals, einen Hash und die Zeitpunkte. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        `Für die Anmeldung und den Abgleich gehen Daten nur an die Anbieter der Kalenderkonten und Anmeldearten, die Sie selbst benutzen. Wenn der Betreiber OpenID Connect anbietet und Sie es wählen, erhält der von ihm gewählte Anbieter Ihre Anmeldeanfrage. Wenn Sie sich mit Google, Microsoft oder Apple anmelden, erfährt der Anbieter, dass Sie sich bei ${brand.app.name} anmelden. Wenn Sie ein Kalenderkonto verbinden, ruft ${brand.app.name} dort Ihre Kalender und Termine ab und schreibt die Kopien dorthin.`,
+        `Wenn der Betreiber Push-Benachrichtigungen eingeschaltet hat, meldet Google oder Microsoft ${brand.app.name} eine Änderung in einem Kalender. Dafür speichern wir die Kennungen des Kanals, einen Hash und die Zeitpunkte. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
@@ -94,7 +96,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Löschen und Export',
       paragraphs: [
-        'Der Betreiber löscht Ihr Konto und exportiert Ihre Daten auf Anfrage. Die Löschung dauert höchstens 7 Tage. Dabei entfernt calbridge zuerst die Kopien und widerruft den Zugriff bei Google. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.',
+        `Der Betreiber löscht Ihr Konto und exportiert Ihre Daten auf Anfrage. Die Löschung dauert höchstens 7 Tage. Dabei entfernt ${brand.app.name} zuerst die Kopien und widerruft den Zugriff bei Google. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.`,
         'Nach 7 Tagen werden die Daten auch dann gelöscht, wenn sich Kopien nicht entfernen ließen. Diese Kopien bleiben in Ihrem Zielkalender.',
       ],
     },
@@ -122,7 +124,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Scope',
       paragraphs: [
-        'This privacy policy applies to the landing page, the app and the documentation of calbridge. calbridge copies events from one calendar into another, also across Microsoft 365, Google and iCloud. Accounts are by invitation.',
+        `This privacy policy applies to the landing page, the app and the documentation of ${brand.app.name}. ${brand.app.name} copies events from one calendar into another, also across Microsoft 365, Google and iCloud. Accounts are by invitation.`,
       ],
     },
     {
@@ -130,7 +132,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Account and invitation',
       paragraphs: [
         'For your account we store a display name, your language, the state of the account and the times at which it was created and changed. We take the name and the language over at registration, as far as the provider of the sign-in names them. If it names no name, we use the part of your email address before the @ as the display name.',
-        'For an invitation we store the invited email address, a note of the operator, the times at which it was created, redeemed or revoked and at which it expires, and a hash of its token, a check value that does not contain the token. A redeemed invitation is deleted with the account. calbridge does not delete an invitation that nobody redeemed by itself. It stays stored until the operator removes it at your request.',
+        `For an invitation we store the invited email address, a note of the operator, the times at which it was created, redeemed or revoked and at which it expires, and a hash of its token, a check value that does not contain the token. A redeemed invitation is deleted with the account. ${brand.app.name} does not delete an invitation that nobody redeemed by itself. It stays stored until the operator removes it at your request.`,
         'We process this data to provide the account to you. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
@@ -150,8 +152,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Connected calendar accounts',
       paragraphs: [
         'If you connect a calendar account, we store the provider, the ID and the email address of the calendar account, the permissions you granted, its state and the credential, encrypted with AES-256-GCM. For iCloud the credential is the app-specific password.',
-        'For each calendar we store the name, the color, your role and whether calbridge reads it. For the sync we also store the sync token of the provider in encrypted form, the time, an error code and the number of events.',
-        'calbridge reads the events from 30 days back to 365 days ahead and holds them in memory only. If you remove a calendar account, we delete these entries. We do not revoke the access at the provider when we do so. The basis is Art. 6(1)(b) GDPR.',
+        `For each calendar we store the name, the color, your role and whether ${brand.app.name} reads it. For the sync we also store the sync token of the provider in encrypted form, the time, an error code and the number of events.`,
+        `${brand.app.name} reads the events from 30 days back to 365 days ahead and holds them in memory only. If you remove a calendar account, we delete these entries. We do not revoke the access at the provider when we do so. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
@@ -159,17 +161,17 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Copies of events',
       paragraphs: [
         'The following applies if a connection exists for your account. We then store the source calendar, the target calendar, the level, the highest level, the state, your rules with the words of titles you type into them, the ID of the event in the source, the ID of the copy and a hash of the copied fields. We also store when the connection last ran and last worked, the code of the last error and the affected side (source or target).',
-        'When you delete a connection, you choose whether calbridge removes the copies or leaves them in the target calendar. We store this choice until the connection is deleted. calbridge no longer changes copies it left.',
-        'calbridge writes into the target calendar by level: with "Busy" the fixed title "Busy" and the times, with "Title" also the title, with "Details" also the description and the location. calbridge never writes attendees. The copy carries a hidden marker with an ID.',
-        'calbridge removes the copies of a vanished source after 14 days. The basis is Art. 6(1)(b) GDPR.',
+        `When you delete a connection, you choose whether ${brand.app.name} removes the copies or leaves them in the target calendar. We store this choice until the connection is deleted. ${brand.app.name} no longer changes copies it left.`,
+        `${brand.app.name} writes into the target calendar by level: with "Busy" the fixed title "Busy" and the times, with "Title" also the title, with "Details" also the description and the location. ${brand.app.name} never writes attendees. The copy carries a hidden marker with an ID.`,
+        `${brand.app.name} removes the copies of a vanished source after 14 days. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
       id: 'providers',
       title: 'Recipients of sign-in and calendar data',
       paragraphs: [
-        'For the sign-in and the sync, data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If the operator offers OpenID Connect and you choose it, the provider selected by the operator receives your sign-in request. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to calbridge. If you connect a calendar account, calbridge reads your calendars and events there and writes the copies there.',
-        'If the operator has switched on push notifications, Google or Microsoft tells calbridge about a change in a calendar. For this we store the IDs of the channel, a hash and the times. The basis is Art. 6(1)(b) GDPR.',
+        `For the sign-in and the sync, data goes only to the providers of the calendar accounts and sign-in methods that you use yourself. If the operator offers OpenID Connect and you choose it, the provider selected by the operator receives your sign-in request. If you sign in with Google, Microsoft or Apple, the provider learns that you sign in to ${brand.app.name}. If you connect a calendar account, ${brand.app.name} reads your calendars and events there and writes the copies there.`,
+        `If the operator has switched on push notifications, Google or Microsoft tells ${brand.app.name} about a change in a calendar. For this we store the IDs of the channel, a hash and the times. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
@@ -199,7 +201,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Deletion and export',
       paragraphs: [
-        'The operator deletes your account and exports your data on request. The deletion takes at most 7 days. calbridge first removes the copies and revokes the access at Google. For Microsoft and iCloud you remove the access yourself.',
+        `The operator deletes your account and exports your data on request. The deletion takes at most 7 days. ${brand.app.name} first removes the copies and revokes the access at Google. For Microsoft and iCloud you remove the access yourself.`,
         'After 7 days the data is deleted even if copies could not be removed. These copies stay in your target calendar.',
       ],
     },
@@ -226,12 +228,12 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
-    'Die App und die Dokumentation von calbridge setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.',
+    `Die App und die Dokumentation von ${brand.app.name} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
     'Nach einer Anmeldung speichert die App die Sprache Ihres Kontos unter „ui-locale“, auch ohne dass Sie den Schalter benutzen. Im Sitzungsspeicher legt sie „calbridge_signed_in“ an, bis die App das nächste Mal lädt, und „calbridge_pending_share“ mit dem Token aus einem Link zu einem Angebot, bis es verwendet wird oder Sie den Tab schließen.',
     'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
-    'The app and the documentation of calbridge also set the cookies named in the section "Cookies".',
+    `The app and the documentation of ${brand.app.name} also set the cookies named in the section "Cookies".`,
     'After a sign-in the app stores the language of your account under "ui-locale", also without your using the switch. In the session storage it creates "calbridge_signed_in", until the app loads the next time, and "calbridge_pending_share" with the token from a link to an offer, until it is used or you close the tab.',
     'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],

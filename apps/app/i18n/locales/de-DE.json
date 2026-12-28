@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "calbridge"
-  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -53,14 +50,14 @@
   "signInError": {
     "invitation_invalid": "Diese Einladung ist ungültig. Vielleicht wurde sie schon benutzt oder zurückgezogen, oder sie ist abgelaufen. Bitte um eine neue.",
     "invitation_email_mismatch": "Die Einladung gilt für eine andere E-Mail-Adresse. Melde dich mit einem Konto an, das zur eingeladenen Adresse gehört. Bei Apple musst du dafür deine E-Mail-Adresse teilen und darfst sie nicht verbergen.",
-    "not_registered": "Du hast noch kein calbridge-Konto. Um eines anzulegen, öffne den Link aus deiner Einladung.",
+    "not_registered": "Du hast noch kein @:{'app.name'}-Konto. Um eines anzulegen, öffne den Link aus deiner Einladung.",
     "email_in_use": "Für diese E-Mail-Adresse gibt es schon ein Konto. Melde dich so an wie bisher.",
     "signin_failed": "Die Anmeldung hat nicht geklappt. Versuche es erneut.",
     "unknown": "Die Anmeldung hat nicht geklappt. Versuche es erneut."
   },
   "invite": {
     "title": "Du bist eingeladen",
-    "text": "Du wurdest zu calbridge eingeladen. Um dein Konto anzulegen, melde dich mit einem Konto an, das zur eingeladenen E-Mail-Adresse gehört.",
+    "text": "Du wurdest zu @:{'app.name'} eingeladen. Um dein Konto anzulegen, melde dich mit einem Konto an, das zur eingeladenen E-Mail-Adresse gehört.",
     "appleHint": "Bei Apple musst du deine E-Mail-Adresse teilen und darfst sie nicht verbergen."
   },
   "accept": {
@@ -82,7 +79,7 @@
   "grants": {
     "title": "Verbundene Kalender",
     "emptyTitle": "Kein Kalenderkonto verbunden",
-    "emptyText": "Verbinde ein Konto bei deinem Kalenderanbieter und wähle dann aus, welche Kalender calbridge lesen soll.",
+    "emptyText": "Verbinde ein Konto bei deinem Kalenderanbieter und wähle dann aus, welche Kalender @:{'app.name'} lesen soll.",
     "noProviders": "Google und Microsoft 365 sind auf diesem Server nicht eingerichtet. Du kannst ein iCloud-Konto verbinden.",
     "connect": "{provider} verbinden",
     "connectAgain": "Erneut verbinden",
@@ -99,7 +96,7 @@
     "reason": {
       "reauthorize": "Der Zugriff wird von {provider} nicht mehr akzeptiert. Verbinde das Konto erneut.",
       "credential_unreadable": "Der Server kann den gespeicherten Zugriff nicht lesen. Verbinde das Konto erneut.",
-      "unknown": "calbridge kann dieses Konto nicht lesen. Verbinde es erneut.",
+      "unknown": "@:{'app.name'} kann dieses Konto nicht lesen. Verbinde es erneut.",
       "icloud": {
         "reauthorize": "Das app-spezifische Passwort wird von iCloud nicht mehr akzeptiert. Erstelle auf appleid.apple.com ein neues und ersetze das alte.",
         "credential_unreadable": "Der Server kann das gespeicherte app-spezifische Passwort nicht lesen. Erstelle auf appleid.apple.com ein neues und ersetze das alte."
@@ -118,7 +115,7 @@
     "remove": "Entfernen",
     "removeLabel": "{email} entfernen",
     "removeTitle": "{email} entfernen?",
-    "removeText": "calbridge liest die Kalender dann nicht mehr und löscht den gespeicherten Zugriff. Bei {provider} ändert sich dadurch nichts. Wenn du den Zugriff auch dort widerrufen willst, geht das in den Kontoeinstellungen von {provider}.",
+    "removeText": "@:{'app.name'} liest die Kalender dann nicht mehr und löscht den gespeicherten Zugriff. Bei {provider} ändert sich dadurch nichts. Wenn du den Zugriff auch dort widerrufen willst, geht das in den Kontoeinstellungen von {provider}.",
     "removeConfirm": "Konto entfernen",
     "removed": "Das Konto wurde entfernt.",
     "replacePassword": "Passwort ersetzen"
@@ -135,11 +132,11 @@
     "connected": "Verbunden",
     "bound": "Quelle festgelegt",
     "unbound": "Noch keine Quelle",
-    "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt calbridge die Kopien.",
-    "remove": "Damit endet auch die Freigabe. calbridge entfernt die Kopien aus deinem Zielkalender.",
+    "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt @:{'app.name'} die Kopien.",
+    "remove": "Damit endet auch die Freigabe. @:{'app.name'} entfernt die Kopien aus deinem Zielkalender.",
     "from": "Freigabe von {name} · {ref}",
     "heading": "Freigaben",
-    "trouble": "Der Abgleich ist unterbrochen. calbridge versucht es erneut."
+    "trouble": "Der Abgleich ist unterbrochen. @:{'app.name'} versucht es erneut."
   },
   "share": {
     "level": {
@@ -165,8 +162,8 @@
   },
   "end": {
     "title": "Diese Freigabe beenden?",
-    "textOffered": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
-    "textReceived": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textOffered": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textReceived": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
     "confirm": "Freigabe beenden",
     "done": "Die Freigabe wurde beendet."
   },
@@ -243,7 +240,7 @@
       "passkey_invalid": "Der Passkey konnte nicht hinzugefügt werden. Versuche es erneut.",
       "connection_exists": "Eine Verbindung zwischen diesen Kalendern in dieser Richtung gibt es schon.",
       "connection_limit_reached": "Du hast die höchste Zahl an Verbindungen erreicht.",
-      "target_not_writable": "calbridge kann in diesen Zielkalender nicht schreiben."
+      "target_not_writable": "@:{'app.name'} kann in diesen Zielkalender nicht schreiben."
     },
     "field": {
       "required": "Diese Angabe ist erforderlich.",
@@ -399,7 +396,7 @@
       "source": "Quellkalender",
       "target": "Zielkalender",
       "choose": "Kalender wählen",
-      "noWritable": "Keiner deiner verbundenen Kalender kann Kopien aufnehmen. calbridge braucht dafür einen Kalender, der dem Kalenderkonto gehört, und die Erlaubnis zu schreiben.",
+      "noWritable": "Keiner deiner verbundenen Kalender kann Kopien aufnehmen. @:{'app.name'} braucht dafür einen Kalender, der dem Kalenderkonto gehört, und die Erlaubnis zu schreiben.",
       "onlySource": "Nur der Quellkalender kann Kopien aufnehmen, und er kann nicht sein eigenes Ziel sein. Wähle einen anderen Quellkalender.",
       "firstRun": "Die erste Kopie beginnt beim nächsten Abgleich, meist innerhalb weniger Minuten.",
       "submit": "Verbindung anlegen",
@@ -411,12 +408,12 @@
     },
     "delete": {
       "title": "Diese Verbindung löschen?",
-      "text": "calbridge kopiert dann nicht mehr zwischen diesen beiden Kalendern. Lege fest, was mit den Kopien im Zielkalender geschieht.",
+      "text": "@:{'app.name'} kopiert dann nicht mehr zwischen diesen beiden Kalendern. Lege fest, was mit den Kopien im Zielkalender geschieht.",
       "copies": "Kopien im Zielkalender",
       "remove": "Kopien entfernen",
-      "removeText": "calbridge löscht die Termine, die es im Zielkalender angelegt hat. Deine anderen Termine bleiben.",
+      "removeText": "@:{'app.name'} löscht die Termine, die es im Zielkalender angelegt hat. Deine anderen Termine bleiben.",
       "keep": "Kopien behalten",
-      "keepText": "Die Kopien bleiben, und calbridge aktualisiert sie nicht mehr. Wenn du dieselben Kalender erneut verbindest, kommt ein zweiter Satz Kopien dazu.",
+      "keepText": "Die Kopien bleiben, und @:{'app.name'} aktualisiert sie nicht mehr. Wenn du dieselben Kalender erneut verbindest, kommt ein zweiter Satz Kopien dazu.",
       "confirm": "Verbindung löschen"
     },
     "state": {
@@ -437,34 +434,34 @@
       "unavailable": "Der Anbieter hat nicht geantwortet",
       "invalid_response": "Unerwartete Antwort des Anbieters",
       "unfinished": "Die Kopie ist noch nicht fertig",
-      "internal": "Fehler in calbridge"
+      "internal": "Fehler in @:{'app.name'}"
     },
     "errorText": {
-      "reauthorize": "calbridge kann sich bei {account} nicht mehr anmelden. Verbinde {account} auf der Seite „Kalender“ erneut.",
-      "reauthorize_either": "calbridge kann sich bei einem der beiden Kalenderkonten nicht mehr anmelden. Verbinde es auf der Seite „Kalender“ erneut.",
+      "reauthorize": "@:{'app.name'} kann sich bei {account} nicht mehr anmelden. Verbinde {account} auf der Seite „Kalender“ erneut.",
+      "reauthorize_either": "@:{'app.name'} kann sich bei einem der beiden Kalenderkonten nicht mehr anmelden. Verbinde es auf der Seite „Kalender“ erneut.",
       "forbidden": "Der Anbieter verweigert den Zugriff auf den Kalender {calendar} von {account}. Prüfe den Kalender beim Anbieter oder lösche die Verbindung.",
       "forbidden_either": "Der Anbieter verweigert den Zugriff auf einen der beiden Kalender. Prüfe sie beim Anbieter oder lösche die Verbindung.",
       "not_found": "Der Kalender {calendar} von {account} wurde nicht gefunden. Prüfe ihn beim Anbieter oder lösche die Verbindung.",
       "not_found_either": "Einer der beiden Kalender wurde nicht gefunden. Prüfe sie beim Anbieter oder lösche die Verbindung.",
-      "write_not_granted": "calbridge darf bei {account} nicht schreiben. Verbinde {account} auf der Seite „Kalender“ erneut und erlaube das Schreiben.",
-      "target_not_owned": "Der Kalender {calendar} gehört nicht zu {account}, deshalb ändert calbridge ihn nicht. Wähle in einer neuen Verbindung ein Ziel, das dem Kalenderkonto gehört. Solange diese Verbindung beendet wird, behalte die Kopien.",
-      "rate_limited": "Der Anbieter bittet calbridge zu warten. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
+      "write_not_granted": "@:{'app.name'} darf bei {account} nicht schreiben. Verbinde {account} auf der Seite „Kalender“ erneut und erlaube das Schreiben.",
+      "target_not_owned": "Der Kalender {calendar} gehört nicht zu {account}, deshalb ändert @:{'app.name'} ihn nicht. Wähle in einer neuen Verbindung ein Ziel, das dem Kalenderkonto gehört. Solange diese Verbindung beendet wird, behalte die Kopien.",
+      "rate_limited": "Der Anbieter bittet @:{'app.name'} zu warten. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
       "unavailable": "Der Anbieter hat nicht geantwortet. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
-      "invalid_response": "Die Antwort des Anbieters kann calbridge nicht lesen. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
+      "invalid_response": "Die Antwort des Anbieters kann @:{'app.name'} nicht lesen. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
       "unfinished": "Der letzte Abgleich wurde nicht rechtzeitig fertig. Du musst nichts tun, der nächste Abgleich macht weiter.",
-      "internal": "Beim letzten Abgleich ist in calbridge ein Fehler aufgetreten. Du musst nichts tun, der nächste Abgleich versucht es erneut."
+      "internal": "Beim letzten Abgleich ist in @:{'app.name'} ein Fehler aufgetreten. Du musst nichts tun, der nächste Abgleich versucht es erneut."
     }
   },
   "icloud": {
     "connectTitle": "iCloud verbinden",
-    "connectText": "calbridge liest und schreibt deine iCloud-Kalender mit einem app-spezifischen Passwort.",
+    "connectText": "@:{'app.name'} liest und schreibt deine iCloud-Kalender mit einem app-spezifischen Passwort.",
     "replaceTitle": "Passwort ersetzen",
     "replaceText": "Gib ein neues app-spezifisches Passwort für dieses iCloud-Konto ein.",
     "connectSubmit": "Verbinden",
     "replaceSubmit": "Passwort ersetzen",
     "twoFactor": "Dafür muss für deinen Apple Account die Zwei-Faktor-Authentifizierung eingeschaltet sein.",
     "create": "Erstelle das Passwort auf appleid.apple.com unter „Anmeldung und Sicherheit“, „App-spezifische Passwörter“.",
-    "revoked": "Wenn du das Passwort deines Apple Accounts änderst, widerruft Apple das app-spezifische Passwort, und calbridge braucht ein neues.",
+    "revoked": "Wenn du das Passwort deines Apple Accounts änderst, widerruft Apple das app-spezifische Passwort, und @:{'app.name'} braucht ein neues.",
     "help": "So erklärt Apple app-spezifische Passwörter",
     "helpUrl": "https://support.apple.com/de-de/102654",
     "appleId": "Apple-ID",
@@ -472,7 +469,7 @@
     "password": "App-spezifisches Passwort",
     "passwordHint": "Vier Gruppen mit je vier Buchstaben, zum Beispiel abcd-efgh-ijkl-mnop.",
     "interval": "Abrufintervall",
-    "replaced": "Das Passwort wurde ersetzt. calbridge liest das Konto beim nächsten Durchlauf wieder.",
+    "replaced": "Das Passwort wurde ersetzt. @:{'app.name'} liest das Konto beim nächsten Durchlauf wieder.",
     "errors": {
       "provider_unavailable": "iCloud hat nicht geantwortet. Versuche es in ein paar Minuten noch einmal.",
       "rate_limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es dann noch einmal."
@@ -484,7 +481,7 @@
     "server": "Intervall des Servers",
     "label": "Abrufintervall",
     "hint": "Von 5 Minuten bis 24 Stunden.",
-    "changed": "calbridge ruft {email} jetzt im Abstand von {interval} ab.",
+    "changed": "@:{'app.name'} ruft {email} jetzt im Abstand von {interval} ab.",
     "seconds": "{n} Sekunde | {n} Sekunden"
   },
   "audit": {

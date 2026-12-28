@@ -64,6 +64,9 @@ func TestNewWebAuthnTakesTheHostWithoutThePort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if w.Config.RPDisplayName != "Calbridge" {
+		t.Errorf("RPDisplayName = %q", w.Config.RPDisplayName)
+	}
 	if w.Config.RPID != "app.example.org" {
 		t.Errorf("RPID = %q, want app.example.org", w.Config.RPID)
 	}

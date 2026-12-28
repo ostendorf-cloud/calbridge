@@ -16,6 +16,7 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'copy'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +255,39 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+function hasBuildInstructions(sentence: string): boolean {
+  const english = /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\b/i
+  const source = /\b(?:from\s+(?:the\s+)?source(?!\s+calendars?\b)|source\s+code)\b/i
+  const german = /\b(?:bauen|baue?|gebaut\w*|kompilier\w*)\b/i
+  const code = /\bquell(?:codes?|text(?:e[nrs]?|s)?)\b/i
+  return (
+    (english.test(sentence) && source.test(sentence)) ||
+    (code.test(sentence) && (german.test(sentence) || /\berstell\w*\b/i.test(sentence))) ||
+    (/\baus\s+(?:den\s+)?quellen\b/i.test(sentence) && german.test(sentence))
+  )
+}
+
+// Remove technical spans individually so prose next to a link or command is still checked.
+export function checkCopy(locale: Locale): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, value] of Object.entries(locale.messages)) {
+    const where = `${locale.name}: ${key}`
+    const prose = value.replace(/https?:\/\/[^\s<>()]+/g, ' ')
+    const text = prose
+      .replace(/[\w.+-]+@[\w.-]+|\b(?:[\w-]+\.)*calbridge\.de\b/g, ' ')
+      .replace(/@calbridge\/[\w-]+|\bostendorf-cloud\/calbridge\b/g, ' ')
+      .replace(/`calbridge(?:-server)?(?: [^`]+)?`/g, ' ')
+    if (/\bcalbridge(?!_)/.test(text)) {
+      findings.push({ kind: 'copy', where, detail: 'Use Calbridge for the product name.' })
+    }
+
+    const tools = /\b(?:mise|task)\b/i
+    if (tools.test(prose) || prose.split(/[.!?](?=\s|$)/).some(hasBuildInstructions)) {
+      findings.push({ kind: 'copy', where, detail: 'Keep developer instructions off the landing page.' })
+    }
+  }
   return findings
 }

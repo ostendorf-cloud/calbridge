@@ -1,7 +1,7 @@
 {{- $namespace := .Release.Namespace -}}
 {{- $api := include "calbridge.componentName" (dict "root" . "component" "api") -}}
 {{- $apiUrl := include "calbridge.apiUrl" . -}}
-calbridge {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ $namespace }}.
+Calbridge {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ $namespace }}.
 
 Wait for the API:
   kubectl --namespace {{ $namespace }} rollout status deployment/{{ $api }}

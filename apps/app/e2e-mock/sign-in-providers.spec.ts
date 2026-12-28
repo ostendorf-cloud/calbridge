@@ -197,3 +197,15 @@ test('uses the generic link message when the provider list fails', async ({ page
   await expect(page.getByText('The OpenID Connect identity is linked.')).toHaveCount(1)
   await expect(page).toHaveURL(/\/settings$/)
 })
+
+for (const [locale, message] of [
+  ['de-DE', 'kein Calbridge-Konto'],
+  ['en-US', 'no Calbridge account'],
+] as const) {
+  test(`the sign-in error and title name Calbridge in ${locale}`, async ({ page }) => {
+    await signedOut(page)
+    await page.goto(`/${locale}/sign-in?error=not_registered`)
+    await expect(page).toHaveTitle(/Calbridge$/)
+    await expect(page.getByRole('alert')).toContainText(message)
+  })
+}

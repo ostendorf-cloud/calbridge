@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import * as contract from '@calbridge/api-client/enums'
 import {
   checkFamilies,
+  checkCopy,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -19,6 +20,8 @@ import {
   type Locale,
   type Messages,
 } from './i18n-check-lib.ts'
+
+import brand from '../shared/brand.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const sourceLocale = 'en-US'
@@ -60,7 +63,7 @@ const localeFiles = (await readdir(localeDir)).filter((name) => name.endsWith('.
 const locales: Locale[] = []
 for (const file of localeFiles) {
   const messages = JSON.parse(await readFile(join(localeDir, file), 'utf8')) as Messages
-  locales.push({ name: file.replace(/\.json$/, ''), messages: flatten(messages) })
+  locales.push({ name: file.replace(/\.json$/, ''), messages: flatten({ ...brand, ...messages }) })
 }
 
 const source = locales.find((locale) => locale.name === sourceLocale)
@@ -79,6 +82,7 @@ const usage = findUsage(
   families.map((family) => family.prefix),
 )
 const findings: Finding[] = [
+  ...locales.flatMap(checkCopy),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -95,6 +99,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Product copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',
