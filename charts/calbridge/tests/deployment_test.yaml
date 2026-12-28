@@ -10,6 +10,10 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
+  - it: stops the previous API before starting the next version
+    asserts:
+      - equal: { path: spec.strategy.type, value: Recreate }
+
   - it: names and labels the deployment
     asserts:
       - equal: { path: metadata.name, value: calbridge-api }

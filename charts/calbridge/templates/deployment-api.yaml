@@ -13,6 +13,8 @@ metadata:
   {{- end }}
 spec:
   replicas: {{ .Values.api.replicaCount }}
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "calbridge.selectorLabels" $ctx | nindent 6 }}
