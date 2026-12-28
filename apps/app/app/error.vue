@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { browserHead } from '@calbridge/theme/browser'
+
 import type { NuxtError } from '#app'
 
 // Shown when the app cannot start: no valid /config.json, or an API that cannot be reached.
@@ -32,6 +34,10 @@ const texts: Record<Kind, string> = {
 }
 
 useHead({ title: () => t(titles[kind.value]) })
+
+const mode = useColorMode()
+const base = useRuntimeConfig().app.baseURL
+useHead(() => browserHead(base, mode.unknown ? undefined : mode.value, true))
 </script>
 
 <template>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { browserHead } from '@calbridge/theme/browser'
 import { legalUrls, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
@@ -60,8 +61,6 @@ export default defineNuxtConfig({
   },
 
   app: {
-    head: {
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: `${basePath}/favicon.svg` }],
-    },
+    head: browserHead(`${basePath}/`),
   },
 })

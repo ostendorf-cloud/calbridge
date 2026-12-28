@@ -14,6 +14,21 @@ for (const [prefix, build, legal] of [
     import.meta.url,
   )
   const html = readFileSync(page, 'utf8')
+  const base = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
+  for (const [rel, file] of [
+    ['icon', 'favicon.svg'],
+    ['apple-touch-icon', 'apple-touch-icon.png'],
+  ]) {
+    const tags = html.match(new RegExp(`<link [^>]*rel="${rel}"[^>]*>`, 'g'))
+    assert.equal(tags?.length, 1, page.pathname)
+    assert(tags?.[0].includes(`href="${base}/${file}"`))
+    assert.deepEqual(
+      readFileSync(new URL('../.output/public/' + file, import.meta.url)),
+      readFileSync(new URL('../public/' + file, import.meta.url)),
+    )
+  }
+  assert.equal(html.match(/<meta [^>]*name="theme-color"/g)?.length, 2)
+  assert(!html.includes('rel="manifest"'))
   const footer = html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1]
   assert(footer, `Missing footer in ${page.pathname}`)
   const row = footer.match(/<nav\b[^>]*>(.*?)<\/nav>/s)?.[0]

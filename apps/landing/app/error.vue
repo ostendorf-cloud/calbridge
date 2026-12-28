@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { browserHead } from '@calbridge/theme/browser'
+
 import type { NuxtError } from '#app'
 
 // The page of an unknown address. The file server sends it with the status 404.
@@ -8,6 +10,10 @@ const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 useHead({ htmlAttrs: { lang: locale }, title: () => t('error.title') })
+
+const mode = useColorMode()
+const base = useRuntimeConfig().app.baseURL
+useHead(() => browserHead(base, mode.unknown ? undefined : mode.value))
 </script>
 
 <template>
