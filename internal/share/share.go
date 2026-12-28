@@ -422,6 +422,9 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 			return fmt.Errorf("lock organization: %w", err)
 		}
 		if err := requireMember(ctx, q, org.ID, actor); err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				return err
+			}
 			return ErrInvalid
 		}
 		offer, err := q.LockShareByTokenHash(ctx, hash)

@@ -554,6 +554,10 @@ func TestSharedSourceUpgrade(t *testing.T) {
 	}
 	api := connect(t, dbtest.APIURL(url))
 	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE shares SET level='details' WHERE id=$1`, w.acceptedShare)
+		wantCode(t, err, "42501", "shares")
+	})
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
 		_, err := tx.Exec(ctx, `UPDATE connections SET share_id = $1 WHERE id = $2`, w.acceptedShare, w.connB)
 		wantCode(t, err, "23503", "connections_share_fk")
 	})

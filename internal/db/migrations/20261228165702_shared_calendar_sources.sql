@@ -27,6 +27,30 @@ ALTER TABLE audit_events DROP CONSTRAINT audit_events_action_check;
 ALTER TABLE audit_events ADD CONSTRAINT audit_events_action_check
     CHECK (action IN ('share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'share.expired', 'share.bound', 'share.connected'));
 
+-- Accept still runs through accept_share. A receiver may end a share, but only
+-- its sender can write a live offer or alter a live binding.
+CREATE POLICY shares_offer ON shares AS RESTRICTIVE FOR INSERT
+    WITH CHECK (from_organization_id = app_organization_id() AND state = 'proposed'
+                AND to_organization_id IS NULL AND source_calendar_id IS NULL);
+CREATE POLICY shares_change ON shares AS RESTRICTIVE FOR UPDATE
+    USING (true)
+    WITH CHECK (from_organization_id = app_organization_id() OR state = 'ended');
+REVOKE UPDATE, DELETE ON shares FROM calbridge_api;
+GRANT UPDATE (state, level, source_calendar_id, ended_at, ended_by_account_id, updated_at)
+    ON shares TO calbridge_api;
+
+CREATE POLICY connections_acceptance ON connections AS RESTRICTIVE FOR INSERT
+    WITH CHECK (share_id IS NULL OR (state = 'active' AND EXISTS (
+        SELECT 1 FROM shares h WHERE h.id = connections.share_id
+          AND h.to_organization_id = connections.organization_id
+          AND h.source_calendar_id = connections.source_calendar_id
+          AND h.state = 'accepted' AND h.level = connections.level
+    )));
+CREATE POLICY rules_local ON connection_rules AS RESTRICTIVE FOR ALL
+    USING (EXISTS (SELECT 1 FROM connections c
+                   WHERE c.id = connection_rules.connection_id AND c.share_id IS NULL
+                     AND c.organization_id = connection_rules.organization_id));
+
 -- The previous worker uses one organization for both grants.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION claim_connection(p_skip uuid[])
@@ -202,15 +226,16 @@ CREATE FUNCTION same_shared_calendar(p_share uuid, p_target uuid) RETURNS boolea
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
-SELECT EXISTS (
-    SELECT 1 FROM shares h
+SELECT COALESCE((
+    SELECT sg.provider = 'google' AND tg.provider = 'google' AND s.provider_calendar_id = t.provider_calendar_id
+    FROM shares h
     JOIN calendars s ON s.id = h.source_calendar_id AND s.organization_id = h.from_organization_id
     JOIN calendars t ON t.id = p_target AND t.organization_id = h.to_organization_id
     JOIN calendar_grants sg ON sg.id = s.grant_id AND sg.organization_id = s.organization_id
     JOIN calendar_grants tg ON tg.id = t.grant_id AND tg.organization_id = t.organization_id
     WHERE h.id = p_share AND h.to_organization_id = app_organization_id() AND h.state = 'accepted'
-      AND sg.provider = 'google' AND tg.provider = 'google' AND s.provider_calendar_id = t.provider_calendar_id
-)
+      AND s.tracked
+), true)
 $$;
 -- +goose StatementEnd
 REVOKE EXECUTE ON FUNCTION same_shared_calendar(uuid, uuid) FROM PUBLIC;
@@ -265,6 +290,13 @@ REVOKE EXECUTE ON FUNCTION share_status(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION share_status(uuid) TO calbridge_api;
 
 -- +goose Down
+DROP POLICY rules_local ON connection_rules;
+DROP POLICY connections_acceptance ON connections;
+DROP POLICY shares_change ON shares;
+DROP POLICY shares_offer ON shares;
+REVOKE UPDATE (state, level, source_calendar_id, ended_at, ended_by_account_id, updated_at)
+    ON shares FROM calbridge_api;
+GRANT UPDATE, DELETE ON shares TO calbridge_api;
 DROP FUNCTION share_status(uuid);
 DROP FUNCTION forget_outgoing(uuid, timestamptz);
 DROP FUNCTION same_shared_calendar(uuid, uuid);

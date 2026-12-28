@@ -115,9 +115,7 @@ func (s *Service) logger() *slog.Logger {
 //
 // It locks the personal organization first and the account second, the order of an offer, so an
 // offer of the account that runs at the same moment waits and then finds the organization gone.
-// Accepting an offer locks the share before the organization, so an accept by the same account at
-// the same moment can end in a deadlock that PostgreSQL resolves by aborting one transaction.
-// Delete runs again when it is the one.
+// Acceptance also takes the organization lock before the share lock.
 func (s *Service) Delete(ctx context.Context, accountID uuid.UUID) (pending bool, err error) {
 	var r deleteResult
 	for attempt := 1; attempt <= deleteAttempts; attempt++ {

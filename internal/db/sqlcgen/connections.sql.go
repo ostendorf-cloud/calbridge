@@ -625,7 +625,7 @@ func (q *Queries) SharedCalendarMatches(ctx context.Context, arg SharedCalendarM
 const updateConnection = `-- name: UpdateConnection :execrows
 UPDATE connections
 SET level = $1, max_level = $2, state = $3, keep_copies = $4, updated_at = $5
-WHERE id = $6 AND organization_id = $7
+WHERE id = $6 AND organization_id = $7 AND share_id IS NULL
 `
 
 type UpdateConnectionParams struct {

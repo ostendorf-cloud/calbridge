@@ -70,7 +70,7 @@ FOR NO KEY UPDATE;
 -- name: UpdateConnection :execrows
 UPDATE connections
 SET level = @level, max_level = sqlc.narg('max_level'), state = @state, keep_copies = @keep_copies, updated_at = @now
-WHERE id = @id AND organization_id = @organization_id;
+WHERE id = @id AND organization_id = @organization_id AND share_id IS NULL;
 
 -- name: ListConnectionRules :many
 SELECT id, position, match, action, created_at
