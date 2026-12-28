@@ -38,8 +38,15 @@ onMounted(() => {
   const { linked, ...rest } = route.query
   const provider = identityProviders.find((p) => p === linked)
   if (!provider) return
-  notify.success(t('settings.linked', { provider: providerName(provider) }))
-  void router.replace({ query: rest })
+  const showConfirmation = () => {
+    notify.success(t('settings.linked', { provider: providerName(provider) }))
+    void router.replace({ query: rest })
+  }
+  if (provider === 'oidc' && providersQuery.status.value === 'pending') {
+    watch(providersQuery.status, showConfirmation, { once: true })
+  } else {
+    showConfirmation()
+  }
 })
 
 const passkeys = usePasskeys()

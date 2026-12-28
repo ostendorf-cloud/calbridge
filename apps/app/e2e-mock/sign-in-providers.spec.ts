@@ -174,7 +174,10 @@ for (const locale of ['de-DE', 'en-US']) {
         await route.fulfill({ json: { ...(await response.json()), locale: 'de' } })
       })
     }
-    await page.goto(`/${locale}/settings`)
+    await page.goto(`/${locale}/settings?linked=oidc`)
+    const message = german ? `Die ${label}-Identität wurde verknüpft.` : `The ${label} identity is linked.`
+    await expect(page.getByText(message)).toHaveCount(1)
+    await expect(page).toHaveURL(/\/settings$/)
     await expect(
       page.getByRole('link', { name: german ? `${label} verknüpfen` : `Link ${label}` }),
     ).toHaveAttribute('href', /\/v1\/auth\/oidc\/link$/)
@@ -186,4 +189,11 @@ test('OpenID Connect uses the default label when unnamed', async ({ page }) => {
   await configured(page, ['oidc'])
   await page.goto('/en-US/sign-in')
   await expect(page.getByRole('button', { name: 'Sign in with OpenID Connect' })).toBeVisible()
+})
+
+test('uses the generic link message when the provider list fails', async ({ page }) => {
+  await page.route(list, (route) => route.fulfill({ status: 500 }))
+  await page.goto('/settings/identities?linked=oidc')
+  await expect(page.getByText('The OpenID Connect identity is linked.')).toHaveCount(1)
+  await expect(page).toHaveURL(/\/settings$/)
 })
