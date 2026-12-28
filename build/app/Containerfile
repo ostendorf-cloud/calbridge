@@ -9,6 +9,7 @@ RUN npm install --global pnpm@12.29.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/app/package.json apps/app/package.json
+COPY packages/theme/package.json packages/theme/package.json
 COPY apps/docs/package.json apps/docs/package.json
 COPY apps/landing/package.json apps/landing/package.json
 COPY packages/api-client/package.json packages/api-client/package.json

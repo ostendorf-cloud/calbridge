@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
   <style>
-    .mark { stroke: #00656e; }
-    @media (prefers-color-scheme: dark) { .mark { stroke: oklch(0.78 0.09 200); } }
+    .mark { stroke: #8a3d2b; }
+    @media (prefers-color-scheme: dark) { .mark { stroke: #eba390; } }
   </style>
   <g class="mark">
     <rect x="1" y="5" width="7" height="14" rx="1.6" />

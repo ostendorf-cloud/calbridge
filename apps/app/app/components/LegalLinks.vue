@@ -21,7 +21,7 @@ const links = computed(() =>
           :href="link.href"
           target="_blank"
           rel="noopener noreferrer"
-          class="rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
         >
           {{ link.label }}<span class="sr-only"> {{ t('legal.newTab') }}</span>
         </a>

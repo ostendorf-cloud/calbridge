@@ -6,6 +6,7 @@
   "license": "Elastic-2.0",
   "dependencies": {
     "@calbridge/api-client": "workspace:*",
+    "@calbridge/theme": "workspace:*",
     "@lucide/vue": "1.93.0",
     "@nuxtjs/i18n": "10.8.0",
     "@ostendorf-cloud/ui": "0.6.0",

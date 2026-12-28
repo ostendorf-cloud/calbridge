@@ -21,7 +21,8 @@ export default defineNuxtConfig({
   telemetry: false,
 
   // The brand tokens, loaded after the layer.
-  css: ['~/assets/css/main.css'],
+  css: ['@calbridge/theme/tokens.css'],
+  ogImage: { security: { renderTimeout: 120_000 } },
 
   devServer: {
     host: '127.0.0.1',
