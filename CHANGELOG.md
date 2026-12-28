@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.3.1...v0.4.0) (2026-12-28)
+
+### Features
+
+- **theme:** share a terracotta palette across all three sites ([#55](https://github.com/ostendorf-cloud/calbridge/pull/55))
+
+### Bug Fixes
+
+- **icloud:** limit buffered starts per recurrence period ([#54](https://github.com/ostendorf-cloud/calbridge/pull/54))
+- **icloud:** skip sub-daily rules with impossible dates ([#53](https://github.com/ostendorf-cloud/calbridge/pull/53))
+- **icloud:** bound recurrence clock combinations ([#51](https://github.com/ostendorf-cloud/calbridge/pull/51))
+
 ## [v0.3.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.3.0...v0.3.1) (2026-12-27)
 
 ### Bug Fixes
