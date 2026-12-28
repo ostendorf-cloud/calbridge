@@ -30,7 +30,7 @@
     "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält calbridge die Kopien aktuell.",
     "docs": "Dokumentation",
     "source": "Repository",
-    "note": "calbridge ist noch in Entwicklung: Verbindungen zwischen deinen eigenen Kalendern funktionieren. Kalender, die eine andere Person teilt, lassen sich noch nicht verbinden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",
+    "note": "calbridge ist noch in Entwicklung. Du gibst einen Quellkalender und die Stufe vor. Nach Annahme der Freigabe wählt die andere Person ihren Zielkalender. Beide können die Freigabe beenden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",
     "pictureAlt": "Das Logo von calbridge: zwei Kalenderblätter und ein Pfeil, der vom linken zum rechten zeigt.",
     "screenshot": "Die Verbindungsansicht von calbridge mit Beispieldaten: Kalender aus drei Konten und die Verbindungen zwischen ihnen"
   },

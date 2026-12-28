@@ -128,7 +128,18 @@
     "levelLabel": "Level: {level}",
     "changeLevel": "Change the level",
     "end": "End share",
-    "withdraw": "Withdraw offer"
+    "withdraw": "Withdraw offer",
+    "bind": "Set source",
+    "later": "Choose later",
+    "tracked": "Only calendars you track are available. You cannot change the source later.",
+    "connected": "Connected",
+    "bound": "Source set",
+    "unbound": "No source yet",
+    "fixed": "The sender sets the level ({level}). When either person ends sharing, calbridge removes the copies.",
+    "remove": "This also ends sharing. calbridge removes the copies from your target calendar.",
+    "from": "Shared by {name} · {ref}",
+    "heading": "Shared calendars",
+    "trouble": "Sync is interrupted. calbridge will retry."
   },
   "share": {
     "level": {
@@ -154,8 +165,8 @@
   },
   "end": {
     "title": "End this share?",
-    "textOffered": "{name} no longer sees your calendars, and the link of an open offer stops working. You can offer again later.",
-    "textReceived": "You no longer see the calendars of {name}. They can offer again later.",
+    "textOffered": "Sharing with {name} ends. calbridge removes the copies on the next sync and retries if removal fails.",
+    "textReceived": "Sharing with {name} ends. calbridge removes the copies on the next sync and retries if removal fails.",
     "confirm": "End share",
     "done": "The share is ended."
   },
@@ -511,6 +522,14 @@
       "identity_passkey_counter_rejected": {
         "you": "A sign-in with a passkey was refused because its counter went back. The passkey may be copied.",
         "other": "A sign-in with a passkey was refused because its counter went back."
+      },
+      "share_bound": {
+        "you": "You set the source.",
+        "other": "{name} set the source."
+      },
+      "share_connected": {
+        "you": "You connected the share.",
+        "other": "{name} connected the share."
       }
     }
   },

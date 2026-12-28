@@ -5,7 +5,7 @@ import { expectAccessible } from '../e2e/fixtures'
 
 // A passkey is no secure context on an IP address, so these tests open the app as `localhost`. The
 // mock answers with the host of the request as the relying party and does not verify an answer.
-test.use({ baseURL: 'http://localhost:4373' })
+test.use({ baseURL: `http://localhost:${process.env.MOCK_API_PORT ?? 4373}` })
 
 test.beforeEach(async ({ request }) => {
   const response = await request.post('/__mock/reset')

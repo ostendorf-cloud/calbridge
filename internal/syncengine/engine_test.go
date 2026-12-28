@@ -809,3 +809,87 @@ func TestErrorsNameTheCalendar(t *testing.T) {
 		})
 	}
 }
+
+func TestSharedPassRechecksLevelOnRetry(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.connect("A", "B", syncengine.LevelDetails)
+	c := h.conns.m[id]
+	share := uuid.New()
+	c.ShareID = &share
+	c.SourceOrganizationID = uuid.New()
+	h.conns.m[id] = c
+	h.w.put("A", timed("e", "Meeting", 1))
+	h.w.fail("create", "B", &connector.Error{Code: connector.CodeThrottled, RetryAfter: time.Second}, 1)
+	h.e.Sleep = func(context.Context, time.Duration) error {
+		c.Level = syncengine.LevelBusy
+		h.conns.m[id] = c
+		return nil
+	}
+	if res, err := h.e.Pass(t.Context(), id); err != nil || !res.Skipped || len(h.w.copies("B")) != 0 {
+		t.Fatalf("stale pass = %+v, error = %v", res, err)
+	}
+	h.pass(id)
+	if rows := h.w.copies("B"); len(rows) != 1 || rows[0].Title != "Busy" || rows[0].Description != "" {
+		t.Fatalf("copies = %+v", rows)
+	}
+}
+
+type sharedProviders struct {
+	*world
+	source, receiver, grant uuid.UUID
+	unavailable             bool
+}
+
+func (p *sharedProviders) Provider(_ context.Context, org, grant uuid.UUID) (syncengine.Provider, error) {
+	if grant == p.grant {
+		if org != p.source {
+			return nil, fmt.Errorf("wrong source organization %s", org)
+		}
+		if p.unavailable {
+			return nil, &connector.Error{Code: connector.CodeReauthorize}
+		}
+	} else if org != p.receiver {
+		return nil, fmt.Errorf("wrong target organization %s", org)
+	}
+	return p.world, nil
+}
+
+func TestSharedDowngradeDrainsBeforeOpeningSource(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.connect("A", "B", syncengine.LevelDetails)
+	c := h.conns.m[id]
+	share := uuid.New()
+	c.ShareID = &share
+	c.SourceOrganizationID = uuid.New()
+	h.conns.m[id] = c
+	providers := &sharedProviders{world: h.w, source: c.SourceOrganizationID, receiver: c.OrganizationID, grant: c.Source.GrantID}
+	h.e.Providers = providers
+	h.w.put("A", timed("e1", "Meeting", 1))
+	h.pass(id)
+	providers.unavailable = true
+	c.Level = syncengine.LevelBusy
+	h.conns.m[id] = c
+	if n, err := h.store.SetState(t.Context(), c.OrganizationID, id, []syncengine.State{syncengine.StateSynced}, syncengine.StateRemoving, h.now); err != nil || n != 1 {
+		t.Fatalf("queue = %d, %v", n, err)
+	}
+	h.w.fail("delete", "B", &connector.Error{Code: connector.CodeUnavailable}, 1)
+	if _, err := h.e.Pass(t.Context(), id); syncengine.SideOf(err) != syncengine.SideTarget || len(h.store.rowsOf(id)) != 1 {
+		t.Fatalf("failed removal: %v", err)
+	}
+	if _, err := h.e.Pass(t.Context(), id); syncengine.SideOf(err) != syncengine.SideSource || len(h.w.copies("B")) != 0 {
+		t.Fatalf("retry: %v", err)
+	}
+	providers.unavailable = false
+	h.pass(id)
+	if rows := h.w.copies("B"); len(rows) != 1 || rows[0].Description != "" || rows[0].Title != "Busy" {
+		t.Fatalf("rebuilt copies = %+v", rows)
+	}
+	providers.unavailable = true
+	h.conns.setState(id, syncengine.ConnectionEnding)
+	h.pass(id)
+	if len(h.w.copies("B")) != 0 {
+		t.Fatal("cleanup needed the source")
+	}
+}

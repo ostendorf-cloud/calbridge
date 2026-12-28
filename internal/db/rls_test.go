@@ -520,3 +520,102 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 		}
 	})
 }
+
+func TestSharedSourceUpgrade(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	p := newProvider(t, url)
+	if _, err := p.UpTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	if _, err := owner.Exec(ctx, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at)
+ VALUES($1,$2,'identity.passkey_counter_rejected','identity',$3,$4)`, uuid.New(), w.orgA, uuid.New(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if _, err := p.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM connections
+			WHERE local_source_id = source_calendar_id AND share_id IS NULL`).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("local rows = %d, %v", n, err)
+		}
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM shares WHERE source_calendar_id IS NULL`).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("unbound shares = %d, %v", n, err)
+		}
+		if i == 0 {
+			if _, err := p.DownTo(ctx, 17); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := owner.Exec(ctx, `UPDATE shares SET source_calendar_id =
+		(SELECT source_calendar_id FROM connections WHERE id = $1) WHERE id = $2`, w.connA, w.acceptedShare); err != nil {
+		t.Fatal(err)
+	}
+	api := connect(t, dbtest.APIURL(url))
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE shares SET level='details' WHERE id=$1`, w.acceptedShare)
+		wantCode(t, err, "42501", "shares")
+	})
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE connections SET share_id = $1 WHERE id = $2`, w.acceptedShare, w.connB)
+		wantCode(t, err, "23503", "connections_share_fk")
+	})
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE connections SET share_id = s.id, source_calendar_id = s.source_calendar_id,
+			level = s.level FROM shares s WHERE s.id = $1 AND connections.id = $2`, w.acceptedShare, w.connB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if countRows(t, tx, `SELECT count(*) FROM sync_connection($1)`, w.connB) != 0 ||
+			countRows(t, tx, `SELECT count(*) FROM claim_connection(ARRAY[$1::uuid])`, w.connA) != 0 {
+			t.Fatal("legacy worker sees shared connection")
+		}
+		if countRows(t, tx, `SELECT count(*) FROM claim_sync_connection(
+ (SELECT source_calendar_id FROM shares WHERE id=$1),ARRAY[$2::uuid]) WHERE id=$3`, w.acceptedShare, w.connA, w.connB) != 1 {
+			t.Fatal("push missed shared connection")
+		}
+		if countRows(t, tx, `SELECT count(*) FROM sync_endpoints($1) WHERE source_organization_id=$2 AND organization_id=$3`, w.connB, w.orgA, w.orgB) != 1 {
+			t.Fatal("wrong endpoint organizations")
+		}
+		_, err = tx.Exec(ctx, `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB)
+		wantCode(t, err, "23514", "connections_shared_settings")
+	})
+
+	checkRefusal := func(reason string, connected bool) {
+		t.Helper()
+		_, err := p.DownTo(ctx, 17)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "P0001" || pgErr.Message != reason {
+			t.Fatalf("down with connected=%v: %v, want %q", connected, err, reason)
+		}
+		inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+			if countRows(t, tx, `SELECT count(*) FROM shares h JOIN connections c ON c.id=$2
+ JOIN LATERAL sync_endpoints(c.id) e ON e.id=c.id
+ WHERE h.id=$1 AND h.source_calendar_id IS NOT NULL AND h.state='accepted'
+ AND ((e.share_id IS NULL AND NOT $3::boolean) OR
+ (e.share_id=h.id AND c.source_calendar_id=h.source_calendar_id AND $3))`, w.acceptedShare, w.connB, connected) != 1 {
+				t.Fatal("rollback changed the binding or connection")
+			}
+			if countRows(t, tx, `SELECT count(*) FROM pg_policies WHERE schemaname='public'
+ AND policyname IN ('rules_local','connections_acceptance','shares_change','shares_offer')`) != 4 {
+				t.Fatal("rollback lost shared calendar policies")
+			}
+			if countRows(t, tx, `SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace
+ AND proname IN ('share_status','forget_outgoing','same_shared_calendar','apply_share',
+ 'shared_source_active','sync_endpoints','claim_sync_connection')`) != 7 {
+				t.Fatal("rollback lost shared calendar functions")
+			}
+		})
+	}
+	checkRefusal("end bound shares before rollback", false)
+	if _, err := owner.Exec(ctx, `UPDATE connections SET share_id=s.id, source_calendar_id=s.source_calendar_id,
+ level=s.level FROM shares s WHERE s.id=$1 AND connections.id=$2`, w.acceptedShare, w.connB); err != nil {
+		t.Fatal(err)
+	}
+	checkRefusal("wait for shared connections to finish cleanup", true)
+}

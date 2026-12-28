@@ -158,6 +158,10 @@ SELECT EXISTS (
     SELECT 1 FROM connections x
     JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
     WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND x.organization_id = @organization_id
+    UNION ALL
+    SELECT 1 FROM shares h JOIN calendars c ON c.id = h.source_calendar_id
+    WHERE h.from_organization_id = @organization_id AND c.organization_id = @organization_id
+      AND c.grant_id = @grant_id
 )::boolean AS in_use;
 
 -- name: CalendarInUse :one
@@ -165,6 +169,10 @@ SELECT EXISTS (
     SELECT 1 FROM connections x
     JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
     WHERE x.organization_id = @organization_id AND c.id = @calendar_id AND c.grant_id = @grant_id
+    UNION ALL
+    SELECT 1 FROM shares h JOIN calendars c ON c.id = h.source_calendar_id
+    WHERE h.from_organization_id = @organization_id AND c.organization_id = @organization_id
+      AND c.grant_id = @grant_id AND c.id = @calendar_id
 )::boolean AS in_use;
 
 -- The calendar accounts of an organization.
@@ -191,3 +199,8 @@ SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.sc
 FROM calendars c
 JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
 WHERE c.id = @id AND c.organization_id = @organization_id;
+
+-- name: ReleaseExpiredSources :exec
+UPDATE shares SET source_calendar_id = NULL, updated_at = @now
+WHERE from_organization_id = @organization_id AND state = 'proposed'
+  AND expires_at <= @now AND source_calendar_id IS NOT NULL;

@@ -166,3 +166,51 @@ func TestAChangeDoesNotWaitForARunningPass(t *testing.T) {
 		t.Errorf("connections = %d, want none", n)
 	}
 }
+
+func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	sender := &env{owner: e.owner, store: e.store, org: uuid.New(), account: uuid.New()}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := e.owner.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO accounts (id, display_name, state, created_at, updated_at)
+		VALUES ($1, 'Sender', 'active', now(), now())`, sender.account)
+	exec(`INSERT INTO organizations (id, name, kind, owner_account_id, created_at, updated_at)
+		VALUES ($1, 'Sender', 'personal', $2, now(), now())`, sender.org, sender.account)
+	exec(`INSERT INTO organization_members (organization_id, account_id, role, created_at)
+		VALUES ($1, $2, 'owner', now()), ($3, $4, 'owner', now())`, sender.org, sender.account, e.org, e.account)
+	source, target := sender.calendar(t, "src"), e.calendar(t, "tgt")
+	shareID, id := uuid.New(), uuid.New()
+	exec(`INSERT INTO shares (id, from_organization_id, to_organization_id, to_email, level, state, token_hash,
+		expires_at, proposed_by_account_id, accepted_by_account_id, accepted_at, created_at, updated_at, source_calendar_id)
+		VALUES ($1, $2, $3, 'b@example.org', 'busy', 'accepted', $4, now() + interval '1 hour', $5, $6, now(), now(), now(), $7)`,
+		shareID, sender.org, e.org, make([]byte, 32), sender.account, e.account, source)
+	exec(`INSERT INTO connections (id, organization_id, source_calendar_id, target_calendar_id, level, state, created_at, updated_at, share_id)
+		VALUES ($1, $2, $3, $4, 'busy', 'active', now(), now(), $5)`, id, e.org, source, target, shareID)
+	exec(`INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
+		VALUES ($1, $2, now(), now())`, id, e.org)
+	e.fake.put("src", meeting("e1"))
+	w := e.worker(time.Minute)
+	w.Tick(ctx)
+	if got := e.runState(t, id); got != (runState{Ran: true, Synced: true}) || e.fake.count("tgt") != 1 {
+		t.Fatalf("shared pass = %+v, target events = %d", got, e.fake.count("tgt"))
+	}
+	e.needsAttention(t, "src", "needs_attention")
+	reads := e.fake.readsOf("src")
+	svc := &connection.Service{Pool: e.api, Interval: time.Minute}
+	if err := svc.Delete(ctx, e.account, e.org, id, false); err != nil {
+		t.Fatal(err)
+	}
+	w.Tick(ctx)
+	if e.fake.readsOf("src") != reads || e.fake.count("tgt") != 0 || e.rows(t, "connections") != 0 {
+		t.Fatal("removal read the source or left the copy or connection behind")
+	}
+	var released bool
+	if err := e.owner.QueryRow(ctx, `SELECT source_calendar_id IS NULL AND state = 'ended' FROM shares WHERE id = $1`, shareID).Scan(&released); err != nil || !released {
+		t.Fatalf("released = %v, error = %v", released, err)
+	}
+}

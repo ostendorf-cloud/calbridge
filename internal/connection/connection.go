@@ -22,11 +22,13 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/projection"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
 // The errors of connections.
 var (
 	ErrNotFound          = errors.New("connection: not found")
+	ErrUnavailable       = errors.New("connection: share is unavailable")
 	ErrExists            = errors.New("connection: the direction is taken")
 	ErrLimit             = errors.New("connection: limit reached")
 	ErrTargetNotWritable = errors.New("connection: the target cannot be written")
@@ -92,7 +94,10 @@ type RuleInput struct {
 
 // Connection is a connection with the state of its copies.
 type Connection struct {
+	ShareLabel       string
+	Trouble          bool
 	ID               uuid.UUID
+	ShareID          *uuid.UUID
 	SourceCalendarID uuid.UUID
 	TargetCalendarID uuid.UUID
 	Level            projection.Level
@@ -130,6 +135,7 @@ type Page struct {
 
 // Create is what a person sets for a new connection.
 type Create struct {
+	ShareID          *uuid.UUID
 	SourceCalendarID uuid.UUID
 	TargetCalendarID uuid.UUID
 	Level            projection.Level
@@ -203,15 +209,47 @@ func (s *Service) Create(ctx context.Context, actor, orgID uuid.UUID, in Create)
 		if !ok {
 			return ErrNotFound
 		}
-		source, err := calendarOf(ctx, q, orgID, in.SourceCalendarID, FieldSource)
-		if err != nil {
-			return err
+		var source sqlcgen.GetCalendarForConnectionRow
+		var owner uuid.UUID
+		if in.ShareID == nil {
+			source, err = calendarOf(ctx, q, orgID, in.SourceCalendarID, FieldSource)
+			if err != nil {
+				return err
+			}
+		} else {
+			if in.SourceCalendarID != uuid.Nil || in.Level != "" || in.MaxLevel != "" || in.Rules != nil {
+				return &InvalidError{Field: "share_id", Reason: ReasonInvalid}
+			}
+			h, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: *in.ShareID, OrganizationID: orgID})
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if h.ToOrganizationID == nil || *h.ToOrganizationID != orgID {
+				return ErrNotFound
+			}
+			if h.State != "accepted" || h.SourceCalendarID == nil {
+				return ErrUnavailable
+			}
+			owner = h.FromOrganizationID
+			source.ID = *h.SourceCalendarID
+			in.Level = projection.Level(h.Level)
 		}
 		target, err := calendarOf(ctx, q, orgID, in.TargetCalendarID, FieldTarget)
 		if err != nil {
 			return err
 		}
-		if sameCalendar(source, target) {
+		if in.ShareID != nil {
+			same, err := q.SharedCalendarMatches(ctx, sqlcgen.SharedCalendarMatchesParams{ShareID: *in.ShareID, TargetID: target.ID, OrganizationID: &orgID})
+			if err != nil {
+				return err
+			}
+			if same {
+				return &InvalidError{Field: FieldTarget, Reason: ReasonNotUnique}
+			}
+		} else if sameCalendar(source, target) {
 			return &InvalidError{Field: FieldTarget, Reason: ReasonNotUnique}
 		}
 		rules, err := newRules(in.Rules, nil)
@@ -232,11 +270,11 @@ func (s *Service) Create(ctx context.Context, actor, orgID uuid.UUID, in Create)
 			return ErrLimit
 		}
 		if err := q.InsertConnection(ctx, sqlcgen.InsertConnectionParams{
-			ID: id, OrganizationID: orgID, SourceCalendarID: source.ID, TargetCalendarID: target.ID,
+			ID: id, OrganizationID: orgID, ShareID: in.ShareID, SourceCalendarID: source.ID, TargetCalendarID: target.ID,
 			Level: string(in.Level), MaxLevel: optional(in.MaxLevel), State: StateActive,
 			CreatedByAccountID: &actor, Now: now,
 		}); err != nil {
-			if db.IsUniqueViolation(err, directionKey) {
+			if db.IsUniqueViolation(err, directionKey) || db.IsUniqueViolation(err, "connections_share_id_key") {
 				return ErrExists
 			}
 			return fmt.Errorf("insert connection: %w", err)
@@ -244,7 +282,11 @@ func (s *Service) Create(ctx context.Context, actor, orgID uuid.UUID, in Create)
 		if err := insertRules(ctx, q, orgID, id, rules, nil, now); err != nil {
 			return err
 		}
-		if _, err := q.SetCalendarTracked(ctx, sqlcgen.SetCalendarTrackedParams{
+		if in.ShareID != nil {
+			if err := share.AuditConnection(ctx, q, now, actor, orgID, owner, *in.ShareID); err != nil {
+				return err
+			}
+		} else if _, err := q.SetCalendarTracked(ctx, sqlcgen.SetCalendarTrackedParams{
 			ID: source.ID, GrantID: source.GrantID, OrganizationID: orgID, Tracked: true,
 		}); err != nil {
 			return fmt.Errorf("switch reading on: %w", err)
@@ -393,7 +435,22 @@ func (s *Service) Resume(ctx context.Context, actor, orgID, id uuid.UUID) (Conne
 // stay in the target. While a connection ends and removes its copies, keep replaces that, and
 // nothing turns keep back.
 func (s *Service) Delete(ctx context.Context, actor, orgID, id uuid.UUID, keep bool) error {
-	_, err := s.change(ctx, actor, orgID, id, func(_ *sqlcgen.Queries, row *sqlcgen.LockConnectionRow, _ time.Time) (bool, error) {
+	current, err := s.Get(ctx, actor, orgID, id)
+	if err != nil {
+		return err
+	}
+	if current.ShareID != nil {
+		if keep {
+			return &InvalidError{Field: "share_id", Reason: ReasonInvalid}
+		}
+		shares := share.Service{Pool: s.Pool, Now: s.Now}
+		err := shares.End(ctx, actor, orgID, *current.ShareID)
+		if errors.Is(err, share.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	_, err = s.change(ctx, actor, orgID, id, func(_ *sqlcgen.Queries, row *sqlcgen.LockConnectionRow, _ time.Time) (bool, error) {
 		if row.State == StateEnding && (row.KeepCopies || !keep) {
 			return false, nil
 		}
@@ -418,6 +475,9 @@ func (s *Service) change(ctx context.Context, actor, orgID, id uuid.UUID,
 		}
 		if err != nil {
 			return fmt.Errorf("lock connection: %w", err)
+		}
+		if row.ShareID != nil {
+			return &InvalidError{Field: "share_id", Reason: ReasonInvalid}
 		}
 		write, err := fn(q, &row, now)
 		if err != nil {
@@ -467,7 +527,7 @@ func (s *Service) view(ctx context.Context, q *sqlcgen.Queries, orgID, id uuid.U
 
 func (s *Service) project(r sqlcgen.ListConnectionViewsRow, now time.Time) Connection {
 	c := Connection{
-		ID: r.ID, SourceCalendarID: r.SourceCalendarID, TargetCalendarID: r.TargetCalendarID,
+		ID: r.ID, ShareID: r.ShareID, SourceCalendarID: r.SourceCalendarID, TargetCalendarID: r.TargetCalendarID,
 		Level: projection.Level(r.Level), MaxLevel: levelOf(r.MaxLevel), State: r.State, KeepCopies: r.KeepCopies,
 		CopiesSynced: int(r.CopiesSynced), CopiesNeedsAttention: int(r.CopiesNeedsAttention),
 		LastRunAt: r.LastRunAt, LastSyncedAt: r.LastSyncedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -480,6 +540,15 @@ func (s *Service) project(r sqlcgen.ListConnectionViewsRow, now time.Time) Conne
 	}
 	if r.LastErrorSide != nil {
 		c.ErrorSide = *r.LastErrorSide
+	}
+	if c.ShareID != nil {
+		c.SourceCalendarID = uuid.Nil
+		c.ShareLabel = r.ShareLabel + " · " + r.ShareID.String()[28:]
+		c.Trouble = r.LastErrorCode != nil
+		if c.ErrorSide != "target" {
+			c.ErrorCode = ""
+			c.ErrorSide = ""
+		}
 	}
 	if c.State != StatePaused {
 		last := r.CreatedAt

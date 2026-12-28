@@ -42,7 +42,8 @@ RETURNING id;
 -- The projection one side sees, the newest first, one page after the keyset cursor (created_at, id). The
 -- other side's name, never its data. The address of the offer is shown to the offering side only.
 -- name: ListSharesForOrganizationPage :many
-SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
+SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = @organization_id), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = @organization_id)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = @organization_id THEN s.to_email ELSE '' END::text AS to_email,
        COALESCE(o.name, '')::text AS other_name
@@ -55,7 +56,8 @@ ORDER BY s.created_at DESC, s.id DESC
 LIMIT @row_limit;
 
 -- name: GetShareForOrganization :one
-SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
+SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = @organization_id), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = @organization_id)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = @organization_id THEN s.to_email ELSE '' END::text AS to_email,
        COALESCE(o.name, '')::text AS other_name
@@ -65,7 +67,7 @@ LEFT JOIN organizations o ON o.id = CASE WHEN s.from_organization_id = @organiza
 WHERE s.id = @id AND (s.from_organization_id = @organization_id OR s.to_organization_id = @organization_id);
 
 -- name: LockShareForOrganization :one
-SELECT id, from_organization_id, to_organization_id, level, state, expires_at
+SELECT id, from_organization_id, to_organization_id, source_calendar_id, level, state, expires_at
 FROM shares
 WHERE id = @id AND (from_organization_id = @organization_id OR to_organization_id = @organization_id)
 FOR UPDATE;
@@ -101,3 +103,13 @@ WHERE (from_organization_id = @organization_id OR to_organization_id = @organiza
   AND state <> 'ended'
 ORDER BY created_at, id
 FOR UPDATE;
+
+-- name: BindShare :execrows
+UPDATE shares h SET source_calendar_id = @source_calendar_id, updated_at = @now
+WHERE h.id = @id AND h.from_organization_id = @organization_id AND h.source_calendar_id IS NULL
+  AND (h.state = 'accepted' OR (h.state = 'proposed' AND h.expires_at > @now))
+  AND EXISTS (SELECT 1 FROM calendars c WHERE c.organization_id = h.from_organization_id
+              AND c.tracked AND c.id = @source_calendar_id);
+
+-- name: ApplyShare :exec
+SELECT apply_share(@id::uuid, @organization_id::uuid);

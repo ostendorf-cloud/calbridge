@@ -33,7 +33,35 @@ const calendars = computed(() =>
   ),
 )
 const none = computed(() => ({ value: '', label: t('connections.create.choose') }))
-const sourceOptions = computed(() => [none.value, ...calendars.value])
+const { items, query } = useSharesQuery()
+const eligible = computed(() =>
+  items.value.filter((s) => s.side === 'received' && s.state === 'accepted' && s.bound && !s.connected),
+)
+const shared = computed(() => eligible.value.find((s) => 'share-' + s.id === source.value))
+const sourceOptions = computed(() => [
+  none.value,
+  ...calendars.value,
+  ...eligible.value.map((s) => ({
+    value: 'share-' + s.id,
+    label: t('shares.from', { name: s.other_name, ref: s.id.slice(-8) }),
+  })),
+])
+watch(
+  () => [query.hasNextPage.value, query.asyncStatus.value, open.value],
+  () => {
+    if (
+      open.value &&
+      query.hasNextPage.value &&
+      query.asyncStatus.value !== 'loading' &&
+      query.status.value !== 'error'
+    )
+      void query.loadNextPage()
+  },
+  { immediate: true },
+)
+watch(eligible, () => {
+  if (source.value.startsWith('share-') && !shared.value) source.value = ''
+})
 const writable = computed(() => calendars.value.filter((c) => c.writable))
 const targets = computed(() => writable.value.filter((c) => c.value !== source.value))
 const targetOptions = computed(() => [none.value, ...targets.value])
@@ -74,16 +102,25 @@ function fieldError(field: string, value: string): string | undefined {
 
 async function create() {
   showErrors.value = true
-  if (source.value === '' || target.value === '' || !valid.value || errors.value.maxLevel) return
+  if (
+    source.value === '' ||
+    target.value === '' ||
+    (!shared.value && (!valid.value || errors.value.maxLevel))
+  )
+    return
   failure.value = null
   fieldErrors.value = {}
   try {
-    const connection = await createConnection.mutateAsync({
-      source_calendar_id: source.value,
-      target_calendar_id: target.value,
-      ...editor.request(),
-      level: draft.value.level,
-    })
+    const connection = await createConnection.mutateAsync(
+      shared.value
+        ? { share_id: shared.value.id, target_calendar_id: target.value }
+        : {
+            source_calendar_id: source.value,
+            target_calendar_id: target.value,
+            ...editor.request(),
+            level: draft.value.level,
+          },
+    )
     open.value = false
     notify.success(t('connections.create.created'))
     emit('created', connection.id)
@@ -114,6 +151,9 @@ async function create() {
           :error="fieldError('source_calendar_id', source)"
           required
         />
+        <UiButton v-if="query.status.value === 'error'" type="button" @click="query.refetch()">{{
+          t('states.retry')
+        }}</UiButton>
         <UiAlert v-if="writable.length === 0">
           <CircleAlert />
           <UiAlertDescription class="flex flex-col gap-2">
@@ -130,7 +170,8 @@ async function create() {
           :error="fieldError('target_calendar_id', target)"
           required
         />
-        <ConnectionsConnectionFields :editor="editor" :show-errors="showErrors" :disabled="busy" />
+        <p v-if="shared">{{ t('shares.fixed', { level: t(`connections.level.${shared.level}`) }) }}</p>
+        <ConnectionsConnectionFields v-else :editor="editor" :show-errors="showErrors" :disabled="busy" />
         <p class="text-sm text-muted-foreground">{{ t('connections.panel.overwriteNote') }}</p>
         <p class="text-sm text-muted-foreground">{{ t('connections.create.firstRun') }}</p>
 

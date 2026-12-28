@@ -3,12 +3,14 @@
 package app_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +25,9 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/microsoftstub"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
@@ -38,11 +42,14 @@ const (
 // world is the server with its worker against a real database and the Microsoft stub. Nothing
 // runs in the background: a test calls each tick.
 type world struct {
-	t       *testing.T
-	app     *app.App
-	stub    *microsoftstub.Stub
-	stubURL string
-	session *http.Cookie
+	pool         *pgxpool.Pool
+	ownerURL     string
+	account, org uuid.UUID
+	t            *testing.T
+	app          *app.App
+	stub         *microsoftstub.Stub
+	stubURL      string
+	session      *http.Cookie
 }
 
 func newWorld(t *testing.T) *world {
@@ -72,13 +79,13 @@ func newWorld(t *testing.T) *world {
 				AuthURL: stubURL + "/common/oauth2/v2.0/authorize", LoginURL: stubURL, GraphURL: stubURL + "/v1.0",
 			},
 			Encryption: keys(), SyncInterval: time.Minute, SyncRatePerGrant: 1000, SyncBurstPerGrant: 1000,
-			AuthRateLimit: 1000, ConnectionMaxPerOrganization: 20,
+			AuthRateLimit: 1000, ConnectionMaxPerOrganization: 20, Share: config.ShareLimits{MaxAccepted: 20},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, app: built, stub: stub, stubURL: stubURL}
+	w := &world{pool: pool, ownerURL: url, t: t, app: built, stub: stub, stubURL: stubURL}
 	w.session = w.signUp(pool, url)
 	return w
 }
@@ -93,6 +100,7 @@ func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
 	}
 	defer func() { _ = owner.Close(ctx) }()
 	account, org := uuid.New(), uuid.New()
+	w.account, w.org = account, org
 	for _, q := range []struct {
 		sql  string
 		args []any
@@ -371,4 +379,65 @@ func TestACircleOfConnections(t *testing.T) {
 			t.Errorf("the own event of %s %s changed or is gone: %+v", p[0], p[1], w.events(p[0], p[1]))
 		}
 	}
+}
+
+func TestSharedPassThroughAPI(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := t.Context()
+	const sender = "sender@example.org"
+	a := w.session
+	source := w.connect(sender)["Calendar"]
+	w.put(sender, "calendar", "e1", "Meeting", 1)
+	owner, err := pgx.Connect(ctx, w.ownerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = owner.Close(context.Background()) })
+	if _, err := owner.Exec(ctx, `UPDATE calendars SET tracked = true WHERE id = $1`, source); err != nil {
+		t.Fatal(err)
+	}
+	mail := &mailtest.Recorder{}
+	svc := share.Service{Pool: w.pool, Mail: mail, AppURL: testWebApp, Limits: config.ShareLimits{MaxAccepted: 20, MaxOpenOffers: 5, MaxOffersPerDay: 5, OfferTTL: time.Hour}}
+	offer, err := svc.Offer(ctx, w.account, w.org, "receiver@example.org", share.LevelTitle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := regexp.MustCompile(`/shares/accept#([A-Za-z0-9_-]{43})`).FindStringSubmatch(mail.Messages()[0].Text)
+	if len(link) != 2 {
+		t.Fatal("missing acceptance link")
+	}
+	b := w.signUp(w.pool, w.ownerURL)
+	w.session = b
+	w.api(http.MethodPost, "/v1/shares/accept", `{"token":"`+link[1]+`"}`, http.StatusOK)
+	target := w.connect(work)["Calendar"]
+	path := "/v1/shares/" + offer.ID.String()
+	w.session = a
+	w.api(http.MethodPatch, path, `{"source_calendar_id":"`+source+`"}`, http.StatusOK)
+	w.session = b
+	body := `{"share_id":"` + offer.ID.String() + `","target_calendar_id":"` + target + `"}`
+	w.api(http.MethodPost, "/v1/connections", strings.TrimSuffix(body, "}")+`,"level":"details"}`, http.StatusBadRequest)
+	rec := w.api(http.MethodPost, "/v1/connections", body, http.StatusCreated)
+	var made struct {
+		ID string `json:"id"`
+	}
+	w.decode(rec, &made)
+	for _, r := range []*httptest.ResponseRecorder{rec, w.api(http.MethodGet, "/v1/shares", "", 200), w.api(http.MethodGet, "/v1/connections", "", 200)} {
+		if strings.Contains(r.Body.String(), source) || strings.Contains(r.Body.String(), sender) {
+			t.Fatal("foreign source in response")
+		}
+	}
+	w.tick()
+	w.wantWork("shared title", "Meeting")
+	w.session = w.signUp(w.pool, w.ownerURL)
+	w.api(http.MethodGet, "/v1/connections/"+made.ID, "", http.StatusNotFound)
+	w.session = a
+	w.api(http.MethodPatch, path, `{"level":"busy"}`, 200)
+	w.tick()
+	w.wantWork("downgrade", "Busy")
+	w.session = b
+	w.api(http.MethodDelete, "/v1/connections/"+made.ID+"?copies=remove", "", http.StatusAccepted)
+	w.tick()
+	w.wantWork("cleanup")
+	w.api(http.MethodGet, "/v1/connections/"+made.ID, "", http.StatusNotFound)
 }

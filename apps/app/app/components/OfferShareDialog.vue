@@ -9,6 +9,8 @@ const { offerShare } = useMutations()
 const notify = useNotify()
 const failureText = useFailureText()
 
+defineProps<{ sources: { value: string; label: string }[] }>()
+const source = ref('')
 const email = ref('')
 const level = ref<Schemas['ShareLevel']>('busy')
 const emailError = ref<string | undefined>()
@@ -18,6 +20,7 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
 
 watch(open, (isOpen) => {
   if (isOpen) {
+    source.value = ''
     email.value = ''
     level.value = 'busy'
     emailError.value = undefined
@@ -33,7 +36,11 @@ async function submit() {
     return
   }
   try {
-    await offerShare.mutateAsync({ email: email.value.trim(), level: level.value })
+    await offerShare.mutateAsync({
+      ...(source.value ? { source_calendar_id: source.value } : {}),
+      email: email.value.trim(),
+      level: level.value,
+    })
     open.value = false
     notify.success(t('offer.sent'))
   } catch (error) {
@@ -64,6 +71,12 @@ async function submit() {
       autocomplete="off"
       required
       :error="emailError"
+    />
+    <SelectField
+      v-model="source"
+      :label="t('connections.create.source')"
+      :options="[{ value: '', label: t('shares.later') }, ...sources]"
+      :hint="t('shares.tracked')"
     />
     <SelectField v-model="level" :label="t('offer.level')" :options="levelOptions" required />
   </FormDialog>

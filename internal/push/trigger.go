@@ -98,7 +98,7 @@ func (t *Trigger) run(ctx context.Context, calendarID uuid.UUID) {
 		})
 		if err != nil {
 			if ctx.Err() == nil {
-				t.logger().ErrorContext(ctx, "push trigger database error", "calendar", calendarID, "error", err)
+				syncworker.DatabaseLogger(t.logger(), err, calendarID).ErrorContext(ctx, "push trigger database error")
 			}
 			return
 		}

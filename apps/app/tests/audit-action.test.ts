@@ -10,6 +10,8 @@ describe('the message of an audit action', () => {
       'share.offered',
       'share.accepted',
       'share.level_changed',
+      'share.bound',
+      'share.connected',
       'share.ended',
       'share.expired',
       'identity.added',

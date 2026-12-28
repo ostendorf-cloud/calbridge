@@ -15,7 +15,7 @@ import (
 const claimConnection = `-- name: ClaimConnection :one
 
 
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies FROM claim_connection($1::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_sync_connection(NULL::uuid, $1::uuid[])
 `
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -40,12 +40,14 @@ func (q *Queries) ClaimConnection(ctx context.Context, skip []uuid.UUID) (Connec
 		&i.UpdatedAt,
 		&i.MaxLevel,
 		&i.KeepCopies,
+		&i.ShareID,
+		&i.LocalSourceID,
 	)
 	return i, err
 }
 
 const claimSourceConnection = `-- name: ClaimSourceConnection :one
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies FROM claim_source_connection($1::uuid, $2::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_sync_connection($1::uuid, $2::uuid[])
 `
 
 type ClaimSourceConnectionParams struct {
@@ -70,6 +72,8 @@ func (q *Queries) ClaimSourceConnection(ctx context.Context, arg ClaimSourceConn
 		&i.UpdatedAt,
 		&i.MaxLevel,
 		&i.KeepCopies,
+		&i.ShareID,
+		&i.LocalSourceID,
 	)
 	return i, err
 }
@@ -83,6 +87,19 @@ func (q *Queries) CountConnectionsOfOrganization(ctx context.Context, organizati
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countDeletionConnections = `-- name: CountDeletionConnections :one
+SELECT ((SELECT count(*) FROM connections WHERE organization_id = $1)
+     + (SELECT count(*) FROM shares WHERE from_organization_id = $1
+        AND state = 'ended' AND source_calendar_id IS NOT NULL))::bigint AS total
+`
+
+func (q *Queries) CountDeletionConnections(ctx context.Context, organizationID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeletionConnections, organizationID)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
 }
 
 const deleteConnectionRules = `-- name: DeleteConnectionRules :exec
@@ -153,6 +170,22 @@ func (q *Queries) EndConnectionsOfOrganization(ctx context.Context, arg EndConne
 	return result.RowsAffected(), nil
 }
 
+const forgetOutgoing = `-- name: ForgetOutgoing :one
+SELECT forget_outgoing($1::uuid, $2::timestamptz)::bigint AS removed
+`
+
+type ForgetOutgoingParams struct {
+	OrganizationID uuid.UUID
+	Now            time.Time
+}
+
+func (q *Queries) ForgetOutgoing(ctx context.Context, arg ForgetOutgoingParams) (int64, error) {
+	row := q.db.QueryRow(ctx, forgetOutgoing, arg.OrganizationID, arg.Now)
+	var removed int64
+	err := row.Scan(&removed)
+	return removed, err
+}
+
 const getConnectionKeepCopies = `-- name: GetConnectionKeepCopies :one
 SELECT keep_copies FROM connections WHERE id = $1 AND organization_id = $2
 `
@@ -173,12 +206,12 @@ func (q *Queries) GetConnectionKeepCopies(ctx context.Context, arg GetConnection
 const insertConnection = `-- name: InsertConnection :exec
 WITH connection AS (
     INSERT INTO connections (
-        id, organization_id, source_calendar_id, target_calendar_id, level, max_level, state,
+        id, organization_id, share_id, source_calendar_id, target_calendar_id, level, max_level, state,
         created_by_account_id, created_at, updated_at
     )
     VALUES (
-        $2, $3, $4, $5, $6, $7, $8,
-        $9, $1, $1
+        $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $1, $1
     )
     RETURNING id, organization_id
 )
@@ -190,6 +223,7 @@ type InsertConnectionParams struct {
 	Now                time.Time
 	ID                 uuid.UUID
 	OrganizationID     uuid.UUID
+	ShareID            *uuid.UUID
 	SourceCalendarID   uuid.UUID
 	TargetCalendarID   uuid.UUID
 	Level              string
@@ -204,6 +238,7 @@ func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionPara
 		arg.Now,
 		arg.ID,
 		arg.OrganizationID,
+		arg.ShareID,
 		arg.SourceCalendarID,
 		arg.TargetCalendarID,
 		arg.Level,
@@ -333,7 +368,9 @@ func (q *Queries) ListConnectionRulesOfOrganization(ctx context.Context, organiz
 }
 
 const listConnectionViews = `-- name: ListConnectionViews :many
-SELECT c.id, c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.keep_copies,
+SELECT c.id, c.share_id, COALESCE((SELECT o.name FROM shares h JOIN organizations o ON o.id = h.from_organization_id
+        WHERE h.id = c.share_id AND h.to_organization_id = c.organization_id), '')::text AS share_label,
+       c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.keep_copies,
        c.created_at, c.updated_at,
        s.last_run_at, s.last_synced_at, s.last_error_code, s.last_error_side,
        (SELECT count(*) FROM copies p
@@ -362,6 +399,8 @@ type ListConnectionViewsParams struct {
 
 type ListConnectionViewsRow struct {
 	ID                   uuid.UUID
+	ShareID              *uuid.UUID
+	ShareLabel           string
 	SourceCalendarID     uuid.UUID
 	TargetCalendarID     uuid.UUID
 	Level                string
@@ -398,6 +437,8 @@ func (q *Queries) ListConnectionViews(ctx context.Context, arg ListConnectionVie
 		var i ListConnectionViewsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ShareID,
+			&i.ShareLabel,
 			&i.SourceCalendarID,
 			&i.TargetCalendarID,
 			&i.Level,
@@ -424,8 +465,8 @@ func (q *Queries) ListConnectionViews(ctx context.Context, arg ListConnectionVie
 }
 
 const listConnectionsOfOrganization = `-- name: ListConnectionsOfOrganization :many
-SELECT c.id, c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.created_at, c.updated_at,
-       s.last_run_at, s.last_synced_at, s.last_error_code
+SELECT c.id, c.share_id, c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.created_at, c.updated_at,
+       s.last_run_at, s.last_synced_at, s.last_error_code, s.last_error_side
 FROM connections c
 JOIN connection_sync_state s ON s.connection_id = c.id AND s.organization_id = c.organization_id
 WHERE c.organization_id = $1
@@ -434,6 +475,7 @@ ORDER BY c.created_at, c.id
 
 type ListConnectionsOfOrganizationRow struct {
 	ID               uuid.UUID
+	ShareID          *uuid.UUID
 	SourceCalendarID uuid.UUID
 	TargetCalendarID uuid.UUID
 	Level            string
@@ -444,6 +486,7 @@ type ListConnectionsOfOrganizationRow struct {
 	LastRunAt        *time.Time
 	LastSyncedAt     *time.Time
 	LastErrorCode    *string
+	LastErrorSide    *string
 }
 
 // The connections of the organization for the export.
@@ -458,6 +501,7 @@ func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizatio
 		var i ListConnectionsOfOrganizationRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.ShareID,
 			&i.SourceCalendarID,
 			&i.TargetCalendarID,
 			&i.Level,
@@ -468,6 +512,7 @@ func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizatio
 			&i.LastRunAt,
 			&i.LastSyncedAt,
 			&i.LastErrorCode,
+			&i.LastErrorSide,
 		); err != nil {
 			return nil, err
 		}
@@ -480,7 +525,7 @@ func (q *Queries) ListConnectionsOfOrganization(ctx context.Context, organizatio
 }
 
 const lockConnection = `-- name: LockConnection :one
-SELECT id, level, max_level, state, keep_copies
+SELECT id, share_id, level, max_level, state, keep_copies
 FROM connections
 WHERE id = $1 AND organization_id = $2
 FOR NO KEY UPDATE
@@ -493,6 +538,7 @@ type LockConnectionParams struct {
 
 type LockConnectionRow struct {
 	ID         uuid.UUID
+	ShareID    *uuid.UUID
 	Level      string
 	MaxLevel   *string
 	State      string
@@ -506,12 +552,24 @@ func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) 
 	var i LockConnectionRow
 	err := row.Scan(
 		&i.ID,
+		&i.ShareID,
 		&i.Level,
 		&i.MaxLevel,
 		&i.State,
 		&i.KeepCopies,
 	)
 	return i, err
+}
+
+const releaseEndedShares = `-- name: ReleaseEndedShares :exec
+UPDATE shares SET source_calendar_id = NULL WHERE state = 'ended'
+  AND (from_organization_id = $1 OR to_organization_id = $1)
+  AND source_calendar_id IS NOT NULL
+`
+
+func (q *Queries) ReleaseEndedShares(ctx context.Context, organizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseEndedShares, organizationID)
+	return err
 }
 
 const saveConnectionRunState = `-- name: SaveConnectionRunState :exec
@@ -546,10 +604,28 @@ func (q *Queries) SaveConnectionRunState(ctx context.Context, arg SaveConnection
 	return err
 }
 
+const sharedCalendarMatches = `-- name: SharedCalendarMatches :one
+SELECT same_shared_calendar($1::uuid, $2::uuid)::boolean AS matches
+FROM shares WHERE id = $1 AND to_organization_id = $3
+`
+
+type SharedCalendarMatchesParams struct {
+	ShareID        uuid.UUID
+	TargetID       uuid.UUID
+	OrganizationID *uuid.UUID
+}
+
+func (q *Queries) SharedCalendarMatches(ctx context.Context, arg SharedCalendarMatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, sharedCalendarMatches, arg.ShareID, arg.TargetID, arg.OrganizationID)
+	var matches bool
+	err := row.Scan(&matches)
+	return matches, err
+}
+
 const updateConnection = `-- name: UpdateConnection :execrows
 UPDATE connections
 SET level = $1, max_level = $2, state = $3, keep_copies = $4, updated_at = $5
-WHERE id = $6 AND organization_id = $7
+WHERE id = $6 AND organization_id = $7 AND share_id IS NULL
 `
 
 type UpdateConnectionParams struct {

@@ -17,6 +17,14 @@ const keys: Record<string, { you: string; other: string }> = {
     you: messageKey('audit.action.share_level_changed.you'),
     other: messageKey('audit.action.share_level_changed.other'),
   },
+  'share.bound': {
+    you: messageKey('audit.action.share_bound.you'),
+    other: messageKey('audit.action.share_bound.other'),
+  },
+  'share.connected': {
+    you: messageKey('audit.action.share_connected.you'),
+    other: messageKey('audit.action.share_connected.other'),
+  },
   'share.ended': {
     you: messageKey('audit.action.share_ended.you'),
     other: messageKey('audit.action.share_ended.other'),

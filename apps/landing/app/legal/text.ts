@@ -72,7 +72,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Freigaben',
       paragraphs: [
         'Wenn Sie einer anderen Person eine Freigabe anbieten, speichern wir ihre E-Mail-Adresse, die Stufe, den Zustand, die Zeitpunkte und einen Hash des Tokens. Wird das Angebot angenommen, speichern wir außerdem das Konto und die Organisation der anderen Seite, und wird die Freigabe beendet, das Konto, das sie beendet hat. Das Angebot geht als E-Mail über den Mailserver des Betreibers. Sie nennt Ihren Namen, die Stufe, den Link und den letzten Tag, an dem das Angebot gilt.', // spelling-ok: German text
-        'Ein Angebot gilt in der Voreinstellung 14 Tage. Sein Eintrag bleibt gespeichert, bis das Konto gelöscht wird, das es gemacht hat, oder das Konto, das es angenommen hat. Die andere Seite sieht Ihren Namen, die Stufe, den Zustand und die Zeitpunkte, aber nie Kalenderdaten. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        'Ein Angebot gilt in der Voreinstellung 14 Tage. Sein Eintrag bleibt gespeichert, bis das Konto gelöscht wird, das es gemacht hat, oder das Konto, das es angenommen hat. Die andere Seite sieht Ihren Namen, die Stufe, den Zustand, die Zeitpunkte und den Zustand des Abgleichs. Wir speichern die Zuordnung der Freigabe zum Quellkalender und zur Verbindung. Nach Annahme kann die andere Person Kopien gemäß der gewählten Stufe in einem eigenen Kalender erhalten. Beide Seiten sehen nur die eigenen Kalender und Fehlercodes. Wenn die Freigabe endet, entfernen wir die Kopien und versuchen es bei Fehlern erneut. Nach sieben Tagen können bei einer Kontolöschung Kopien zurückbleiben. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
     {
@@ -177,7 +177,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Shares',
       paragraphs: [
         'If you offer a share to another person, we store their email address, the level, the state, the times and a hash of the token. If the offer is accepted, we also store the account and the organization of the other side, and if the share is ended, the account that ended it. The offer goes as an email through the mail server of the operator. It names your name, the level, the link and the last day on which the offer is valid.',
-        'An offer is valid for 14 days by default. Its entry stays stored until the account that made it or the account that accepted it is deleted. The other side sees your name, the level, the state and the times, and never calendar data. The basis is Art. 6(1)(b) GDPR.',
+        'An offer is valid for 14 days by default. Its entry stays stored until the account that made it or the account that accepted it is deleted. The other side sees your name, the level, the state and the times, and whether the sync needs attention. We store the link between the share, source calendar and connection. After acceptance the recipient can receive copies at the chosen level in their own calendar. Each side sees only its own calendars and error codes. When sharing ends we remove the copies and retry on failure. After seven days copies may remain if either account is deleted. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
     {

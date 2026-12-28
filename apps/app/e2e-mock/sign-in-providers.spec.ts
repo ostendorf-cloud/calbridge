@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
 
 // `localhost` is a secure context, so the passkey button shows, as in passkeys.spec.ts.
-test.use({ baseURL: 'http://localhost:4373' })
+test.use({ baseURL: `http://localhost:${process.env.MOCK_API_PORT ?? 4373}` })
 
 test.beforeEach(async ({ request }) => {
   const response = await request.post('/__mock/reset')

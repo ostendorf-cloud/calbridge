@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
@@ -398,7 +399,7 @@ func TestDeleteOfAConnectedAccountIsPending(t *testing.T) {
 	if n := count(t, e.Pool, `SELECT count(*) FROM connections WHERE organization_id = $1 AND state <> 'ending'`, w.B.Org); n != 1 {
 		t.Errorf("the connection of B changed")
 	}
-	// Everything else is still there: the copies wait for the worker, the shares for the end.
+	// Everything else is still there: the copies wait for the worker.
 	for query, want := range map[string]int{
 		`SELECT count(*) FROM calendar_grants WHERE organization_id = $1`: 1,
 		`SELECT count(*) FROM copies WHERE organization_id = $1`:          1,
@@ -413,8 +414,8 @@ func TestDeleteOfAConnectedAccountIsPending(t *testing.T) {
 			t.Errorf("%s = %d, want %d", query, got, want)
 		}
 	}
-	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE (from_organization_id = $1 OR to_organization_id = $1) AND state <> 'ended'`, w.A.Org); n == 0 {
-		t.Error("the shares ended with the first phase")
+	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE (from_organization_id = $1 OR to_organization_id = $1) AND state <> 'ended'`, w.A.Org); n != 0 {
+		t.Error("shares still open after the first phase")
 	}
 
 	before := dump(t, e.Pool, `SELECT * FROM accounts`) + dump(t, e.Pool, `SELECT * FROM connections`) + dump(t, e.Pool, `SELECT * FROM audit_events`)
@@ -574,5 +575,56 @@ func TestFinishAfterAnotherReplica(t *testing.T) {
 	}
 	if err := e.Accounts.FinishDeletions(t.Context()); err != nil {
 		t.Errorf("FinishDeletions after the deletion: %v", err)
+	}
+}
+
+func TestSharedDeletionDeadline(t *testing.T) {
+	for _, side := range []string{"source", "target"} {
+		t.Run(side, func(t *testing.T) {
+			e := newEnv(t)
+			w := newWorld(t, e)
+			a, b := e.connect(t, w.A), e.connect(t, w.B)
+			ctx := t.Context()
+			if _, err := e.Shares.Change(ctx, w.A.Account, w.A.Org, w.AB.ID, nil, &a.Source); err != nil {
+				t.Fatal(err)
+			}
+			svc := connection.Service{Pool: e.Shares.Pool, Now: e.Time.Now, MaxPerOrganization: 20, Connectors: connection.Connectors{"google": struct{}{}}}
+			linked, err := svc.Create(ctx, w.B.Account, w.B.Org, connection.Create{ShareID: &w.AB.ID, TargetCalendarID: b.Target})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.Pool.Exec(ctx, `UPDATE connection_sync_state SET last_error_code='forbidden', last_error_side='source' WHERE connection_id=$1`, linked.ID); err != nil {
+				t.Fatal(err)
+			}
+			export, err := e.Accounts.Export(ctx, w.B.Account)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(export.Connections) != 2 {
+				t.Fatal("missing connection")
+			}
+			for _, c := range export.Connections {
+				if c.ID == linked.ID && (c.ShareID == nil || *c.ShareID != w.AB.ID || c.SourceCalendarID != uuid.Nil || c.LastErrorCode != nil) {
+					t.Fatal("foreign endpoint in export")
+				}
+			}
+			deleting, other := w.A, b
+			if side == "target" {
+				deleting, other = w.B, a
+			}
+			if _, err := e.Accounts.Delete(ctx, deleting.Account); err != nil {
+				t.Fatal(err)
+			}
+			if count(t, e.Pool, `SELECT count(*) FROM connections WHERE id=$1 AND state='ending'`, linked.ID) != 1 {
+				t.Fatal("shared connection still active")
+			}
+			e.Time.Advance(account.DeletionDeadline)
+			if err := e.Accounts.FinishDeletions(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if count(t, e.Pool, `SELECT count(*) FROM connections WHERE id=$1`, linked.ID) != 0 || count(t, e.Pool, `SELECT count(*) FROM copies WHERE id=$1`, other.Copy) != 1 {
+				t.Fatal("deadline affected the wrong connections")
+			}
+		})
 	}
 }

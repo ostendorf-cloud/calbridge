@@ -824,6 +824,9 @@ func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, 
 			return err
 		}
 		if !tracked {
+			if err := q.ReleaseExpiredSources(ctx, sqlcgen.ReleaseExpiredSourcesParams{OrganizationID: org, Now: s.now()}); err != nil {
+				return err
+			}
 			inUse, err := q.CalendarInUse(ctx, sqlcgen.CalendarInUseParams{OrganizationID: org, GrantID: grant, CalendarID: calendar})
 			if err != nil {
 				return err
@@ -859,6 +862,15 @@ func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, 
 func (s *Store) DeleteGrant(ctx context.Context, org, grant uuid.UUID) error {
 	var n int64
 	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockOrganization(ctx, org); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if err := q.ReleaseExpiredSources(ctx, sqlcgen.ReleaseExpiredSourcesParams{OrganizationID: org, Now: s.now()}); err != nil {
+			return err
+		}
 		inUse, err := q.CalendarsOfGrantInUse(ctx, sqlcgen.CalendarsOfGrantInUseParams{OrganizationID: org, GrantID: grant})
 		if err != nil {
 			return err

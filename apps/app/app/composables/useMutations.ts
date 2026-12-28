@@ -21,20 +21,22 @@ export function useMutations() {
     onSettled: () => {
       void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
+      void cache.invalidateQueries({ key: [connectionsKey] })
     },
   })
 
   const changeLevel = useMutation({
-    mutation: async (input: { id: string; level: Schemas['ShareLevel'] }) =>
+    mutation: async (input: { id: string } & Schemas['UpdateShareRequest']) =>
       body(
         await $api.PATCH('/v1/shares/{id}', {
           params: { path: { id: input.id } },
-          body: { level: input.level },
+          body: { level: input.level, source_calendar_id: input.source_calendar_id },
         }),
       ),
     onSettled: () => {
       void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
+      void cache.invalidateQueries({ key: [connectionsKey] })
     },
   })
 
@@ -45,6 +47,7 @@ export function useMutations() {
     onSettled: () => {
       void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
+      void cache.invalidateQueries({ key: [connectionsKey] })
     },
   })
 
@@ -53,6 +56,7 @@ export function useMutations() {
     onSettled: () => {
       void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
+      void cache.invalidateQueries({ key: [connectionsKey] })
     },
   })
 
@@ -142,7 +146,11 @@ export function useMutations() {
     onSettled: () => void cache.invalidateQueries({ key: [connectionsKey, 'connections'] }),
   })
 
-  const refreshConnections = () => void cache.invalidateQueries({ key: [connectionsKey] })
+  const refreshConnections = () => {
+    void cache.invalidateQueries({ key: [connectionsKey] })
+    void cache.invalidateQueries({ key: ['shares'] })
+    void cache.invalidateQueries({ key: ['audit-entries'] })
+  }
 
   // The create can switch the reading of the source on, so the calendars are read again too.
   const createConnection = useMutation({

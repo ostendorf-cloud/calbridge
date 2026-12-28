@@ -56,10 +56,12 @@ type Calendar struct {
 
 // Connection is what the engine needs of a connection.
 type Connection struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	Source, Target Calendar
-	Level          Level
+	ID                   uuid.UUID
+	OrganizationID       uuid.UUID
+	Source, Target       Calendar
+	SourceOrganizationID uuid.UUID
+	ShareID              *uuid.UUID
+	Level                Level
 	// MaxLevel is the ceiling of the rules. Empty means Level.
 	MaxLevel Level
 	// Rules are in the order they are kept.
@@ -71,6 +73,9 @@ type Connection struct {
 
 // projection is the part of the connection that decides a copy.
 func (c Connection) projection() projection.Connection {
+	if c.ShareID != nil {
+		return projection.Connection{Level: projection.Level(c.Level)}
+	}
 	return projection.Connection{
 		Level: projection.Level(c.Level), MaxLevel: projection.Level(c.MaxLevel), Rules: c.Rules,
 	}

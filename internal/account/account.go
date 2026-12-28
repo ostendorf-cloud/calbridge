@@ -115,9 +115,7 @@ func (s *Service) logger() *slog.Logger {
 //
 // It locks the personal organization first and the account second, the order of an offer, so an
 // offer of the account that runs at the same moment waits and then finds the organization gone.
-// Accepting an offer locks the share before the organization, so an accept by the same account at
-// the same moment can end in a deadlock that PostgreSQL resolves by aborting one transaction.
-// Delete runs again when it is the one.
+// Acceptance also takes the organization lock before the share lock.
 func (s *Service) Delete(ctx context.Context, accountID uuid.UUID) (pending bool, err error) {
 	var r deleteResult
 	for attempt := 1; attempt <= deleteAttempts; attempt++ {
@@ -218,6 +216,10 @@ func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID, m mode) (
 		}
 		if hasOrg {
 			r.orgID = org.ID
+			if r.ended, err = share.EndAll(ctx, q, now, accountID, org.ID); err != nil {
+				return err
+			}
+
 			if !final {
 				grants, err := q.CountGrantsOfOrganization(ctx, org.ID)
 				if err != nil {
@@ -227,9 +229,6 @@ func (s *Service) deleteOnce(ctx context.Context, accountID uuid.UUID, m mode) (
 					return s.markDeleting(ctx, q, now, accountID, org.ID, &r)
 				}
 			} else if err := s.clearCopies(ctx, q, org.ID, m == modeForce, &r); err != nil {
-				return err
-			}
-			if r.ended, err = share.EndAll(ctx, q, now, accountID, org.ID); err != nil {
 				return err
 			}
 			if _, err := q.DeletePersonalOrganization(ctx, sqlcgen.DeletePersonalOrganizationParams{OrganizationID: org.ID, AccountID: &accountID}); err != nil {
@@ -266,20 +265,27 @@ func (s *Service) markDeleting(ctx context.Context, q *sqlcgen.Queries, now time
 // clearCopies checks that nothing waits for the worker, or, when forced, deletes the rows of the
 // copies and connections that are left. The events of the copies stay in the target calendars.
 func (s *Service) clearCopies(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, forced bool, r *deleteResult) error {
-	connections, err := q.CountConnectionsOfOrganization(ctx, orgID)
+	connections, err := q.CountDeletionConnections(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("count connections: %w", err)
 	}
 	if connections > 0 && !forced {
 		return errNotYet
 	}
-	if r.copiesLeft, err = q.DeleteCopiesOfOrganization(ctx, orgID); err != nil {
+	if forced {
+		if r.copiesLeft, err = q.ForgetOutgoing(ctx, sqlcgen.ForgetOutgoingParams{OrganizationID: orgID, Now: s.now()}); err != nil {
+			return fmt.Errorf("forget outgoing connections: %w", err)
+		}
+	}
+	local, err := q.DeleteCopiesOfOrganization(ctx, orgID)
+	if err != nil {
 		return fmt.Errorf("delete copies: %w", err)
 	}
+	r.copiesLeft += local
 	if _, err := q.DeleteConnectionsOfOrganization(ctx, orgID); err != nil {
 		return fmt.Errorf("delete connections: %w", err)
 	}
-	return nil
+	return q.ReleaseEndedShares(ctx, orgID)
 }
 
 // PurgeDeleted removes the audit rows that name an organization deleted more than the retention

@@ -55,6 +55,7 @@ var (
 	ErrLevel = errors.New("share: unknown level")
 	// ErrClosed is the answer when a level changes on a share that is ended or expired.
 	ErrClosed = errors.New("share: the share is ended or the offer expired")
+	ErrBound  = errors.New("share: the source is already set")
 )
 
 // The names of the limits in a LimitError.
@@ -103,9 +104,14 @@ const (
 // organization, the level, the state and the times. The address of the offer is set for the
 // offering side only.
 type Share struct {
-	ID uuid.UUID
+	Connected, Ending, Trouble bool
+	ConnectionID               *uuid.UUID
+	ErrorCode                  string
+	ID                         uuid.UUID
 	// OfferedByMe is true for the offering side.
-	OfferedByMe bool
+	OfferedByMe      bool
+	Bound            bool
+	SourceCalendarID *uuid.UUID
 	// OtherName is the name of the other organization. It is empty until the offer is accepted.
 	OtherName  string
 	ToEmail    string
@@ -122,6 +128,8 @@ type Action string
 
 // The actions.
 const (
+	ActionBound        Action = "share.bound"
+	ActionConnected    Action = "share.connected"
 	ActionOffered      Action = "share.offered"
 	ActionAccepted     Action = "share.accepted"
 	ActionLevelChanged Action = "share.level_changed"
@@ -253,7 +261,22 @@ func stateOf(state string, expiresAt, now time.Time) State {
 }
 
 func project(r sqlcgen.GetShareForOrganizationRow, now time.Time) Share {
+	var source *uuid.UUID
+	if r.IsOfferingSide {
+		source = r.SourceCalendarID
+	}
+	var connection *uuid.UUID
+	if id, err := uuid.Parse(r.LinkedID); err == nil {
+		connection = &id
+	}
+	code := r.SyncStatus
+	if code == "ok" || code == "trouble" {
+		code = ""
+	}
 	return Share{
+		Connected: r.SyncStatus != "", Ending: r.SyncStatus != "" && State(r.State) == StateEnded, Trouble: r.SyncStatus != "" && r.SyncStatus != "ok",
+		ConnectionID: connection, ErrorCode: code,
+		Bound: r.SourceCalendarID != nil, SourceCalendarID: source,
 		ID: r.ID, OfferedByMe: r.IsOfferingSide, OtherName: r.OtherName, ToEmail: r.ToEmail,
 		Level: Level(r.Level), State: stateOf(r.State, r.ExpiresAt, now), ExpiresAt: r.ExpiresAt,
 		CreatedAt: r.CreatedAt, AcceptedAt: r.AcceptedAt, EndedAt: r.EndedAt,
@@ -274,6 +297,11 @@ func (s *Service) view(ctx context.Context, q *sqlcgen.Queries, orgID, shareID u
 // A failed mail gives ErrNotify together with the offer, which exists. The address is not
 // checked against any account.
 func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email string, level Level) (Share, error) {
+	return s.OfferSource(ctx, actor, fromOrg, email, level, nil)
+}
+
+// OfferSource optionally binds a tracked calendar in the offer transaction.
+func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, email string, level Level, source *uuid.UUID) (Share, error) {
 	email, emailErr := invitation.NormalizeEmail(email)
 	token, hash, err := invitation.NewToken(s.random())
 	if err != nil {
@@ -316,6 +344,11 @@ func (s *Service) Offer(ctx context.Context, actor, fromOrg uuid.UUID, email str
 		}
 		if err := audit(ctx, q, now, actor, ActionOffered, id, fromOrg, nil); err != nil {
 			return err
+		}
+		if source != nil {
+			if err := bind(ctx, q, now, actor, fromOrg, id, source, nil); err != nil {
+				return err
+			}
 		}
 		created, err = s.view(ctx, q, fromOrg, id, now)
 		return err
@@ -386,6 +419,15 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 		if err := db.SetOrganization(ctx, tx, org.ID); err != nil {
 			return err
 		}
+		if _, err := q.LockOrganization(ctx, org.ID); err != nil {
+			return fmt.Errorf("lock organization: %w", err)
+		}
+		if err := requireMember(ctx, q, org.ID, actor); err != nil {
+			if !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			return ErrInvalid
+		}
 		offer, err := q.LockShareByTokenHash(ctx, hash)
 		if db.IsNoRows(err) {
 			return ErrInvalid
@@ -393,14 +435,12 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 		if err != nil {
 			return fmt.Errorf("lock share: %w", err)
 		}
+		now = s.now()
 		if State(offer.State) != StateProposed || !now.Before(offer.ExpiresAt) {
 			return ErrInvalid
 		}
 		if offer.FromOrganizationID == org.ID {
 			return ErrOwnShare
-		}
-		if _, err := q.LockOrganization(ctx, org.ID); err != nil {
-			return fmt.Errorf("lock organization: %w", err)
 		}
 		count, err := q.CountAcceptedShares(ctx, org.ID)
 		if err != nil {
@@ -429,13 +469,35 @@ func (s *Service) Accept(ctx context.Context, actor uuid.UUID, token string) (Sh
 // ErrForbidden, a stranger gets ErrNotFound. An unchanged level does nothing and writes no
 // audit entry.
 func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UUID, level Level) (Share, error) {
+	return s.Change(ctx, actor, orgID, shareID, &level, nil)
+}
+
+func bind(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, org, id uuid.UUID, source, to *uuid.UUID) error {
+	n, err := q.BindShare(ctx, sqlcgen.BindShareParams{ID: id, OrganizationID: org, SourceCalendarID: source, Now: now})
+	if err != nil {
+		return fmt.Errorf("bind source: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return audit(ctx, q, now, actor, ActionBound, id, org, to)
+}
+
+// Change binds the source once and changes the level under the same lock.
+func (s *Service) Change(ctx context.Context, actor, orgID, shareID uuid.UUID, level *Level, source *uuid.UUID) (Share, error) {
 	now := s.now()
 	var out Share
 	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return err
+		}
 		if err := requireMember(ctx, q, orgID, actor); err != nil {
 			return err
 		}
-		if !level.Valid() {
+		if (level == nil && source == nil) || (level != nil && !level.Valid()) {
 			return ErrLevel
 		}
 		row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: shareID, OrganizationID: orgID})
@@ -448,14 +510,26 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 		if row.FromOrganizationID != orgID {
 			return ErrForbidden
 		}
+		now = s.now()
 		if st := stateOf(row.State, row.ExpiresAt, now); st == StateEnded || st == StateExpired {
 			return ErrClosed
 		}
-		if Level(row.Level) != level {
+		if source != nil {
+			if row.SourceCalendarID != nil {
+				return ErrBound
+			}
+			if err := bind(ctx, q, now, actor, orgID, shareID, source, row.ToOrganizationID); err != nil {
+				return err
+			}
+		}
+		if level != nil && Level(row.Level) != *level {
 			if _, err := q.UpdateShareLevel(ctx, sqlcgen.UpdateShareLevelParams{
-				Level: string(level), Now: now, ID: shareID, OrganizationID: orgID,
+				Level: string(*level), Now: now, ID: shareID, OrganizationID: orgID,
 			}); err != nil {
 				return fmt.Errorf("update level: %w", err)
+			}
+			if err := q.ApplyShare(ctx, sqlcgen.ApplyShareParams{ID: shareID, OrganizationID: orgID}); err != nil {
+				return err
 			}
 			if err := audit(ctx, q, now, actor, ActionLevelChanged, shareID, orgID, row.ToOrganizationID); err != nil {
 				return err
@@ -475,6 +549,12 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) error {
 	now := s.now()
 	return db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return err
+		}
 		if err := requireMember(ctx, q, orgID, actor); err != nil {
 			return err
 		}
@@ -497,6 +577,9 @@ func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) erro
 func endLocked(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, orgID, shareID, from uuid.UUID, to *uuid.UUID) error {
 	if _, err := q.EndShare(ctx, sqlcgen.EndShareParams{Now: now, AccountID: &actor, ID: shareID, OrganizationID: orgID}); err != nil {
 		return fmt.Errorf("end share: %w", err)
+	}
+	if err := q.ApplyShare(ctx, sqlcgen.ApplyShareParams{ID: shareID, OrganizationID: orgID}); err != nil {
+		return err
 	}
 	// The side that ends is the one named first. The other side is the one that is known.
 	other := to
@@ -610,4 +693,9 @@ func (s *Service) Audit(ctx context.Context, actor, orgID uuid.UUID, cursor *Cur
 		})
 	}
 	return page, nil
+}
+
+// AuditConnection records the receiver's choice on both sides.
+func AuditConnection(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, receiver, owner, id uuid.UUID) error {
+	return audit(ctx, q, now, actor, ActionConnected, id, receiver, &owner)
 }

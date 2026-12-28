@@ -74,7 +74,7 @@ func TestPgConnections(t *testing.T) {
 		t.Fatalf("Connection: %v", err)
 	}
 	want := syncengine.Connection{
-		ID: id, OrganizationID: org, Level: syncengine.LevelBusy, State: syncengine.ConnectionPaused,
+		ID: id, OrganizationID: org, SourceOrganizationID: org, Level: syncengine.LevelBusy, State: syncengine.ConnectionPaused,
 		Source: syncengine.Calendar{GrantID: sourceGrant, Provider: "google", ID: "source@example.com"},
 		Target: syncengine.Calendar{GrantID: targetGrant, Provider: "microsoft", ID: "AAMk-target"},
 	}

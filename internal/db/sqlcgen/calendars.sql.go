@@ -17,6 +17,10 @@ SELECT EXISTS (
     SELECT 1 FROM connections x
     JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
     WHERE x.organization_id = $1 AND c.id = $2 AND c.grant_id = $3
+    UNION ALL
+    SELECT 1 FROM shares h JOIN calendars c ON c.id = h.source_calendar_id
+    WHERE h.from_organization_id = $1 AND c.organization_id = $1
+      AND c.grant_id = $3 AND c.id = $2
 )::boolean AS in_use
 `
 
@@ -38,6 +42,10 @@ SELECT EXISTS (
     SELECT 1 FROM connections x
     JOIN calendars c ON c.id IN (x.source_calendar_id, x.target_calendar_id)
     WHERE c.grant_id = $1 AND c.organization_id = $2 AND x.organization_id = $2
+    UNION ALL
+    SELECT 1 FROM shares h JOIN calendars c ON c.id = h.source_calendar_id
+    WHERE h.from_organization_id = $2 AND c.organization_id = $2
+      AND c.grant_id = $1
 )::boolean AS in_use
 `
 
@@ -695,6 +703,22 @@ func (q *Queries) ReconnectGrant(ctx context.Context, arg ReconnectGrantParams) 
 		arg.ID,
 		arg.OrganizationID,
 	)
+	return err
+}
+
+const releaseExpiredSources = `-- name: ReleaseExpiredSources :exec
+UPDATE shares SET source_calendar_id = NULL, updated_at = $1
+WHERE from_organization_id = $2 AND state = 'proposed'
+  AND expires_at <= $1 AND source_calendar_id IS NOT NULL
+`
+
+type ReleaseExpiredSourcesParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) ReleaseExpiredSources(ctx context.Context, arg ReleaseExpiredSourcesParams) error {
+	_, err := q.db.Exec(ctx, releaseExpiredSources, arg.Now, arg.OrganizationID)
 	return err
 }
 

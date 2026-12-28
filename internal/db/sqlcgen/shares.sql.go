@@ -29,6 +29,48 @@ func (q *Queries) AcceptShare(ctx context.Context, arg AcceptShareParams) error 
 	return err
 }
 
+const applyShare = `-- name: ApplyShare :exec
+SELECT apply_share($1::uuid, $2::uuid)
+`
+
+type ApplyShareParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) ApplyShare(ctx context.Context, arg ApplyShareParams) error {
+	_, err := q.db.Exec(ctx, applyShare, arg.ID, arg.OrganizationID)
+	return err
+}
+
+const bindShare = `-- name: BindShare :execrows
+UPDATE shares h SET source_calendar_id = $1, updated_at = $2
+WHERE h.id = $3 AND h.from_organization_id = $4 AND h.source_calendar_id IS NULL
+  AND (h.state = 'accepted' OR (h.state = 'proposed' AND h.expires_at > $2))
+  AND EXISTS (SELECT 1 FROM calendars c WHERE c.organization_id = h.from_organization_id
+              AND c.tracked AND c.id = $1)
+`
+
+type BindShareParams struct {
+	SourceCalendarID *uuid.UUID
+	Now              time.Time
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+}
+
+func (q *Queries) BindShare(ctx context.Context, arg BindShareParams) (int64, error) {
+	result, err := q.db.Exec(ctx, bindShare,
+		arg.SourceCalendarID,
+		arg.Now,
+		arg.ID,
+		arg.OrganizationID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countAcceptedShares = `-- name: CountAcceptedShares :one
 SELECT count(*) FROM shares
 WHERE state = 'accepted' AND (from_organization_id = $1 OR to_organization_id = $1)
@@ -103,7 +145,8 @@ func (q *Queries) EndShare(ctx context.Context, arg EndShareParams) (int64, erro
 }
 
 const getShareForOrganization = `-- name: GetShareForOrganization :one
-SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
+SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = $1), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = $1)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = $1 THEN s.to_email ELSE '' END::text AS to_email,
        COALESCE(o.name, '')::text AS other_name
@@ -119,16 +162,19 @@ type GetShareForOrganizationParams struct {
 }
 
 type GetShareForOrganizationRow struct {
-	ID             uuid.UUID
-	Level          string
-	State          string
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
-	AcceptedAt     *time.Time
-	EndedAt        *time.Time
-	IsOfferingSide bool
-	ToEmail        string
-	OtherName      string
+	ID               uuid.UUID
+	SourceCalendarID *uuid.UUID
+	SyncStatus       string
+	LinkedID         string
+	Level            string
+	State            string
+	ExpiresAt        time.Time
+	CreatedAt        time.Time
+	AcceptedAt       *time.Time
+	EndedAt          *time.Time
+	IsOfferingSide   bool
+	ToEmail          string
+	OtherName        string
 }
 
 func (q *Queries) GetShareForOrganization(ctx context.Context, arg GetShareForOrganizationParams) (GetShareForOrganizationRow, error) {
@@ -136,6 +182,9 @@ func (q *Queries) GetShareForOrganization(ctx context.Context, arg GetShareForOr
 	var i GetShareForOrganizationRow
 	err := row.Scan(
 		&i.ID,
+		&i.SourceCalendarID,
+		&i.SyncStatus,
+		&i.LinkedID,
 		&i.Level,
 		&i.State,
 		&i.ExpiresAt,
@@ -216,7 +265,8 @@ func (q *Queries) IsActiveMember(ctx context.Context, arg IsActiveMemberParams) 
 }
 
 const listSharesForOrganizationPage = `-- name: ListSharesForOrganizationPage :many
-SELECT s.id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
+SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = $1), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = $1)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = $1 THEN s.to_email ELSE '' END::text AS to_email,
        COALESCE(o.name, '')::text AS other_name
@@ -237,16 +287,19 @@ type ListSharesForOrganizationPageParams struct {
 }
 
 type ListSharesForOrganizationPageRow struct {
-	ID             uuid.UUID
-	Level          string
-	State          string
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
-	AcceptedAt     *time.Time
-	EndedAt        *time.Time
-	IsOfferingSide bool
-	ToEmail        string
-	OtherName      string
+	ID               uuid.UUID
+	SourceCalendarID *uuid.UUID
+	SyncStatus       string
+	LinkedID         string
+	Level            string
+	State            string
+	ExpiresAt        time.Time
+	CreatedAt        time.Time
+	AcceptedAt       *time.Time
+	EndedAt          *time.Time
+	IsOfferingSide   bool
+	ToEmail          string
+	OtherName        string
 }
 
 // The projection one side sees, the newest first, one page after the keyset cursor (created_at, id). The
@@ -267,6 +320,9 @@ func (q *Queries) ListSharesForOrganizationPage(ctx context.Context, arg ListSha
 		var i ListSharesForOrganizationPageRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SourceCalendarID,
+			&i.SyncStatus,
+			&i.LinkedID,
 			&i.Level,
 			&i.State,
 			&i.ExpiresAt,
@@ -370,7 +426,7 @@ func (q *Queries) LockShareByTokenHash(ctx context.Context, tokenHash []byte) (L
 }
 
 const lockShareForOrganization = `-- name: LockShareForOrganization :one
-SELECT id, from_organization_id, to_organization_id, level, state, expires_at
+SELECT id, from_organization_id, to_organization_id, source_calendar_id, level, state, expires_at
 FROM shares
 WHERE id = $1 AND (from_organization_id = $2 OR to_organization_id = $2)
 FOR UPDATE
@@ -385,6 +441,7 @@ type LockShareForOrganizationRow struct {
 	ID                 uuid.UUID
 	FromOrganizationID uuid.UUID
 	ToOrganizationID   *uuid.UUID
+	SourceCalendarID   *uuid.UUID
 	Level              string
 	State              string
 	ExpiresAt          time.Time
@@ -397,6 +454,7 @@ func (q *Queries) LockShareForOrganization(ctx context.Context, arg LockShareFor
 		&i.ID,
 		&i.FromOrganizationID,
 		&i.ToOrganizationID,
+		&i.SourceCalendarID,
 		&i.Level,
 		&i.State,
 		&i.ExpiresAt,

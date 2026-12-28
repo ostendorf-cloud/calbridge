@@ -356,3 +356,19 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
     expect(buildGraph(grants, [first], widths).edges.map((e) => e.labelT)).toEqual([0.5])
   })
 })
+
+it('keeps a shared source reachable without a local calendar', () => {
+  const c = connectionWith((c) => {
+    delete c.source_calendar_id
+    c.share_id = 'abc'
+    c.share_label = 'Alex · abc'
+    c.trouble = true
+  })
+  const graph = buildGraph(grants, [c])
+  expect(graph.edges[0]?.source).toBe('share-abc')
+  expect(connectionRows(grants, [c])[0]).toMatchObject({
+    sourceName: 'Alex · abc',
+    sourceAccount: '',
+    health: 'needs_attention',
+  })
+})

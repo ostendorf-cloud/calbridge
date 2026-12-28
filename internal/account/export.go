@@ -19,7 +19,7 @@ import (
 // The format of an export. The version goes up when a part is added.
 const (
 	ExportFormat  = "calbridge-account-export"
-	ExportVersion = 2
+	ExportVersion = 3
 )
 
 // Export is everything stored about one account, as the account may see it. It holds no token
@@ -69,10 +69,11 @@ type ExportCalendar struct {
 // ExportConnection is a connection: one source calendar copied into one target calendar. The
 // copies are not part of it: they hold IDs and a hash, and no content.
 type ExportConnection struct {
-	ID               uuid.UUID `json:"id"`
-	SourceCalendarID uuid.UUID `json:"source_calendar_id"`
-	TargetCalendarID uuid.UUID `json:"target_calendar_id"`
-	Level            string    `json:"level"`
+	ID               uuid.UUID  `json:"id"`
+	SourceCalendarID uuid.UUID  `json:"source_calendar_id,omitzero"`
+	ShareID          *uuid.UUID `json:"share_id,omitempty"`
+	TargetCalendarID uuid.UUID  `json:"target_calendar_id"`
+	Level            string     `json:"level"`
 	// MaxLevel is null when no highest level is set: it is the level then.
 	MaxLevel  *string                `json:"max_level"`
 	Rules     []ExportConnectionRule `json:"rules"`
@@ -130,16 +131,17 @@ type ExportInvite struct {
 
 // ExportShare is a share as the personal organization sees it.
 type ExportShare struct {
-	ID          uuid.UUID   `json:"id"`
-	OfferedByMe bool        `json:"offered_by_me"`
-	OtherName   string      `json:"other_name"`
-	ToEmail     string      `json:"to_email"`
-	Level       share.Level `json:"level"`
-	State       share.State `json:"state"`
-	ExpiresAt   time.Time   `json:"expires_at"`
-	CreatedAt   time.Time   `json:"created_at"`
-	AcceptedAt  *time.Time  `json:"accepted_at"`
-	EndedAt     *time.Time  `json:"ended_at"`
+	SourceCalendarID *uuid.UUID  `json:"source_calendar_id,omitempty"`
+	ID               uuid.UUID   `json:"id"`
+	OfferedByMe      bool        `json:"offered_by_me"`
+	OtherName        string      `json:"other_name"`
+	ToEmail          string      `json:"to_email"`
+	Level            share.Level `json:"level"`
+	State            share.State `json:"state"`
+	ExpiresAt        time.Time   `json:"expires_at"`
+	CreatedAt        time.Time   `json:"created_at"`
+	AcceptedAt       *time.Time  `json:"accepted_at"`
+	EndedAt          *time.Time  `json:"ended_at"`
 }
 
 // ExportAudit is an audit entry of the personal organization.
@@ -267,8 +269,14 @@ func exportCalendars(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, o
 		if ruleList == nil {
 			ruleList = []ExportConnectionRule{}
 		}
+		if c.ShareID != nil {
+			c.SourceCalendarID = uuid.Nil
+			if c.LastErrorSide == nil || *c.LastErrorSide != "target" {
+				c.LastErrorCode = nil
+			}
+		}
 		out.Connections = append(out.Connections, ExportConnection{
-			ID: c.ID, SourceCalendarID: c.SourceCalendarID, TargetCalendarID: c.TargetCalendarID,
+			ID: c.ID, ShareID: c.ShareID, SourceCalendarID: c.SourceCalendarID, TargetCalendarID: c.TargetCalendarID,
 			Level: c.Level, MaxLevel: c.MaxLevel, Rules: ruleList, State: c.State,
 			CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 			LastRunAt: c.LastRunAt, LastSyncedAt: c.LastSyncedAt, LastErrorCode: c.LastErrorCode,
@@ -299,8 +307,12 @@ func exportOrganization(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID
 			if state == share.StateProposed && !now.Before(r.ExpiresAt) {
 				state = share.StateExpired
 			}
+			if !r.IsOfferingSide {
+				r.SourceCalendarID = nil
+			}
 			out.Shares = append(out.Shares, ExportShare{
-				ID: r.ID, OfferedByMe: r.IsOfferingSide, OtherName: r.OtherName, ToEmail: r.ToEmail,
+				SourceCalendarID: r.SourceCalendarID,
+				ID:               r.ID, OfferedByMe: r.IsOfferingSide, OtherName: r.OtherName, ToEmail: r.ToEmail,
 				Level: share.Level(r.Level), State: state, ExpiresAt: r.ExpiresAt, CreatedAt: r.CreatedAt,
 				AcceptedAt: r.AcceptedAt, EndedAt: r.EndedAt,
 			})

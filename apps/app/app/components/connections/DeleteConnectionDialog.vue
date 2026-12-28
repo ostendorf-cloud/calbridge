@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 // Asks what happens to the copies before a connection is deleted.
+defineProps<{ shared: boolean }>()
 const emit = defineEmits<{ confirm: [copies: 'remove' | 'keep'] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
@@ -24,9 +25,16 @@ function confirm() {
     <UiAlertDialogContent>
       <UiAlertDialogHeader>
         <UiAlertDialogTitle>{{ t('connections.delete.title') }}</UiAlertDialogTitle>
-        <UiAlertDialogDescription>{{ t('connections.delete.text') }}</UiAlertDialogDescription>
+        <UiAlertDialogDescription>{{
+          shared ? t('shares.remove') : t('connections.delete.text')
+        }}</UiAlertDialogDescription>
       </UiAlertDialogHeader>
-      <UiRadioGroup v-model="copies" :aria-label="t('connections.delete.copies')" class="gap-3">
+      <UiRadioGroup
+        v-if="!shared"
+        v-model="copies"
+        :aria-label="t('connections.delete.copies')"
+        class="gap-3"
+      >
         <div v-for="choice in choices" :key="choice" class="flex items-start gap-2">
           <UiRadioGroupItem
             :id="`${id}-${choice}`"
