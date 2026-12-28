@@ -258,6 +258,18 @@ export function findFixedText(file: string, source: string): Finding[] {
   return findings
 }
 
+function hasBuildInstructions(sentence: string): boolean {
+  const english = /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\b/i
+  const source = /\b(?:from\s+(?:the\s+)?source(?!\s+calendars?\b)|source\s+code)\b/i
+  const german = /\b(?:bauen|baue?|gebaut\w*|kompilier\w*)\b/i
+  const code = /\bquell(?:codes?|text(?:e[nrs]?|s)?)\b/i
+  return (
+    (english.test(sentence) && source.test(sentence)) ||
+    (code.test(sentence) && (german.test(sentence) || /\berstell\w*\b/i.test(sentence))) ||
+    (/\baus\s+(?:den\s+)?quellen\b/i.test(sentence) && german.test(sentence))
+  )
+}
+
 // Remove technical spans individually so prose next to a link or command is still checked.
 export function checkCopy(locale: Locale): Finding[] {
   const findings: Finding[] = []
@@ -266,17 +278,14 @@ export function checkCopy(locale: Locale): Finding[] {
     const prose = value.replace(/https?:\/\/[^\s<>()]+/g, ' ')
     const text = prose
       .replace(/[\w.+-]+@[\w.-]+|\b(?:[\w-]+\.)*calbridge\.de\b/g, ' ')
-      .replace(/@calbridge\/[\w-]+|(?:[\w.-]+\/)+calbridge\b/g, ' ')
+      .replace(/@calbridge\/[\w-]+|\bostendorf-cloud\/calbridge\b/g, ' ')
       .replace(/`calbridge(?:-server)?(?: [^`]+)?`/g, ' ')
-    if (/\bcalbridge\b/.test(text)) {
+    if (/\bcalbridge(?!_)/.test(text)) {
       findings.push({ kind: 'copy', where, detail: 'Use Calbridge for the product name.' })
     }
 
     const tools = /\b(?:mise|task)\b/i
-    const english = /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\b.*?\bfrom (?:the )?source\b/is
-    const source = /\baus\s+(?:(?:dem|den)\s+)?quell(?:code|text(?:en)?|en)\b/i
-    const build = /\b(?:bauen|baue?|gebaut|kompilier\w*|erstell\w*)\b/i
-    if (tools.test(prose) || english.test(prose) || (source.test(prose) && build.test(prose))) {
+    if (tools.test(prose) || prose.split(/[.!?](?=\s|$)/).some(hasBuildInstructions)) {
       findings.push({ kind: 'copy', where, detail: 'Keep developer instructions off the landing page.' })
     }
   }

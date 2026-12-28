@@ -266,9 +266,9 @@ export function checkCopy(locale: Locale): Finding[] {
     const prose = value.replace(/https?:\/\/[^\s<>()]+/g, ' ')
     const text = prose
       .replace(/[\w.+-]+@[\w.-]+|\b(?:[\w-]+\.)*calbridge\.de\b/g, ' ')
-      .replace(/@calbridge\/[\w-]+|(?:[\w.-]+\/)+calbridge\b/g, ' ')
+      .replace(/@calbridge\/[\w-]+|\bostendorf-cloud\/calbridge\b/g, ' ')
       .replace(/`calbridge(?:-server)?(?: [^`]+)?`/g, ' ')
-    if (/\bcalbridge\b/.test(text)) {
+    if (/\bcalbridge(?!_)/.test(text)) {
       findings.push({ kind: 'copy', where, detail: 'Use Calbridge for the product name.' })
     }
   }
