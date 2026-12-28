@@ -916,3 +916,35 @@ func TestAppleRoutesShareTheRateLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestOIDCPublicRoutes(t *testing.T) {
+	t.Parallel()
+	opts := httpserver.Options{AllowedHosts: []string{apiHost}, Google: &fakeGoogle{}, OIDCButtonName: "Team"}
+	for _, tc := range []struct {
+		enabled bool
+		want    string
+	}{
+		{false, `{"items":["google"]}`},
+		{true, `{"items":["oidc","google"],"oidc_button_name":"Team"}`},
+	} {
+		if tc.enabled {
+			opts.OIDC = &fakeOIDC{}
+		}
+		h, err := httpserver.New(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := do(h, http.MethodGet, "/v1/auth/providers", apiHost, nil)
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != tc.want {
+			t.Errorf("providers: %d %s", rec.Code, rec.Body)
+		}
+		if !tc.enabled {
+			for _, path := range []string{"/v1/auth/oidc/start", "/v1/auth/oidc/callback?code=x&state=y"} {
+				rec := do(h, http.MethodGet, path, apiHost, nil)
+				if rec.Code != http.StatusNotFound || readProblem(t, rec).Code != gen.ErrorCodeNotFound {
+					t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+				}
+			}
+		}
+	}
+}
