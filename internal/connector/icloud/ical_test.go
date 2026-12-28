@@ -402,6 +402,109 @@ func TestParseCalendarSubdailyDates(t *testing.T) {
 	}
 }
 
+func TestParseCalendarSubdailyWindow(t *testing.T) {
+	t.Parallel()
+	const march = ";BYHOUR=22;BYEASTER=0;BYMONTH=3;BYMONTHDAY=22"
+	for _, rule := range []string{
+		"SECONDLY" + march,
+		"SECONDLY;BYHOUR=22;BYEASTER=0;BYMONTH=4;BYMONTHDAY=25;BYYEARDAY=116",
+		"MINUTELY" + march,
+		"HOURLY;INTERVAL=168;BYDAY=FR",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			t.Parallel()
+			data := object("BEGIN:VEVENT", "UID:series", "DTSTART:20260101T040000Z", "DURATION:PT1H", "RRULE:FREQ="+rule,
+				"RDATE:20260102T040000Z,20260103T040000Z", "EXDATE:20260103T040000Z", "END:VEVENT",
+				"BEGIN:VEVENT", "UID:series", "RECURRENCE-ID:20260425T220000Z", "DTSTART:20260104T050000Z", "DURATION:PT1H", "END:VEVENT",
+				"BEGIN:VEVENT", "UID:other", "DTSTART:20260105T060000Z", "DURATION:PT1H", "END:VEVENT")
+			checkStarts(t, data, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z", []string{
+				"/e#2026-01-02T04:00:00Z 2026-01-02T04:00:00Z",
+				"/e#2026-04-25T22:00:00Z 2026-01-04T05:00:00Z",
+				"/e 2026-01-05T06:00:00Z",
+			})
+		})
+	}
+}
+
+func checkStarts(t *testing.T, data, from, to string, want []string) {
+	t.Helper()
+	events, err := parseCalendar("/e", data, connector.Window{Start: at(from), End: at(to)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, ev := range events {
+		got = append(got, ev.ID+" "+ev.Start.UTC().Format(time.RFC3339))
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("starts (-want +got):\n%s", diff)
+	}
+}
+
+func TestParseCalendarSubdailyStarts(t *testing.T) {
+	t.Parallel()
+	const leap = "HOURLY;BYMONTH=2;BYMONTHDAY=29"
+	berlinStarts := []string{
+		"/e#2026-03-29T01:00:00Z 2026-03-29T01:00:00Z",
+		"/e#2026-03-29T01:05:00Z 2026-03-29T01:05:00Z",
+		"/e#2026-03-29T01:10:00Z 2026-03-29T01:10:00Z",
+		"/e#2026-03-29T01:15:00Z 2026-03-29T01:15:00Z",
+	}
+	for _, tc := range []struct {
+		name, start, rule, from, to string
+		extra, want                 []string
+	}{
+		{
+			"lookahead", ":22850322T225959Z", "SECONDLY;BYHOUR=22;BYEASTER=0;BYMONTH=3;BYMONTHDAY=22",
+			"2285-03-22T00:00:00Z", "2285-03-23T00:00:00Z", nil,
+			[]string{"/e#2285-03-22T22:59:59Z 2285-03-22T22:59:59Z"},
+		},
+		{
+			"midnight and exclusive end", ":20260101T235830Z", "MINUTELY;INTERVAL=7;BYDAY=FR",
+			"2026-01-01T00:00:00Z", "2026-01-02T00:12:30Z", nil,
+			[]string{"/e#2026-01-02T00:05:30Z 2026-01-02T00:05:30Z"},
+		},
+		{
+			"civil hours across DST", ";TZID=America/New_York:20260307T230000", "HOURLY;INTERVAL=5;BYDAY=SU;BYMINUTE=45,15;BYSECOND=30,0;BYSETPOS=-1,1",
+			"2026-03-08T00:00:00Z", "2026-03-08T09:00:00Z", nil,
+			[]string{"/e#2026-03-08T08:15:00Z 2026-03-08T08:15:00Z", "/e#2026-03-08T08:45:30Z 2026-03-08T08:45:30Z"},
+		},
+		{
+			"Berlin spring gap before inclusive until", ";TZID=Europe/Berlin:20260322T030000", "MINUTELY;INTERVAL=5;BYDAY=SU;BYHOUR=3;UNTIL=20260329T011500Z",
+			"2026-03-28T00:00:00Z", "2026-05-01T00:00:00Z", nil, berlinStarts,
+		},
+		{
+			"Berlin spring gap before exclusive end", ";TZID=Europe/Berlin:20260322T030000", "SECONDLY;INTERVAL=300;BYDAY=SU;BYHOUR=3",
+			"2026-03-28T00:00:00Z", "2026-03-29T01:20:00Z", nil, berlinStarts,
+		},
+		{
+			"until includes last second", ":20280229T015959Z", "SECONDLY;BYMONTHDAY=29;UNTIL=20280229T020000Z",
+			"2028-02-29T00:00:00Z", "2028-03-01T00:00:00Z", nil,
+			[]string{"/e#2028-02-29T01:59:59Z 2028-02-29T01:59:59Z", "/e#2028-02-29T02:00:00Z 2028-02-29T02:00:00Z"},
+		},
+		{"count spent", ":20240229T220000Z", leap + ";COUNT=2", "2028-02-29T00:00:00Z", "2028-03-01T00:00:00Z", nil, nil},
+		{
+			"exclusion and duplicate", ":20280229T010000Z", leap + ";COUNT=2", "2028-02-29T00:00:00Z", "2028-03-01T00:00:00Z",
+			[]string{"EXDATE:20280229T010000Z", "RDATE:20280229T020000Z,20280229T020000Z"},
+			[]string{"/e#2028-02-29T02:00:00Z 2028-02-29T02:00:00Z"},
+		},
+		{
+			"overlap and inclusive until", ":20280229T010000Z", leap + ";UNTIL=20280229T020000Z", "2028-02-29T01:30:00Z", "2028-03-01T00:00:00Z",
+			[]string{"END:VEVENT", "BEGIN:VEVENT", "UID:series", "RECURRENCE-ID:20280229T020000Z", "DTSTART:20280229T070000Z", "DURATION:PT1H"},
+			[]string{"/e#2028-02-29T01:00:00Z 2028-02-29T01:00:00Z", "/e#2028-02-29T02:00:00Z 2028-02-29T07:00:00Z"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lines := []string{"BEGIN:VEVENT", "UID:series", "DTSTART" + tc.start, "DURATION:PT1H", "RRULE:FREQ=" + tc.rule}
+			lines = append(lines, tc.extra...)
+			checkStarts(t, object(append(lines, "END:VEVENT")...), tc.from, tc.to, tc.want)
+		})
+	}
+}
+
 func checkImpossibleDate(t *testing.T, rule string) {
 	t.Helper()
 	w := connector.Window{Start: at("2026-01-01T00:00:00Z"), End: at("2026-01-03T00:00:00Z")}

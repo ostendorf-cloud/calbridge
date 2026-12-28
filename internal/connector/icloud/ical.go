@@ -143,6 +143,7 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 	}
 	dur := end.Sub(start)
 
+	var bounded *rrule.ROption
 	set := rrule.Set{}
 	set.DTStart(start) // Setting it after RRule would rebuild the rule.
 	if roption != nil {
@@ -158,7 +159,11 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 		if !periodFits(rule.Options) || !subdailyReachable(rule.Options) || !subdailyDatePossible(rule.Options) {
 			return nil, errExpansion
 		}
-		set.RRule(rule)
+		if filteredSubdaily(rule.Options) {
+			bounded = &rule.Options
+		} else {
+			set.RRule(rule)
+		}
 	}
 	for _, p := range rdates {
 		for _, v := range splitValues(p.Value) {
@@ -176,7 +181,7 @@ func expand(href string, master *ical.Component, overrides []*ical.Component, zo
 	}
 
 	from := w.Start.Add(-dur - 24*time.Hour)
-	occ, err := occurrences(&set, from, w.End)
+	occ, err := occurrences(&set, bounded, from, w.End)
 	if err != nil {
 		return nil, err
 	}
@@ -275,15 +280,31 @@ func newRule(o rrule.ROption) (rule *rrule.RRule, err error) {
 	return rrule.NewRRule(o)
 }
 
+func filteredSubdaily(o rrule.ROption) bool {
+	return (o.Freq == rrule.HOURLY || o.Freq == rrule.MINUTELY || o.Freq == rrule.SECONDLY) &&
+		len(o.Bymonth)+len(o.Bymonthday)+len(o.Byyearday)+len(o.Byweekno)+len(o.Byweekday)+len(o.Byeaster) != 0
+}
+
+// civilDay uses UTC midnight as a label for a local calendar date.
+func civilDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func dateRule(o rrule.ROption, start time.Time) (*rrule.RRule, error) {
+	return newRule(rrule.ROption{
+		Freq: rrule.DAILY, Interval: 1, Dtstart: start,
+		Until: time.Date(rrule.MAXYEAR, time.December, 31, 23, 59, 59, 0, time.UTC),
+		Wkst:  o.Wkst, Bymonth: o.Bymonth, Bymonthday: o.Bymonthday,
+		Byyearday: o.Byyearday, Byweekno: o.Byweekno, Byweekday: o.Byweekday, Byeaster: o.Byeaster,
+	})
+}
+
 // subdailyDatePossible uses the date filters that rrule-go shares between
 // daily and sub-daily rules. Without clock lists or BYSETPOS, the daily
 // iterator checks one candidate per day. It stops at the library's year
 // limit even when no day matches.
 func subdailyDatePossible(o rrule.ROption) (possible bool) {
-	if o.Freq != rrule.HOURLY && o.Freq != rrule.MINUTELY && o.Freq != rrule.SECONDLY {
-		return true
-	}
-	if len(o.Bymonth)+len(o.Bymonthday)+len(o.Byyearday)+len(o.Byweekno)+len(o.Byweekday)+len(o.Byeaster) == 0 {
+	if !filteredSubdaily(o) {
 		return true
 	}
 
@@ -292,15 +313,9 @@ func subdailyDatePossible(o rrule.ROption) (possible bool) {
 	// different cycle, so search from the local date of DTSTART in UTC.
 	start := time.Date(9600, time.January, 1, 0, 0, 0, 0, time.UTC)
 	if len(o.Byeaster) != 0 {
-		y, m, d := o.Dtstart.Date()
-		start = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+		start = civilDay(o.Dtstart)
 	}
-	probe, err := newRule(rrule.ROption{
-		Freq: rrule.DAILY, Interval: 1, Count: 1, Dtstart: start,
-		Until: time.Date(rrule.MAXYEAR, time.December, 31, 23, 59, 59, 0, time.UTC),
-		Wkst:  o.Wkst, Bymonth: o.Bymonth, Bymonthday: o.Bymonthday,
-		Byyearday: o.Byyearday, Byweekno: o.Byweekno, Byweekday: o.Byweekday, Byeaster: o.Byeaster,
-	})
+	probe, err := dateRule(o, start)
 	if err != nil {
 		return false
 	}
@@ -346,13 +361,13 @@ func periodFits(o rrule.ROption) bool {
 	return days*clocks <= maxPeriodStarts
 }
 
-// subdailyReachable checks whether rrule-go can reach a matching clock and position.
-// A single iterator call can loop without returning or panicking, so neither maxSteps
-// nor recovery in occurrences can stop it. The local clock repeats once the interval
-// brings it back to the starting slot, even across daylight-saving changes.
-// Limit intervals to 2^52 so rrule-go's float64 division preserves clock
-// boundaries. On 32-bit systems also leave room for a day in its int counters.
-func subdailyReachable(o rrule.ROption) bool {
+// subdailyClock describes the local periods in one civil day.
+type subdailyClock struct {
+	start, units, candidates int
+	matches                  func(int) bool
+}
+
+func clockFor(o rrule.ROption) subdailyClock {
 	h, m, s := o.Dtstart.Clock()
 	var start, units, candidates int
 	matches := func(filter []int, value int) bool {
@@ -363,7 +378,7 @@ func subdailyReachable(o rrule.ROption) bool {
 	// to the corresponding field of DTSTART inside rrule-go.
 	switch o.Freq {
 	case rrule.YEARLY, rrule.MONTHLY, rrule.WEEKLY, rrule.DAILY:
-		return true
+		return subdailyClock{}
 	case rrule.HOURLY:
 		start, units = h, 24
 		candidates = max(1, len(o.Byminute)) * max(1, len(o.Bysecond))
@@ -381,38 +396,176 @@ func subdailyReachable(o rrule.ROption) bool {
 			return matches(o.Byhour, second/3600) && matches(o.Byminute, second/60%60) && matches(o.Bysecond, second%60)
 		}
 	default:
-		return true
+		return subdailyClock{}
 	}
 
+	return subdailyClock{start, units, candidates, matchClock}
+}
+
+// subdailyReachable checks whether rrule-go can reach a matching clock and position.
+// A single iterator call can loop without returning or panicking, so neither maxSteps
+// nor recovery in occurrences can stop it. The local clock repeats once the interval
+// brings it back to the starting slot, even across daylight-saving changes.
+// Limit intervals to 2^52 so rrule-go's float64 division preserves clock
+// boundaries. On 32-bit systems also leave room for a day in its int counters.
+func subdailyReachable(o rrule.ROption) bool {
+	clock := clockFor(o)
+	if clock.units == 0 {
+		return true
+	}
 	const maxInterval = min(1<<52, math.MaxInt-24*3600)
 	if o.Interval > maxInterval {
 		return false
 	}
 	if len(o.Bysetpos) > 0 && !slices.ContainsFunc(o.Bysetpos, func(pos int) bool {
-		return -candidates <= pos && pos <= candidates
+		return -clock.candidates <= pos && pos <= clock.candidates
 	}) {
 		return false
 	}
-	step := o.Interval % units
-	slot := start
-	for !matchClock(slot) {
-		slot = (slot + step) % units
-		if slot == start {
+	step := o.Interval % clock.units
+	slot := clock.start
+	for !clock.matches(slot) {
+		slot = (slot + step) % clock.units
+		if slot == clock.start {
 			return false
 		}
 	}
 	return true
 }
 
+// periodOffsets selects seconds within one aligned period. BYSETPOS
+// indexes the sorted combinations before DTSTART and UNTIL are applied.
+func periodOffsets(o rrule.ROption) []int {
+	minutes, seconds := []int{0}, []int{0}
+	if o.Freq == rrule.HOURLY {
+		minutes = o.Byminute
+		if len(minutes) == 0 {
+			minutes = []int{o.Dtstart.Minute()}
+		}
+	}
+	if o.Freq != rrule.SECONDLY {
+		seconds = o.Bysecond
+		if len(seconds) == 0 {
+			seconds = []int{o.Dtstart.Second()}
+		}
+	}
+	var offsets []int
+	for _, m := range minutes {
+		for _, s := range seconds {
+			offsets = append(offsets, m*60+s)
+		}
+	}
+	slices.Sort(offsets)
+	if len(o.Bysetpos) == 0 {
+		return offsets
+	}
+	selected := make([]bool, len(offsets))
+	for _, pos := range o.Bysetpos {
+		if pos < 0 {
+			pos += len(offsets) + 1
+		}
+		if pos > 0 && pos <= len(offsets) {
+			selected[pos-1] = true
+		}
+	}
+	out := offsets[:0]
+	for i, v := range offsets {
+		if selected[i] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func addSubdaily(set *rrule.Set, o rrule.ROption, from, to time.Time) error {
+	start := o.Dtstart
+	first := civilDay(start)
+	end := to.Add(-time.Nanosecond)
+	if !o.Until.IsZero() && o.Until.Before(end) {
+		end = o.Until
+	}
+	if start.After(end) {
+		return nil
+	}
+	last := civilDay(end.In(start.Location()))
+	dates, err := dateRule(o, first)
+	if err != nil {
+		return err
+	}
+	next := dates.Iterator()
+	clock := clockFor(o)
+	offsets := periodOffsets(o)
+	const daySeconds = 86400
+	width := daySeconds / clock.units
+	interval := int64(o.Interval)
+	seen := make(map[int64]bool)
+	count, inRange := 0, 0
+	for day, ok := next(); ok && !day.After(last); day, ok = next() {
+		// Subtract civil labels in seconds to avoid duration overflow and
+		// keep the phase across days with a daylight-saving transition.
+		days := (day.Unix() - first.Unix()) / daySeconds
+		slot := (int64(clock.start) - days*int64(clock.units)) % interval
+		if slot < 0 {
+			slot += interval
+		}
+		if days == 0 {
+			slot = int64(clock.start)
+		}
+		atSecond := func(second int) time.Time {
+			return time.Date(day.Year(), day.Month(), day.Day(), second/3600, second/60%60, second%60, 0, start.Location())
+		}
+		for ; slot < int64(clock.units); slot += interval {
+			if !clock.matches(int(slot)) {
+				continue
+			}
+			base := int(slot) * width
+			for _, offset := range offsets {
+				t := atSecond(base + offset)
+				// time.Date can move a missing spring hour forward. A later
+				// local slot can still fall within the window.
+				if t.Before(start) || t.After(end) {
+					continue
+				}
+				count++
+				if !seen[t.Unix()] {
+					seen[t.Unix()] = true
+					set.RDate(t)
+					if !t.Before(from) {
+						inRange++
+					}
+				}
+				// Even if every EXDATE removes a distinct start, the set
+				// will reach a limit before it needs another rule date.
+				if count == o.Count || len(seen) > maxSteps+len(set.GetExDate()) || inRange >= maxOccurrences+len(set.GetExDate()) {
+					return nil
+				}
+			}
+		}
+		if day.Equal(last) {
+			break
+		}
+	}
+	return nil
+}
+
 // occurrences returns the starts of a set between from and to, both included. It stops after
 // maxOccurrences starts, and fails after maxSteps steps of the rule. rrule-go panics on some rules
 // it accepted, like a weekly one in year 0 or BYDAY=53MO in a month: such a rule is an error.
-func occurrences(set *rrule.Set, from, to time.Time) (out []time.Time, err error) {
+func occurrences(set *rrule.Set, bounded *rrule.ROption, from, to time.Time) (out []time.Time, err error) {
 	defer func() {
 		if recover() != nil {
 			out, err = nil, errExpansion
 		}
 	}()
+	// Set.Iterator primes the rule and advances it before returning a hit.
+	// UNTIL only applies to matching candidates, so either call could search
+	// centuries of clock periods. Merge bounded starts as dates instead.
+	// Exhaustion leaves independent RDATEs and overrides intact.
+	if bounded != nil {
+		if err := addSubdaily(set, *bounded, from, to); err != nil {
+			return nil, err
+		}
+	}
 	next := set.Iterator()
 	for steps := 0; ; steps++ {
 		if steps > maxSteps {
