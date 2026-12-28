@@ -400,8 +400,30 @@ func TestSharedCalendar(t *testing.T) {
 	if err := e.svc.Delete(ctx, b.account, b.org, got.ID, true); err == nil {
 		t.Fatal("keep succeeded")
 	}
+	var grant uuid.UUID
+	if err := e.owner.QueryRow(ctx, `SELECT grant_id FROM calendars WHERE id=$1`, source).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.SetTracked(ctx, a.org, grant, source, false); !errors.Is(err, calendar.ErrInUse) {
+		t.Fatalf("untrack: %v", err)
+	}
+	if err := e.store.DeleteGrant(ctx, a.org, grant); !errors.Is(err, calendar.ErrInUse) {
+		t.Fatalf("delete grant: %v", err)
+	}
+	for _, org := range []uuid.UUID{a.org, b.org} {
+		var n int
+		if err := e.owner.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE organization_id=$1 AND subject_id=$2 AND action IN ('share.bound','share.connected')`, org, offered.ID).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("audit: %d, %v", n, err)
+		}
+	}
+	e.exec(t, `INSERT INTO copies (id, organization_id, connection_id, source_instance_key, state, created_at, updated_at)
+ VALUES ($1,$2,$3,'meeting','synced',$4,$4)`, uuid.New(), b.org, got.ID, e.now)
 	if _, err := shares.ChangeLevel(ctx, a.account, a.org, offered.ID, share.LevelBusy); err != nil {
 		t.Fatal(err)
+	}
+	var state string
+	if err := e.owner.QueryRow(ctx, `SELECT state FROM copies WHERE connection_id=$1`, got.ID).Scan(&state); err != nil || state != "removing" {
+		t.Fatalf("downgrade queue: %s, %v", state, err)
 	}
 	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.Level != "busy" {
 		t.Fatalf("downgrade = %+v, %v", view, err)

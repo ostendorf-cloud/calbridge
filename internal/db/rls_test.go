@@ -530,6 +530,10 @@ func TestSharedSourceUpgrade(t *testing.T) {
 	}
 	owner := connect(t, url)
 	w := newWorld(t, owner)
+	if _, err := owner.Exec(ctx, `INSERT INTO audit_events (id, organization_id, action, subject_type, subject_id, at)
+ VALUES($1,$2,'identity.passkey_counter_rejected','identity',$3,$4)`, uuid.New(), w.orgA, uuid.New(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	for i := range 2 {
 		if _, err := p.Up(ctx); err != nil {
 			t.Fatal(err)
@@ -570,6 +574,13 @@ func TestSharedSourceUpgrade(t *testing.T) {
 		if countRows(t, tx, `SELECT count(*) FROM sync_connection($1)`, w.connB) != 0 ||
 			countRows(t, tx, `SELECT count(*) FROM claim_connection(ARRAY[$1::uuid])`, w.connA) != 0 {
 			t.Fatal("legacy worker sees shared connection")
+		}
+		if countRows(t, tx, `SELECT count(*) FROM claim_sync_connection(
+ (SELECT source_calendar_id FROM shares WHERE id=$1),ARRAY[$2::uuid]) WHERE id=$3`, w.acceptedShare, w.connA, w.connB) != 1 {
+			t.Fatal("push missed shared connection")
+		}
+		if countRows(t, tx, `SELECT count(*) FROM sync_endpoints($1) WHERE source_organization_id=$2 AND organization_id=$3`, w.connB, w.orgA, w.orgB) != 1 {
+			t.Fatal("wrong endpoint organizations")
 		}
 		_, err = tx.Exec(ctx, `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB)
 		wantCode(t, err, "23514", "connections_shared_settings")

@@ -25,7 +25,8 @@ CREATE INDEX connections_local_source_idx ON connections (organization_id, local
 
 ALTER TABLE audit_events DROP CONSTRAINT audit_events_action_check;
 ALTER TABLE audit_events ADD CONSTRAINT audit_events_action_check
-    CHECK (action IN ('share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'share.expired', 'share.bound', 'share.connected'));
+    CHECK (action IN ('share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'share.expired',
+                      'identity.added', 'identity.removed', 'identity.passkey_counter_rejected', 'share.bound', 'share.connected'));
 
 -- Accept still runs through accept_share. A receiver may end a share, but only
 -- its sender can write a live offer or alter a live binding.
@@ -375,7 +376,8 @@ $$;
 -- Preserve the append-only history. Enforce the old action list for new rows.
 ALTER TABLE audit_events DROP CONSTRAINT audit_events_action_check;
 ALTER TABLE audit_events ADD CONSTRAINT audit_events_action_check
-    CHECK (action IN ('share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'share.expired')) NOT VALID;
+    CHECK (action IN ('share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'share.expired',
+                      'identity.added', 'identity.removed', 'identity.passkey_counter_rejected')) NOT VALID;
 
 ALTER TABLE connections DROP CONSTRAINT connections_source_fk,
     DROP CONSTRAINT connections_share_fk, DROP CONSTRAINT connections_shared_settings;
