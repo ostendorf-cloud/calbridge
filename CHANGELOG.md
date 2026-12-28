@@ -1,17 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Shared calendars
-
-Offer a source calendar, set the level and let the recipient choose a target. Ending the share removes its copies. Account export version 3 uses a share ID for a shared source.
-
-### API upgrades
-
-The migration can run while the old API still serves requests. Only the new API can create connections from shared calendars. The chart uses `Recreate` to stop the old API before the new one starts. Expect a short interruption with one replica.
-
-Outside Helm, stop all old servers and workers before starting the new version. While shared connections exist, running an older version is unsupported and the down migration refuses to run. End the shares and wait for cleanup first.
-
 ## [v0.5.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Features
