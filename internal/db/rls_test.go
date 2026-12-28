@@ -585,4 +585,37 @@ func TestSharedSourceUpgrade(t *testing.T) {
 		_, err = tx.Exec(ctx, `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB)
 		wantCode(t, err, "23514", "connections_shared_settings")
 	})
+
+	checkRefusal := func(reason string, connected bool) {
+		t.Helper()
+		_, err := p.DownTo(ctx, 17)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "P0001" || pgErr.Message != reason {
+			t.Fatalf("down with connected=%v: %v, want %q", connected, err, reason)
+		}
+		inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+			if countRows(t, tx, `SELECT count(*) FROM shares h JOIN connections c ON c.id=$2
+ JOIN LATERAL sync_endpoints(c.id) e ON e.id=c.id
+ WHERE h.id=$1 AND h.source_calendar_id IS NOT NULL AND h.state='accepted'
+ AND ((e.share_id IS NULL AND NOT $3::boolean) OR
+ (e.share_id=h.id AND c.source_calendar_id=h.source_calendar_id AND $3))`, w.acceptedShare, w.connB, connected) != 1 {
+				t.Fatal("rollback changed the binding or connection")
+			}
+			if countRows(t, tx, `SELECT count(*) FROM pg_policies WHERE schemaname='public'
+ AND policyname IN ('rules_local','connections_acceptance','shares_change','shares_offer')`) != 4 {
+				t.Fatal("rollback lost shared calendar policies")
+			}
+			if countRows(t, tx, `SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace
+ AND proname IN ('share_status','forget_outgoing','same_shared_calendar','apply_share',
+ 'shared_source_active','sync_endpoints','claim_sync_connection')`) != 7 {
+				t.Fatal("rollback lost shared calendar functions")
+			}
+		})
+	}
+	checkRefusal("end bound shares before rollback", false)
+	if _, err := owner.Exec(ctx, `UPDATE connections SET share_id=s.id, source_calendar_id=s.source_calendar_id,
+ level=s.level FROM shares s WHERE s.id=$1 AND connections.id=$2`, w.acceptedShare, w.connB); err != nil {
+		t.Fatal(err)
+	}
+	checkRefusal("wait for shared connections to finish cleanup", true)
 }
