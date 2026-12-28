@@ -60,7 +60,7 @@ const repository = computed(() => oneOrNone(links.value.repository))
       >
         <a
           :href="href"
-          class="inline-flex items-center gap-1.5 rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          class="inline-flex items-center gap-1.5 rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
         >
           <BookOpenText class="size-4" aria-hidden="true" />{{ t('nav.docs') }}
         </a>

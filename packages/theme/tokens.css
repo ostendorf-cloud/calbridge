@@ -1,11 +1,5 @@
 /* SPDX-License-Identifier: Elastic-2.0 */
-/*
- * The one color scheme of calbridge: the teal #00656e of the badge in the README
- * (oklch 0.463 0.079 205.5), white or very pale teal surfaces in light, and a lighter value of the
- * same hue in dark. The tokens override those of the duxt layer. The web app, the landing page and
- * the documentation hold the same :root and .dark blocks, and apps/landing/tests/colors.test.ts
- * fails when the three files differ.
- */
+
 :root {
   --radius: 0.5rem;
 
@@ -16,28 +10,28 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.21 0.005 250);
 
-  --primary: oklch(0.463 0.079 205.5);
+  --primary: oklch(0.46 0.11 35);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.975 0.012 205.5);
+  --secondary: oklch(0.975 0.012 35);
   --secondary-foreground: oklch(0.27 0.005 250);
-  --muted: oklch(0.975 0.012 205.5);
-  --muted-foreground: oklch(0.49 0.01 250);
-  --accent: oklch(0.95 0.024 205.5);
+  --muted: oklch(0.975 0.012 35);
+  --muted-foreground: oklch(0.45 0.01 250);
+  --accent: oklch(0.95 0.024 35);
   --accent-foreground: oklch(0.21 0.005 250);
   --destructive: oklch(0.5 0.19 27);
 
   --border: oklch(0.92 0.003 250);
-  --input: oklch(0.62 0.01 250);
-  --ring: oklch(0.463 0.079 205.5);
+  --input: oklch(0.55 0.01 250);
+  --ring: oklch(0.46 0.11 35);
 
   --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.27 0.005 250);
-  --sidebar-primary: oklch(0.463 0.079 205.5);
+  --sidebar-primary: oklch(0.46 0.11 35);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.024 205.5);
+  --sidebar-accent: oklch(0.95 0.024 35);
   --sidebar-accent-foreground: oklch(0.21 0.005 250);
   --sidebar-border: oklch(0.92 0.003 250);
-  --sidebar-ring: oklch(0.463 0.079 205.5);
+  --sidebar-ring: oklch(0.46 0.11 35);
 }
 
 .dark {
@@ -48,26 +42,48 @@
   --popover: oklch(0.22 0.005 250);
   --popover-foreground: oklch(0.96 0.003 250);
 
-  --primary: oklch(0.78 0.09 200);
+  --primary: oklch(0.78 0.09 35);
   --primary-foreground: oklch(0.17 0.01 250);
   --secondary: oklch(0.26 0.005 250);
   --secondary-foreground: oklch(0.96 0.003 250);
   --muted: oklch(0.26 0.005 250);
-  --muted-foreground: oklch(0.72 0.01 250);
+  --muted-foreground: oklch(0.77 0.01 250);
   --accent: oklch(0.3 0.006 250);
   --accent-foreground: oklch(0.96 0.003 250);
   --destructive: oklch(0.7 0.16 25);
 
   --border: oklch(0.3 0.005 250);
-  --input: oklch(0.56 0.01 250);
-  --ring: oklch(0.78 0.09 200);
+  --input: oklch(0.64 0.01 250);
+  --ring: oklch(0.78 0.09 35);
 
   --sidebar: oklch(0.2 0.005 250);
   --sidebar-foreground: oklch(0.96 0.003 250);
-  --sidebar-primary: oklch(0.78 0.09 200);
+  --sidebar-primary: oklch(0.78 0.09 35);
   --sidebar-primary-foreground: oklch(0.17 0.01 250);
   --sidebar-accent: oklch(0.3 0.006 250);
   --sidebar-accent-foreground: oklch(0.96 0.003 250);
   --sidebar-border: oklch(0.3 0.005 250);
-  --sidebar-ring: oklch(0.78 0.09 200);
+  --sidebar-ring: oklch(0.78 0.09 35);
+}
+
+/* Separate the focus ring from filled buttons and graph labels of the same color. */
+:focus-visible {
+  --tw-ring-color: var(--ring);
+  --tw-ring-offset-color: var(--background);
+  --tw-ring-offset-width: 2px;
+  --tw-ring-offset-shadow: 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+}
+
+[data-slot='button'][data-variant='outline'] {
+  border-color: var(--input);
+}
+
+.dark [data-slot='button'][data-variant='outline']:hover,
+.dark [data-slot='select-trigger']:hover {
+  background-color: var(--accent);
+}
+
+.dark [data-slot='button'][data-variant='destructive'] {
+  background-color: var(--destructive);
+  color: var(--primary-foreground);
 }

@@ -8,6 +8,7 @@ RUN npm install --global pnpm@12.29.0
 
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/theme/package.json packages/theme/package.json
 COPY apps/docs/package.json apps/docs/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @calbridge/docs...
 
@@ -15,6 +16,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY docs ./docs
 # The contract of the API. The site builds its API reference from it.
 COPY api/openapi.yaml ./api/openapi.yaml
+COPY packages/theme ./packages/theme
 COPY apps/docs ./apps/docs
 # The site is built once. The origin, the base path and the legal links are placeholders of
 # static-server, which writes the real values into the files when the container starts

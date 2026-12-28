@@ -35,7 +35,7 @@ const style = computed(() => ({
   <EdgeLabelRenderer>
     <button
       type="button"
-      class="nodrag nopan pointer-events-auto absolute flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs font-medium text-card-foreground shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      class="nodrag nopan pointer-events-auto absolute flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-xs font-medium text-card-foreground shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring"
       :style="{
         transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)`,
         borderColor: color,

@@ -8,10 +8,12 @@ RUN npm install --global pnpm@12.29.0
 
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY packages/theme/package.json packages/theme/package.json
 COPY apps/docs/package.json apps/docs/package.json
 COPY apps/landing/package.json apps/landing/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @calbridge/landing...
 
+COPY packages/theme ./packages/theme
 COPY apps/landing ./apps/landing
 # The site is built once. Every address and the base path are placeholders of static-server,
 # which writes the real values into the files when the container starts

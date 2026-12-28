@@ -1,76 +1,4 @@
 /* SPDX-License-Identifier: Elastic-2.0 */
-/*
- * The one color scheme of calbridge: the teal #00656e of the badge in the README
- * (oklch 0.463 0.079 205.5), white or very pale teal surfaces in light, and a lighter value of the
- * same hue in dark. The tokens override those of the UI library. The web app, the landing page and
- * the documentation hold the same :root and .dark blocks, and apps/landing/tests/colors.test.ts
- * fails when the three files differ. This is the only place of the landing page with color values.
- */
-:root {
-  --radius: 0.5rem;
-
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.21 0.005 250);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.005 250);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.005 250);
-
-  --primary: oklch(0.463 0.079 205.5);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.975 0.012 205.5);
-  --secondary-foreground: oklch(0.27 0.005 250);
-  --muted: oklch(0.975 0.012 205.5);
-  --muted-foreground: oklch(0.49 0.01 250);
-  --accent: oklch(0.95 0.024 205.5);
-  --accent-foreground: oklch(0.21 0.005 250);
-  --destructive: oklch(0.5 0.19 27);
-
-  --border: oklch(0.92 0.003 250);
-  --input: oklch(0.62 0.01 250);
-  --ring: oklch(0.463 0.079 205.5);
-
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.27 0.005 250);
-  --sidebar-primary: oklch(0.463 0.079 205.5);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.95 0.024 205.5);
-  --sidebar-accent-foreground: oklch(0.21 0.005 250);
-  --sidebar-border: oklch(0.92 0.003 250);
-  --sidebar-ring: oklch(0.463 0.079 205.5);
-}
-
-.dark {
-  --background: oklch(0.17 0.005 250);
-  --foreground: oklch(0.96 0.003 250);
-  --card: oklch(0.2 0.005 250);
-  --card-foreground: oklch(0.96 0.003 250);
-  --popover: oklch(0.22 0.005 250);
-  --popover-foreground: oklch(0.96 0.003 250);
-
-  --primary: oklch(0.78 0.09 200);
-  --primary-foreground: oklch(0.17 0.01 250);
-  --secondary: oklch(0.26 0.005 250);
-  --secondary-foreground: oklch(0.96 0.003 250);
-  --muted: oklch(0.26 0.005 250);
-  --muted-foreground: oklch(0.72 0.01 250);
-  --accent: oklch(0.3 0.006 250);
-  --accent-foreground: oklch(0.96 0.003 250);
-  --destructive: oklch(0.7 0.16 25);
-
-  --border: oklch(0.3 0.005 250);
-  --input: oklch(0.56 0.01 250);
-  --ring: oklch(0.78 0.09 200);
-
-  --sidebar: oklch(0.2 0.005 250);
-  --sidebar-foreground: oklch(0.96 0.003 250);
-  --sidebar-primary: oklch(0.78 0.09 200);
-  --sidebar-primary-foreground: oklch(0.17 0.01 250);
-  --sidebar-accent: oklch(0.3 0.006 250);
-  --sidebar-accent-foreground: oklch(0.96 0.003 250);
-  --sidebar-border: oklch(0.3 0.005 250);
-  --sidebar-ring: oklch(0.78 0.09 200);
-}
 
 /* A jump to an anchor leaves room for the sticky header. */
 html {
@@ -84,7 +12,7 @@ html {
 }
 
 /*
- * The background. Pure CSS, no request. Every color comes from the tokens above, so the look
+ * The background. Pure CSS, no request. Every color comes from the shared tokens, so the look
  * follows light and dark mode. The hero has a faint grid and a soft glow of the accent behind it.
  * Nothing moves, so there is nothing to switch off for prefers-reduced-motion. Sections have an
  * edge line that fades out to both sides.
@@ -102,7 +30,7 @@ html {
   pointer-events: none;
   background: radial-gradient(
     ellipse 70% 55% at 50% 0%,
-    color-mix(in oklch, var(--primary) 16%, transparent),
+    color-mix(in oklch, var(--primary) 10%, transparent),
     transparent 72%
   );
 }
@@ -111,8 +39,8 @@ html {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, color-mix(in oklch, var(--foreground) 7%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 7%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in oklch, var(--foreground) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 4%, transparent) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 75% 70% at 50% 15%, black 10%, transparent 75%);
 }
@@ -120,7 +48,7 @@ html {
 .dark .hero-backdrop {
   background: radial-gradient(
     ellipse 70% 55% at 50% 0%,
-    color-mix(in oklch, var(--primary) 22%, transparent),
+    color-mix(in oklch, var(--primary) 14%, transparent),
     transparent 72%
   );
 }

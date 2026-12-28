@@ -13,7 +13,7 @@ export default defineNuxtConfig({
 
   // The tokens of the app, loaded after the layer. They override the defaults of the library.
   // The stylesheet of the toasts. The library should bring it with its toaster.
-  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+  css: ['vue-sonner/style.css', '@calbridge/theme/tokens.css'],
 
   typescript: {
     strict: true,
