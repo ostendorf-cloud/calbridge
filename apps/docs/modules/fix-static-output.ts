@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { defineNuxtModule } from '@nuxt/kit'
+import { addDefaultLocaleRedirects } from '../build/default-locale'
 import { fixSitemaps, removePreviews } from '../build/sitemap-alternates'
 import { siteLocales } from '../site'
 
@@ -18,6 +19,7 @@ export default defineNuxtModule({
       // The static files of the layer are copied when the build ends, after the prerender.
       nitro.hooks.hook('compiled', async () => {
         await removePreviews(nitro.options.output.publicDir)
+        await addDefaultLocaleRedirects(nitro.options.output.publicDir, nuxt.options.app.baseURL)
       })
     })
   },

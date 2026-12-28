@@ -86,3 +86,31 @@ test('switches the article and navigation in the same window', async ({ page }) 
     await expect(page).toHaveURL(to.prefix + article)
   }
 })
+
+test('opens a prefixed English article before switching to German', async ({ page }) => {
+  await page.goto('/en-US' + article)
+  await expect(page).toHaveURL(article)
+  await hydrated(page)
+  await switchLanguage(page, english, german)
+  await checkArticle(page, german)
+})
+
+test('opens the prefixed root at the first English article', async ({ page }) => {
+  await page.goto('/en-US/')
+  await expect(page).toHaveURL(article)
+  await checkArticle(page, english)
+})
+
+test('leaves unpublished paths missing', async ({ request }) => {
+  const response = await request.get('/en-US/getting-started/no-such-article')
+  expect(response.status()).toBe(404)
+})
+
+test('opens the generated API operation at its English URL', async ({ page }) => {
+  const operation = '/api/health/getliveness'
+  await page.goto('/en-US' + operation)
+  await expect(page).toHaveURL(operation)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { name: 'Liveness', level: 1 })).toBeVisible()
+  await expect(main).toContainText('/healthz')
+})

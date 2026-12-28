@@ -24,6 +24,8 @@ The landing page and the documentation need `task install:web` once. `task dev:l
 
 The API listens on `http://localhost:8080`. The settings are in `.env.example`. `task dev` and `compose.yaml` set the values for local use.
 
+Run `task check:docs-build` to export the documentation, check the footer and test navigation in Chromium. The browser switches languages without reloading and checks the article, sidebar, breadcrumb and links to adjacent pages. English pages have no language prefix. Published paths under `/en-US/` redirect to their unprefixed English pages, including the generated API reference. German paths start with `/de-DE/`.
+
 ## Brand artwork
 
 Edit the palette in `packages/theme/tokens.css` and the calendar drawing in `packages/theme/mark.ts`. Run `task landing:og-images` to update the browser colors, favicons, touch icons, install manifests and icons, docs wordmarks and link previews. Run `task landing:hero-screenshots` to refresh both themes and languages from the mock app. Commit the generated files. `task check:landing-test` renders the artwork in memory and checks the files, including the same favicon on all three sites.
