@@ -27,6 +27,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
@@ -94,7 +95,7 @@ func (w *Worker) Tick(ctx context.Context) {
 		id, ok, err := w.passOne(ctx, skip)
 		if err != nil {
 			if ctx.Err() == nil {
-				w.logger().ErrorContext(ctx, "sync worker database error", "type", fmt.Sprintf("%T", err))
+				DatabaseLogger(w.logger(), err, uuid.Nil).ErrorContext(ctx, "sync worker database error")
 			}
 			break
 		}
@@ -107,11 +108,11 @@ func (w *Worker) Tick(ctx context.Context) {
 		return
 	}
 	if err := w.Engine.Sweep(ctx, w.now()); err != nil {
-		w.logger().ErrorContext(ctx, "copies sweep failed", "code", syncengine.CodeOf(err))
+		failureLogger(w.logger(), err).ErrorContext(ctx, "copies sweep failed", "operation", "sweep")
 	}
 	if w.Deletions != nil && ctx.Err() == nil {
 		if err := w.Deletions.FinishDeletions(ctx); err != nil {
-			w.logger().ErrorContext(ctx, "account deletions failed", "type", fmt.Sprintf("%T", err))
+			failureLogger(w.logger(), err).ErrorContext(ctx, "account deletions failed", "operation", "finish deletions")
 		}
 	}
 }
@@ -162,13 +163,54 @@ func (p *Passer) passTimeout() time.Duration {
 	return DefaultPassTimeout
 }
 
+type databaseError struct {
+	operation string
+	local     bool
+	cause     error
+}
+
+func (e *databaseError) Error() string { return e.operation + ": " + e.cause.Error() }
+func (e *databaseError) Unwrap() error { return e.cause }
+
+// DatabaseLogger adds diagnostics for a failed PassOne. Before a successful
+// claim the calendar may be shared, so only a known local row permits detail.
+func DatabaseLogger(logger *slog.Logger, err error, calendar uuid.UUID) *slog.Logger {
+	logger = failureLogger(logger, err)
+	var dbErr *databaseError
+	if !errors.As(err, &dbErr) {
+		return logger.With("operation", "pass one")
+	}
+	if dbErr.local {
+		logger = logger.With("error", err)
+		if calendar != uuid.Nil {
+			logger = logger.With("calendar", calendar)
+		}
+	}
+	return logger.With("operation", dbErr.operation)
+}
+
+func failureLogger(logger *slog.Logger, err error) *slog.Logger {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		logger = logger.With("sqlstate", pgErr.SQLState())
+	}
+	code := syncengine.CodeOf(err)
+	if code == "" {
+		code = "internal"
+		if errors.Is(err, context.DeadlineExceeded) {
+			code = "unfinished"
+		}
+	}
+	return logger.With("code", code)
+}
+
 // PassOne claims a connection with claim and passes or ends it, in one transaction that holds the
 // lock of the row. It reports false when claim found none. The error is one of the database: the
 // outcome of the pass is logged.
 func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool, error) {
 	tx, err := p.Pool.Begin(ctx)
 	if err != nil {
-		return uuid.Nil, false, fmt.Errorf("begin transaction: %w", err)
+		return uuid.Nil, false, &databaseError{operation: "begin transaction", cause: err}
 	}
 	rollback := func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
 	q := sqlcgen.New(tx)
@@ -179,12 +221,15 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 	}
 	if err != nil {
 		rollback()
-		return uuid.Nil, false, fmt.Errorf("claim a connection: %w", err)
+		return uuid.Nil, false, &databaseError{operation: "claim a connection", cause: err}
+	}
+	failed := func(operation string, err error) error {
+		return &databaseError{operation: operation, local: row.ShareID == nil, cause: err}
 	}
 	// From here on the policies bind every statement to the organization of the connection.
 	if err := db.SetOrganization(ctx, tx, row.OrganizationID); err != nil {
 		rollback()
-		return row.ID, false, err
+		return row.ID, false, failed("set organization", err)
 	}
 
 	ending := row.State == string(syncengine.ConnectionEnding)
@@ -192,10 +237,10 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 	if ending && row.KeepCopies {
 		if err := forget(ctx, q, row); err != nil {
 			rollback()
-			return row.ID, false, err
+			return row.ID, false, failed("forget copies", err)
 		}
 		if err := tx.Commit(ctx); err != nil {
-			return row.ID, false, fmt.Errorf("commit transaction: %w", err)
+			return row.ID, false, failed("commit transaction", err)
 		}
 		p.logger().InfoContext(ctx, "copies kept, connection removed", "connection", row.ID)
 		return row.ID, true, nil
@@ -229,7 +274,7 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 				ID: *row.ShareID, OrganizationID: row.OrganizationID,
 			}); err != nil {
 				rollback()
-				return row.ID, false, fmt.Errorf("lock ended share: %w", err)
+				return row.ID, false, failed("lock ended share", err)
 			}
 		}
 		// The key of the copies refuses this while copies remain.
@@ -237,12 +282,12 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 			ID: row.ID, OrganizationID: row.OrganizationID,
 		}); err != nil {
 			rollback()
-			return row.ID, false, fmt.Errorf("delete the ended connection: %w", err)
+			return row.ID, false, failed("delete the ended connection", err)
 		}
 		if row.ShareID != nil {
 			if err := q.ApplyShare(ctx, sqlcgen.ApplyShareParams{ID: *row.ShareID, OrganizationID: row.OrganizationID}); err != nil {
 				rollback()
-				return row.ID, false, fmt.Errorf("release shared source: %w", err)
+				return row.ID, false, failed("release shared source", err)
 			}
 		}
 	case !res.Skipped:
@@ -252,11 +297,11 @@ func (p *Passer) PassOne(ctx context.Context, claim ClaimFunc) (uuid.UUID, bool,
 			ErrorCode: code, ErrorSide: side, Now: p.now(),
 		}); err != nil {
 			rollback()
-			return row.ID, false, fmt.Errorf("save the run state: %w", err)
+			return row.ID, false, failed("save the run state", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return row.ID, false, fmt.Errorf("commit transaction: %w", err)
+		return row.ID, false, failed("commit transaction", err)
 	}
 	p.log(ctx, row, res, remaining, passErr, time.Since(started))
 	return row.ID, true, nil
@@ -305,8 +350,12 @@ func outcome(err error, timedOut bool) (code, side *string) {
 
 func (p *Passer) log(ctx context.Context, row sqlcgen.Connection, res syncengine.Result, remaining bool, err error, took time.Duration) {
 	if err != nil {
-		p.logger().ErrorContext(ctx, "copies pass failed", "connection", row.ID, "state", row.State,
-			"code", syncengine.CodeOf(err), "duration_ms", took.Milliseconds())
+		logger := failureLogger(p.logger(), err)
+		if row.ShareID == nil {
+			logger = logger.With("error", err)
+		}
+		logger.ErrorContext(ctx, "copies pass failed", "connection", row.ID, "state", row.State,
+			"duration_ms", took.Milliseconds())
 		return
 	}
 	if row.State == string(syncengine.ConnectionEnding) {
