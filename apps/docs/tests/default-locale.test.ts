@@ -48,3 +48,22 @@ for (const base of ['/', '/nested/docs/']) {
     }
   })
 }
+
+test('keeps the base through both targets of a Duxt folder redirect', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'docs-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const redirect = (url: string) =>
+    `<!DOCTYPE html><html><head><script>location.replace("${url}"+location.search+location.hash)</script><meta http-equiv="refresh" content="0; url=${url}"></head></html>`
+  for (const prefix of ['', 'de-DE/']) {
+    const folder = join(root, prefix, 'guide')
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'index.html'), redirect(`/${prefix}guide/start`))
+  }
+  await addDefaultLocaleRedirects(root, '/__ss_base__/')
+  await addDefaultLocaleRedirects(root, '/__ss_base__/')
+
+  for (const prefix of ['', 'de-DE/']) {
+    const html = await readFile(join(root, prefix, 'guide/index.html'), 'utf8')
+    assert.equal(html, redirect(`/__ss_base__/${prefix}guide/start`))
+  }
+})
