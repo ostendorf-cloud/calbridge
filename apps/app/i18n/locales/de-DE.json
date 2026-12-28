@@ -132,11 +132,11 @@
     "connected": "Verbunden",
     "bound": "Quelle festgelegt",
     "unbound": "Noch keine Quelle",
-    "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt calbridge die Kopien.",
-    "remove": "Damit endet auch die Freigabe. calbridge entfernt die Kopien aus deinem Zielkalender.",
+    "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt @:{'app.name'} die Kopien.",
+    "remove": "Damit endet auch die Freigabe. @:{'app.name'} entfernt die Kopien aus deinem Zielkalender.",
     "from": "Freigabe von {name} · {ref}",
     "heading": "Freigaben",
-    "trouble": "Der Abgleich ist unterbrochen. calbridge versucht es erneut."
+    "trouble": "Der Abgleich ist unterbrochen. @:{'app.name'} versucht es erneut."
   },
   "share": {
     "level": {
@@ -162,8 +162,8 @@
   },
   "end": {
     "title": "Diese Freigabe beenden?",
-    "textOffered": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
-    "textReceived": "Die Freigabe mit {name} endet. calbridge entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textOffered": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textReceived": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
     "confirm": "Freigabe beenden",
     "done": "Die Freigabe wurde beendet."
   },

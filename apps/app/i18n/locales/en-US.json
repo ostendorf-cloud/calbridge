@@ -132,11 +132,11 @@
     "connected": "Connected",
     "bound": "Source set",
     "unbound": "No source yet",
-    "fixed": "The sender sets the level ({level}). When either person ends sharing, calbridge removes the copies.",
-    "remove": "This also ends sharing. calbridge removes the copies from your target calendar.",
+    "fixed": "The sender sets the level ({level}). When either person ends sharing, @:{'app.name'} removes the copies.",
+    "remove": "This also ends sharing. @:{'app.name'} removes the copies from your target calendar.",
     "from": "Shared by {name} · {ref}",
     "heading": "Shared calendars",
-    "trouble": "Sync is interrupted. calbridge will retry."
+    "trouble": "Sync is interrupted. @:{'app.name'} will retry."
   },
   "share": {
     "level": {
@@ -162,8 +162,8 @@
   },
   "end": {
     "title": "End this share?",
-    "textOffered": "Sharing with {name} ends. calbridge removes the copies on the next sync and retries if removal fails.",
-    "textReceived": "Sharing with {name} ends. calbridge removes the copies on the next sync and retries if removal fails.",
+    "textOffered": "Sharing with {name} ends. @:{'app.name'} removes the copies on the next sync and retries if removal fails.",
+    "textReceived": "Sharing with {name} ends. @:{'app.name'} removes the copies on the next sync and retries if removal fails.",
     "confirm": "End share",
     "done": "The share is ended."
   },

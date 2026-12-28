@@ -956,7 +956,7 @@ export interface paths {
          *
          *     - `validation_failed`: a calendar is unknown, source and target are the same
          *       calendar, or the levels and rules do not fit.
-         *     - `target_not_writable`: calbridge cannot write the target calendar.
+         *     - `target_not_writable`: Calbridge cannot write the target calendar.
          *     - `connection_exists`: there is a connection in this direction, also one that is
          *       `ending`.
          *     - `connection_limit_reached`: there are as many connections as the server allows,
@@ -988,9 +988,9 @@ export interface paths {
          * @description Ends the connection. It is `ending` until the sync has done its part, then it is
          *     gone. `copies` says what happens to the copies in the target calendar:
          *
-         *     - `remove`: calbridge removes them.
-         *     - `keep`: calbridge forgets them and calls no provider. The events stay, and
-         *       calbridge never copies them on.
+         *     - `remove`: Calbridge removes them.
+         *     - `keep`: Calbridge forgets them and calls no provider. The events stay, and
+         *       Calbridge never copies them on.
          *
          *     A shared connection accepts only `remove` and also ends the share.
          *
@@ -1285,7 +1285,7 @@ export interface components {
             /** @enum {string} */
             access_role: "owner" | "writer" | "reader";
             tracked: boolean;
-            /** @description Whether calbridge can write copies into this calendar, so it can be the target of a connection. */
+            /** @description Whether Calbridge can write copies into this calendar, so it can be the target of a connection. */
             writable: boolean;
             /**
              * @description The code of the last failed read of this calendar, for example `forbidden`. `null` when it worked.
@@ -2192,7 +2192,7 @@ export interface operations {
             header?: {
                 /** @description The ID of the channel. */
                 "X-Goog-Channel-ID"?: string;
-                /** @description The token of the channel, which calbridge chose when it opened the channel. */
+                /** @description The token of the channel, which Calbridge chose when it opened the channel. */
                 "X-Goog-Channel-Token"?: string;
                 /** @description The opaque ID of the watched resource. */
                 "X-Goog-Resource-ID"?: string;

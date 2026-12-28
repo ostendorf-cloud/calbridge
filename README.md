@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>calbridge</h1>
+<h1>Calbridge</h1>
 
 **Syncs calendars across Microsoft 365, iCloud and Google, one direction per connection.**
 
@@ -20,7 +20,7 @@
 
 ## ✨ What it is
 
-calbridge writes copies of events from one calendar into another, across providers. A person draws a connection from a source calendar to a target calendar and sets what the target gets: busy only, the title without details, or all details without attendees. calbridge owns the copies: it overwrites them when the source changes and, when a connection is deleted, removes them or leaves them, as the person chooses.
+Calbridge writes copies of events from one calendar into another, across providers. A person draws a connection from a source calendar to a target calendar and sets what the target gets: busy only, the title without details, or all details without attendees. Calbridge owns the copies: it overwrites them when the source changes and, when a connection is deleted, removes them or leaves them, as the person chooses.
 
 Accounts are by invitation. The data model separates every account's data from the first migration, so the service can open later without a rebuild.
 
@@ -57,7 +57,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - Google push channels, off by default (`CALBRIDGE_GOOGLE_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). A watch channel for every Google calendar that is the source of an active connection makes a notification start a sync pass of its connections within seconds. A channel is renewed before it ends. Polling stays the floor and is not changed.
 - Microsoft change notifications, off by default (`CALBRIDGE_MICROSOFT_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). They use the same push channels: a subscription for every Microsoft calendar that is the source of an active connection, renewed in place, with the lifecycle notifications of Microsoft.
 
-You can also offer one tracked source calendar and choose its level. After accepting the link, the other person can connect it to one writable calendar of their own. Either person can end the share. calbridge then removes the copies. A shared connection has no rules, pause or option to keep copies.
+You can also offer one tracked source calendar and choose its level. After accepting the link, the other person can connect it to one writable calendar of their own. Either person can end the share. Calbridge then removes the copies. A shared connection has no rules, pause or option to keep copies.
 
 Shared targets and iCloud push notifications are still open. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
@@ -154,7 +154,7 @@ An address that an account owns already is never joined to a second identity at 
 ### Register the Google calendar app and check the connector
 
 1. In the Google Cloud console, create a project and enable the Google Calendar API.
-2. Set up the OAuth consent screen. Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events.owned`. calbridge writes only the copies it made, and `calendar.events.owned` reaches only calendars the person owns, so a calendar shared with the role writer cannot be a target. Adding a scope to a published consent screen may need a new verification by Google.
+2. Set up the OAuth consent screen. Add the scopes `openid`, `email`, `https://www.googleapis.com/auth/calendar.readonly` and `https://www.googleapis.com/auth/calendar.events.owned`. Calbridge writes only the copies it made, and `calendar.events.owned` reaches only calendars the person owns, so a calendar shared with the role writer cannot be a target. Adding a scope to a published consent screen may need a new verification by Google.
 3. Create an OAuth client of the type "Web application". It can be the client of the sign-in or another one, but the settings are separate, so a server that only signs in needs no encryption keys. Add the redirects `http://localhost:8765/callback` for the check and `<CALBRIDGE_API_URL>/v1/connect/google/callback` for the API.
 4. Set `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID` and `CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`. A connector also needs the encryption keys below.
 5. Run the check. It prints an address, you sign in, and it prints the account, whether the grant can write, the calendars and the counts of a full pass and of a second pass with the sync token. It prints no event content and stores nothing.
@@ -203,10 +203,10 @@ Sign in with Apple needs a paid Apple Developer account. Do this in the Apple De
 3. Add a key named `calbridge sign-in` with "Sign in with Apple" and the primary App ID `de.calbridge.app`. Download the `.p8` file, which Apple allows once. The Key ID is `CALBRIDGE_APPLE_KEY_ID`.
 4. Copy the Team ID from the membership details. It is `CALBRIDGE_APPLE_TEAM_ID`.
 5. Keep the key in OpenBao only: the KV v2 mount `calbridge.de/sign-in-keys`, path `apple`, key `private_key` with the full PEM text, custom metadata `owner=calbridge` and `rotation=manual`. Delete the downloaded file. The mount, its read policy and the delivery of the value as the file `/run/secrets/apple-sign-in-key` belong to the infrastructure repository.
-6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Apple routes answer `404`. calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
-7. Know the flow. It is the flow of Google with the route `<CALBRIDGE_API_URL>/v1/auth/apple/start?invitation=<token>`. Apple sends the browser back with a `POST` from another site, and calbridge answers it with a redirect to the `GET` route of the same path, which finishes the sign-in. The scope is `email`, so Apple sends no name: the display name is the part of the address before the `@`.
+6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Apple routes answer `404`. Calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
+7. Know the flow. It is the flow of Google with the route `<CALBRIDGE_API_URL>/v1/auth/apple/start?invitation=<token>`. Apple sends the browser back with a `POST` from another site, and Calbridge answers it with a redirect to the `GET` route of the same path, which finishes the sign-in. The scope is `email`, so Apple sends no name: the display name is the part of the address before the `@`.
 
-A person who chooses "Hide My Email" gets a relay address of Apple (`privaterelay.appleid.com` or `private.icloud.com`). calbridge takes it as verified and keeps it as it comes, but never matches it to an account by e-mail. It registers only with an invitation made for exactly that address. calbridge sends no mail to relay addresses, so no sending domain is registered at Apple. A signed-in person links an Apple identity with `GET /v1/auth/apple/link`.
+A person who chooses "Hide My Email" gets a relay address of Apple (`privaterelay.appleid.com` or `private.icloud.com`). Calbridge takes it as verified and keeps it as it comes, but never matches it to an account by e-mail. It registers only with an invitation made for exactly that address. Calbridge sends no mail to relay addresses, so no sending domain is registered at Apple. A signed-in person links an Apple identity with `GET /v1/auth/apple/link`.
 
 ## 📄 License
 
