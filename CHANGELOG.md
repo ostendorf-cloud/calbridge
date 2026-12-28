@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Features
+
+- **auth:** support operator-configured OpenID Connect sign-in ([#61](https://github.com/ostendorf-cloud/calbridge/pull/61))
+- **theme:** give calbridge a lime palette and calendar mark ([#60](https://github.com/ostendorf-cloud/calbridge/pull/60))
+- **web:** show the running version beside legal links ([#56](https://github.com/ostendorf-cloud/calbridge/pull/56))
+
+### Bug Fixes
+
+- **icloud:** bound sub-daily recurrence searches by the read window ([#59](https://github.com/ostendorf-cloud/calbridge/pull/59))
+- **icloud:** deduplicate recurrence set positions ([#58](https://github.com/ostendorf-cloud/calbridge/pull/58))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.3.1...v0.4.0) (2026-12-28)
 
 ### Features
