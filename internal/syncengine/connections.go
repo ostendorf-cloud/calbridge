@@ -27,8 +27,8 @@ var _ ConnectionSource = (*PgConnections)(nil)
 // is set. It returns IDs and settings only. The query is here and not in sqlc, which cannot read
 // the composite type of the function.
 const syncConnection = `SELECT id, organization_id, level, max_level, state, source_grant_id, source_provider,
-	source_provider_calendar_id, target_grant_id, target_provider, target_provider_calendar_id
-FROM sync_connection($1)`
+	source_provider_calendar_id, target_grant_id, target_provider, target_provider_calendar_id, source_organization_id, share_id
+FROM sync_endpoints($1)`
 
 // maxRules is more than the contract lets a connection have.
 const maxRules = 1000
@@ -44,12 +44,15 @@ func (c *PgConnections) Connection(ctx context.Context, id uuid.UUID) (Connectio
 		if err := tx.QueryRow(ctx, syncConnection, id).Scan(
 			&conn.ID, &conn.OrganizationID, &level, &maxLevel, &state,
 			&conn.Source.GrantID, &conn.Source.Provider, &conn.Source.ID,
-			&conn.Target.GrantID, &conn.Target.Provider, &conn.Target.ID); err != nil {
+			&conn.Target.GrantID, &conn.Target.Provider, &conn.Target.ID, &conn.SourceOrganizationID, &conn.ShareID); err != nil {
 			return err
 		}
 		conn.Level, conn.State = Level(level), ConnectionState(state)
 		if maxLevel != nil {
 			conn.MaxLevel = Level(*maxLevel)
+		}
+		if conn.ShareID != nil {
+			return nil
 		}
 		// The organization is known only now. The policies need it from here on.
 		if err := db.SetOrganization(ctx, tx, conn.OrganizationID); err != nil {

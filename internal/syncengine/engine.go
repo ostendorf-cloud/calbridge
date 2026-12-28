@@ -244,7 +244,11 @@ var attentionCodes = []connector.Code{
 
 // providers returns the providers of the two calendars of the connection.
 func (e *Engine) providers(ctx context.Context, conn Connection) (src, tgt Provider, err error) {
-	src, err = e.Providers.Provider(ctx, conn.OrganizationID, conn.Source.GrantID)
+	org := conn.OrganizationID
+	if conn.ShareID != nil {
+		org = conn.SourceOrganizationID
+	}
+	src, err = e.Providers.Provider(ctx, org, conn.Source.GrantID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("provider of the source: %w", onSide(SideSource, err))
 	}
@@ -283,11 +287,6 @@ func byMarker(events []connector.Event) map[string]connector.Event {
 func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 	var res Result
 	now := e.now()
-	srcProv, tgtProv, err := e.providers(ctx, conn)
-	if err != nil {
-		return res, err
-	}
-
 	// The copies that are to go are removed first. This needs the target only, so it also works
 	// while the source is gone, which is the usual reason for a sweep. A source event that is
 	// still there gets a new copy below.
@@ -295,6 +294,16 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 		return res, targetFailure(err)
 	}
 
+	srcProv, tgtProv, err := e.providers(ctx, conn)
+	if err != nil {
+		return res, err
+	}
+
+	if conn.ShareID != nil {
+		if p, ok := tgtProv.(*ConnectorProvider); ok {
+			p.beforeWrite = func(ctx context.Context) error { return e.authorize(ctx, conn) }
+		}
+	}
 	source, err := e.list(ctx, conn.Source, srcProv, now)
 	if err != nil {
 		return res, onSide(SideSource, err)
@@ -431,9 +440,29 @@ func (e *Engine) write(ctx context.Context, conn Connection, p Provider, row Cop
 	return true, false, e.Store.SaveTarget(ctx, row.OrganizationID, row.ID, id, wantHash, now)
 }
 
+// authorize reads the share again after a wait or a credential refresh.
+func (e *Engine) authorize(ctx context.Context, conn Connection) error {
+	current, err := e.Connections.Connection(ctx, conn.ID)
+	if err != nil {
+		return err
+	}
+	if current.ShareID == nil || *current.ShareID != *conn.ShareID || current.State != ConnectionActive || current.Level != conn.Level ||
+		current.SourceOrganizationID != conn.SourceOrganizationID || current.OrganizationID != conn.OrganizationID || current.Source != conn.Source || current.Target != conn.Target {
+		return errors.New("shared connection changed during pass")
+	}
+	return nil
+}
+
 // write1 makes one write to the target and counts it.
 func (e *Engine) write1(ctx context.Context, conn Connection, op string, fn func() error) error {
-	err := e.call(ctx, conn.Target, fn)
+	err := e.call(ctx, conn.Target, func() error {
+		if conn.ShareID != nil && op != "delete" {
+			if err := e.authorize(ctx, conn); err != nil {
+				return err
+			}
+		}
+		return fn()
+	})
 	result := "ok"
 	if err != nil {
 		result = string(CodeOf(err))

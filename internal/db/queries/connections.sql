@@ -8,7 +8,7 @@
 -- The next connection that is active or ending, not in the skip list, locked until the
 -- transaction ends. See the migration.
 -- name: ClaimConnection :one
-SELECT * FROM claim_connection(@skip::uuid[]);
+SELECT * FROM claim_sync_connection(NULL::uuid, @skip::uuid[]);
 
 -- The row of a connection that ended. The key of the copies refuses it while copies remain.
 -- name: DeleteEndedConnection :execrows
@@ -97,7 +97,7 @@ WHERE connection_id = @connection_id AND organization_id = @organization_id;
 -- The next active connection that copies from the calendar, not in the skip list, locked until the
 -- transaction ends. A locked connection is skipped. See the migration.
 -- name: ClaimSourceConnection :one
-SELECT * FROM claim_source_connection(@calendar_id::uuid, @skip::uuid[]);
+SELECT * FROM claim_sync_connection(@calendar_id::uuid, @skip::uuid[]);
 
 -- Ends every connection of the organization that is not ending yet. The sync worker removes the
 -- copies and then the rows.

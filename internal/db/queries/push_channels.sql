@@ -45,10 +45,14 @@ ORDER BY ch.created_at, ch.id;
 SELECT c.id, c.provider_calendar_id
 FROM calendars c
 WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.tracked
-  AND EXISTS (
+  AND (EXISTS (
       SELECT 1 FROM connections n
       WHERE n.source_calendar_id = c.id AND n.organization_id = c.organization_id AND n.state = 'active'
-  )
+  ) OR EXISTS (
+      SELECT 1 FROM shares h
+      WHERE h.from_organization_id = c.organization_id AND h.source_calendar_id = c.id
+        AND h.state = 'accepted' AND shared_source_active(h.id)
+  ))
 ORDER BY c.created_at, c.id;
 
 -- The next grant of the provider that is ok and has channel work, locked until the transaction ends. See the

@@ -809,3 +809,28 @@ func TestErrorsNameTheCalendar(t *testing.T) {
 		})
 	}
 }
+
+func TestSharedPassRechecksLevelOnRetry(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	id := h.connect("A", "B", syncengine.LevelDetails)
+	c := h.conns.m[id]
+	share := uuid.New()
+	c.ShareID = &share
+	c.SourceOrganizationID = uuid.New()
+	h.conns.m[id] = c
+	h.w.put("A", timed("e", "Meeting", 1))
+	h.w.fail("create", "B", &connector.Error{Code: connector.CodeThrottled, RetryAfter: time.Second}, 1)
+	h.e.Sleep = func(context.Context, time.Duration) error {
+		c.Level = syncengine.LevelBusy
+		h.conns.m[id] = c
+		return nil
+	}
+	if _, err := h.e.Pass(t.Context(), id); err == nil || len(h.w.copies("B")) != 0 {
+		t.Fatal("retried stale write")
+	}
+	h.pass(id)
+	if rows := h.w.copies("B"); len(rows) != 1 || rows[0].Title != "Busy" || rows[0].Description != "" {
+		t.Fatalf("copies = %+v", rows)
+	}
+}

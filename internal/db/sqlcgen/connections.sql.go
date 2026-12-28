@@ -15,7 +15,7 @@ import (
 const claimConnection = `-- name: ClaimConnection :one
 
 
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_connection($1::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_sync_connection(NULL::uuid, $1::uuid[])
 `
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -47,7 +47,7 @@ func (q *Queries) ClaimConnection(ctx context.Context, skip []uuid.UUID) (Connec
 }
 
 const claimSourceConnection = `-- name: ClaimSourceConnection :one
-SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_source_connection($1::uuid, $2::uuid[])
+SELECT id, organization_id, source_calendar_id, target_calendar_id, level, state, created_by_account_id, created_at, updated_at, max_level, keep_copies, share_id, local_source_id FROM claim_sync_connection($1::uuid, $2::uuid[])
 `
 
 type ClaimSourceConnectionParams struct {

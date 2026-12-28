@@ -27,8 +27,9 @@ type ConnectorProvider struct {
 	// without calling the Writer. ListWindow still reads.
 	ReadOnly bool
 
-	cred   connector.Credential
-	loaded bool
+	cred        connector.Credential
+	loaded      bool
+	beforeWrite func(context.Context) error
 }
 
 var _ Provider = (*ConnectorProvider)(nil)
@@ -70,6 +71,11 @@ func (p *ConnectorProvider) Create(ctx context.Context, calendarID, copyID strin
 		return "", errWriteNotGranted()
 	}
 	return withCredential(ctx, p, func(cred connector.Credential) (string, error) {
+		if p.beforeWrite != nil {
+			if err := p.beforeWrite(ctx); err != nil {
+				return "", err
+			}
+		}
 		return p.Writer.Create(ctx, cred, calendarID, copyID, c)
 	})
 }
@@ -80,6 +86,11 @@ func (p *ConnectorProvider) Update(ctx context.Context, calendarID, targetID, co
 		return errWriteNotGranted()
 	}
 	_, err := withCredential(ctx, p, func(cred connector.Credential) (struct{}, error) {
+		if p.beforeWrite != nil {
+			if err := p.beforeWrite(ctx); err != nil {
+				return struct{}{}, err
+			}
+		}
 		return struct{}{}, p.Writer.Update(ctx, cred, calendarID, targetID, copyID, c)
 	})
 	return err
