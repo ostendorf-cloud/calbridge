@@ -150,7 +150,7 @@ func parameterFields(reqErr *openapi3filter.RequestError) []gen.FieldError {
 func bodyFields(reqErr *openapi3filter.RequestError) []gen.FieldError {
 	var fields []gen.FieldError
 	for _, se := range problem.SchemaErrors(reqErr.Err) {
-		fields = append(fields, problem.SchemaFields(se)...)
+		fields = append(fields, problem.SchemaFields(connectionVariantError(se))...)
 	}
 	if len(fields) == 0 {
 		code := gen.InvalidFormat
@@ -161,6 +161,29 @@ func bodyFields(reqErr *openapi3filter.RequestError) []gen.FieldError {
 		fields = append(fields, gen.FieldError{Field: "body", Code: code})
 	}
 	return problem.Dedupe(fields)
+}
+
+// connectionVariantError selects the errors already collected by oneOf.
+// Presence of share_id selects the shared form even when its value is invalid.
+func connectionVariantError(se *openapi3.SchemaError) error {
+	if se.SchemaField != "oneOf" || se.Schema == nil {
+		return se
+	}
+	body, ok := se.Value.(map[string]any)
+	var variants openapi3.MultiError
+	if !ok || !errors.As(se.Origin, &variants) || len(variants) != len(se.Schema.OneOf) {
+		return se
+	}
+	ref := "#/components/schemas/LocalConnectionCreate"
+	if _, shared := body["share_id"]; shared {
+		ref = "#/components/schemas/SharedConnectionCreate"
+	}
+	for i, variant := range se.Schema.OneOf {
+		if variant.Ref == ref {
+			return variants[i]
+		}
+	}
+	return se
 }
 
 // mentionsRequired reports whether the library says a value is missing. The
