@@ -14,7 +14,7 @@ import { locales } from '../shared/settings.ts'
 import { ogHeight, ogName, ogWidth } from '../shared/og.ts'
 
 const outDir = fileURLToPath(new URL('../public/og', import.meta.url))
-const accent = '#00656e'
+const accent = '#8a3d2b'
 
 await mkdir(outDir, { recursive: true })
 for (const locale of locales) {

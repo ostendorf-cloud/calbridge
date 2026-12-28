@@ -9,6 +9,11 @@
 
 **[🔒 Security](SECURITY.md)** · **[🤝 Contributing](CONTRIBUTING.md)**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/landing/public/screens/hero-en-US-dark-1440.webp">
+  <img src="apps/landing/public/screens/hero-en-US-light-1440.webp" alt="The connections graph shows which calendars copy events to each other and the status of each connection.">
+</picture>
+
 </div>
 
 ---
