@@ -95,6 +95,8 @@ type Connection struct {
 	UpdatedAt          time.Time
 	MaxLevel           *string
 	KeepCopies         bool
+	ShareID            *uuid.UUID
+	LocalSourceID      *uuid.UUID
 }
 
 type ConnectionRule struct {
@@ -239,6 +241,7 @@ type Share struct {
 	EndedByAccountID    *uuid.UUID
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+	SourceCalendarID    *uuid.UUID
 }
 
 type SigninAttempt struct {

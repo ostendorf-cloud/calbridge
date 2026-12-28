@@ -520,3 +520,54 @@ func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {
 		}
 	})
 }
+
+func TestSharedSourceUpgrade(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	p := newProvider(t, url)
+	if _, err := p.UpTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	for i := range 2 {
+		if _, err := p.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM connections
+			WHERE local_source_id = source_calendar_id AND share_id IS NULL`).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("local rows = %d, %v", n, err)
+		}
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM shares WHERE source_calendar_id IS NULL`).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("unbound shares = %d, %v", n, err)
+		}
+		if i == 0 {
+			if _, err := p.DownTo(ctx, 17); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := owner.Exec(ctx, `UPDATE shares SET source_calendar_id =
+		(SELECT source_calendar_id FROM connections WHERE id = $1) WHERE id = $2`, w.connA, w.acceptedShare); err != nil {
+		t.Fatal(err)
+	}
+	api := connect(t, dbtest.APIURL(url))
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE connections SET share_id = $1 WHERE id = $2`, w.acceptedShare, w.connB)
+		wantCode(t, err, "23503", "connections_share_fk")
+	})
+	inTx(t, api, &w.orgB, func(tx pgx.Tx) {
+		_, err := tx.Exec(ctx, `UPDATE connections SET share_id = s.id, source_calendar_id = s.source_calendar_id,
+			level = s.level FROM shares s WHERE s.id = $1 AND connections.id = $2`, w.acceptedShare, w.connB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if countRows(t, tx, `SELECT count(*) FROM sync_connection($1)`, w.connB) != 0 ||
+			countRows(t, tx, `SELECT count(*) FROM claim_connection(ARRAY[$1::uuid])`, w.connA) != 0 {
+			t.Fatal("legacy worker sees shared connection")
+		}
+		_, err = tx.Exec(ctx, `UPDATE connections SET state = 'paused' WHERE id = $1`, w.connB)
+		wantCode(t, err, "23514", "connections_shared_settings")
+	})
+}
