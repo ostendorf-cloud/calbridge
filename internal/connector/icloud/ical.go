@@ -241,6 +241,7 @@ func normalizeClock(o *rrule.ROption) bool {
 
 // normalizeDates keeps each date filter once because rrule-go scans
 // these lists for each candidate day. A weekday includes its position.
+// For each BYSETPOS value, rrule-go scans the matching days again.
 func normalizeDates(o *rrule.ROption) {
 	o.Bymonth = distinctValues(o.Bymonth)
 	o.Bymonthday = distinctValues(o.Bymonthday)
@@ -248,6 +249,7 @@ func normalizeDates(o *rrule.ROption) {
 	o.Byweekno = distinctValues(o.Byweekno)
 	o.Byweekday = distinctValues(o.Byweekday)
 	o.Byeaster = distinctValues(o.Byeaster)
+	o.Bysetpos = distinctValues(o.Bysetpos)
 }
 
 func distinctValues[T comparable](values []T) []T {

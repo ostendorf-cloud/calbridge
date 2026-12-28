@@ -329,13 +329,18 @@ func TestParseCalendarSubdailyUnreachable(t *testing.T) {
 
 func TestNormalizeDates(t *testing.T) {
 	t.Parallel()
+	positions := []int{-1, 1, -366, 366}
 	days := []rrule.Weekday{rrule.MO, rrule.MO.Nth(1), rrule.MO.Nth(-1), rrule.TU}
 	o := rrule.ROption{
 		Bymonth: []int{2, 1, 2}, Bymonthday: []int{-1, 1, -1},
 		Byyearday: []int{1, -1, 1}, Byweekno: []int{-2, 2, -2},
 		Byweekday: slices.Repeat(days, 2), Byeaster: []int{0, -1, 0},
+		Bysetpos: slices.Repeat(positions, 2500),
 	}
 	normalizeDates(&o)
+	if !slices.Equal(o.Bysetpos, positions) {
+		t.Errorf("got %d set positions starting with %v, want %v", len(o.Bysetpos), o.Bysetpos[:min(len(o.Bysetpos), len(positions))], positions)
+	}
 	if !slices.Equal(o.Bymonth, []int{2, 1}) || !slices.Equal(o.Bymonthday, []int{-1, 1}) ||
 		!slices.Equal(o.Byyearday, []int{1, -1}) || !slices.Equal(o.Byweekno, []int{-2, 2}) ||
 		!slices.Equal(o.Byweekday, days) || !slices.Equal(o.Byeaster, []int{0, -1}) {
@@ -674,6 +679,31 @@ func TestParseCalendarDistinctClockValues(t *testing.T) {
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("%s starts (-want +got)\n%s", rule, diff)
 				}
+			}
+		})
+	}
+}
+
+func TestParseCalendarDistinctSetPositions(t *testing.T) {
+	t.Parallel()
+	want := []time.Time{at("2026-12-22T09:00:00Z"), at("2026-12-22T11:00:00Z"), at("2026-12-23T09:00:00Z")}
+	for _, positions := range []string{"1,-1,1,-1", "1,-1"} {
+		t.Run(positions, func(t *testing.T) {
+			t.Parallel()
+			data := object(
+				"BEGIN:VEVENT", "UID:series", "DTSTART:20261222T090000Z", "DTEND:20261222T090100Z",
+				"RRULE:FREQ=DAILY;BYHOUR=9,10,11;COUNT=3;BYSETPOS="+positions, "END:VEVENT",
+			)
+			events, err := parseCalendar("/cal/a.ics", data, win)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []time.Time
+			for _, event := range events {
+				got = append(got, event.Start.UTC())
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("starts (-want +got)\n%s", diff)
 			}
 		})
 	}
