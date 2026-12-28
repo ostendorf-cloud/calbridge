@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ostendorf-cloud/calbridge/internal/brand"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
@@ -32,8 +33,6 @@ const (
 	ceremonyRegister = "register"
 	ceremonyLogin    = "login"
 
-	// relyingPartyName is the name the authenticator shows next to the passkey.
-	relyingPartyName = "calbridge"
 	// auditCounterRejected is the action written when the counter of a passkey went back.
 	auditCounterRejected = "identity.passkey_counter_rejected"
 )
@@ -62,7 +61,7 @@ func NewWebAuthn(appURL string, origins []string) (*webauthn.WebAuthn, error) {
 	}
 	w, err := webauthn.New(&webauthn.Config{
 		RPID:          u.Hostname(),
-		RPDisplayName: relyingPartyName,
+		RPDisplayName: brand.Name,
 		RPOrigins:     origins,
 	})
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/brand"
 )
 
 // StatusByCode is the one table of HTTP statuses for the error codes of the
@@ -106,7 +107,7 @@ var (
 
 	ErrConnectionExists  = &Error{Code: gen.ErrorCodeConnectionExists, Title: "There is a connection in this direction already"}
 	ErrConnectionLimit   = &Error{Code: gen.ErrorCodeConnectionLimitReached, Title: "The limit of connections is reached"}
-	ErrTargetNotWritable = &Error{Code: gen.ErrorCodeTargetNotWritable, Title: "calbridge cannot write the target calendar"}
+	ErrTargetNotWritable = &Error{Code: gen.ErrorCodeTargetNotWritable, Title: brand.Name + " cannot write the target calendar"}
 )
 
 // Invalid builds a validation error that names fields.
