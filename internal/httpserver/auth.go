@@ -25,6 +25,12 @@ type GoogleClient interface {
 	Exchange(ctx context.Context, code, verifier, nonce string) (google.Claims, error)
 }
 
+// OIDCClient verifies identities at the configured issuer.
+type OIDCClient interface {
+	AuthCodeURL(state, nonce, verifier string) string
+	Exchange(ctx context.Context, code, verifier, nonce string) (signin.Claims, error)
+}
+
 // MicrosoftClient is the part of the Microsoft client the sign-in uses.
 type MicrosoftClient interface {
 	AuthCodeURL(state, nonce, verifier string) string
@@ -44,7 +50,9 @@ type Auth struct {
 	// Google is nil when the sign-in with Google is off. Its routes answer not found then.
 	Google GoogleClient
 	// Microsoft is nil when the sign-in with Microsoft is off.
-	Microsoft MicrosoftClient
+	Microsoft      MicrosoftClient
+	OIDC           OIDCClient
+	OIDCButtonName string
 	// Apple is nil when the sign-in with Apple is off.
 	Apple AppleClient
 	// AppURL is the address of the web app. Every sign-in ends there.
@@ -79,6 +87,11 @@ func (a *Auth) provider(name string) *provider {
 			c, err := a.Google.Exchange(ctx, code, verifier, nonce)
 			return signin.Claims{Subject: c.Subject, Email: c.Email, Name: c.Name, Locale: c.Locale}, err
 		}}
+	case signin.ProviderOIDC:
+		if a.OIDC == nil {
+			return nil
+		}
+		return &provider{name: name, authURL: a.OIDC.AuthCodeURL, exchange: a.OIDC.Exchange}
 	case signin.ProviderMicrosoft:
 		if a.Microsoft == nil {
 			return nil
@@ -130,6 +143,16 @@ func (r redirect) VisitStartGoogleSignInResponse(w http.ResponseWriter) error {
 }
 
 func (r redirect) VisitFinishGoogleSignInResponse(w http.ResponseWriter) error {
+	r.write(w)
+	return nil
+}
+
+func (r redirect) VisitStartOIDCSignInResponse(w http.ResponseWriter) error {
+	r.write(w)
+	return nil
+}
+
+func (r redirect) VisitFinishOIDCSignInResponse(w http.ResponseWriter) error {
 	r.write(w)
 	return nil
 }
@@ -195,17 +218,26 @@ func (a *Auth) linkFailed(code string) redirect {
 // and link routes, so the list and their not found cannot disagree.
 func (a *Auth) ListSignInProviders(_ context.Context, _ gen.ListSignInProvidersRequestObject) (gen.ListSignInProvidersResponseObject, error) {
 	items := []gen.IdentityProvider{}
-	for _, name := range []gen.IdentityProvider{gen.IdentityProviderGoogle, gen.IdentityProviderMicrosoft, gen.IdentityProviderApple} {
+	for _, name := range []gen.IdentityProvider{gen.IdentityProviderOidc, gen.IdentityProviderGoogle, gen.IdentityProviderMicrosoft, gen.IdentityProviderApple} {
 		if a.provider(string(name)) != nil {
 			items = append(items, name)
 		}
 	}
-	return gen.ListSignInProviders200JSONResponse{Items: items}, nil
+	list := gen.ListSignInProviders200JSONResponse{Items: items}
+	if a.OIDC != nil && a.OIDCButtonName != "" {
+		list.OidcButtonName = &a.OIDCButtonName
+	}
+	return list, nil
 }
 
 // StartGoogleSignIn begins a sign-in and sends the browser to Google.
 func (a *Auth) StartGoogleSignIn(ctx context.Context, request gen.StartGoogleSignInRequestObject) (gen.StartGoogleSignInResponseObject, error) {
 	return a.startSignIn(ctx, signin.ProviderGoogle, request.Params.Invitation)
+}
+
+// StartOIDCSignIn begins a sign-in and sends the browser to OIDC.
+func (a *Auth) StartOIDCSignIn(ctx context.Context, request gen.StartOIDCSignInRequestObject) (gen.StartOIDCSignInResponseObject, error) {
+	return a.startSignIn(ctx, signin.ProviderOIDC, request.Params.Invitation)
 }
 
 // StartMicrosoftSignIn begins a sign-in and sends the browser to Microsoft.
@@ -263,6 +295,13 @@ func (a *Auth) StartIdentityLink(ctx context.Context, request gen.StartIdentityL
 func (a *Auth) FinishGoogleSignIn(ctx context.Context, request gen.FinishGoogleSignInRequestObject) (gen.FinishGoogleSignInResponseObject, error) {
 	p := request.Params
 	return a.finish(ctx, signin.ProviderGoogle, p.Code, p.State, p.Error)
+}
+
+// FinishOIDCSignIn ends a sign-in or a link. It never answers anything but a redirect to
+// the app.
+func (a *Auth) FinishOIDCSignIn(ctx context.Context, request gen.FinishOIDCSignInRequestObject) (gen.FinishOIDCSignInResponseObject, error) {
+	p := request.Params
+	return a.finish(ctx, signin.ProviderOIDC, p.Code, p.State, p.Error)
 }
 
 // FinishMicrosoftSignIn ends a sign-in or a link. It never answers anything but a redirect to

@@ -145,6 +145,7 @@ type Identity struct {
 	Email      string
 	CreatedAt  time.Time
 	LastUsedAt time.Time
+	Issuer     string
 }
 
 type Invitation struct {

@@ -9,7 +9,11 @@ const emit = defineEmits<{ choose: [provider: Schemas['IdentityProvider']] }>()
 
 const { t } = useI18n()
 const query = useSignInProvidersQuery()
-const providers = computed(() => query.data.value ?? [])
+function providerName(provider: Schemas['IdentityProvider']) {
+  const name = query.data.value?.name
+  return provider === 'oidc' && name ? name : t(`settings.identityProvider.${provider}`)
+}
+const providers = computed(() => query.data.value?.items ?? [])
 const status = useViewState(query, () => providers.value.length)
 </script>
 
@@ -33,7 +37,7 @@ const status = useViewState(query, () => providers.value.length)
       :disabled="busy"
       @click="emit('choose', provider)"
     >
-      {{ t('signIn.provider', { provider: t(`settings.identityProvider.${provider}`) }) }}
+      {{ t('signIn.provider', { provider: providerName(provider) }) }}
     </UiButton>
   </template>
 </template>

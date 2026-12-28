@@ -16,9 +16,12 @@ The landing page is configured for {{ include "calbridge.landingUrl" . }}.
 {{- if .Values.docs.enabled }}
 The documentation site is configured for {{ include "calbridge.docsUrl" . }}.
 {{- end }}
-{{- if or .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId .Values.api.googleCalendarClientId .Values.api.microsoftClientId }}
+{{- if or .Values.api.signinOidcIssuer .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId .Values.api.googleCalendarClientId .Values.api.microsoftClientId }}
 
 Register these redirect addresses at the providers:
+{{- if .Values.api.signinOidcIssuer }}
+  OpenID Connect:          {{ $apiUrl }}/v1/auth/oidc/callback
+{{- end }}
 {{- if .Values.api.googleClientId }}
   Sign-in with Google:     {{ $apiUrl }}/v1/auth/google/callback
 {{- end }}
@@ -35,9 +38,9 @@ Register these redirect addresses at the providers:
   Microsoft 365 calendar:  {{ $apiUrl }}/v1/connect/microsoft/callback
 {{- end }}
 {{- end }}
-{{- if not (or .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId) }}
+{{- if not (or .Values.api.signinOidcIssuer .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId) }}
 
-No sign-in is configured, so nobody can accept an invitation. Set api.googleClientId, api.signinMicrosoftClientId or the Apple values.
+No sign-in is configured, so nobody can accept an invitation. Set the OpenID Connect values, api.googleClientId, api.signinMicrosoftClientId or the Apple values.
 {{- end }}
 {{- if and .Values.landing.enabled (not (include "calbridge.operatorComplete" .)) }}
 

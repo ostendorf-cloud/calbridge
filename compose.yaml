@@ -70,10 +70,10 @@ services:
       dockerfile: build/google-stub/Containerfile
     environment:
       STUB_LISTEN_ADDR: ":8090"
-      STUB_ISSUER: http://localhost:${GOOGLE_STUB_PORT:-8090}
+      STUB_ISSUER: ${OIDC_STUB_ISSUER:-http://localhost:${GOOGLE_STUB_PORT:-8090}}
       STUB_CLIENT_ID: calbridge-local
       STUB_CLIENT_SECRET: calbridge-local-secret
-      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/auth/google/callback
+      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/auth/google/callback,http://localhost:${API_PORT:-8080}/v1/auth/oidc/callback
     read_only: true
     ports:
       - "127.0.0.1:${GOOGLE_STUB_PORT:-8090}:8090"

@@ -561,6 +561,7 @@ func TestEveryOperationNeedsASession(t *testing.T) {
 		"GET /v1/auth/providers":    true,
 		"GET /v1/auth/google/start": true, "GET /v1/auth/google/callback": true,
 		"GET /v1/auth/apple/start": true, "GET /v1/auth/apple/callback": true, "POST /v1/auth/apple/callback": true,
+		"GET /v1/auth/oidc/start": true, "GET /v1/auth/oidc/callback": true,
 		"GET /v1/auth/microsoft/start": true, "GET /v1/auth/microsoft/callback": true,
 		// The webhook of Google: the channel token is its secret. See push_test.go.
 		"POST /v1/push/google":    true,
@@ -599,15 +600,18 @@ func TestSignInProviders(t *testing.T) {
 		off  []string
 		want string
 	}{
-		{"all on", nil, `{"items":["google","microsoft","apple"]}`},
-		{"only Microsoft", []string{"google", "apple"}, `{"items":["microsoft"]}`},
-		{"none on", []string{"google", "microsoft", "apple"}, `{"items":[]}`},
+		{"all on", nil, `{"items":["oidc","google","microsoft","apple"]}`},
+		{"only Microsoft", []string{"oidc", "google", "apple"}, `{"items":["microsoft"]}`},
+		{"none on", []string{"oidc", "google", "microsoft", "apple"}, `{"items":[]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			e := newAuthEnv(t, func(o *httpserver.Options) {
+				if !slices.Contains(tt.off, "oidc") {
+					o.OIDC = &fakeOIDC{}
+				}
 				if slices.Contains(tt.off, "google") {
 					o.Google = nil
 				}
@@ -622,7 +626,7 @@ func TestSignInProviders(t *testing.T) {
 			if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != tt.want {
 				t.Errorf("providers = %d %s, want %s", rec.Code, rec.Body.String(), tt.want)
 			}
-			for _, name := range []string{"google", "microsoft", "apple"} {
+			for _, name := range []string{"oidc", "google", "microsoft", "apple"} {
 				got := e.req(http.MethodGet, "/v1/auth/"+name+"/start", nil).Code
 				if off := slices.Contains(tt.off, name); off != (got == http.StatusNotFound) {
 					t.Errorf("%s: start = %d, off = %v", name, got, off)
@@ -647,6 +651,11 @@ func TestRateLimitOnTheSignInRoutes(t *testing.T) {
 	}
 	if p := readProblem(t, rec); p.Code != gen.ErrorCodeRateLimited {
 		t.Errorf("code = %q", p.Code)
+	}
+	for _, path := range []string{"start", "callback"} {
+		if got := e.req(http.MethodGet, "/v1/auth/oidc/"+path, nil).Code; got != http.StatusTooManyRequests {
+			t.Errorf("%s: %d", path, got)
+		}
 	}
 	// The callback shares the limit of the address, and another address has its own.
 	if got := e.callback(goodCode, "x").Code; got != http.StatusTooManyRequests {
@@ -904,6 +913,38 @@ func TestAppleRoutesShareTheRateLimit(t *testing.T) {
 	} {
 		if rec.Code != http.StatusTooManyRequests {
 			t.Errorf("status = %d, want 429", rec.Code)
+		}
+	}
+}
+
+func TestOIDCPublicRoutes(t *testing.T) {
+	t.Parallel()
+	opts := httpserver.Options{AllowedHosts: []string{apiHost}, Google: &fakeGoogle{}, OIDCButtonName: "Team"}
+	for _, tc := range []struct {
+		enabled bool
+		want    string
+	}{
+		{false, `{"items":["google"]}`},
+		{true, `{"items":["oidc","google"],"oidc_button_name":"Team"}`},
+	} {
+		if tc.enabled {
+			opts.OIDC = &fakeOIDC{}
+		}
+		h, err := httpserver.New(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := do(h, http.MethodGet, "/v1/auth/providers", apiHost, nil)
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != tc.want {
+			t.Errorf("providers: %d %s", rec.Code, rec.Body)
+		}
+		if !tc.enabled {
+			for _, path := range []string{"/v1/auth/oidc/start", "/v1/auth/oidc/callback?code=x&state=y"} {
+				rec := do(h, http.MethodGet, path, apiHost, nil)
+				if rec.Code != http.StatusNotFound || readProblem(t, rec).Code != gen.ErrorCodeNotFound {
+					t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+				}
+			}
 		}
 	}
 }

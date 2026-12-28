@@ -119,6 +119,11 @@ Kubernetes: `>=1.30.0-0`
 | api.signinMicrosoftClientId | string | `""` | Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `apiUrl` plus `/v1/auth/microsoft/callback`. |
 | api.signinMicrosoftClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.signinMicrosoftClientSecretName | string | `""` | Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`). |
+| api.signinOidcButtonName | string | `""` | Optional provider name on the sign-in and link buttons. |
+| api.signinOidcClientId | string | `""` | ID of the confidential OpenID Connect client. |
+| api.signinOidcClientSecretKey | string | `"clientSecret"` | Key in the OpenID Connect Secret. |
+| api.signinOidcClientSecretName | string | `""` | Existing Secret holding the OpenID Connect client secret. |
+| api.signinOidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `apiUrl` plus `/v1/auth/oidc/callback`. |
 | api.smtpFrom | string | `""` | Sender address (`CALBRIDGE_SMTP_FROM`), for example `calbridge@example.com`. Required with `api.smtpHost`. |
 | api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key in that Secret. |
@@ -260,7 +265,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyExtraEgress | list | `[]` | More egress rules of the API, as complete `NetworkPolicy` `egress` entries. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
-| networkPolicyProvidersTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination. |
+| networkPolicyProvidersTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of OpenID Connect, Google, Microsoft, Apple and iCloud on port 443, in the form of `NetworkPolicy` `to` entries. The default is every public address. Empty allows every destination. |
 | networkPolicySmtpTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of the mail server on the port `api.smtpPort`. The rule exists only with `api.smtpHost`. The default is every public address. A mail server in the cluster or a private network needs its own entry. Empty allows every destination. |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |

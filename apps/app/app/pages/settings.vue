@@ -17,7 +17,11 @@ const route = useRoute()
 const router = useRouter()
 const { $settings } = useNuxtApp()
 const providersQuery = useSignInProvidersQuery()
-const providers = computed(() => providersQuery.data.value ?? [])
+function providerName(provider: Schemas['IdentityProvider']) {
+  const name = providersQuery.data.value?.name
+  return provider === 'oidc' && name ? name : t(`settings.identityProvider.${provider}`)
+}
+const providers = computed(() => providersQuery.data.value?.items ?? [])
 const providersStatus = useViewState(providersQuery, () => providers.value.length)
 
 // The API ends a link of an identity here, with `?error=<code>` or `?linked=<provider>`.
@@ -34,8 +38,15 @@ onMounted(() => {
   const { linked, ...rest } = route.query
   const provider = identityProviders.find((p) => p === linked)
   if (!provider) return
-  notify.success(t('settings.linked', { provider: t(`settings.identityProvider.${provider}`) }))
-  void router.replace({ query: rest })
+  const showConfirmation = () => {
+    notify.success(t('settings.linked', { provider: providerName(provider) }))
+    void router.replace({ query: rest })
+  }
+  if (provider === 'oidc' && providersQuery.status.value === 'pending') {
+    watch(providersQuery.status, showConfirmation, { once: true })
+  } else {
+    showConfirmation()
+  }
 })
 
 const passkeys = usePasskeys()
@@ -170,9 +181,7 @@ async function signOut() {
       <div v-else-if="providersStatus === 'content'" class="flex flex-wrap gap-2">
         <UiButton v-for="provider in providers" :key="provider" variant="outline" as-child>
           <a :href="identityLinkUrl($settings.api_url, provider)"
-            ><Plus aria-hidden="true" />{{
-              t('settings.link', { provider: t(`settings.identityProvider.${provider}`) })
-            }}</a
+            ><Plus aria-hidden="true" />{{ t('settings.link', { provider: providerName(provider) }) }}</a
           >
         </UiButton>
       </div>

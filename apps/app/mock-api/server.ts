@@ -189,7 +189,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/auth/providers') {
-    const list: Schemas['IdentityProviderList'] = { items: ['google', 'microsoft', 'apple'] }
+    const list: Schemas['IdentityProviderList'] = { items: ['oidc', 'google', 'microsoft', 'apple'] }
     send(res, 200, list)
     return
   }

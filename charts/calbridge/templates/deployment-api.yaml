@@ -104,6 +104,25 @@ spec:
                   name: {{ . | quote }}
                   key: {{ $.Values.api.googleClientSecretKey | quote }}
             {{- end }}
+            {{- with .Values.api.signinOidcIssuer }}
+            - name: CALBRIDGE_SIGNIN_OIDC_ISSUER
+              value: {{ . | quote }}
+            {{- with $.Values.api.signinOidcButtonName }}
+            - name: CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- with .Values.api.signinOidcClientId }}
+            - name: CALBRIDGE_SIGNIN_OIDC_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.signinOidcClientSecretName }}
+            - name: CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.api.signinOidcClientSecretKey | quote }}
+            {{- end }}
             {{- with .Values.api.signinMicrosoftClientId }}
             - name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID
               value: {{ . | quote }}

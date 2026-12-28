@@ -39,6 +39,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - account deletion and export as an operator command, also for an account with connected calendars (decision [0010](decisions/0010-account-deletion-in-two-phases.md)).
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
+- sign-in with one OpenID Connect issuer such as Keycloak, alone or alongside the other providers.
 - the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
 - the sign-in with Microsoft on the same sessions, which accepts an address only when Microsoft marks it as verified.
 - the sign-in with a passkey (WebAuthn): a signed-in person adds passkeys, and a passkey signs in without a provider. It never registers an account. The relying party ID is the host of `CALBRIDGE_APP_URL`, and the origins are `CALBRIDGE_ALLOWED_ORIGINS`.
@@ -127,6 +128,16 @@ go run ./cmd/server connector-check microsoft --calendar <id>
 ```
 
 The flags `--port` and `--calendar` are in the [reference of the commands](docs/04.reference/2.commands.md#connector-check).
+
+### Sign in with Keycloak
+
+Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://api.example.org/v1/auth/oidc/callback` at your API address. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_SIGNIN_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_SIGNIN_OIDC_CLIENT_ID` and `CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Optionally set `CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME`.
+
+The API needs HTTPS access to discovery, the token endpoint and signing keys at their final addresses. The browser needs the authorization endpoint. Use the exact issuer, including any trailing slash. The ID token must include the invited address and `email_verified` set to the boolean `true`. Run `calbridge-server invite create --email user@example.org` and open the link. Connect Microsoft 365 and iCloud separately on the calendars page.
+
+Keep the issuer and client registration stable through the move to accounts-go. A different client can get a different subject. Before changing either, have everyone link another usable sign-in method in Settings.
+
+For local tests the Google stub also serves discovery and accepts the OpenID Connect callback. To use it behind a trusted local HTTPS proxy, set `OIDC_STUB_ISSUER` to that public address and use the same issuer in the API. The default Compose setup keeps the HTTP Google stub.
 
 ### Register the Google app
 

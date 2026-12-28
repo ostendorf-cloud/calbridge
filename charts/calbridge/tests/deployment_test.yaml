@@ -262,3 +262,16 @@ tests:
     set: { apiUrl: "https://api.example.com:8443", appUrl: "http://localhost:8000", api.allowedOrigins: ["https://a.example.com:4433"], api.allowedHosts: ["[::1]:8080", "10.0.0.1", "b.example.com:443"] }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "http://localhost:8000" } }
+
+  - it: enables only OpenID Connect with the selected Secret key
+    set: { api.signinOidcIssuer: "https://login.example.org", api.signinOidcClientId: app, api.signinOidcClientSecretName: login, api.signinOidcClientSecretKey: other, api.signinOidcButtonName: Work }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_OIDC_ISSUER, value: "https://login.example.org" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_OIDC_CLIENT_ID, value: app } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME, value: Work } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: login, key: other } } } }
+
+  - it: ignores the button name alone
+    set: { api.signinOidcButtonName: Work }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME, value: Work } }

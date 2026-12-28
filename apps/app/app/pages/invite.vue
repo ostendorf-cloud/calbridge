@@ -9,7 +9,7 @@ const { t } = useI18n()
 const signIn = useProviderSignIn()
 const failure = useFailureText()
 const providers = useSignInProvidersQuery()
-const offersApple = computed(() => providers.data.value?.includes('apple') ?? false)
+const offersApple = computed(() => providers.data.value?.items.includes('apple') ?? false)
 
 useHead({ title: () => t('invite.title') })
 

@@ -265,6 +265,8 @@ Fails the rendering where the server would refuse to start, with the names of th
 {{- $api := .Values.api -}}
 {{- range $pair := list
   (list "googleClientId" "googleClientSecretName")
+  (list "signinOidcIssuer" "signinOidcClientId")
+  (list "signinOidcClientId" "signinOidcClientSecretName")
   (list "signinMicrosoftClientId" "signinMicrosoftClientSecretName")
   (list "googleCalendarClientId" "googleCalendarClientSecretName")
   (list "microsoftClientId" "microsoftClientSecretName")

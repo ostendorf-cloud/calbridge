@@ -3,6 +3,13 @@
 import { describe, expect, it } from 'vitest'
 import { identityLinkUrl, signInStartUrl } from '../app/utils/sign-in-start'
 
+it('starts and links OpenID Connect', () => {
+  expect(signInStartUrl('https://api.example.com', 'oidc', 'a b')).toBe(
+    'https://api.example.com/v1/auth/oidc/start?invitation=a%20b',
+  )
+  expect(identityLinkUrl('https://api.example.com', 'oidc')).toBe('https://api.example.com/v1/auth/oidc/link')
+})
+
 describe('signInStartUrl', () => {
   it('starts the sign-in of the provider', () => {
     expect(signInStartUrl('https://api.example.com', 'google')).toBe(

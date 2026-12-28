@@ -23,10 +23,10 @@ info:
 
     ## Sign-in
 
-    A person signs in with Google, with Microsoft, with Apple or with a passkey.
+    A person signs in with OpenID Connect, Google, Microsoft, Apple or a passkey.
     `GET /v1/auth/providers` lists the providers whose sign-in is configured. With a
     provider, the browser opens `GET /v1/auth/google/start`,
-    `GET /v1/auth/microsoft/start` or `GET /v1/auth/apple/start` and ends, after
+    `GET /v1/auth/oidc/start`, `GET /v1/auth/microsoft/start` or `GET /v1/auth/apple/start` and ends, after
     the sign-in at the provider, on the `callback` route of that provider. Apple sends
     the browser back with a `POST` to `/v1/auth/apple/callback`, which answers `303` to
     the `GET` route with the same query. The
@@ -154,7 +154,7 @@ paths:
       tags: [Auth]
       summary: List the providers a person can sign in with
       description: |
-        Returns only the providers with a configured sign-in, always in the order Google,
+        Returns only the providers with a configured sign-in, always in the order OpenID Connect, Google,
         Microsoft, Apple, so the app shows a button for each. The list can be empty. A
         passkey is not listed, because it needs no provider. The route needs no session.
       security: []
@@ -164,7 +164,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IdentityProviderList" }
-              example: { items: [google, microsoft, apple] }
+              example: { items: [oidc, google, microsoft, apple] }
   /v1/auth/google/start:
     get:
       operationId: startGoogleSignIn
@@ -256,6 +256,105 @@ paths:
               schema: { type: string }
         "404":
           description: The sign-in with Google is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/oidc/start:
+    get:
+      operationId: startOIDCSignIn
+      tags: [Auth]
+      security: []
+      summary: Start the sign-in with OpenID Connect
+      description: |
+        Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+        cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+        for 10 minutes, and redirects to OpenID Connect.
+
+        `invitation` is the token of an invitation. It is kept on the server and
+        never put into an address. Whether it is valid is decided at the callback.
+        A token that is not a token ends in the app with `invitation_invalid`.
+
+        The route answers `404` when the server has no OpenID Connect client configured.
+      parameters:
+        - name: invitation
+          in: query
+          required: false
+          description: The token of an invitation, for a person who registers.
+          schema: { type: string, maxLength: 128 }
+      responses:
+        "302":
+          description: Go to OpenID Connect, or to the app with an error.
+          headers:
+            Location:
+              description: The address of OpenID Connect, or `<app>/sign-in?error=<code>`.
+              schema: { type: string }
+            Set-Cookie:
+              description: The cookie `__Host-calbridge_signin`, with `Max-Age=600`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with OpenID Connect is off.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Too many requests from this address.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/auth/oidc/callback:
+    get:
+      operationId: finishOIDCSignIn
+      tags: [Auth]
+      security: []
+      summary: Finish the sign-in with OpenID Connect
+      description: |
+        OpenID Connect sends the browser here. The route always answers with a redirect to
+        the app and never shows an error page of its own.
+
+        On success the browser goes to `<app>/`. The route sets the session cookie
+        `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+        cookie of an earlier sign-in is revoked first.
+
+        On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+        session is set. The codes are the values of `SigninError`.
+
+        A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+        instead. See that route.
+
+        The route answers `404` when the server has no OpenID Connect client configured.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: The authorization code of OpenID Connect.
+          schema: { type: string, maxLength: 2048 }
+        - name: state
+          in: query
+          required: false
+          description: The `state` of the start.
+          schema: { type: string, maxLength: 256 }
+        - name: error
+          in: query
+          required: false
+          description: The error code OpenID Connect sends when the person refuses.
+          schema: { type: string, maxLength: 256 }
+      responses:
+        "302":
+          description: Go to the app, with or without an error code.
+          headers:
+            Location:
+              description: "`<app>/` on success, `<app>/sign-in?error=<code>` on failure."
+              schema: { type: string }
+            Set-Cookie:
+              description: The session cookie on success, and a cleared `__Host-calbridge_signin`.
+              schema: { type: string }
+        "404":
+          description: The sign-in with OpenID Connect is off.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2258,7 +2357,7 @@ components:
           items: { $ref: "#/components/schemas/ConnectionRuleInput" }
     IdentityProvider:
       type: string
-      enum: [google, microsoft, apple]
+      enum: [oidc, google, microsoft, apple]
     IdentityProviderList:
       type: object
       required: [items]
@@ -2266,10 +2365,13 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/IdentityProvider" }
+        oidc_button_name:
+          type: string
+          description: The operator's label, only when OpenID Connect is enabled and named.
     IdentityKind:
       type: string
       description: The kind of a sign-in identity. A client shows any other value in a generic way.
-      enum: [google, microsoft, apple, passkey]
+      enum: [oidc, google, microsoft, apple, passkey]
       example: google
     Identity:
       type: object
