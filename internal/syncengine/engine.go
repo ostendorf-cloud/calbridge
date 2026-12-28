@@ -115,7 +115,7 @@ var DefaultLimits = Limits{PerSecond: 5, Burst: 10}
 // Result counts what a pass wrote.
 type Result struct {
 	Created, Updated, Deleted int
-	// Skipped is set when the pass did nothing: the connection is paused, or it ends and keeps
+	// Skipped leaves run state unchanged when sharing changes, the connection is paused or it ends and keeps
 	// its copies.
 	Skipped bool
 }
@@ -209,6 +209,10 @@ func (e *Engine) Pass(ctx context.Context, connectionID uuid.UUID) (Result, erro
 	case ConnectionActive:
 	}
 	res, err := e.pass(ctx, conn)
+	if errors.Is(err, errShareChanged) {
+		res.Skipped = true
+		return res, nil
+	}
 	if err != nil {
 		return res, e.fail(ctx, conn, err)
 	}
@@ -440,6 +444,8 @@ func (e *Engine) write(ctx context.Context, conn Connection, p Provider, row Cop
 	return true, false, e.Store.SaveTarget(ctx, row.OrganizationID, row.ID, id, wantHash, now)
 }
 
+var errShareChanged = errors.New("shared connection changed during pass")
+
 // authorize reads the share again after a wait or a credential refresh.
 func (e *Engine) authorize(ctx context.Context, conn Connection) error {
 	current, err := e.Connections.Connection(ctx, conn.ID)
@@ -448,7 +454,7 @@ func (e *Engine) authorize(ctx context.Context, conn Connection) error {
 	}
 	if current.ShareID == nil || *current.ShareID != *conn.ShareID || current.State != ConnectionActive || current.Level != conn.Level ||
 		current.SourceOrganizationID != conn.SourceOrganizationID || current.OrganizationID != conn.OrganizationID || current.Source != conn.Source || current.Target != conn.Target {
-		return errors.New("shared connection changed during pass")
+		return errShareChanged
 	}
 	return nil
 }

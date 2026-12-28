@@ -826,8 +826,8 @@ func TestSharedPassRechecksLevelOnRetry(t *testing.T) {
 		h.conns.m[id] = c
 		return nil
 	}
-	if _, err := h.e.Pass(t.Context(), id); err == nil || len(h.w.copies("B")) != 0 {
-		t.Fatal("retried stale write")
+	if res, err := h.e.Pass(t.Context(), id); err != nil || !res.Skipped || len(h.w.copies("B")) != 0 {
+		t.Fatalf("stale pass = %+v, error = %v", res, err)
 	}
 	h.pass(id)
 	if rows := h.w.copies("B"); len(rows) != 1 || rows[0].Title != "Busy" || rows[0].Description != "" {
