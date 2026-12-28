@@ -92,6 +92,7 @@ export const shareLimits = listOf<Schemas['ShareLimit']>({
 export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
 
 export const identityKinds = listOf<Schemas['IdentityKind']>({
+  oidc: true,
   google: true,
   microsoft: true,
   apple: true,
@@ -99,6 +100,7 @@ export const identityKinds = listOf<Schemas['IdentityKind']>({
 })
 
 export const identityProviders = listOf<Schemas['IdentityProvider']>({
+  oidc: true,
   google: true,
   microsoft: true,
   apple: true,

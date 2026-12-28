@@ -48,7 +48,9 @@ type Options struct {
 	// Google is the client of the sign-in with Google. Nil means the sign-in is off.
 	Google GoogleClient
 	// Microsoft is the client of the sign-in with Microsoft. Nil means the sign-in is off.
-	Microsoft MicrosoftClient
+	Microsoft      MicrosoftClient
+	OIDC           OIDCClient
+	OIDCButtonName string
 	// Apple is the client of the sign-in with Apple. Nil means the sign-in is off.
 	Apple AppleClient
 	// AppURL is the address of the web app, where every sign-in ends.
@@ -130,7 +132,7 @@ func New(opts Options) (http.Handler, error) {
 	if opts.API == nil {
 		opts.API = &API{
 			Server:  &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
-			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, Microsoft: opts.Microsoft, Apple: opts.Apple, AppURL: opts.AppURL},
+			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, OIDC: opts.OIDC, OIDCButtonName: opts.OIDCButtonName, Microsoft: opts.Microsoft, Apple: opts.Apple, AppURL: opts.AppURL},
 			Grants:  opts.Grants,
 			Connect: opts.Connect,
 			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
@@ -209,6 +211,7 @@ func New(opts Options) (http.Handler, error) {
 		accountRateLimitMiddleware(connectLimit, pattern,
 			"POST /v1/grants/icloud", "PUT /v1/grants/icloud/{grant_id}/credential"),
 		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
+			"/v1/auth/oidc/start", "/v1/auth/oidc/callback", "/v1/auth/oidc/link",
 			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
 			"/v1/auth/apple/start", "/v1/auth/apple/callback",
 			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/auth/apple/link", "/v1/shares/accept",

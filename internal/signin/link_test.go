@@ -110,3 +110,41 @@ func TestStartLinkAndTakeRoundTrip(t *testing.T) {
 		t.Errorf("wrong provider: %v, want ErrAttempt", err)
 	}
 }
+
+func TestConcurrentOIDCLink(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	a := e.register(t, signin.ProviderGoogle, "a", "a@example.org")
+	b := e.register(t, signin.ProviderGoogle, "b", "b@example.org")
+	claims := signin.Claims{Issuer: "https://example.org", Subject: "one", Email: "work@example.org"}
+	results := make(chan error, 2)
+	ctx := t.Context()
+	go func() { results <- e.svc.Link(ctx, signin.ProviderOIDC, claims, a) }()
+	go func() { results <- e.svc.Link(ctx, signin.ProviderOIDC, claims, b) }()
+	first, second := <-results, <-results
+	if first == nil {
+		first, second = second, first
+	}
+	if !errors.Is(first, signin.ErrIdentityInUse) || second != nil {
+		t.Fatalf("links: %v, %v", first, second)
+	}
+	owner, _, err := e.svc.SignIn(ctx, signin.ProviderOIDC, claims, "")
+	if err != nil || (owner != a && owner != b) {
+		t.Fatal("missing owner")
+	}
+	page, err := e.svc.ListIdentities(ctx, owner, 10, nil)
+	if err != nil || len(page.Items) != 2 || len(e.audit(t)) != 3 {
+		t.Fatal("missing link or audit")
+	}
+	for _, id := range page.Items {
+		if id.Provider == signin.ProviderOIDC {
+			if err := e.svc.RemoveIdentity(ctx, owner, id.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	page, err = e.svc.ListIdentities(ctx, owner, 10, nil)
+	if err != nil || len(page.Items) != 1 || !errors.Is(e.svc.RemoveIdentity(ctx, owner, page.Items[0].ID), signin.ErrLastIdentity) {
+		t.Fatal("last method guard")
+	}
+}

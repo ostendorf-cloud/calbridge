@@ -47,7 +47,7 @@
     "title": "Anmelden",
     "text": "Wähle eine Anmeldeart. Ein neues Konto kannst du nur mit einer Einladung anlegen.",
     "provider": "Mit {provider} anmelden",
-    "noProviders": "Auf diesem Server ist keine Anmeldung mit Google, Microsoft oder Apple eingerichtet. Bitte den Betreiber darum.",
+    "noProviders": "Auf diesem Server ist keine Anmeldung mit Google, Microsoft, Apple oder OpenID Connect eingerichtet. Bitte den Betreiber darum.",
     "passkeyButton": "Mit einem Passkey anmelden"
   },
   "signInError": {
@@ -172,6 +172,7 @@
     "lastUsed": "zuletzt benutzt {date}",
     "signOutTitle": "Abmelden",
     "identityProvider": {
+      "oidc": "OpenID Connect",
       "google": "Google",
       "microsoft": "Microsoft",
       "apple": "Apple",

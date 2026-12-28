@@ -85,10 +85,13 @@ export function useSignInProvidersQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['sign-in-providers'],
-    query: async ({ signal }) =>
-      body(await $api.GET('/v1/auth/providers', { signal })).items.filter((provider) =>
-        identityProviders.includes(provider),
-      ),
+    query: async ({ signal }) => {
+      const list = body(await $api.GET('/v1/auth/providers', { signal }))
+      return {
+        items: list.items.filter((provider) => identityProviders.includes(provider)),
+        name: list.oidc_button_name?.trim(),
+      }
+    },
   })
 }
 

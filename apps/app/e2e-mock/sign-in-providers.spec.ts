@@ -28,7 +28,7 @@ async function signedOut(page: Page) {
 }
 
 const providerButtons = (page: Page) =>
-  page.getByRole('button', { name: /^Sign in with (Google|Microsoft|Apple)$/ })
+  page.getByRole('button', { name: /^Sign in with (Google|Microsoft|Apple|OpenID Connect)$/ })
 
 for (const path of ['/en-US/sign-in', '/en-US/invite#token-1', '/en-US/shares/accept#token-1']) {
   test(`shows only the configured provider on ${path}`, async ({ page }) => {
@@ -148,4 +148,42 @@ test('the install assets follow the system and stay available on the error page'
   await expect(page.getByRole('heading', { level: 1, name: 'The app cannot start' })).toBeVisible()
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest-dark.json')
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg')
+})
+
+for (const locale of ['de-DE', 'en-US']) {
+  test(`OpenID Connect sign-in and linking in ${locale}`, async ({ page }) => {
+    const label = 'Work <b> & team'
+    const german = locale === 'de-DE'
+    await page.route(list, (route) =>
+      route.fulfill({ json: { items: ['unknown', 'oidc', 'google'], oidc_button_name: label } }),
+    )
+    await page.goto(`/${locale}/invite#token-1`)
+    const name = german ? `Mit ${label} anmelden` : `Sign in with ${label}`
+    const buttons = page.getByRole('button', { name: /^(Mit .* anmelden|Sign in with .*)$/ })
+    await expect(buttons.first()).toHaveText(name)
+    await expect(buttons).toHaveCount(2)
+    await page.route('**/v1/auth/oidc/start**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Example</title>' }),
+    )
+    const request = page.waitForRequest('**/v1/auth/oidc/start**')
+    await buttons.first().click()
+    expect(new URL((await request).url()).searchParams.get('invitation')).toBe('token-1')
+    if (german) {
+      await page.route('**/v1/me', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ json: { ...(await response.json()), locale: 'de' } })
+      })
+    }
+    await page.goto(`/${locale}/settings`)
+    await expect(
+      page.getByRole('link', { name: german ? `${label} verknüpfen` : `Link ${label}` }),
+    ).toHaveAttribute('href', /\/v1\/auth\/oidc\/link$/)
+  })
+}
+
+test('OpenID Connect uses the default label when unnamed', async ({ page }) => {
+  await signedOut(page)
+  await configured(page, ['oidc'])
+  await page.goto('/en-US/sign-in')
+  await expect(page.getByRole('button', { name: 'Sign in with OpenID Connect' })).toBeVisible()
 })

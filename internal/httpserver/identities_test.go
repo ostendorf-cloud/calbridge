@@ -17,6 +17,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
@@ -140,7 +141,7 @@ func TestLinkStartNeedsASession(t *testing.T) {
 	t.Parallel()
 
 	e := newAuthEnv(t)
-	for _, provider := range []string{"google", "microsoft", "apple"} {
+	for _, provider := range []string{"oidc", "google", "microsoft", "apple"} {
 		if got := e.req(http.MethodGet, "/v1/auth/"+provider+"/link", nil).Code; got != http.StatusUnauthorized {
 			t.Errorf("%s link without a session: status = %d, want 401", provider, got)
 		}
@@ -391,4 +392,82 @@ func TestLinkAppleFailures(t *testing.T) {
 	if rec := off.req(http.MethodGet, "/v1/auth/apple/link", nil, other); rec.Code != http.StatusNotFound {
 		t.Errorf("link with Apple off: status = %d, want 404", rec.Code)
 	}
+}
+
+type fakeOIDC struct {
+	fakeMicrosoft
+	identity signin.Claims
+}
+
+func (f *fakeOIDC) Exchange(_ context.Context, code, verifier, nonce string) (signin.Claims, error) {
+	if code != goodCode || nonce != f.nonce || verifier != f.verifier {
+		return signin.Claims{}, errors.New("invalid attempt")
+	}
+	return f.identity, nil
+}
+
+func TestOIDCRegistration(t *testing.T) {
+	t.Parallel()
+	f := &fakeOIDC{identity: signin.Claims{Issuer: "https://login.example.org", Subject: "one", Email: "a@example.org"}}
+	e := newAuthEnv(t, func(o *httpserver.Options) {
+		o.Google = nil
+		o.Microsoft = nil
+		o.Apple = nil
+		o.OIDC = f
+		o.OIDCButtonName = "Example"
+	})
+	rec := e.req(http.MethodGet, "/v1/auth/providers", nil)
+	if strings.TrimSpace(rec.Body.String()) != `{"items":["oidc"],"oidc_button_name":"Example"}` {
+		t.Fatal(rec.Body)
+	}
+	const start = "/v1/auth/oidc/start"
+	const callback = "/v1/auth/oidc/callback?code=" + goodCode + "&state="
+	finish := func(target string) *httptest.ResponseRecorder {
+		b, s := e.startAt(t, target)
+		return e.req(http.MethodGet, callback+s, nil, b)
+	}
+	wantError(t, finish(start), gen.SigninErrorNotRegistered)
+	wantError(t, finish(start+"?invitation="+e.invite(t, "b@example.org")), gen.SigninErrorInvitationEmailMismatch)
+	target := start + "?invitation=" + e.invite(t, f.identity.Email)
+	b, s := e.startAt(t, target)
+	wantError(t, e.req(http.MethodGet, callback+s, nil), gen.SigninErrorSigninFailed)
+	wantError(t, e.req(http.MethodGet, callback+s+"x", nil, b), gen.SigninErrorSigninFailed)
+	b, s = e.startAt(t, target)
+	f.nonce = "wrong"
+	wantError(t, e.req(http.MethodGet, callback+s, nil, b), gen.SigninErrorSigninFailed)
+	b, s = e.startAt(t, target)
+	session := cookieNamed(e.req(http.MethodGet, callback+s, nil, b), httpserver.SessionCookie)
+	if session == nil {
+		t.Fatal("registration failed")
+	}
+	wantError(t, e.req(http.MethodGet, callback+s, nil, b), gen.SigninErrorSigninFailed)
+	first := e.identities(t, "", session).Items[0]
+	again := cookieNamed(finish(start), httpserver.SessionCookie)
+	if again == nil || e.identities(t, "", again).Items[0].Id != first.Id {
+		t.Fatal("returning identity changed")
+	}
+	f.identity.Issuer = "https://other.example.org"
+	wantError(t, finish(start), gen.SigninErrorEmailInUse)
+	f.identity.Email = "other@example.org"
+	wantError(t, finish(start), gen.SigninErrorNotRegistered)
+}
+
+func TestOIDCLink(t *testing.T) {
+	t.Parallel()
+	f := &fakeOIDC{identity: signin.Claims{Issuer: "https://login.example.org", Subject: "one", Email: "work@example.org"}}
+	e := newAuthEnv(t, func(o *httpserver.Options) { o.OIDC = f })
+	a := e.signIn(t, e.invite(t, "anna@example.org"))
+	b := e.signInMicrosoft(t, e.invite(t, "anna@work.example"))
+	link := func(session *http.Cookie, returned ...*http.Cookie) *httptest.ResponseRecorder {
+		browser, state := e.startAt(t, "/v1/auth/oidc/link", session)
+		return e.req(http.MethodGet, "/v1/auth/oidc/callback?code="+goodCode+"&state="+state, nil, append(returned, browser)...)
+	}
+	wantLinkRedirect(t, link(a), "error=signin_failed")
+	wantLinkRedirect(t, link(a, b), "error=signin_failed")
+	rec := link(a, a)
+	wantLinkRedirect(t, rec, "linked=oidc")
+	if cookieNamed(rec, httpserver.SessionCookie) != nil || len(e.identities(t, "", a).Items) != 2 {
+		t.Fatal("session or identity list changed unexpectedly")
+	}
+	wantLinkRedirect(t, link(b, b), "error=identity_in_use")
 }

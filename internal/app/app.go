@@ -30,6 +30,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
+	"github.com/ostendorf-cloud/calbridge/internal/signin/oidc"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 	"github.com/ostendorf-cloud/calbridge/internal/syncworker"
 )
@@ -149,6 +150,14 @@ func New(o Options) (*App, error) {
 			Issuer: g.Issuer, AuthURL: g.AuthURL, TokenURL: g.TokenURL, JWKSURL: g.JWKSURL,
 		}, nil)
 	}
+	var oidcClient httpserver.OIDCClient
+	if cfg := o.Config.SigninOIDC; cfg.Enabled() {
+		client, err := oidc.New(cfg, o.Config.APIURL+"/v1/auth/oidc/callback", nil)
+		if err != nil {
+			return nil, err
+		}
+		oidcClient = client
+	}
 	var microsoftClient httpserver.MicrosoftClient
 	if o.Config.SigninMicrosoft.Enabled() {
 		microsoftClient = signinmicrosoft.New(o.Config.SigninMicrosoft, o.Config.APIURL+"/v1/auth/microsoft/callback", signinmicrosoft.Endpoints{}, nil)
@@ -177,17 +186,17 @@ func New(o Options) (*App, error) {
 		Lifecycle:      lifecycle,
 		SignIn:         signIn,
 		Shares:         shares,
-		Google:         googleClient,
-		Microsoft:      microsoftClient,
-		Apple:          appleClient,
-		AppURL:         o.Config.AppURL,
-		Grants:         grants,
-		Connect:        connect,
-		Connections:    connections,
-		AuthRateLimit:  o.Config.AuthRateLimit,
-		Push:           pushReceiver,
-		MicrosoftPush:  microsoftReceiver,
-		PushMetrics:    pushMetrics,
+		Google:         googleClient, OIDC: oidcClient, OIDCButtonName: o.Config.SigninOIDC.ButtonName,
+		Microsoft:     microsoftClient,
+		Apple:         appleClient,
+		AppURL:        o.Config.AppURL,
+		Grants:        grants,
+		Connect:       connect,
+		Connections:   connections,
+		AuthRateLimit: o.Config.AuthRateLimit,
+		Push:          pushReceiver,
+		MicrosoftPush: microsoftReceiver,
+		PushMetrics:   pushMetrics,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)

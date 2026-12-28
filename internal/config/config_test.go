@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -1336,5 +1337,43 @@ func TestValidateServeNeedsURLsForApple(t *testing.T) {
 	cfg.AppURL, cfg.APIURL = "http://localhost:3000", "http://localhost:8080"
 	if err := cfg.ValidateServe(); err != nil {
 		t.Errorf("ValidateServe = %v", err)
+	}
+}
+
+func TestSigninOIDC(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME"] = "Example"
+	cfg, err := config.Load(lookup(env))
+	if err != nil || cfg.SigninOIDC.Enabled() {
+		t.Fatal("label enabled sign-in")
+	}
+	file := t.TempDir() + "/client"
+	if err := os.WriteFile(file, []byte("example-value\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env["CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE"] = file
+	env["CALBRIDGE_SIGNIN_OIDC_CLIENT_ID"] = "client"
+	const issuer = "https://login.example.org/realms/example/"
+	for _, raw := range []string{"", "http://example.org", "https:///path", "https://user@example.org", issuer + "?", issuer + "#"} {
+		env["CALBRIDGE_SIGNIN_OIDC_ISSUER"] = raw
+		if _, err := config.Load(lookup(env)); err == nil || strings.Contains(err.Error(), "example-value") {
+			t.Errorf("issuer %q", raw)
+		}
+	}
+	env["CALBRIDGE_SIGNIN_OIDC_ISSUER"] = issuer
+	cfg, err = config.Load(lookup(env))
+	if err != nil || cfg.SigninOIDC.Issuer != issuer || cfg.SigninOIDC.ClientSecret.Reveal() != "example-value" {
+		t.Fatalf("file configuration: %v", err)
+	}
+	if err := cfg.ValidateServe(); err == nil || !strings.Contains(err.Error(), "APP_URL") {
+		t.Error("missing app URL")
+	}
+	for _, key := range []string{"CLIENT_ID", "CLIENT_SECRET_FILE"} {
+		partial := maps.Clone(env)
+		delete(partial, "CALBRIDGE_SIGNIN_OIDC_"+key)
+		if _, err := config.Load(lookup(partial)); err == nil {
+			t.Error(key)
+		}
 	}
 }

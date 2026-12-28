@@ -47,7 +47,7 @@
     "title": "Sign in",
     "text": "Choose how you sign in. You need an invitation to create an account.",
     "provider": "Sign in with {provider}",
-    "noProviders": "This server has no sign-in with Google, Microsoft or Apple. Ask its operator to set one up.",
+    "noProviders": "This server has no sign-in with Google, Microsoft, Apple or OpenID Connect. Ask its operator to set one up.",
     "passkeyButton": "Sign in with a passkey"
   },
   "signInError": {
@@ -172,6 +172,7 @@
     "lastUsed": "last used {date}",
     "signOutTitle": "Sign out",
     "identityProvider": {
+      "oidc": "OpenID Connect",
       "google": "Google",
       "microsoft": "Microsoft",
       "apple": "Apple",

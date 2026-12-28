@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * List the providers a person can sign in with
-         * @description Returns only the providers with a configured sign-in, always in the order Google,
+         * @description Returns only the providers with a configured sign-in, always in the order OpenID Connect, Google,
          *     Microsoft, Apple, so the app shows a button for each. The list can be empty. A
          *     passkey is not listed, because it needs no provider. The route needs no session.
          */
@@ -116,6 +116,67 @@ export interface paths {
          *     The route answers `404` when the server has no Google client configured.
          */
         get: operations["finishGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start the sign-in with OpenID Connect
+         * @description Starts a sign-in with OpenID Connect, PKCE, `state` and `nonce`. It sets the
+         *     cookie `__Host-calbridge_signin`, which binds the sign-in to this browser
+         *     for 10 minutes, and redirects to OpenID Connect.
+         *
+         *     `invitation` is the token of an invitation. It is kept on the server and
+         *     never put into an address. Whether it is valid is decided at the callback.
+         *     A token that is not a token ends in the app with `invitation_invalid`.
+         *
+         *     The route answers `404` when the server has no OpenID Connect client configured.
+         */
+        get: operations["startOIDCSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish the sign-in with OpenID Connect
+         * @description OpenID Connect sends the browser here. The route always answers with a redirect to
+         *     the app and never shows an error page of its own.
+         *
+         *     On success the browser goes to `<app>/`. The route sets the session cookie
+         *     `__Host-calbridge_session` and clears `__Host-calbridge_signin`. A session
+         *     cookie of an earlier sign-in is revoked first.
+         *
+         *     On a failure the browser goes to `<app>/sign-in?error=<code>`, and no
+         *     session is set. The codes are the values of `SigninError`.
+         *
+         *     A callback of a link (`GET /v1/auth/{provider}/link`) ends in `<app>/settings/identities`
+         *     instead. See that route.
+         *
+         *     The route answers `404` when the server has no OpenID Connect client configured.
+         */
+        get: operations["finishOIDCSignIn"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1354,16 +1415,18 @@ export interface components {
             rules?: components["schemas"]["ConnectionRuleInput"][];
         };
         /** @enum {string} */
-        IdentityProvider: "google" | "microsoft" | "apple";
+        IdentityProvider: "oidc" | "google" | "microsoft" | "apple";
         IdentityProviderList: {
             items: components["schemas"]["IdentityProvider"][];
+            /** @description The operator's label, only when OpenID Connect is enabled and named. */
+            oidc_button_name?: string;
         };
         /**
          * @description The kind of a sign-in identity. A client shows any other value in a generic way.
          * @example google
          * @enum {string}
          */
-        IdentityKind: "google" | "microsoft" | "apple" | "passkey";
+        IdentityKind: "oidc" | "google" | "microsoft" | "apple" | "passkey";
         Identity: {
             /** Format: uuid */
             id: string;
@@ -1538,6 +1601,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "items": [
+                     *         "oidc",
                      *         "google",
                      *         "microsoft",
                      *         "apple"
@@ -1620,6 +1684,96 @@ export interface operations {
                 content?: never;
             };
             /** @description The sign-in with Google is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    startOIDCSignIn: {
+        parameters: {
+            query?: {
+                /** @description The token of an invitation, for a person who registers. */
+                invitation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to OpenID Connect, or to the app with an error. */
+            302: {
+                headers: {
+                    /** @description The address of OpenID Connect, or `<app>/sign-in?error=<code>`. */
+                    Location?: string;
+                    /** @description The cookie `__Host-calbridge_signin`, with `Max-Age=600`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with OpenID Connect is off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many requests from this address. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishOIDCSignIn: {
+        parameters: {
+            query?: {
+                /** @description The authorization code of OpenID Connect. */
+                code?: string;
+                /** @description The `state` of the start. */
+                state?: string;
+                /** @description The error code OpenID Connect sends when the person refuses. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Go to the app, with or without an error code. */
+            302: {
+                headers: {
+                    /** @description `<app>/` on success, `<app>/sign-in?error=<code>` on failure. */
+                    Location?: string;
+                    /** @description The session cookie on success, and a cleared `__Host-calbridge_signin`. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sign-in with OpenID Connect is off. */
             404: {
                 headers: {
                     [name: string]: unknown;

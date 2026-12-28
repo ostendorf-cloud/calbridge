@@ -117,6 +117,7 @@ type Config struct {
 	// SigninMicrosoft holds the settings of the sign-in with Microsoft. The zero value means
 	// the sign-in is off.
 	SigninMicrosoft SigninMicrosoft
+	SigninOIDC      SigninOIDC
 	// GoogleCalendar holds the settings of the Google calendar connector. The zero value means
 	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
 	// only signs in needs no encryption keys.
@@ -353,6 +354,7 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.Microsoft = r.microsoft()
 	cfg.Google = r.google()
+	cfg.SigninOIDC = r.signinOIDC()
 	cfg.SigninMicrosoft = r.signinMicrosoft()
 	if cfg.SigninMicrosoft.Enabled() && cfg.SigninMicrosoft.ClientID == cfg.Microsoft.ClientID {
 		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("must differ from MICROSOFT_CLIENT_ID: the sign-in and the calendar connector are separate app registrations"))
@@ -464,6 +466,9 @@ func (c Config) ValidateServe() error {
 		if c.APIURL == "" {
 			errs = append(errs, fmt.Errorf("%sAPI_URL: is required when the sign-in with Google is on", Prefix))
 		}
+	}
+	if c.SigninOIDC.Enabled() && (c.AppURL == "" || c.APIURL == "") {
+		errs = append(errs, fmt.Errorf("%sAPP_URL and %sAPI_URL are required for OpenID Connect", Prefix, Prefix))
 	}
 	if c.SigninMicrosoft.Enabled() {
 		if c.AppURL == "" {
@@ -923,4 +928,28 @@ func validHost(s string) bool {
 func validPort(p string) bool {
 	n, err := strconv.Atoi(p)
 	return err == nil && n >= 1 && n <= 65535 && p == strconv.Itoa(n)
+}
+
+// SigninOIDC holds the operator's OpenID Connect registration.
+type SigninOIDC struct {
+	Issuer, ClientID, ButtonName string
+	ClientSecret                 Secret
+}
+
+// Enabled reports whether the operator configured an issuer.
+func (s SigninOIDC) Enabled() bool { return s.Issuer != "" }
+
+func (r *reader) signinOIDC() SigninOIDC {
+	s := SigninOIDC{Issuer: r.value("SIGNIN_OIDC_ISSUER", ""), ClientID: r.value("SIGNIN_OIDC_CLIENT_ID", ""), ClientSecret: Secret(r.secret("SIGNIN_OIDC_CLIENT_SECRET")), ButtonName: r.value("SIGNIN_OIDC_BUTTON_NAME", "")}
+	if s.Issuer == "" && s.ClientID == "" && s.ClientSecret == "" {
+		return SigninOIDC{}
+	}
+	if s.Issuer == "" || s.ClientID == "" || s.ClientSecret == "" {
+		r.fail("SIGNIN_OIDC_ISSUER", errors.New("set issuer, client ID and client secret together"))
+	}
+	u, err := url.Parse(s.Issuer)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(s.Issuer, "?# ") {
+		r.fail("SIGNIN_OIDC_ISSUER", errors.New("use an HTTPS issuer without credentials, query or fragment"))
+	}
+	return s
 }
