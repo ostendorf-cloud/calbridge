@@ -66,3 +66,40 @@ test('only configured providers appear', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Microsoft/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /Google|Apple/ })).toHaveCount(0)
 })
+
+for (const invited of [true, false]) {
+  test(
+    'provider return uses the ' + (invited ? 'invitation' : 'account') + ' language',
+    async ({ page, request }) => {
+      await request.post('/__mock/reset')
+      const me = await (await request.get('/v1/me')).json()
+      const person = await (await request.get('/auth/v1/sessions/current')).json()
+      const changes: string[] = []
+      await page.route('**/v1/me', (route) => {
+        if (route.request().method() === 'PATCH') changes.push(route.request().postDataJSON().locale)
+        return route.fulfill({ json: { ...me, locale: changes[0] ?? 'de' } })
+      })
+      await page.route('**/auth/v1/oidc/results', (route) => route.fulfill({ json: person }))
+      await page.addInitScript(
+        (destination) => {
+          sessionStorage.setItem(
+            'accounts:provider:/auth',
+            JSON.stringify({
+              action: 'provider',
+              target: 'microsoft',
+              flow: 'login',
+              path: '/sign-in/return',
+              destination,
+              attempt: '0197f2a0-0000-7000-8000-000000000003',
+              expires: Date.now() + 60000,
+            }),
+          )
+        },
+        invited ? '/en-US/invite' : '/en-US',
+      )
+      await page.goto('/sign-in/return')
+      await expect(page).toHaveURL(new RegExp('/' + (invited ? 'en-US' : 'de-DE') + '/calendars'))
+      expect(changes).toEqual(invited ? ['en'] : [])
+    },
+  )
+}

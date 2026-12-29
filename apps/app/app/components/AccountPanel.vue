@@ -5,9 +5,12 @@ import {
   takeMailLink,
   takeProviderReturn,
   type ProfileAccount,
+  type ProviderReturn,
   type MailLink,
   type AccountLabels,
 } from '#ui/accounts'
+
+import { storeLocale } from '#ui/locale'
 
 const props = defineProps<{ mode: 'settings' | 'login' | 'invitation' | 'return' | 'mail' }>()
 const { locale, t } = useI18n()
@@ -17,7 +20,8 @@ const { $api } = useNuxtApp()
 const localePath = useLocalePath()
 const router = useRouter()
 const config = accountConfig()
-if (props.mode === 'login' || props.mode === 'invitation') config.returnTo = localePath('/')
+if (props.mode === 'login') config.returnTo = localePath('/')
+if (props.mode === 'invitation') config.returnTo = localePath('/invite')
 const labels = computed(() => {
   return {
     ...({
@@ -154,20 +158,42 @@ if (props.mode === 'mail') {
   if (action === 'mailLogin' || action === 'reset' || action === 'confirmEmail' || action === 'deletion')
     mail = await takeMailLink(router, action)
 }
-const handoff = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
+const incoming = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
+// The shared panel calls finish only after the provider and any second factor succeed.
+const handoff: ProviderReturn | undefined = incoming && {
+  consume(current) {
+    const result = incoming.consume(current)
+    const intent = result.intent
+    if (intent?.flow !== 'login') return result
+    const path = intent.destination ?? ''
+    const tag = localeOfPath(path)
+    return { ...result, finish: () => enter(tag && path === '/' + tag + '/invite' ? tag : undefined) }
+  },
+}
 async function changed(person?: ProfileAccount) {
+  if (props.mode === 'return') return
   session.clear()
   if (!person) {
     await navigateTo(localePath('/sign-in'))
     return
   }
+  if (props.mode === 'settings') {
+    await session.load()
+    return
+  }
+  await enter(props.mode === 'invitation' ? locale.value : undefined)
+}
+async function enter(invitedLocale?: string) {
+  session.clear()
   const me = await session.load()
-  if (!me || props.mode === 'settings' || props.mode === 'return') return
-  if (props.mode === 'invitation' && me.locale !== toApiLocale(locale.value)) {
-    const { data } = await $api.PATCH('/v1/me', { body: { locale: toApiLocale(locale.value) } })
+  if (!me) return
+  if (invitedLocale && me.locale !== toApiLocale(invitedLocale)) {
+    const { data } = await $api.PATCH('/v1/me', { body: { locale: toApiLocale(invitedLocale) } })
     if (data) session.user = data
   }
-  await navigateTo('/' + fromApiLocale(session.user?.locale ?? me.locale), { replace: true })
+  const tag = fromApiLocale(session.user?.locale ?? me.locale)
+  storeLocale(tag)
+  await router.replace('/' + tag)
 }
 </script>
 <template>
