@@ -28,7 +28,7 @@ const describedBy = computed(
     <UiNativeSelect
       :id="id"
       v-model="model"
-      class="w-full"
+      class="w-full max-sm:min-h-11"
       :disabled="disabled"
       :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"

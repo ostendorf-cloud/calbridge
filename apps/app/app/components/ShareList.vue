@@ -68,6 +68,7 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
               @update:model-value="selected[share.id] = $event"
             />
             <UiButton
+              class="max-sm:min-h-11"
               :disabled="busy || !selected[share.id]"
               @click="emit('bind', share.id, selected[share.id] ?? '')"
               >{{ t('shares.bind') }}</UiButton
@@ -77,7 +78,7 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
           <UiNativeSelect
             :id="`level-${share.id}`"
             :model-value="share.level"
-            class="w-32"
+            class="w-32 max-sm:min-h-11"
             :disabled="busy"
             @update:model-value="emit('level', share.id, $event as Schemas['ShareLevel'])"
           >

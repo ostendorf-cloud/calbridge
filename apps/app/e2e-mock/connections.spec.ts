@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
+import { expectPhoneTarget } from './phone'
 import { connectionIds } from '../mock-api/fixtures'
 
 // The view of the connections against the mock API, so the data is fixtures. Elements are found by
@@ -498,6 +499,9 @@ test('binds an open offer on a German phone screen', async ({ page }) => {
   await dialog.getByLabel('E-Mail-Adresse', { exact: true }).fill('alex@example.org')
   await dialog.getByRole('button', { name: 'Angebot senden' }).click()
   await expect(dialog).toBeHidden()
+  await expectPhoneTarget(page.getByLabel('Quellkalender'))
+  await expectPhoneTarget(page.getByLabel('Stufe ändern'))
+  await expectPhoneTarget(page.getByRole('button', { name: 'Quelle festlegen' }))
   await page.getByLabel('Quellkalender').selectOption({ label: 'Home (anna@example.org)' })
   await page.getByRole('button', { name: 'Quelle festlegen' }).press('Enter')
   await expect(page.getByText('Home (anna@example.org)', { exact: true })).toBeVisible()
@@ -510,6 +514,11 @@ for (const width of [360, 1280]) {
     await page.goto(page_ + '?view=list')
     const remove = page.getByRole('button', { name: 'Delete the connection from Home to Work' })
     await remove.press('Enter')
+    if (width === 360) {
+      const dialog = page.getByRole('alertdialog')
+      await expectPhoneTarget(dialog.getByRole('button', { name: 'Cancel' }))
+      await expectPhoneTarget(dialog.getByRole('button', { name: 'Delete connection' }))
+    }
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete connection' }).click()
     await expect(remove).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Edit the connection from Home to Work' })).toBeVisible()

@@ -2,6 +2,7 @@
 
 import { expect, test } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
+import { expectPhoneTarget } from './phone'
 
 test.beforeEach(async ({ request }) => {
   expect((await request.post('/__mock/reset')).ok()).toBe(true)
@@ -29,6 +30,12 @@ for (const de of [false, true]) {
     const confirm = (name: string) =>
       page.getByRole('alertdialog').getByRole('button', { name, exact: true }).click()
     await button(/Robin/).press('Enter')
+    if (de) {
+      await expectPhoneTarget(button('Abbrechen'))
+      await expectPhoneTarget(
+        page.getByRole('alertdialog').getByRole('button', { name: 'Entfernen', exact: true }),
+      )
+    }
     await confirm(de ? 'Entfernen' : 'Remove')
     await expect(trigger).toBeFocused()
     await expect(page.getByText('Robin')).toHaveCount(0)
