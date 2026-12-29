@@ -21,16 +21,15 @@ func (s *Service) Providers(ctx context.Context, c config.Config) error {
 		providers = append(providers, accounts.OIDCProvider{ID: id, DisplayName: name, Issuer: issuer, ClientID: client, ClientSecret: secret, AuthMethod: method, RedirectURI: c.AppURL + "/auth/v1/oidc/" + id + "/callback"})
 	}
 	if g := c.Google; g.Enabled() {
-		issuer := g.Issuer
-		if issuer == "" {
-			issuer = "https://accounts.google.com"
-		}
-		add("google", "Google", issuer, g.ClientID, g.ClientSecret.Reveal(), "client_secret_post")
+		add("google", "Google", "https://accounts.google.com", g.ClientID, g.ClientSecret.Reveal(), "client_secret_post")
 	}
 	if m := c.SigninMicrosoft; m.Enabled() {
 		add("microsoft", "Microsoft", "https://login.microsoftonline.com/common/v2.0", m.ClientID, m.ClientSecret.Reveal(), "client_secret_post")
 	}
 	if o := c.SigninOIDC; o.Enabled() {
+		if o.ButtonName == "" {
+			o.ButtonName = "OpenID Connect"
+		}
 		add("oidc", o.ButtonName, o.Issuer, o.ClientID, o.ClientSecret.Reveal(), "client_secret_basic")
 	}
 	if a := c.Apple; a.Enabled() {

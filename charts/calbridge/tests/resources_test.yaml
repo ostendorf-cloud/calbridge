@@ -54,7 +54,7 @@ tests:
     asserts:
       - equal: { path: spec.hostnames, value: [app.example.com] }
       - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
-      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: calbridge-app, port: 3000 } }
+      - equal: { path: 'spec.rules[1].backendRefs[0]', value: { name: calbridge-app, port: 3000 } }
 
   - it: runs the health check of the image against the Service as a helm test
     templates: [templates/tests/test-health.yaml]
@@ -186,7 +186,7 @@ tests:
     templates: [templates/NOTES.txt]
     set: { api.googleClientId: g, api.googleClientSecretName: google }
     asserts:
-      - matchRegexRaw: { pattern: "/v1/auth/google/callback" }
+      - matchRegexRaw: { pattern: "/auth/v1/oidc/google/callback" }
       - notMatchRegexRaw: { pattern: "/v1/connect/google/callback" }
       - notMatchRegexRaw: { pattern: "No sign-in is configured" }
 

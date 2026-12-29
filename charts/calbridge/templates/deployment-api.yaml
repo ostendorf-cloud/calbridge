@@ -79,7 +79,7 @@ spec:
             - name: CALBRIDGE_ALLOWED_ORIGINS
               value: {{ concat (list (include "calbridge.appUrl" .)) .Values.api.allowedOrigins | join "," | quote }}
             - name: CALBRIDGE_ALLOWED_HOSTS
-              value: {{ concat (list (urlParse (include "calbridge.apiUrl" .)).host) .Values.api.allowedHosts | join "," | quote }}
+              value: {{ concat (list (urlParse (include "calbridge.apiUrl" .)).host (urlParse (include "calbridge.appUrl" .)).host) .Values.api.allowedHosts | join "," | quote }}
             {{- with .Values.api.authRateLimit }}
             - name: CALBRIDGE_AUTH_RATE_LIMIT
               value: {{ int64 . | quote }}

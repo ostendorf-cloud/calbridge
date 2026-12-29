@@ -25,6 +25,15 @@ spec:
     - host: {{ required "set app.ingressHost" .Values.app.ingressHost | quote }}
       http:
         paths:
+          {{- range list "/auth" "/v1" }}
+          - path: {{ . | quote }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "calbridge.componentName" (dict "root" $ "component" "api") }}
+                port:
+                  name: http
+          {{- end }}
           - path: {{ .Values.app.ingressPath | quote }}
             pathType: Prefix
             backend:

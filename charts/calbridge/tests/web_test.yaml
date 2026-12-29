@@ -23,7 +23,7 @@ tests:
       - equal: { path: 'spec.template.spec.containers[0].ports[0].containerPort', value: 3000 }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_LISTEN_ADDR, value: ":3000" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://app.example.com" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://app.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
 
@@ -68,3 +68,21 @@ tests:
       - templates/networkpolicy-app.yaml
     asserts:
       - hasDocuments: { count: 0 }
+
+  - it: routes account and calendar requests to the API on the app origin
+    template: templates/ingress-app.yaml
+    set: { app.ingressEnabled: true, app.ingressHost: app.example.com }
+    asserts:
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /auth }
+      - equal: { path: 'spec.rules[0].http.paths[1].path', value: /v1 }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: calbridge-api }
+  - it: sends both browser prefixes to the API through Gateway
+    template: templates/httproute-app.yaml
+    set:
+      app.ingressHost: app.example.com
+      app.httpRouteEnabled: true
+      app.httpRouteParentRefs: [{ name: gateway }]
+    asserts:
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /auth }
+      - equal: { path: 'spec.rules[0].matches[1].path.value', value: /v1 }
+      - equal: { path: 'spec.rules[0].backendRefs[0].name', value: calbridge-api }

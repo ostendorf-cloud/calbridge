@@ -34,6 +34,7 @@
       "not": {"pattern": "^(https://[^/]*:443|http://[^/]*:80|https?://[^/]*\\.(:[0-9]+)?)$"}
     },
     "appUrl": {
+      "description": "Browser origin serving /auth and /v1 alongside the app. Use HTTPS outside loopback.",
       "type": "string",
       "pattern": "^(https?://[^/?#@\\s]+)?$",
       "not": {"pattern": "^(https://[^/]*:443|http://[^/]*:80|https?://[^/]*\\.(:[0-9]+)?)$"}

@@ -55,6 +55,10 @@ spec:
                 secretKeyRef:
                   name: {{ required "set migrate.databaseUrlSecretName" .Values.migrate.databaseUrlSecretName | quote }}
                   key: {{ .Values.migrate.databaseUrlSecretKey | quote }}
+            {{- with .Values.api.signinMicrosoftClientId }}
+            - name: CALBRIDGE_IMPORT_MICROSOFT_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.migrate.databaseWait }}
             - name: CALBRIDGE_DATABASE_WAIT
               value: {{ . | quote }}

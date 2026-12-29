@@ -73,6 +73,8 @@ func (s Secret) Reveal() string { return string(s) }
 
 // Config holds every setting of the server. It is read once at start.
 type Config struct {
+	// ImportMicrosoftClientID pins legacy subjects without exposing a client secret to the migration job.
+	ImportMicrosoftClientID string
 	// ListenAddr is the address of the API.
 	ListenAddr string
 	// MetricsAddr is the address of the metrics endpoint.
@@ -205,23 +207,10 @@ type Microsoft struct {
 // Enabled reports whether the connector is configured.
 func (m Microsoft) Enabled() bool { return m.ClientID != "" }
 
-// Google holds the settings of the sign-in with Google. The redirect address is not a
-// setting: it is APIURL plus /v1/auth/google/callback.
-//
-// The four addresses are empty by default, and the client uses the ones of Google then. A stand-in
-// provider, like the Google stub of Compose, sets them. There is no discovery, because in Compose
-// the browser and the server reach the stub under different host names.
+// Google uses issuer discovery and the callback on the application origin.
 type Google struct {
 	ClientID     string
 	ClientSecret Secret
-	// AuthURL is where the browser signs in.
-	AuthURL string
-	// TokenURL is where the server trades the code for the ID token.
-	TokenURL string
-	// JWKSURL is where the server reads the keys that signed the ID token.
-	JWKSURL string
-	// Issuer is the `iss` of the ID token.
-	Issuer string
 }
 
 // Enabled reports whether the sign-in with Google is configured.
@@ -259,7 +248,7 @@ type Encryption struct {
 
 // SigninMicrosoft holds the settings of the sign-in with Microsoft. It is its own app
 // registration and not the one of the calendar connector (decisions/0006). The redirect address
-// is APIURL plus /v1/auth/microsoft/callback.
+// is AppURL plus /auth/v1/oidc/microsoft/callback.
 type SigninMicrosoft struct {
 	ClientID     string
 	ClientSecret Secret
@@ -291,7 +280,7 @@ func NewSigningKey(key *ecdsa.PrivateKey) SigningKey { return SigningKey{key: ke
 func (k SigningKey) Key() *ecdsa.PrivateKey { return k.key }
 
 // Apple holds the settings of the sign-in with Apple. The redirect address is not a setting:
-// it is APIURL plus /v1/auth/apple/callback.
+// it is AppURL plus /auth/v1/oidc/apple/callback.
 type Apple struct {
 	// ServiceID is the Services ID of the Apple Developer account. It is the client ID.
 	ServiceID string
@@ -359,6 +348,10 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.Google = r.google()
 	cfg.SigninOIDC = r.signinOIDC()
 	cfg.SigninMicrosoft = r.signinMicrosoft()
+	cfg.ImportMicrosoftClientID = r.value("IMPORT_MICROSOFT_CLIENT_ID", cfg.SigninMicrosoft.ClientID)
+	if cfg.SigninMicrosoft.Enabled() && cfg.ImportMicrosoftClientID != "" && cfg.ImportMicrosoftClientID != cfg.SigninMicrosoft.ClientID {
+		r.fail("IMPORT_MICROSOFT_CLIENT_ID", errors.New("must match SIGNIN_MICROSOFT_CLIENT_ID"))
+	}
 	if cfg.SigninMicrosoft.Enabled() && cfg.SigninMicrosoft.ClientID == cfg.Microsoft.ClientID {
 		r.fail("SIGNIN_MICROSOFT_CLIENT_ID", errors.New("must differ from MICROSOFT_CLIENT_ID: the sign-in and the calendar connector are separate app registrations"))
 	}
@@ -590,10 +583,11 @@ func (r *reader) google() Google {
 	if (g.ClientID == "") != (g.ClientSecret == "") {
 		r.fail("GOOGLE_CLIENT_ID", errors.New("and GOOGLE_CLIENT_SECRET must be set together"))
 	}
-	g.AuthURL = r.endpointURL("GOOGLE_AUTH_URL")
-	g.TokenURL = r.endpointURL("GOOGLE_TOKEN_URL")
-	g.JWKSURL = r.endpointURL("GOOGLE_JWKS_URL")
-	g.Issuer = r.endpointURL("GOOGLE_ISSUER")
+	for _, key := range []string{"GOOGLE_AUTH_URL", "GOOGLE_TOKEN_URL", "GOOGLE_JWKS_URL", "GOOGLE_ISSUER"} {
+		if r.value(key, "") != "" {
+			r.fail(key, errors.New("removed: use SIGNIN_OIDC_ISSUER and its client for a test provider"))
+		}
+	}
 	return g
 }
 

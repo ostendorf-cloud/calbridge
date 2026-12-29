@@ -644,23 +644,6 @@ func TestGoogle(t *testing.T) {
 func TestGoogleStandInAddresses(t *testing.T) {
 	t.Parallel()
 
-	env := validEnv()
-	env["CALBRIDGE_GOOGLE_CLIENT_ID"] = "id"
-	env["CALBRIDGE_GOOGLE_CLIENT_SECRET"] = "s"
-	env["CALBRIDGE_GOOGLE_AUTH_URL"] = "http://localhost:8090/authorize"
-	env["CALBRIDGE_GOOGLE_TOKEN_URL"] = "http://stub:8090/token"
-	env["CALBRIDGE_GOOGLE_JWKS_URL"] = "http://stub:8090/jwks"
-	env["CALBRIDGE_GOOGLE_ISSUER"] = "http://localhost:8090"
-	got, err := config.Load(lookup(env))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	g := got.Google
-	if g.AuthURL != "http://localhost:8090/authorize" || g.TokenURL != "http://stub:8090/token" ||
-		g.JWKSURL != "http://stub:8090/jwks" || g.Issuer != "http://localhost:8090" {
-		t.Errorf("Google = %+v", g)
-	}
-
 	for name, bad := range map[string]string{ //nolint:gosec // G101: addresses of a test, not credentials.
 		"CALBRIDGE_GOOGLE_AUTH_URL":  "localhost:8090/authorize",
 		"CALBRIDGE_GOOGLE_TOKEN_URL": "ftp://stub/token",
@@ -1412,5 +1395,24 @@ func TestSigninOIDC(t *testing.T) {
 		if _, err := config.Load(lookup(partial)); err == nil {
 			t.Error(key)
 		}
+	}
+}
+
+func TestMicrosoftImportUsesOriginalClient(t *testing.T) {
+	env := validEnv()
+	env["CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID"] = "original"
+	env["CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET"] = "test"
+	cfg, err := config.Load(lookup(env))
+	if err != nil || cfg.ImportMicrosoftClientID != "original" {
+		t.Fatalf("import client: %v", err)
+	}
+	env["CALBRIDGE_IMPORT_MICROSOFT_CLIENT_ID"] = "different"
+	if _, err := config.Load(lookup(env)); err == nil {
+		t.Fatal("conflicting clients")
+	}
+	delete(env, "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID")
+	delete(env, "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET")
+	if _, err := config.Load(lookup(env)); err != nil {
+		t.Fatal(err)
 	}
 }

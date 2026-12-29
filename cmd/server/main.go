@@ -137,7 +137,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 			return err
 		}
 		if len(args) == 1 && args[0] == "--import-accounts" {
-			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.SigninMicrosoft.ClientID)
+			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.ImportMicrosoftClientID)
 		}
 		return db.Install(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
 	case "invite", "account":

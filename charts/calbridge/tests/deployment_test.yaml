@@ -203,13 +203,13 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_API_URL, value: "https://api.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "https://app.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_ORIGINS, value: "https://app.example.com" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "api.example.com,app.example.com" } }
 
   - it: adds origins and hosts, and keeps a port of the API host
     set: { apiUrl: "http://localhost:8080", api.allowedOrigins: ["https://a.example.com"], api.allowedHosts: [b.example.com] }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_ORIGINS, value: "https://app.example.com,https://a.example.com" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "localhost:8080,b.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_ALLOWED_HOSTS, value: "localhost:8080,app.example.com,b.example.com" } }
 
   - it: takes the addresses from the hosts
     set: { apiUrl: "", appUrl: "", api.ingressHost: api.example.com, app.ingressHost: app.example.com }

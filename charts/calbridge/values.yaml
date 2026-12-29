@@ -189,7 +189,7 @@ api:
   shutdownDrainSeconds: 5
   # -- Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://app2.example.com]`.
   allowedOrigins: []
-  # -- Host names the API answers to besides the one of `apiUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`.
+  # -- Host names the API answers to besides those of `apiUrl` and `appUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`.
   allowedHosts: []
   # -- Name of the existing Secret with the PostgreSQL connection string of the role `calbridge_api` (`CALBRIDGE_DATABASE_URL`). Required.
   databaseUrlSecretName: ""
@@ -205,13 +205,13 @@ api:
   encryptionKeysSecretKey: "keys"
   # -- ID of the key that encrypts new data (`CALBRIDGE_ENCRYPTION_KEY_ID`). Set it together with `api.encryptionKeysSecretName`.
   encryptionKeyId: ""
-  # -- Client ID of the sign-in with Google (`CALBRIDGE_GOOGLE_CLIENT_ID`). Its redirect address is `apiUrl` plus `/v1/auth/google/callback`.
+  # -- Client ID of the sign-in with Google (`CALBRIDGE_GOOGLE_CLIENT_ID`). Its redirect address is `appUrl` plus `/auth/v1/oidc/google/callback`.
   googleClientId: ""
   # -- Name of the existing Secret with its client secret (`CALBRIDGE_GOOGLE_CLIENT_SECRET`).
   googleClientSecretName: ""
   # -- Key in that Secret.
   googleClientSecretKey: "clientSecret"
-  # -- Exact HTTPS issuer for OpenID Connect. Register `apiUrl` plus `/v1/auth/oidc/callback`.
+  # -- Exact HTTPS issuer for OpenID Connect. Register `appUrl` plus `/auth/v1/oidc/oidc/callback`.
   signinOidcIssuer: ""
   # -- ID of the confidential OpenID Connect client.
   signinOidcClientId: ""
@@ -221,13 +221,13 @@ api:
   signinOidcClientSecretKey: "clientSecret"
   # -- Optional provider name on the sign-in and link buttons.
   signinOidcButtonName: ""
-  # -- Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `apiUrl` plus `/v1/auth/microsoft/callback`.
+  # -- Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `appUrl` plus `/auth/v1/oidc/microsoft/callback`.
   signinMicrosoftClientId: ""
   # -- Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`).
   signinMicrosoftClientSecretName: ""
   # -- Key in that Secret.
   signinMicrosoftClientSecretKey: "clientSecret"
-  # -- Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `apiUrl` plus `/v1/auth/apple/callback`.
+  # -- Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `appUrl` plus `/auth/v1/oidc/apple/callback`.
   appleServiceId: ""
   # -- Team ID of the Apple Developer account (`CALBRIDGE_APPLE_TEAM_ID`).
   appleTeamId: ""
