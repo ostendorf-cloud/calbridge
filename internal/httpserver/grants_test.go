@@ -18,7 +18,9 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
@@ -74,7 +76,9 @@ func newGrantEnv(t *testing.T) *grantEnv {
 	}
 	g.authEnv = newAuthEnv(t, func(o *httpserver.Options) {
 		g.store = &calendar.Store{Pool: o.SignIn.Pool, Keys: keys}
-		o.Grants = &httpserver.Grants{Store: g.store, ICloud: f, Organizations: o.SignIn}
+		// The real check of Microsoft, so the scopes of a grant decide whether it can be written.
+		writers := connection.Connectors{"microsoft": &microsoft.Provider{}}
+		o.Grants = &httpserver.Grants{Store: g.store, ICloud: f, Organizations: o.SignIn, Writable: writers.Writable}
 		o.Connect = &httpserver.Connect{
 			Store: g.store, Organizations: o.SignIn, Sessions: o.SignIn, AppURL: appURL,
 			Providers: map[string]httpserver.ConnectProvider{"microsoft": g.ms},
