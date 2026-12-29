@@ -21,7 +21,7 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const redirect = "http://localhost:8080/v1/auth/google/callback"
+const redirect = "https://localhost:3000/auth/v1/oidc/oidc/callback"
 
 // The example of RFC 7636 appendix B.
 const (

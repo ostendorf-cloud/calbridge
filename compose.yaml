@@ -68,7 +68,7 @@ services:
       STUB_ISSUER: ${OIDC_STUB_ISSUER:-http://localhost:${GOOGLE_STUB_PORT:-8090}}
       STUB_CLIENT_ID: calbridge-local
       STUB_CLIENT_SECRET: calbridge-local-secret
-      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/auth/google/callback,http://localhost:${API_PORT:-8080}/v1/auth/oidc/callback
+      STUB_REDIRECT_URIS: https://localhost:${APP_PORT:-3000}/auth/v1/oidc/oidc/callback
     read_only: true
     ports:
       - "127.0.0.1:${GOOGLE_STUB_PORT:-8090}:8090"

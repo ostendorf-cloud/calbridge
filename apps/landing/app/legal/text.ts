@@ -26,7 +26,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Konto und Einladung',
       paragraphs: [
-        'Zu Ihrem Konto speichern wir einen Anzeigenamen, Ihre Sprache, den Zustand des Kontos und die Zeitpunkte, zu denen es angelegt und geändert wurde. Den Namen und die Sprache übernehmen wir bei der Registrierung, soweit der Anbieter der Anmeldung sie nennt. Nennt er keinen Namen, verwenden wir als Anzeigenamen den Teil Ihrer E-Mail-Adresse vor dem @.',
+        'Wir speichern Ihre E-Mail-Adresse, ihren Bestätigungsstatus, Ihre Sprache, den Kontozustand und die Zeitpunkte der Erstellung und Änderung. Sie können einen Anzeigenamen und ein Profilbild hinterlegen, ändern oder entfernen. Nur Sie sehen Ihr Bild. Freigaben zeigen den Organisationsnamen. Der Export enthält Ihren aktuellen Namen und Ihr Bild als JPEG. Mit dem Konto löschen wir auch das Profil.',
         `Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, eine Notiz des Betreibers, die Zeitpunkte, zu denen sie erstellt, eingelöst oder widerrufen wurde und zu denen sie abläuft, und einen Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält. Eine eingelöste Einladung wird mit dem Konto gelöscht. Eine nicht eingelöste Einladung löscht ${brand.app.name} nicht selbst, sie bleibt gespeichert, bis der Betreiber sie auf Ihre Anfrage entfernt.`,
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
@@ -35,10 +35,10 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'sign-in',
       title: 'Anmeldung',
       paragraphs: [
-        'Sie melden sich mit OpenID Connect, Google, Microsoft, Apple oder einem Passkey an. Jede Anmeldeart ist eine Identität Ihres Kontos. Dazu speichern wir den Anbieter, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse und die Zeitpunkte, zu denen die Identität hinzugefügt und zuletzt benutzt wurde. Bei OpenID Connect speichern wir den Aussteller, Ihre Kennung bei ihm und Ihre bestätigte E-Mail-Adresse. Wir fragen „openid email“ an. Von Google fragen wir die Berechtigungen „openid email profile“ an, von Microsoft „openid email“ und von Apple „email“. Ein Zugriffstoken der Anmeldung bewahren wir nicht auf.',
+        'Bei einer Anmeldung über einen Anbieter speichern wir Aussteller, Kennung, E-Mail-Adresse und den Zeitpunkt der Verknüpfung. Der Anbieter kann einen Namen für das Profil liefern. Je nach Anmeldeart speichern wir den Passwort-Hash, ein verschlüsseltes Geheimnis für den zweiten Faktor und Prüfwerte für Wiederherstellungscodes und API-Schlüssel. Für die Anmeldung per E-Mail und die Wiederherstellung senden wir zeitlich begrenzte Links.',
         'Zu einem Passkey speichern wir seine Kennung, den öffentlichen Schlüssel, seinen Zähler, die Übertragungswege, die Modellkennung des Geräts (AAGUID) und die Angaben, ob er gesichert werden kann und gesichert ist. Den privaten Schlüssel und biometrische Daten erhalten wir nie.',
         'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens und ihren Zeitpunkten. Die Sitzung endet nach 30 Tagen, nach 7 Tagen ohne Nutzung oder wenn Sie sich abmelden. Ihr Eintrag bleibt gespeichert, bis das Konto gelöscht wird.',
-        'Für eine begonnene Anmeldung und eine begonnene Verbindung eines Kalenderkontos speichern wir Prüfwerte und die Einmalwerte, die wir zur Prüfung der Antwort des Anbieters brauchen; sie gelten 10 Minuten, für einen Passkey 5 Minuten. Bei einer Anmeldung mit einer Einladung speichern wir außerdem das Token der Einladung selbst, bis die Anmeldung endet oder der Eintrag gelöscht wird. Einen abgelaufenen Eintrag löscht der Server, sobald der nächste Vorgang derselben Art beginnt.',
+        'Für die Anmeldung und die Verbindung eines Kalenderkontos speichern wir vorübergehend Prüfwerte und Einmalwerte. Ein Passkey-Vorgang gilt fünf Minuten. Wir speichern Prüfwerte der Einladungen und Bestätigungscodes.',
         'Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für den Schutz Ihres Kontos vor fremdem Zugriff Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -96,7 +96,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Löschen und Export',
       paragraphs: [
-        `Der Betreiber löscht Ihr Konto und exportiert Ihre Daten auf Anfrage. Die Löschung dauert höchstens 7 Tage. Dabei entfernt ${brand.app.name} zuerst die Kopien und widerruft den Zugriff bei Google. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.`,
+        `Sie können Ihre Daten exportieren und die Löschung Ihres Kontos in den Einstellungen oder beim Betreiber beantragen. Die Löschung dauert höchstens 7 Tage. Dabei entfernt ${brand.app.name} zuerst die Kopien und widerruft den Zugriff bei Google. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.`,
         'Nach 7 Tagen werden die Daten auch dann gelöscht, wenn sich Kopien nicht entfernen ließen. Diese Kopien bleiben in Ihrem Zielkalender.',
       ],
     },
@@ -112,7 +112,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'Die Startseite setzt keine Cookies. Die API setzt diese Cookies: „__Host-calbridge_session“ hält Sie 30 Tage lang angemeldet und wird beim Abmelden gelöscht. „__Host-calbridge_signin“ und „__Host-calbridge_connect“ gelten 10 Minuten und ordnen die Antwort des Anbieters Ihrer Anmeldung oder der Verbindung eines Kalenderkontos zu. „__Host-calbridge_passkey“ gilt 5 Minuten, während Sie einen Passkey benutzen oder hinzufügen.',
+        'Die Startseite setzt keine Cookies. Die App verwendet „__Host-calbridge_session“ für die Sitzung und „__Host-calbridge_csrf“ zum Schutz vor ungewollten Änderungen. Beim Abmelden werden beide gelöscht. „__Host-calbridge_provider“ ordnet die Rückkehr vom Anbieter der Anmeldung zu, „__Host-calbridge_connect“ die Verbindung eines Kalenderkontos. „__Host-calbridge_keys“ gilt fünf Minuten für einen Passkey-Vorgang.',
         'Die App setzt „sidebar_state“ erst, wenn Sie die Seitenleiste auf einem breiten Bildschirm ein- oder ausklappen. Es merkt sich, ob sie offen ist, und gilt 7 Tage.',
         'Die Dokumentation setzt schon beim ersten Aufruf „duxt_locale“ mit der Sprache der Seite. Wenn Sie in der API-Referenz eine Auswahl treffen, setzt sie „duxt-request-sample“ für die Programmiersprache der Beispiele und „duxt-request-body-view“ für die Ansicht der Eingabe. Diese drei Cookies gelten 1 Jahr.',
         'Die Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG). Sie können sie in den Einstellungen Ihres Browsers löschen.',
@@ -131,7 +131,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Account and invitation',
       paragraphs: [
-        'For your account we store a display name, your language, the state of the account and the times at which it was created and changed. We take the name and the language over at registration, as far as the provider of the sign-in names them. If it names no name, we use the part of your email address before the @ as the display name.',
+        'We store your email address, confirmation status, language, account state and creation and update times. You can add, change or remove a display name and profile picture. Only you see your picture. Shares show the organization name. Your export includes your current name and picture as a JPEG. We delete the profile with your account.',
         `For an invitation we store the invited email address, a note of the operator, the times at which it was created, redeemed or revoked and at which it expires, and a hash of its token, a check value that does not contain the token. A redeemed invitation is deleted with the account. ${brand.app.name} does not delete an invitation that nobody redeemed by itself. It stays stored until the operator removes it at your request.`,
         'We process this data to provide the account to you. The basis is Art. 6(1)(b) GDPR.',
       ],
@@ -140,10 +140,10 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'sign-in',
       title: 'Sign-in',
       paragraphs: [
-        'You sign in with OpenID Connect, Google, Microsoft, Apple or a passkey. Each sign-in method is an identity of your account. For it we store the provider, the ID under which it knows you, your email address and the times at which the identity was added and last used. For OpenID Connect we store the issuer, your subject identifier and your verified email address. We request the scopes "openid email". From Google we ask for the scopes "openid email profile", from Microsoft "openid email" and from Apple "email". We keep no access token of the sign-in.',
+        'When you sign in through a provider we store the issuer, identifier, email address and link time. The provider may supply a name for your profile. Depending on your choices we store a password hash, an encrypted secret for the second factor and hashes for recovery codes and API keys. We send short-lived links for email sign-in and recovery.',
         'For a passkey we store its ID, the public key, its counter, the transports, the model ID of the device (AAGUID) and whether it can be backed up and is backed up. We never receive the private key or biometric data.',
         'For each sign-in we store a session with a hash of its token and its times. The session ends after 30 days, after 7 days without use or when you sign out. Its entry stays stored until the account is deleted.',
-        'For a started sign-in and a started connect of a calendar account we store check values and the one-time values that we need to check the answer of the provider. They are valid for 10 minutes, for a passkey 5 minutes. For a sign-in with an invitation we also store the token of the invitation itself until the sign-in ends or the entry is deleted. The server deletes an expired entry as soon as the next one of its kind starts.',
+        'We temporarily store validation data and one-time values for sign-in and for connecting a calendar account. A passkey request lasts five minutes. We store hashes of invitations and confirmation codes.',
         'The basis is Art. 6(1)(b) GDPR, for the protection of your account against access by others Art. 6(1)(f) GDPR.',
       ],
     },
@@ -201,7 +201,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Deletion and export',
       paragraphs: [
-        `The operator deletes your account and exports your data on request. The deletion takes at most 7 days. ${brand.app.name} first removes the copies and revokes the access at Google. For Microsoft and iCloud you remove the access yourself.`,
+        `You can export your data and request deletion in Settings or through the operator. The deletion takes at most 7 days. ${brand.app.name} first removes the copies and revokes the access at Google. For Microsoft and iCloud you remove the access yourself.`,
         'After 7 days the data is deleted even if copies could not be removed. These copies stay in your target calendar.',
       ],
     },
@@ -217,7 +217,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'The landing page sets no cookies. The API sets these cookies: "__Host-calbridge_session" keeps you signed in for 30 days and is deleted when you sign out. "__Host-calbridge_signin" and "__Host-calbridge_connect" last 10 minutes and match the answer of the provider to your sign-in or to the connect of a calendar account. "__Host-calbridge_passkey" lasts 5 minutes while you use or add a passkey.',
+        'The landing page sets no cookies. The app uses "__Host-calbridge_session" for your session and "__Host-calbridge_csrf" to protect against unwanted changes. Signing out clears both. "__Host-calbridge_provider" matches the provider return to your sign-in and "__Host-calbridge_connect" matches the calendar connection. "__Host-calbridge_keys" lasts five minutes for a passkey request.',
         'The app sets "sidebar_state" only when you collapse or expand the sidebar on a wide screen. It remembers whether the sidebar is open and lasts 7 days.',
         'The documentation sets "duxt_locale" with the language of the page on your first visit. If you make a choice in the API reference, it sets "duxt-request-sample" for the programming language of the examples and "duxt-request-body-view" for the view of the input. These three cookies last 1 year.',
         'The cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG). You can delete them in the settings of your browser.',
@@ -229,12 +229,12 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
     `Die App und die Dokumentation von ${brand.app.name} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
-    'Nach einer Anmeldung speichert die App die Sprache Ihres Kontos unter „ui-locale“, auch ohne dass Sie den Schalter benutzen. Im Sitzungsspeicher legt sie „calbridge_signed_in“ an, bis die App das nächste Mal lädt, und „calbridge_pending_share“ mit dem Token aus einem Link zu einem Angebot, bis es verwendet wird oder Sie den Tab schließen.',
+    'Nach einer Anmeldung speichert die App die Sprache Ihres Kontos unter „ui-locale“, auch ohne dass Sie den Schalter benutzen. Im Sitzungsspeicher legt sie den Rückkehrpfad für die Anmeldung beim Anbieter ab, und „calbridge_pending_share“ mit dem Token aus einem Link zu einem Angebot, bis es verwendet wird oder Sie den Tab schließen.',
     'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
     `The app and the documentation of ${brand.app.name} also set the cookies named in the section "Cookies".`,
-    'After a sign-in the app stores the language of your account under "ui-locale", also without your using the switch. In the session storage it creates "calbridge_signed_in", until the app loads the next time, and "calbridge_pending_share" with the token from a link to an offer, until it is used or you close the tab.',
+    'After a sign-in the app stores the language of your account under "ui-locale", also without your using the switch. In the session storage it creates the return path for provider sign-in, and "calbridge_pending_share" with the token from a link to an offer, until it is used or you close the tab.',
     'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],
 }
