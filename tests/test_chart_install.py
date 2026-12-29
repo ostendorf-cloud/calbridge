@@ -442,6 +442,12 @@ class RealUseTest(unittest.TestCase):
         values = set_values(chart_install.install_arguments())
         self.assertIn(f"api={values['apiUrl']}\n", chart_install.REAL_USE)
 
+    def test_waits_for_the_api_before_spending_the_invitation(self) -> None:
+        probe, health, signup = chart_install.REAL_USE.partition('"$api/healthz"')
+        self.assertTrue(health)
+        self.assertIn("--retry-all-errors", probe.splitlines()[-1])
+        self.assertIn('"$api/auth/v1/accounts"', signup)
+
     def test_the_link_of_the_invitation_goes_to_the_pod_on_standard_input(self) -> None:
         run = Recorder()
         run.go()

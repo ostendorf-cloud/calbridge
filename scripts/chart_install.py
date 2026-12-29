@@ -125,6 +125,9 @@ redirect() {{
 approve() {{
   redirect --data "${{1#*\\?}}" --data-urlencode "email={EMAIL}" "${{1%%\\?*}}"
 }}
+# Wait for this pod to reach the API before sending the single-use invitation.
+req --fail --retry 5 --retry-delay 2 --retry-all-errors --retry-max-time 30 \
+  --output /dev/null "$api/healthz"
 req --fail --output /dev/null -H 'Origin: {APP_URL}' -H 'Content-Type: application/json' \
   --data '{{"email":"{EMAIL}","password":"calendar test signup",'\
 '"invited_signup":{{"token":"'"$token"'","confirmation":"{"A" * 43}"}}}}' \
