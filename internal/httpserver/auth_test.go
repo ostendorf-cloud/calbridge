@@ -136,6 +136,16 @@ func cookieNamed(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 
 func (e *authEnv) personSession(t *testing.T, email, name string) *http.Cookie {
 	t.Helper()
+	id, _ := e.personalOwner(t, name)
+	cookie := dbtest.Session(t, e.pool, id, email)
+	if _, err := e.owner(t).Exec(t.Context(), "INSERT INTO accounts_go.account_profiles(id,account_id,display_name,created_at,updated_at) VALUES(uuidv7(),$1,$2,now(),now())", id, name); err != nil {
+		t.Fatal(err)
+	}
+	return cookie
+}
+
+func (e *authEnv) personalOwner(t *testing.T, name string) (uuid.UUID, uuid.UUID) {
+	t.Helper()
 	id, org := uuid.New(), uuid.New()
 	owner := e.owner(t)
 	for _, q := range []struct {
@@ -150,11 +160,18 @@ func (e *authEnv) personSession(t *testing.T, email, name string) *http.Cookie {
 			t.Fatal(err)
 		}
 	}
-	cookie := dbtest.Session(t, e.pool, id, email)
-	if _, err := owner.Exec(t.Context(), "INSERT INTO accounts_go.account_profiles(id,account_id,display_name,created_at,updated_at) VALUES(uuidv7(),$1,$2,now(),now())", id, name); err != nil {
+	return id, org
+}
+
+func (e *authEnv) legacyOwner(t *testing.T) (uuid.UUID, uuid.UUID) {
+	t.Helper()
+	id, org := e.personalOwner(t, "Owner")
+	if _, err := e.owner(t).Exec(t.Context(), `INSERT INTO public.invitations (id,token_hash,email,expires_at,used_at,used_by_account_id,created_at,updated_at)
+ VALUES(uuidv7(),sha256(uuid_send(uuidv7())),'original@example.org',now()+interval '1 day',now(),$1,now(),now()),
+ (uuidv7(),sha256(uuid_send(uuidv7())),'pending@example.org',now()+interval '1 day',NULL,NULL,now(),now())`, id); err != nil {
 		t.Fatal(err)
 	}
-	return cookie
+	return id, org
 }
 
 func TestSharedSession(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/signin/passkeytest"
 )
@@ -88,5 +89,44 @@ func TestSharedLogoutAndExpiry(t *testing.T) {
 	}
 	if got := e.req("GET", "/v1/me", nil, s); got.Code != 401 {
 		t.Fatal(got.Code)
+	}
+}
+
+func TestPasskeyOnlyOwnerAfterImport(t *testing.T) {
+	e := newAuthEnv(t)
+	id, org := e.legacyOwner(t)
+	a := passkeytest.New(t)
+	a.Origin = appURL
+	owner := e.owner(t)
+	if _, err := owner.Exec(t.Context(), `WITH method AS (
+ INSERT INTO public.identities (id,account_id,provider,subject,email,created_at,last_used_at)
+ VALUES(uuidv7(),$1,'passkey',$2,'',now(),now()) RETURNING id)
+ INSERT INTO public.passkey_credentials(identity_id,public_key,sign_count,aaguid,transports,backup_eligible,backup_state,attestation_type,created_at,updated_at)
+ SELECT id,$3,5,uuid_send(uuidv7()),ARRAY['internal'],false,false,'none',now(),now() FROM method`, id, a.ID(), a.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ImportAccounts(t.Context(), e.url, ""); err != nil {
+		t.Fatal(err)
+	}
+	const login = "sessions/passkeys/"
+	begin := e.sharedWrite(t, "POST", login+"begin", nil, nil, nil, 200)
+	finish := e.sharedWrite(t, "POST", login+"finish", a.Assert(begin.Body.Bytes(), 6, id[:]), nil, cookieNamed(begin, "__Host-calbridge_keys"), 200)
+	session := cookieNamed(finish, "__Host-calbridge_session")
+	if session == nil {
+		t.Fatal("missing session")
+	}
+	me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, session))
+	if me.Id != id || me.PersonalOrganizationId != org {
+		t.Fatal("owner changed")
+	}
+	if err := db.ImportAccounts(t.Context(), e.url, ""); err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := owner.QueryRow(t.Context(), `SELECT sign_count=6 AND uv_initialized AND transports=ARRAY['internal']
+ AND EXISTS(SELECT FROM public.invitations WHERE email='pending@example.org' AND revoked_at IS NOT NULL)
+ AND NOT EXISTS(SELECT FROM accounts_go.invitations)
+ FROM accounts_go.passkey_credentials WHERE account_id=$1`, id).Scan(&ok); err != nil || !ok {
+		t.Fatalf("after redeployment = %t: %v", ok, err)
 	}
 }

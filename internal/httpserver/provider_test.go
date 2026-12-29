@@ -20,6 +20,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 )
 
@@ -67,9 +68,12 @@ func TestProviderReturnNeedsIndependentProof(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	session := e.personSession(t, "original@example.org", "Owner")
-	me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, session))
-	if _, err = e.owner(t).Exec(t.Context(), `INSERT INTO accounts_go.oidc_identities(issuer,subject,account_id,created_at) VALUES($1,'same',$2,now())`, issuer, me.Id); err != nil {
+	id, org := e.legacyOwner(t)
+	if _, err = e.owner(t).Exec(t.Context(), `INSERT INTO public.identities(id,provider,issuer,subject,email,account_id,created_at,last_used_at)
+ VALUES(uuidv7(),'oidc',$1,'same','original@example.org',$2,now(),now())`, issuer, id); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ImportAccounts(t.Context(), e.url, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, code := range []string{"unverified", "verified"} {
@@ -104,7 +108,10 @@ func TestProviderReturnNeedsIndependentProof(t *testing.T) {
 		claim := e.sharedWrite(t, "POST", "oidc/results", body, nil, cookie, want)
 		if want == 200 {
 			signed := cookieNamed(claim, httpserver.SessionCookie)
-			if signed == nil || decode[gen.Me](t, e.req("GET", "/v1/me", nil, signed)).Id != me.Id {
+			if signed == nil {
+				t.Fatal("missing session")
+			}
+			if me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, signed)); me.Id != id || me.PersonalOrganizationId != org {
 				t.Fatal("account changed")
 			}
 		}
