@@ -294,13 +294,32 @@ func (d delivery) Send(ctx context.Context, m accounts.Message) error {
 }
 
 func accountMail(root context.Context, c config.Config) accounts.MailConfig {
+	return accounts.MailConfig{Mail: delivery{mail.NewSMTP(c.SMTP), c.AppURL}, PasswordReset: true, Submit: NewMailQueue(root)}
+}
+
+type mailRequestKey struct{}
+
+// WithMailRequest marks address checks that use the mail allowance.
+func WithMailRequest(ctx context.Context) context.Context {
+	return context.WithValue(ctx, mailRequestKey{}, true)
+}
+
+// IsMailRequest reports whether the address check is for mail delivery.
+func IsMailRequest(ctx context.Context) bool {
+	sending, _ := ctx.Value(mailRequestKey{}).(bool)
+	return sending
+}
+
+// NewMailQueue shares a bounded set of workers across account mail languages.
+func NewMailQueue(root context.Context) func(func(context.Context)) bool {
 	slots := make(chan struct{}, 16)
-	return accounts.MailConfig{Mail: delivery{mail.NewSMTP(c.SMTP), c.AppURL}, PasswordReset: true, Submit: func(work func(context.Context)) bool {
+	return func(work func(context.Context)) bool {
 		select {
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				ctx, cancel := context.WithTimeout(root, time.Minute)
+				// accounts-go checks the invitation address after submission.
+				ctx, cancel := context.WithTimeout(WithMailRequest(root), time.Minute)
 				defer cancel()
 				work(ctx)
 			}()
@@ -308,7 +327,7 @@ func accountMail(root context.Context, c config.Config) accounts.MailConfig {
 		default:
 			return false
 		}
-	}}
+	}
 }
 
 // CheckWrite compares the proof to the hash of this session.

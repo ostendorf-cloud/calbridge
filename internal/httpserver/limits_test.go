@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 func TestAccountLimits(t *testing.T) {
@@ -43,14 +45,23 @@ func TestAccountMailLimits(t *testing.T) {
 	link := request("192.0.2.1:1234", "email-sign-ins")
 	reset := request("192.0.2.2:1234", "password-resets")
 	confirm := request("192.0.2.1:1234", "accounts/current/email-confirmation")
-	invite := request("192.0.2.2:1234", "invitations/confirmations")
+	// accounts-go checks the invited address inside the queued job.
+	submit := signin.NewMailQueue(t.Context())
+	invite := func(email string) bool {
+		t.Helper()
+		result := make(chan bool, 1)
+		if !submit(func(ctx context.Context) { result <- allow(ctx, email) }) {
+			t.Fatal("mail queue refused the job")
+		}
+		return <-result
+	}
 	if !allow(link, address) || !allow(reset, address) || !allow(confirm, address) {
 		t.Fatal("first three mail requests should be allowed")
 	}
-	if allow(invite, address) || allow(link, address) {
+	if invite(address) || allow(link, address) {
 		t.Fatal("mail requests should share one address limit across clients")
 	}
-	if !allow(invite, "two@example.org") {
+	if !invite("two@example.org") {
 		t.Fatal("another address should have its own mail limit")
 	}
 	password := request("192.0.2.2:1234", "sessions")
@@ -67,7 +78,7 @@ func TestAccountMailLimits(t *testing.T) {
 		t.Fatal("mail window ended early")
 	}
 	now = now.Add(time.Second)
-	if !allow(invite, address) {
+	if !invite(address) {
 		t.Fatal("mail window did not reset")
 	}
 }

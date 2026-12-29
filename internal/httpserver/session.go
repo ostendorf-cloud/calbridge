@@ -265,10 +265,7 @@ func accountRateLimitMiddleware(l *limiter, pattern func(*http.Request) string, 
 	}
 }
 
-type (
-	clientKey      struct{}
-	mailRequestKey struct{}
-)
+type clientKey struct{}
 
 func accountRequestContext(ctx context.Context, r *http.Request) context.Context {
 	ctx = context.WithValue(ctx, clientKey{}, clientAddress(r))
@@ -276,7 +273,7 @@ func accountRequestContext(ctx context.Context, r *http.Request) context.Context
 		switch r.URL.Path {
 		case "/auth/v1/email-sign-ins", "/auth/v1/password-resets",
 			"/auth/v1/accounts/current/email-confirmation", "/auth/v1/invitations/confirmations":
-			return context.WithValue(ctx, mailRequestKey{}, true)
+			return signin.WithMailRequest(ctx)
 		}
 	}
 	return ctx
@@ -300,7 +297,7 @@ func accountLimits(limit int, now func() time.Time) func(context.Context, string
 	providers := newLimiter(3*limit, now)
 	return func(ctx context.Context, key string) bool {
 		if strings.Contains(key, "@") {
-			if sending, _ := ctx.Value(mailRequestKey{}).(bool); sending {
+			if signin.IsMailRequest(ctx) {
 				return mail.allow(key)
 			}
 			return l.allow(key)
