@@ -86,3 +86,27 @@ test('ending a connected share waits for cleanup', async ({ page }) => {
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText(/copies are still being removed/)).toBeVisible()
 })
+
+test('shared sources distinguish seconds and ties without IDs', async ({ page }) => {
+  await page.route('**/v1/shares?*', async (route) => {
+    const response = await route.fetch()
+    const {
+      items: [share],
+    } = await response.json()
+    const items = ['06', '41', '41'].map((seconds, index) => ({
+      ...share,
+      id: share.id.slice(0, -1) + index,
+      accepted_at: `2026-12-29T13:02:${seconds}Z`,
+    }))
+    await route.fulfill({ json: { items, next_cursor: null } })
+  })
+  await page.goto('/en-US/connections')
+  await page.getByRole('button', { name: 'New connection' }).press('Enter')
+  const options = page.getByRole('option', { name: /Shared by Alex · Title/ })
+  await expect(options).toHaveCount(3)
+  const labels = await options.allTextContents()
+  expect(new Set(labels).size).toBe(3)
+  expect(labels[0]).toContain(':06')
+  expect(labels[1]).toContain(':41')
+  expect(labels.join(' ')).not.toMatch(/0000089\d/)
+})

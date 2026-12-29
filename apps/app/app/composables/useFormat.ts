@@ -4,10 +4,8 @@
 export function useFormat() {
   const { locale } = useI18n()
   return {
-    formatDate(value: string): string {
-      return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
-        new Date(value),
-      )
+    formatDate(value: string, timeStyle: 'short' | 'medium' = 'short'): string {
+      return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle }).format(new Date(value))
     },
   }
 }

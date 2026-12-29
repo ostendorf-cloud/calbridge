@@ -7,7 +7,7 @@ import { CircleAlert } from '@lucide/vue'
 const props = defineProps<{ grants: Grant[] }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ created: [connectionId: string] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const failureText = useFailureText()
 const notify = useNotify()
@@ -39,18 +39,23 @@ const eligible = computed(() =>
   items.value.filter((s) => s.side === 'received' && s.state === 'accepted' && s.bound && !s.connected),
 )
 const shared = computed(() => eligible.value.find((s) => 'share-' + s.id === source.value))
-const sourceOptions = computed(() => [
-  none.value,
-  ...calendars.value,
-  ...eligible.value.map((s) => ({
-    value: 'share-' + s.id,
-    label: t('shares.from', {
+const sourceOptions = computed(() => {
+  const occurrences = new Map<string, number>()
+  const shares = eligible.value.map((s) => {
+    const label = t('shares.from', {
       name: s.other_name,
       level: t(`share.level.${s.level}`),
-      date: formatDate(s.accepted_at ?? s.created_at),
-    }),
-  })),
-])
+      date: formatDate(s.accepted_at ?? s.created_at, 'medium'),
+    })
+    const position = (occurrences.get(label) ?? 0) + 1
+    occurrences.set(label, position)
+    return {
+      value: 'share-' + s.id,
+      label: position === 1 ? label : `${label} (${position.toLocaleString(locale.value)})`,
+    }
+  })
+  return [none.value, ...calendars.value, ...shares]
+})
 watch(
   () => [query.hasNextPage.value, query.asyncStatus.value, open.value],
   () => {
