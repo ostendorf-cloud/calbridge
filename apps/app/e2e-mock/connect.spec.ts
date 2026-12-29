@@ -22,7 +22,7 @@ const texts = {
     section: 'Verbundene Kalender',
     steps: /Google fragt zuerst nach deiner E-Mail-Adresse.*beide Häkchen für den Kalender/,
     warning: 'Wenn Google diese App noch nicht überprüft hat, erscheint möglicherweise eine Warnung.',
-    google: /deine Kalender nicht lesen darf.*Ansehen und Herunterladen aller Kalender/,
+    google: /deine Kalender nicht lesen darf.*alle Kalender anzusehen und herunterzuladen/,
     microsoft: /deine Kalender nicht lesen darf.*bei Microsoft dem Zugriff/,
     again: 'Erneut verbinden',
     connect: 'Google verbinden',
