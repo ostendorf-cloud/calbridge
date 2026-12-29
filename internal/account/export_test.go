@@ -197,6 +197,9 @@ func TestExportHoldsCalendarAccountsCalendarsAndConnections(t *testing.T) {
 	w := newWorld(t, e)
 	fx := e.connect(t, w.A)
 	e.connect(t, w.B)
+	if _, err := e.Pool.Exec(t.Context(), `UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1`, fx.Source); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := e.Accounts.Export(t.Context(), w.A.Account)
 	if err != nil {
@@ -219,10 +222,10 @@ func TestExportHoldsCalendarAccountsCalendarsAndConnections(t *testing.T) {
 	for _, c := range got.Calendars {
 		byID[c.ID] = c
 	}
-	if c := byID[fx.Source]; c.CalendarAccountID != fx.Grant || c.Name != "Work "+w.A.Name || c.Color != "#112233" || c.AccessRole != "owner" || !c.Tracked {
+	if c := byID[fx.Source]; c.GoneAt == nil || c.CalendarAccountID != fx.Grant || c.Name != "Work "+w.A.Name || c.Color != "#112233" || c.AccessRole != "owner" || !c.Tracked {
 		t.Errorf("source calendar = %+v", c)
 	}
-	if c := byID[fx.Target]; c.CalendarAccountID != fx.Grant || c.Tracked {
+	if c := byID[fx.Target]; c.GoneAt != nil || c.CalendarAccountID != fx.Grant || c.Tracked {
 		t.Errorf("target calendar = %+v", c)
 	}
 	if len(got.Connections) != 1 {

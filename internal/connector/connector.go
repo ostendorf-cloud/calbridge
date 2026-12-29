@@ -52,10 +52,11 @@ const (
 
 // Calendar is one calendar of an account.
 type Calendar struct {
-	ID    string
-	Name  string
-	Color string
-	Role  Role
+	Hidden bool
+	ID     string
+	Name   string
+	Color  string
+	Role   Role
 }
 
 // Window is the time range a pass covers.
@@ -135,6 +136,7 @@ type Authorizer interface {
 // and the person has to connect again. The default calendar of the account comes
 // first in Calendars. A provider without a default puts its main calendar first.
 type Reader interface {
+	// Calendars returns the complete list or an error. It never returns a partial list.
 	Calendars(ctx context.Context, cred Credential) ([]Calendar, error)
 	Changes(ctx context.Context, cred Credential, calendarID string, cursor *Cursor, now time.Time) (Changes, error)
 }

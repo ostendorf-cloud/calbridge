@@ -177,7 +177,7 @@ func TestListGrantViews(t *testing.T) {
 		if err := w.SyncCalendars(ctx, []connector.Calendar{
 			{ID: "/1234/calendars/home/", Name: "Home", Color: "#FF2968", Role: connector.RoleOwner},
 			{ID: "/1234/calendars/family/", Name: "Family", Role: connector.RoleReader},
-		}); err != nil {
+		}, testNow); err != nil {
 			return err
 		}
 		tracked, err := w.TrackedCalendars(ctx)
@@ -234,7 +234,10 @@ func TestClaimUsesTheIntervalOfTheGrant(t *testing.T) {
 	// Both were read at testNow.
 	for _, provider := range []string{"icloud", "google"} {
 		if _, _, err := e.Store.Claim(t.Context(), calendar.ClaimOptions{Providers: []string{provider}, Now: testNow}, func(ctx context.Context, w *calendar.Work) error {
-			if err := w.SyncCalendars(ctx, []connector.Calendar{{ID: "c1", Name: "C", Role: connector.RoleOwner}}); err != nil {
+			if err := w.SyncCalendars(ctx, []connector.Calendar{{ID: "c1", Name: "C", Role: connector.RoleOwner}}, testNow); err != nil {
+				return err
+			}
+			if err := w.CalendarsPolled(ctx); err != nil {
 				return err
 			}
 			tr, err := w.TrackedCalendars(ctx)

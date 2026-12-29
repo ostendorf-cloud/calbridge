@@ -21,6 +21,7 @@ const namesACalendar: readonly Schemas['ConnectionErrorCode'][] = [
   'reauthorize',
   'forbidden',
   'not_found',
+  'calendar_gone',
   'write_not_granted',
   'target_not_owned',
 ]
@@ -34,6 +35,8 @@ export function errorText(
   if (!namesACalendar.includes(error.code)) return { key, params: {} }
   // These two are only ever about the target.
   if (error.code === 'write_not_granted' || error.code === 'target_not_owned') return { key, params: target }
+  if (error.code === 'calendar_gone' && error.calendar === null)
+    return { key: 'connections.errorShort.calendar_gone', params: {} }
   if (error.calendar === null) return { key: `${key}_either`, params: {} }
   return { key, params: error.calendar === 'source' ? source : target }
 }

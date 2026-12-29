@@ -584,7 +584,7 @@ func TestDefaultHostRule(t *testing.T) {
 				hosts = append(hosts, r.URL.Host)
 				body := `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/</d:href><d:propstat><d:prop>` +
 					`<d:current-user-principal><d:href>` + tc.principal + `</d:href></d:current-user-principal>` +
-					`<c:calendar-home-set><d:href>/1/calendars/</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
+					`<c:calendar-home-set><d:href>/1/calendars/</d:href></c:calendar-home-set><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
 				return &http.Response{StatusCode: 207, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
 			_, err := p.Calendars(t.Context(), testCred())
@@ -648,5 +648,31 @@ func TestNoSecretInErrors(t *testing.T) {
 				t.Errorf("error %q holds %q", s, bad)
 			}
 		}
+	}
+}
+
+func TestCalendarListCompleteness(t *testing.T) {
+	const start = `<d:response><d:href>/home/</d:href>`
+	const resource = `<d:propstat><d:prop><d:resourcetype/></d:prop>`
+	const ok = `<d:status>HTTP/1.1 200 OK</d:status></d:propstat>`
+	const failed = `<d:status>HTTP/1.1 404 Not Found</d:status>`
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"empty", "", false},
+		{"no href", "<d:response>" + resource + ok + "</d:response>", false},
+		{"failed response", start + failed + resource + ok + "</d:response>", false},
+		{"failed type", start + resource + failed + "</d:propstat></d:response>", false},
+		{"failed color", start + resource + ok + "<d:propstat><d:prop><a:calendar-color/></d:prop>" + failed + "</d:propstat></d:response>", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.listBody = &tc.body
+			got, err := f.provider().Calendars(t.Context(), testCred())
+			if len(got) != 0 || (tc.valid && err != nil) || (!tc.valid && connector.CodeOf(err) != connector.CodeInvalidResponse) {
+				t.Fatalf("got %v, %v", got, err)
+			}
+		})
 	}
 }

@@ -56,8 +56,8 @@
       "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung löschst, legst du fest, ob @:{'app.name'} ihre Kopien entfernt oder stehen lässt."
     },
     "vanished": {
-      "title": "14 Tage Frist, wenn eine Quelle verschwindet",
-      "text": "Die Kopien der verschwundenen Quelle werden als prüfbedürftig markiert. Nach 14 Tagen werden sie entfernt, auf deine Anweisung auch schon vorher."
+      "title": "14 Tage Frist bei Lesefehlern",
+      "text": "Kann Calbridge die Quelle nicht lesen, markiert es die Kopien als prüfbedürftig und entfernt sie nach 14 Tagen. Du kannst sie früher entfernen. Fehlt ein Kalender in der Liste des Anbieters, pausiert die Frist. Ist er nicht mehr verfügbar, bleiben die Kopien, bis du handelst."
     }
   },
   "how": {

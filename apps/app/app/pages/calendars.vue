@@ -29,11 +29,14 @@ useHead({ title: () => t('calendars.title') })
 
 const status = useViewState(query, () => items.value.length)
 const grants = computed(() => grantsQuery.data.value ?? [])
-const sources = computed(() =>
+const trackedSources = computed(() =>
   grants.value.flatMap((g) =>
-    g.calendars.filter((c) => c.tracked).map((c) => ({ value: c.id, label: c.name + ' (' + g.email + ')' })),
+    g.calendars
+      .filter((c) => c.tracked)
+      .map((c) => ({ value: c.id, gone: c.gone, label: c.name + ' (' + g.email + ')' })),
   ),
 )
+const sources = computed(() => trackedSources.value.filter((c) => !c.gone))
 async function bind(id: string, source: string) {
   try {
     await changeLevel.mutateAsync({ id, source_calendar_id: source })
@@ -357,6 +360,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           v-else
           :shares="offered"
           :sources="sources"
+          :tracked-sources="trackedSources"
           offered
           :busy="changeLevel.isLoading.value || endShare.isLoading.value"
           @bind="bind"
@@ -388,7 +392,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
       <EndedShareList
         v-if="closed.length"
         :shares="closed"
-        :sources="sources"
+        :sources="trackedSources"
         :busy="hideShare.isLoading.value || hideEndedShares.isLoading.value"
         @hide="askToHide"
       />

@@ -407,3 +407,80 @@ func TestRefreshCredential(t *testing.T) {
 		t.Errorf("refresh of an unknown grant = %v", err)
 	}
 }
+
+func TestGoneCalendarLifetime(t *testing.T) {
+	e := newEnv(t, oneKey(t))
+	p := e.person(t)
+	ctx := t.Context()
+	grant, err := e.Store.CreateGrant(ctx, p.Org, p.Account, "google", connector.Account{ID: "sub"}, credential("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := []connector.Calendar{{ID: "hidden", Hidden: true, Role: connector.RoleReader}, {ID: "one", Name: "One", Role: connector.RoleOwner}, {ID: "two", Name: "Two", Role: connector.RoleOwner}}
+	reconnect := func(items []connector.Calendar) {
+		t.Helper()
+		if err := e.Store.SyncCalendars(ctx, p.Org, grant, items); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reconnect(list)
+	view, err := e.Store.GetGrantView(ctx, p.Org, grant)
+	if err != nil || len(view.Calendars) != 2 || !view.Calendars[0].Tracked {
+		t.Fatalf("first connect: %+v %v", view, err)
+	}
+	one, two := view.Calendars[0].ID, view.Calendars[1].ID
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := e.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO connections (id, organization_id,source_calendar_id,target_calendar_id,level,state,created_at,updated_at)
+ VALUES ($1,$2,$3,$4,'busy','active',now(),now())`, uuid.New(), p.Org, one, two)
+	miss := func(before time.Time, want int) {
+		t.Helper()
+		_, ok, err := e.Store.Claim(ctx, calendar.ClaimOptions{Providers: []string{"google"}, Now: testNow, DueBefore: testNow}, func(ctx context.Context, w *calendar.Work) error {
+			if err := w.SyncCalendars(ctx, nil, before); err != nil {
+				return err
+			}
+			tracked, err := w.TrackedCalendars(ctx)
+			if len(tracked) != want {
+				t.Errorf("tracked after miss: %d want %d", len(tracked), want)
+			}
+			return err
+		})
+		if !ok || err != nil {
+			t.Fatalf("claim %v %v", ok, err)
+		}
+	}
+	reconnect(nil)
+	miss(testNow, 1)
+	miss(testNow.Add(-time.Minute), 1)
+	reconnect(list)
+	miss(testNow, 1)
+	miss(testNow, 0)
+	if err := e.Store.SetTracked(ctx, p.Org, grant, one, true); !errors.Is(err, calendar.ErrGone) {
+		t.Fatalf("track: %v", err)
+	}
+	cleanup := func(want int) {
+		t.Helper()
+		if n, err := e.Store.RemoveGoneCalendars(ctx, p.Org, grant); err != nil || n != want {
+			t.Fatalf("removed %d, want %d: %v", n, want, err)
+		}
+	}
+	cleanup(0)
+	list[1].Hidden = true
+	reconnect(list)
+	back, err := e.Store.GetGrantView(ctx, p.Org, grant)
+	if err != nil || len(back.Calendars) != 2 || back.Calendars[0].ID != one || !back.Calendars[0].Tracked || back.Calendars[0].Gone {
+		t.Fatalf("return: %+v %v", back, err)
+	}
+	miss(testNow, 1)
+	miss(testNow, 0)
+	exec(`DELETE FROM connections WHERE organization_id=$1`, p.Org)
+	exec(`INSERT INTO shares (id,from_organization_id,to_email,level,state,token_hash,expires_at,proposed_by_account_id,created_at,updated_at,source_calendar_id)
+ VALUES ($1,$2,'test@example.org','busy','proposed',$3,$4,$5,$6,$6,$7)`, uuid.New(), p.Org, make([]byte, 32), testNow.Add(time.Hour), p.Account, testNow, one)
+	cleanup(1)
+	e.Store.Now = func() time.Time { return testNow.Add(2 * time.Hour) }
+	cleanup(1)
+}

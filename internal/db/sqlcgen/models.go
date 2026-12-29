@@ -41,6 +41,9 @@ type Calendar struct {
 	AccessRole         string
 	Tracked            bool
 	CreatedAt          time.Time
+	MissingSince       *time.Time
+	GoneAt             *time.Time
+	ReturnedAt         *time.Time
 }
 
 type CalendarGrant struct {
@@ -59,6 +62,7 @@ type CalendarGrant struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	PollIntervalSeconds  *int32
+	CalendarsPolledAt    *time.Time
 }
 
 type CalendarSyncState struct {

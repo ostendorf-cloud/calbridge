@@ -70,6 +70,7 @@ const received = (): Schemas['Share'] => ({
   other_name: 'Alex',
   level: 'title',
   bound: true,
+  source_gone: false,
   connected: false,
   ending: false,
   trouble: false,
@@ -230,6 +231,55 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'POST' && path === '/__mock/reset') {
     reset()
+    if (url.searchParams.get('mode') === 'gone') {
+      const home = grants[0]?.calendars[0]
+      const base = connections[0]
+      if (!home || !base) throw new Error('Missing Home fixture')
+      home.gone = true
+      home.writable = false
+      const share = {
+        ...received(),
+        source_gone: true,
+        trouble: true,
+        error_code: 'calendar_gone' as const,
+        connected: true,
+        connection_id: id(207),
+      }
+      shares = [
+        share,
+        {
+          ...share,
+          id: id(891),
+          side: 'offered',
+          source_calendar_id: home.id,
+          to_email: 'sam@example.org',
+          connection_id: undefined,
+        },
+        { ...received(), id: id(892), side: 'offered', bound: false, to_email: 'test@example.org' },
+      ]
+      connections.push({
+        ...base,
+        id: id(207),
+        source_calendar_id: undefined,
+        share_id: share.id,
+        share_label: 'Alex · 00000890',
+        trouble: true,
+        rules: [],
+      })
+      for (const row of connections) {
+        if (row.state === 'ending') continue
+        if (row.share_id || row.source_calendar_id === home.id || row.target_calendar_id === home.id) {
+          row.status = {
+            ...row.status,
+            next_run_at: null,
+            error: {
+              code: 'calendar_gone',
+              calendar: row.target_calendar_id === home.id ? 'target' : 'source',
+            },
+          }
+        }
+      }
+    }
     send(res, 200, { status: 'ok' })
     return
   }
@@ -378,6 +428,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
           color: '#34c759',
           access_role: 'owner',
           tracked: true,
+          gone: false,
           writable: true,
           last_error_code: null,
         },

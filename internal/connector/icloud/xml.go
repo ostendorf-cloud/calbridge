@@ -86,6 +86,7 @@ type href struct {
 type prop struct {
 	DisplayName  string `xml:"DAV: displayname"`
 	ResourceType struct {
+		XMLName  xml.Name
 		Calendar *struct{} `xml:"urn:ietf:params:xml:ns:caldav calendar"`
 	} `xml:"DAV: resourcetype"`
 	Principal    href         `xml:"DAV: current-user-principal"`
@@ -150,8 +151,8 @@ func (r msResponse) okProp() prop {
 		if p.DisplayName != "" {
 			out.DisplayName = p.DisplayName
 		}
-		if p.ResourceType.Calendar != nil {
-			out.ResourceType.Calendar = p.ResourceType.Calendar
+		if p.ResourceType.XMLName.Local != "" && statusCode(ps.Status) != 0 {
+			out.ResourceType = p.ResourceType
 		}
 		if p.Principal.Href != "" {
 			out.Principal = p.Principal

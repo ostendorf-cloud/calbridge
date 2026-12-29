@@ -13,7 +13,7 @@ import (
 )
 
 const claimChannelGrant = `-- name: ClaimChannelGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_channel_grant($1::uuid[], $2::timestamptz, $3::text)
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds, calendars_polled_at FROM claim_channel_grant($1::uuid[], $2::timestamptz, $3::text)
 `
 
 type ClaimChannelGrantParams struct {
@@ -43,6 +43,7 @@ func (q *Queries) ClaimChannelGrant(ctx context.Context, arg ClaimChannelGrantPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PollIntervalSeconds,
+		&i.CalendarsPolledAt,
 	)
 	return i, err
 }
@@ -261,7 +262,7 @@ func (q *Queries) ListPushChannelsOfResources(ctx context.Context, arg ListPushC
 const listWatchableCalendarsOfGrant = `-- name: ListWatchableCalendarsOfGrant :many
 SELECT c.id, c.provider_calendar_id
 FROM calendars c
-WHERE c.grant_id = $1 AND c.organization_id = $2 AND c.tracked
+WHERE c.grant_id = $1 AND c.organization_id = $2 AND c.tracked AND c.gone_at IS NULL
   AND (EXISTS (
       SELECT 1 FROM connections n
       WHERE n.source_calendar_id = c.id AND n.organization_id = c.organization_id AND n.state = 'active'

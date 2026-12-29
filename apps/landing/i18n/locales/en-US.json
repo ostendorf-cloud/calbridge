@@ -56,8 +56,8 @@
       "text": "A copy is overwritten when the source changes. When you delete a connection, you choose whether @:{'app.name'} removes its copies or leaves them."
     },
     "vanished": {
-      "title": "A vanished source waits 14 days",
-      "text": "When a source disappears, its copies are marked as needing attention. They are removed after 14 days or when you say so."
+      "title": "14 days to resolve read errors",
+      "text": "If Calbridge cannot read the source, it marks copies as needing attention and removes them after 14 days. You can remove them sooner. The clock stops when a calendar is missing from the provider’s list. If the calendar becomes unavailable, copies stay until you act."
     }
   },
   "how": {

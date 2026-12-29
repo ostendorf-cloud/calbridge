@@ -44,7 +44,7 @@ ORDER BY ch.created_at, ch.id;
 -- name: ListWatchableCalendarsOfGrant :many
 SELECT c.id, c.provider_calendar_id
 FROM calendars c
-WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.tracked
+WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.tracked AND c.gone_at IS NULL
   AND (EXISTS (
       SELECT 1 FROM connections n
       WHERE n.source_calendar_id = c.id AND n.organization_id = c.organization_id AND n.state = 'active'

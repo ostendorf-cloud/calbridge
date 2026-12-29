@@ -29,6 +29,7 @@ var (
 	ErrICloudCredentialRejected = &Error{Code: gen.ErrorCodeIcloudCredentialRejected, Title: "iCloud refused the Apple ID or the app-specific password"}
 	ErrICloudAccountMismatch    = &Error{Code: gen.ErrorCodeIcloudAccountMismatch, Title: "The credential belongs to another iCloud account"}
 	ErrGrantInUse               = &Error{Code: gen.ErrorCodeGrantInUse, Title: "A connection uses a calendar of this account"}
+	ErrCalendarGone             = &Error{Code: gen.ErrorCodeCalendarGone, Title: "The calendar is no longer available"}
 	ErrCalendarInUse            = &Error{Code: gen.ErrorCodeCalendarInUse, Title: "A connection uses this calendar"}
 	ErrProviderUnavailable      = &Error{Code: gen.ErrorCodeProviderUnavailable, Title: "The provider did not answer"}
 )
@@ -215,6 +216,8 @@ func (g *Grants) UpdateGrantCalendar(ctx context.Context, req gen.UpdateGrantCal
 		return nil, ErrNotFound
 	case errors.Is(err, calendar.ErrInUse):
 		return nil, ErrCalendarInUse
+	case errors.Is(err, calendar.ErrGone):
+		return nil, ErrCalendarGone
 	case err != nil:
 		return nil, ErrInternal.WithCause(err)
 	}
@@ -316,7 +319,7 @@ func (g *Grants) grantOf(v calendar.GrantView) gen.Grant {
 	for _, c := range v.Calendars {
 		gc := gen.GrantCalendar{
 			Id: c.ID, Name: c.Name, Color: c.Color, AccessRole: gen.GrantCalendarAccessRole(c.AccessRole), Tracked: c.Tracked,
-			Writable: g.Writable != nil && g.Writable(v.Grant.Provider, v.Grant.Scopes, c.AccessRole),
+			Gone: c.Gone, Writable: !c.Gone && g.Writable != nil && g.Writable(v.Grant.Provider, v.Grant.Scopes, c.AccessRole),
 		}
 		if c.LastErrorCode != "" {
 			code := c.LastErrorCode

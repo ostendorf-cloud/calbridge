@@ -754,8 +754,10 @@ func TestSweepLeavesAPausedConnectionAndKeptCopies(t *testing.T) {
 	t.Parallel()
 
 	for name, set := range map[string]func(*syncengine.Connection){
-		"paused": func(c *syncengine.Connection) { c.State = syncengine.ConnectionPaused },
-		"kept":   func(c *syncengine.Connection) { c.State, c.KeepCopies = syncengine.ConnectionEnding, true },
+		"gone source": func(c *syncengine.Connection) { c.Source.Gone = true },
+		"gone target": func(c *syncengine.Connection) { c.Target.Gone = true },
+		"paused":      func(c *syncengine.Connection) { c.State = syncengine.ConnectionPaused },
+		"kept":        func(c *syncengine.Connection) { c.State, c.KeepCopies = syncengine.ConnectionEnding, true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -878,6 +880,13 @@ func TestSharedDowngradeDrainsBeforeOpeningSource(t *testing.T) {
 	if _, err := h.e.Pass(t.Context(), id); syncengine.SideOf(err) != syncengine.SideTarget || len(h.store.rowsOf(id)) != 1 {
 		t.Fatalf("failed removal: %v", err)
 	}
+	c.Source.Gone = true
+	h.conns.m[id] = c
+	if !h.pass(id).Skipped || len(h.w.copies("B")) != 0 {
+		t.Fatal("gone source prevented downgrade")
+	}
+	c.Source.Gone = false
+	h.conns.m[id] = c
 	if _, err := h.e.Pass(t.Context(), id); syncengine.SideOf(err) != syncengine.SideSource || len(h.w.copies("B")) != 0 {
 		t.Fatalf("retry: %v", err)
 	}
@@ -891,5 +900,27 @@ func TestSharedDowngradeDrainsBeforeOpeningSource(t *testing.T) {
 	h.pass(id)
 	if len(h.w.copies("B")) != 0 {
 		t.Fatal("cleanup needed the source")
+	}
+}
+
+func TestGoneEndpoint(t *testing.T) {
+	t.Parallel()
+	for _, source := range []bool{false, true} {
+		h := newHarness(t)
+		id := h.connect("A", "B", syncengine.LevelBusy)
+		h.w.put("A", timed("e1", "One", 1))
+		h.pass(id)
+		c := h.conns.m[id]
+		c.Source.Gone, c.Target.Gone = source, !source
+		h.conns.m[id] = c
+		before := len(h.w.calls)
+		if !h.pass(id).Skipped || len(h.w.calls) != before || len(h.w.copies("B")) != 1 {
+			t.Fatal("pass touched a gone calendar")
+		}
+		c.Source.Gone, c.Target.Gone = false, false
+		h.conns.m[id] = c
+		if h.pass(id).Skipped || len(h.w.copies("B")) != 1 {
+			t.Fatal("calendar did not resume")
+		}
 	}
 }

@@ -25,18 +25,22 @@ const busy = computed(() => createConnection.isLoading.value)
 
 const calendars = computed(() =>
   props.grants.flatMap((grant) =>
-    grant.calendars.map((calendar) => ({
-      value: calendar.id,
-      label: `${calendar.name} (${grant.email})`,
-      writable: calendar.writable,
-    })),
+    grant.calendars
+      .filter((c) => !c.gone)
+      .map((calendar) => ({
+        value: calendar.id,
+        label: `${calendar.name} (${grant.email})`,
+        writable: calendar.writable,
+      })),
   ),
 )
 const none = computed(() => ({ value: '', label: t('connections.create.choose') }))
 const { items, query } = useSharesQuery()
 const { formatDate } = useFormat()
 const eligible = computed(() =>
-  items.value.filter((s) => s.side === 'received' && s.state === 'accepted' && s.bound && !s.connected),
+  items.value.filter(
+    (s) => s.side === 'received' && s.state === 'accepted' && s.bound && !s.source_gone && !s.connected,
+  ),
 )
 const shared = computed(() => eligible.value.find((s) => 'share-' + s.id === source.value))
 const sourceOptions = computed(() => {

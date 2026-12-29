@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -119,6 +120,7 @@ func checkConnector(ctx context.Context, stdout io.Writer, p checkProvider, ln n
 	if err != nil {
 		return fmt.Errorf("list calendars: %w", err)
 	}
+	calendars = slices.DeleteFunc(calendars, func(c connector.Calendar) bool { return c.Hidden })
 	for _, c := range calendars {
 		_, _ = fmt.Fprintf(stdout, "calendar: id=%s name=%q role=%s\n", c.ID, c.Name, c.Role)
 	}

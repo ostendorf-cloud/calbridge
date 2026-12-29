@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
@@ -47,6 +49,8 @@ func connectionError(err error) error {
 			code = gen.NotUnique
 		}
 		return problem.Invalid(problem.Field(invalid.Field, code))
+	case errors.Is(err, calendar.ErrGone):
+		return ErrCalendarGone
 	case errors.Is(err, connection.ErrNotFound):
 		return problem.ErrNotFound
 	case errors.Is(err, connection.ErrUnavailable):

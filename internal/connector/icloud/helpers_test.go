@@ -67,6 +67,7 @@ type fakeSync struct {
 // fakeDAV is a small CalDAV server written by hand. The front serves discovery. The calendars
 // live on the partition server, as at iCloud.
 type fakeDAV struct {
+	listBody  *string
 	t         *testing.T
 	front     *httptest.Server
 	partition *httptest.Server
@@ -248,6 +249,10 @@ func (f *fakeDAV) propfind(w http.ResponseWriter, r *http.Request) {
 		multistatus(w, fmt.Sprintf(`<d:response><d:href>/1234/principal/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>%s%s</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`,
 			f.partition.URL, homePath))
 	case r.URL.Path == homePath && r.Header.Get("Depth") == "1":
+		if f.listBody != nil {
+			multistatus(w, *f.listBody)
+			return
+		}
 		var b strings.Builder
 		b.WriteString(`<d:response><d:href>` + homePath + `</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`)
 		for path, c := range f.calendars {

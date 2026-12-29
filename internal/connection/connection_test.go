@@ -380,7 +380,18 @@ func TestSharedCalendar(t *testing.T) {
 	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); !errors.Is(err, share.ErrNotFound) {
 		t.Fatalf("untracked: %v", err)
 	}
-	e.exec(t, `UPDATE calendars SET tracked = true WHERE id = $1`, source)
+	gone := func() {
+		e.exec(t, `UPDATE calendars SET tracked=true, missing_since=now(),gone_at=now() WHERE id=$1`, source)
+	}
+	back := func() { e.exec(t, `UPDATE calendars SET missing_since=NULL,gone_at=NULL WHERE id=$1`, source) }
+	gone()
+	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); !errors.Is(err, calendar.ErrGone) {
+		t.Fatalf("bind gone: %v", err)
+	}
+	if _, err := shares.OfferSource(ctx, a.account, a.org, "c@example.org", share.LevelBusy, &source); !errors.Is(err, calendar.ErrGone) {
+		t.Fatalf("offer gone: %v", err)
+	}
+	back()
 	if _, err := shares.Change(ctx, a.account, a.org, offered.ID, nil, &source); err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +412,22 @@ func TestSharedCalendar(t *testing.T) {
 	if _, err := e.svc.Create(ctx, b.account, b.org, readOnly); !errors.Is(err, connection.ErrTargetNotWritable) {
 		t.Fatalf("reader: %v", err)
 	}
+	gone()
+	if _, err := e.svc.Create(ctx, b.account, b.org, input); !errors.Is(err, calendar.ErrGone) {
+		t.Fatalf("connect gone: %v", err)
+	}
+	back()
 	got := createSharedOnce(t, e, b, input)
+	gone()
+	for _, p := range []person{a, b} {
+		page, err := shares.List(ctx, p.account, p.org, nil, 10)
+		if err != nil || len(page.Shares) != 1 || !page.Shares[0].SourceGone || !page.Shares[0].Trouble || page.Shares[0].ErrorCode != "calendar_gone" || (p.org == b.org && page.Shares[0].SourceCalendarID != nil) {
+			t.Fatalf("gone share: %+v, %v", page, err)
+		}
+	}
+	if v, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || !v.Trouble || v.ErrorSide != "source" || v.ErrorCode != "calendar_gone" || v.SourceCalendarID != uuid.Nil || v.NextRunAt != nil {
+		t.Fatalf("gone connection: %+v, %v", v, err)
+	}
 	if got.ShareLabel != "A" || got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
 		t.Fatalf("create = %+v", got)
 	}
@@ -464,7 +490,7 @@ func TestSharedCalendar(t *testing.T) {
 			t.Fatalf("hide ending: %v", err)
 		}
 	}
-	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.State != "ending" {
+	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.State != "ending" || view.ErrorCode == "calendar_gone" {
 		t.Fatalf("end = %+v, %v", view, err)
 	}
 }

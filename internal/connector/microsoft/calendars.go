@@ -36,6 +36,9 @@ func (p *Provider) Calendars(ctx context.Context, cred connector.Credential) ([]
 		if err := p.getJSON(ctx, cred.AccessToken.Reveal(), next, nil, &page); err != nil {
 			return nil, toError(err)
 		}
+		if page.Value == nil {
+			return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+		}
 		for _, c := range page.Value {
 			if c.ID == "" {
 				return nil, &connector.Error{Code: connector.CodeInvalidResponse}

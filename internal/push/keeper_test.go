@@ -332,3 +332,20 @@ func TestKeeperRunStopsWithItsContext(t *testing.T) {
 		t.Errorf("Run = %v", err)
 	}
 }
+
+func TestKeeperStopsGoneCalendar(t *testing.T) {
+	e := newEnv(t)
+	grant := e.grant(t, "main")
+	src := e.calendar(t, grant, "src", true)
+	e.connection(t, src, e.calendar(t, grant, "tgt", true), "active")
+	k := e.keeper()
+	k.Tick(t.Context())
+	if _, err := e.owner.Exec(t.Context(), `UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1`, src); err != nil {
+		t.Fatal(err)
+	}
+	k.Tick(t.Context())
+	k.Tick(t.Context())
+	if len(e.channels(t)) != 0 || len(e.prov.stopped()) != 1 {
+		t.Fatal("channel still active")
+	}
+}

@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -186,4 +187,91 @@ func TestConnectionsOverHTTP(t *testing.T) {
 			t.Errorf("%s while ending: %d %s", verb, rec.Code, rec.Body)
 		}
 	}
+}
+
+func TestGoneCalendarsOverHTTP(t *testing.T) {
+	e := newConnectionEnv(t)
+	session := e.person(t, "sub", "a@example.org", "A")
+	c := e.calendars(t, session)
+	rec := e.send(http.MethodPost, "/v1/connections", body(c["one"], c["two"], ""), session)
+	if rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body)
+	}
+	path := "/v1/connections/" + decode[gen.ConnectionDetail](t, rec).Id.String()
+	var grant uuid.UUID
+	if err := e.owner(t).QueryRow(t.Context(), `UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1 RETURNING grant_id`, c["one"]).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*httptest.ResponseRecorder{
+		e.send(http.MethodPost, "/v1/connections", body(c["one"], c["three"], ""), session),
+		e.send(http.MethodPost, "/v1/connections", body(c["three"], c["one"], ""), session),
+		e.send(http.MethodPatch, "/v1/grants/"+grant.String()+"/calendars/"+c["one"].String(), `{"tracked":true}`, session),
+	} {
+		if r.Code != 409 || readProblem(t, r).Code != gen.ErrorCodeCalendarGone {
+			t.Fatalf("%d: %s", r.Code, r.Body)
+		}
+	}
+	for _, state := range []string{"active", "paused"} {
+		if state == "paused" {
+			if r := e.send(http.MethodPost, path+"/pause", "", session); r.Code != 200 {
+				t.Fatal(r.Body)
+			}
+		}
+		view := decode[gen.ConnectionDetail](t, e.send(http.MethodGet, path, "", session))
+		if string(view.State) != state || view.Status.NextRunAt != nil || view.Status.Error == nil || view.Status.Error.Code != "calendar_gone" {
+			t.Fatalf("view: %+v", view)
+		}
+	}
+}
+
+func TestGoneShareOverHTTP(t *testing.T) {
+	e := newConnectionEnv(t)
+	sender := e.person(t, "sender", "sender@example.org", "Sender")
+	receiver := e.person(t, "receiver", "receiver@example.org", "Receiver")
+	source := e.calendars(t, sender)["one"]
+	target := e.calendars(t, receiver)["two"]
+	owner := e.owner(t)
+	mark := func(gone bool) {
+		t.Helper()
+		if _, err := owner.Exec(t.Context(), `UPDATE calendars SET display_name='Private source', missing_since=CASE WHEN $2 THEN now() END,gone_at=CASE WHEN $2 THEN now() END WHERE id=$1`, source, gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conflict := func(r *httptest.ResponseRecorder) {
+		t.Helper()
+		if r.Code != http.StatusConflict || readProblem(t, r).Code != gen.ErrorCodeCalendarGone {
+			t.Fatalf("expected calendar_gone, got %d: %s", r.Code, r.Body)
+		}
+	}
+	mark(true)
+	const offer = `{"email":"receiver@example.org","level":"busy"`
+	field := `"source_calendar_id":"` + source.String() + `"}`
+	conflict(e.send(http.MethodPost, "/v1/shares", offer+","+field, sender))
+	rec := e.send(http.MethodPost, "/v1/shares", offer+"}", sender)
+	if rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body)
+	}
+	id := decode[gen.Share](t, rec).Id.String()
+	conflict(e.send(http.MethodPatch, "/v1/shares/"+id, "{"+field, sender))
+	mark(false)
+	if r := e.send(http.MethodPatch, "/v1/shares/"+id, "{"+field, sender); r.Code != http.StatusOK {
+		t.Fatal(r.Body)
+	}
+	mark(true)
+	messages := e.mail.Messages()
+	if len(messages) != 1 {
+		t.Fatal("expected one offer")
+	}
+	match := linkToken.FindStringSubmatch(messages[0].Text)
+	if len(match) != 2 {
+		t.Fatal("missing offer link")
+	}
+	accepted := e.send(http.MethodPost, "/v1/shares/accept", `{"token":"`+match[1]+`"}`, receiver)
+	if accepted.Code != http.StatusOK || bytes.Contains(accepted.Body.Bytes(), []byte(source.String())) || bytes.Contains(accepted.Body.Bytes(), []byte("Private source")) {
+		t.Fatal("acceptance failed or exposed the source")
+	}
+	if s := decode[gen.Share](t, accepted); !s.SourceGone || !s.Trouble || s.ErrorCode == nil || *s.ErrorCode != "calendar_gone" {
+		t.Fatalf("share status: %+v", s)
+	}
+	conflict(e.send(http.MethodPost, "/v1/connections", `{"share_id":"`+id+`","target_calendar_id":"`+target.String()+`"}`, receiver))
 }

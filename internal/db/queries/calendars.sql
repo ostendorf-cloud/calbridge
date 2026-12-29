@@ -36,7 +36,7 @@ SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization
 -- name: GetGrantForUpdate :one
 SELECT * FROM calendar_grants WHERE id = @id AND organization_id = @organization_id FOR UPDATE;
 
--- The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
+-- The next grant that is ok, of a provider that is on, not in the skip list, with a due calendar list
 -- or with a tracked calendar that was never read or is due. A calendar is due when it was last read
 -- before @due_before, or, for a grant with its own interval, that interval before @now plus the
 -- slack. The function runs as the owner of the tables and locks the grant until the transaction
@@ -48,11 +48,14 @@ SELECT * FROM claim_due_grant(@providers::text[], @skip::uuid[], @due_before::ti
 -- have read the grant between the claim and the lock.
 -- name: GrantIsDue :one
 SELECT (g.status = 'ok' AND (
-    NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
+    g.calendars_polled_at IS NULL OR g.calendars_polled_at <= CASE
+                WHEN g.poll_interval_seconds IS NULL THEN sqlc.arg(due_before)::timestamptz
+                ELSE sqlc.arg(now)::timestamptz + sqlc.arg(slack_seconds)::integer * interval '1 second' - g.poll_interval_seconds * interval '1 second'
+            END
     OR EXISTS (
         SELECT 1 FROM calendars c
         LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-        WHERE c.grant_id = g.id AND c.tracked AND (
+        WHERE c.grant_id = g.id AND c.tracked AND c.gone_at IS NULL AND (
             s.last_synced_at IS NULL
             OR s.last_synced_at <= CASE
                 WHEN g.poll_interval_seconds IS NULL THEN sqlc.arg(due_before)::timestamptz
@@ -81,7 +84,9 @@ WHERE id = @id AND organization_id = @organization_id;
 INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
 VALUES (@id, @organization_id, @grant_id, @provider_calendar_id, @display_name, @color, @access_role, @tracked, @now)
 ON CONFLICT (grant_id, provider_calendar_id) DO UPDATE
-SET display_name = EXCLUDED.display_name, color = EXCLUDED.color, access_role = EXCLUDED.access_role
+SET display_name = EXCLUDED.display_name, color = EXCLUDED.color, access_role = EXCLUDED.access_role,
+    missing_since = NULL, gone_at = NULL,
+    returned_at = CASE WHEN calendars.gone_at IS NOT NULL THEN EXCLUDED.created_at ELSE calendars.returned_at END
 WHERE calendars.organization_id = EXCLUDED.organization_id;
 
 -- name: ListCalendarsOfGrant :many
@@ -95,7 +100,7 @@ SELECT c.id, c.provider_calendar_id, c.display_name,
        s.sync_token_ciphertext, s.sync_token_nonce, s.sync_token_key_id
 FROM calendars c
 LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
-WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.tracked
+WHERE c.grant_id = @grant_id AND c.organization_id = @organization_id AND c.tracked AND c.gone_at IS NULL
 ORDER BY c.created_at, c.id;
 
 -- A pass that worked. The count is set on a full pass only.
@@ -137,7 +142,7 @@ ORDER BY created_at, id;
 -- The calendars of the organization, or of one grant, with the code of the last failed pass.
 -- name: ListCalendarViews :many
 SELECT c.grant_id, c.id, c.provider_calendar_id, c.display_name, c.color, c.access_role, c.tracked,
-       s.last_error_code, s.last_synced_at
+       c.gone_at, s.last_error_code, s.last_synced_at
 FROM calendars c
 LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
 WHERE c.organization_id = @organization_id
@@ -188,14 +193,14 @@ ORDER BY created_at, id;
 
 -- The calendars of the organization for the export.
 -- name: ListCalendarsForExport :many
-SELECT id, grant_id, display_name, color, access_role, tracked, created_at
+SELECT id, grant_id, display_name, color, access_role, tracked, created_at, gone_at
 FROM calendars
 WHERE organization_id = @organization_id
 ORDER BY created_at, id;
 
 -- One calendar with what decides whether it can be a source or a target of a connection.
 -- name: GetCalendarForConnection :one
-SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes
+SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes, c.gone_at
 FROM calendars c
 JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
 WHERE c.id = @id AND c.organization_id = @organization_id;
@@ -204,3 +209,22 @@ WHERE c.id = @id AND c.organization_id = @organization_id;
 UPDATE shares SET source_calendar_id = NULL, updated_at = @now
 WHERE from_organization_id = @organization_id AND state = 'proposed'
   AND expires_at <= @now AND source_calendar_id IS NOT NULL;
+
+-- name: MarkMissingCalendars :exec
+UPDATE calendars
+SET missing_since = COALESCE(missing_since, @now::timestamptz),
+    gone_at = CASE WHEN missing_since <= @missed_before::timestamptz THEN @now::timestamptz END
+WHERE organization_id = @organization_id AND grant_id = @grant_id AND gone_at IS NULL
+  AND provider_calendar_id <> ALL(@listed::text[]);
+
+-- name: SetGrantCalendarsPolled :exec
+UPDATE calendar_grants SET calendars_polled_at = @now::timestamptz
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: DeleteGoneCalendars :execrows
+DELETE FROM calendars c
+WHERE c.organization_id = @organization_id AND c.grant_id = @grant_id AND c.gone_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM connections x WHERE x.organization_id = c.organization_id
+                  AND c.id IN (x.source_calendar_id, x.target_calendar_id))
+  AND NOT EXISTS (SELECT 1 FROM shares h WHERE h.from_organization_id = c.organization_id
+                  AND h.source_calendar_id = c.id);
