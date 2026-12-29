@@ -4,9 +4,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -69,5 +73,33 @@ func TestInviteAgainstTheStore(t *testing.T) {
 	out.Reset()
 	if err := runInvite(t.Context(), svc, app, []string{"list"}, &out); err != nil || !strings.Contains(out.String(), "revoked") {
 		t.Errorf("list after revoke: %v\n%s", err, out.String())
+	}
+}
+
+func TestTimeToLiveBounds(t *testing.T) {
+	t.Parallel()
+
+	// Create checks its arguments before it touches the database, so a Service
+	// without a pool is enough for the refusals.
+	svc := operatorInvitations{}
+	tests := []struct {
+		name  string
+		email string
+		note  string
+		ttl   time.Duration
+		want  error
+	}{
+		{"ttl too short", "a@example.org", "", 30 * time.Second, invitation.ErrTTL},
+		{"ttl negative", "a@example.org", "", -time.Hour, invitation.ErrTTL},
+		{"ttl above 90 days", "a@example.org", "", invitation.MaxTTL + time.Second, invitation.ErrTTL},
+		{"bad e-mail", "nope", "", time.Hour, invitation.ErrEmail},
+		{"note too long", "a@example.org", strings.Repeat("n", 501), time.Hour, invitation.ErrNote},
+		{"note with a null byte", "a@example.org", "a\x00b", time.Hour, invitation.ErrNote},
+	}
+	for _, tt := range tests {
+		_, err := svc.Create(t.Context(), tt.email, tt.note, tt.ttl)
+		if !errors.Is(err, tt.want) {
+			t.Errorf("%s: Create error = %v, want %v", tt.name, err, tt.want)
+		}
 	}
 }

@@ -59,11 +59,11 @@ type person struct {
 }
 
 type env struct {
-	Accounts    *account.Service
-	Calendars   *calendar.Store
-	Google      *fakeGoogle
-	Shares      *share.Service
-	Invitations *legacy.Service
+	Accounts  *account.Service
+	Calendars *calendar.Store
+	Google    *fakeGoogle
+	Shares    *share.Service
+
 	// Pool is a pool of the owner of the tables, which row-level security does not bind. The
 	// tests read the raw rows and make fixtures with it. The services run as the API role.
 	Pool *pgxpool.Pool
@@ -107,9 +107,9 @@ func newEnv(t *testing.T) *env {
 			Connectors: map[string]any{"google": google},
 			Logger:     slog.New(slog.DiscardHandler),
 		},
-		Shares:      &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
-		Invitations: &legacy.Service{Pool: api, Now: c.Now},
-		Pool:        owner, Time: c, Mail: rec,
+		Shares: &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
+
+		Pool: owner, Time: c, Mail: rec,
 	}
 }
 
@@ -117,20 +117,8 @@ func newEnv(t *testing.T) *env {
 func (e *env) person(t *testing.T, name string) person {
 	t.Helper()
 	p := person{Name: name, Email: strings.ToLower(strings.ReplaceAll(name, " ", ".")) + "@example.org"}
-	created, err := e.Invitations.Create(t.Context(), p.Email, "invited "+name, time.Hour)
+	redeemed, err := legacy.Owner(t.Context(), e.Shares.Pool, e.Time.Now(), p.Email, name, "invited "+name)
 	if err != nil {
-		t.Fatalf("create invitation: %v", err)
-	}
-	tx, err := e.Invitations.Pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(t.Context()) }()
-	redeemed, err := e.Invitations.Redeem(t.Context(), tx, created.Token, p.Email, name, "en")
-	if err != nil {
-		t.Fatalf("redeem: %v", err)
-	}
-	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	p.Account, p.Org = redeemed.AccountID, redeemed.OrganizationID

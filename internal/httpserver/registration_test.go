@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
@@ -25,7 +26,8 @@ func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
 	return nil
 }
 
-func TestOperatorInvitationAndProfileExport(t *testing.T) {
+func confirmedInvitation(t *testing.T) (*authEnv, string, string, string) {
+	t.Helper()
 	in := &testInbox{}
 	e := newAuthEnv(t, func(o *httpserver.Options) {
 		svc, err := o.SignIn.Shared.WithMail(accounts.MailConfig{Mail: in, Submit: func(work func(context.Context)) bool { work(t.Context()); return true }})
@@ -43,7 +45,12 @@ func TestOperatorInvitationAndProfileExport(t *testing.T) {
 	if err := e.service.Shared.RequestInvitationConfirmation(t.Context(), token, "en"); err != nil || in.confirmation == "" {
 		t.Fatalf("confirmation: %v", err)
 	}
-	body := []byte(`{"email":"first@example.org","password":"example password","invited_signup":{"token":"` + token + `","confirmation":"` + in.confirmation + `"}}`)
+	return e, token, in.confirmation, result.Invitation.Id.String()
+}
+
+func TestOperatorInvitationAndProfileExport(t *testing.T) {
+	e, token, confirmation, _ := confirmedInvitation(t)
+	body := []byte(signupBody(token, confirmation))
 	registered := e.sharedWrite(t, "POST", "accounts", body, nil, nil, 201)
 	session := cookieNamed(registered, httpserver.SessionCookie)
 	if session == nil {
@@ -59,7 +66,7 @@ func TestOperatorInvitationAndProfileExport(t *testing.T) {
 	if got.Version != 4 || got.Account.ID != me.Id || got.Account.DisplayName != "First" || got.Account.PictureMediaType != "image/jpeg" || len(got.Account.Picture) != 4 || len(got.Invitations) != 1 || got.Invitations[0].Note != "test" || len(got.Organizations) != 1 || got.Organizations[0].Role != "owner" {
 		t.Fatal("incomplete account export")
 	}
-	for _, secret := range []string{token, in.confirmation, session.Value, "example password", "password_hash"} {
+	for _, secret := range []string{token, confirmation, session.Value, "example password", "password_hash"} {
 		if strings.Contains(download.Body.String(), secret) {
 			t.Fatal("export contains credentials")
 		}
@@ -103,4 +110,83 @@ func TestOperatorInvitationAndProfileExport(t *testing.T) {
 	if user := decode[account.Export](t, e.req("GET", "/v1/me/export", nil, other)); user.Account.Picture != nil || user.Account.ID == me.Id {
 		t.Fatal("profile crossed accounts")
 	}
+}
+
+func signupBody(token, confirmation string) string {
+	return `{"email":"first@example.org","password":"example password","invited_signup":{"token":"` + token + `","confirmation":"` + confirmation + `"}}`
+}
+
+func (e *authEnv) checkSignup(t *testing.T, want int) {
+	t.Helper()
+	var ok bool
+	err := e.owner(t).QueryRow(t.Context(), `SELECT
+ (SELECT count(*) FROM accounts_go.accounts)=$1 AND
+ (SELECT count(*) FROM public.accounts)=$1 AND
+ (SELECT count(*) FROM public.organizations)=$1 AND
+ (SELECT count(*) FROM public.organization_members)=$1 AND
+ (SELECT count(*) FROM public.audit_events WHERE action='identity.added')=$1 AND
+ (SELECT count(*) FROM accounts_go.sessions)=$1 AND
+ (SELECT count(*) FROM accounts_go.invitation_acceptances)=$1 AND
+ (SELECT uses FROM accounts_go.invitations)=$1`, want).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("expected %d complete signups: %v", want, err)
+	}
+}
+
+func TestRefusedSignup(t *testing.T) {
+	for _, tc := range []struct {
+		name, sql, code string
+		status          int
+	}{
+		{"expired", `UPDATE accounts_go.invitations SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day',confirmation_hash=NULL,confirmation_expires_at=NULL`, "invitation_expired", 410},
+		{"revoked", "", "invitation_revoked", 410},
+		{"mismatch", "", "invitation_mismatch", 403},
+		{"membership", `ALTER TABLE public.organization_members ADD CONSTRAINT refuse_owner CHECK(role<>'owner')`, "internal", 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, token, confirmation, id := confirmedInvitation(t)
+			body := signupBody(token, confirmation)
+			switch tc.name {
+			case "revoked":
+				if err := e.service.Shared.RevokeServerInvitation(t.Context(), uuid.MustParse(id)); err != nil {
+					t.Fatal(err)
+				}
+			case "mismatch":
+				body = strings.Replace(body, "first@", "another@", 1)
+			default:
+				if _, err := e.owner(t).Exec(t.Context(), tc.sql); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec := e.send("POST", "/auth/v1/accounts", body, nil)
+			if rec.Code != tc.status || decode[struct{ Code string }](t, rec).Code != tc.code {
+				t.Fatalf("%s returned %d", tc.name, rec.Code)
+			}
+			e.checkSignup(t, 0)
+			if tc.name == "membership" {
+				if _, err := e.owner(t).Exec(t.Context(), "ALTER TABLE public.organization_members DROP CONSTRAINT refuse_owner"); err != nil {
+					t.Fatal(err)
+				}
+				e.sharedWrite(t, "POST", "accounts", []byte(body), nil, nil, 201)
+				e.checkSignup(t, 1)
+			}
+		})
+	}
+}
+
+func TestConcurrentSignup(t *testing.T) {
+	e, token, confirmation, _ := confirmedInvitation(t)
+	body := signupBody(token, confirmation)
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { results <- e.send("POST", "/auth/v1/accounts", body, nil).Code }()
+	}
+	a, b := <-results, <-results
+	if b == 201 {
+		a, b = b, a
+	}
+	if a != 201 || (b != 409 && b != 410) {
+		t.Fatalf("signups returned %d and %d", a, b)
+	}
+	e.checkSignup(t, 1)
 }

@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
 
@@ -72,34 +71,6 @@ func TestStateOfInvitation(t *testing.T) {
 	for _, tt := range tests {
 		if got := tt.inv.State(now); got != tt.want {
 			t.Errorf("%s: State = %q, want %q", tt.name, got, tt.want)
-		}
-	}
-}
-
-func TestTimeToLiveBounds(t *testing.T) {
-	t.Parallel()
-
-	// Create checks its arguments before it touches the database, so a Service
-	// without a pool is enough for the refusals.
-	svc := &legacy.Service{}
-	tests := []struct {
-		name  string
-		email string
-		note  string
-		ttl   time.Duration
-		want  error
-	}{
-		{"ttl too short", "a@example.org", "", 30 * time.Second, invitation.ErrTTL},
-		{"ttl negative", "a@example.org", "", -time.Hour, invitation.ErrTTL},
-		{"ttl above 90 days", "a@example.org", "", invitation.MaxTTL + time.Second, invitation.ErrTTL},
-		{"bad e-mail", "nope", "", 0, invitation.ErrEmail},
-		{"note too long", "a@example.org", strings.Repeat("n", 501), 0, invitation.ErrNote},
-		{"note with a null byte", "a@example.org", "a\x00b", 0, invitation.ErrNote},
-	}
-	for _, tt := range tests {
-		_, err := svc.Create(t.Context(), tt.email, tt.note, tt.ttl)
-		if !errors.Is(err, tt.want) {
-			t.Errorf("%s: Create error = %v, want %v", tt.name, err, tt.want)
 		}
 	}
 }
