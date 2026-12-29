@@ -190,11 +190,11 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_MICROSOFT_PUSH, value: "true" } }
 
   - it: takes the mail server
-    set: { api.smtpHost: smtp.example.com, api.smtpFrom: calbridge@example.com, api.smtpUsername: calbridge, api.smtpPasswordSecretName: smtp }
+    set: { api.smtpHost: smtp.example.com, api.smtpFrom: "Calbridge <calbridge@example.com>", api.smtpUsername: calbridge, api.smtpPasswordSecretName: smtp }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_HOST, value: "smtp.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PORT, value: "587" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_FROM, value: "calbridge@example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_FROM, value: "Calbridge <calbridge@example.com>" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_USERNAME, value: "calbridge" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: smtp, key: password } } } }
 

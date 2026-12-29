@@ -259,7 +259,7 @@ api:
   smtpHost: ""
   # -- Port of the mail server (`CALBRIDGE_SMTP_PORT`). The server needs STARTTLS. Used with `api.smtpHost`.
   smtpPort: 587
-  # -- Sender address (`CALBRIDGE_SMTP_FROM`), for example `calbridge@example.com`. Required with `api.smtpHost`.
+  # -- Sender of the mails (`CALBRIDGE_SMTP_FROM`): one address with or without a name, for example `Calbridge <calbridge@example.com>`. Without a name, mails show `Calbridge`. Required with `api.smtpHost`.
   smtpFrom: ""
   # -- User name at the mail server (`CALBRIDGE_SMTP_USERNAME`). Set it together with `api.smtpPasswordSecretName`.
   smtpUsername: ""

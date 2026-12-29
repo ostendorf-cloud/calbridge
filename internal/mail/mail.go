@@ -23,7 +23,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/ostendorf-cloud/calbridge/internal/brand"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 )
 
@@ -42,8 +44,8 @@ type Sender interface {
 	Send(ctx context.Context, msg Message) error
 }
 
-// ErrMessage is the error of a message that is not valid: an address that is not one, or a
-// line break in the subject.
+// ErrMessage is the error of a message that is not valid: an address that is not one, a line
+// break in the subject, or a control character in the sender name.
 var ErrMessage = errors.New("mail: the message is not valid")
 
 // ErrSend is the error of a message that could not be sent. It names the step that failed and,
@@ -69,8 +71,10 @@ type SMTP struct {
 	Port     int
 	Username string
 	Password string
-	// From is the sender address.
+	// From is the plain sender address, for the envelope and the header From.
 	From string
+	// FromName is the name in the header From. The default is brand.Name.
+	FromName string
 	// Local lets the connection run without STARTTLS. It is for a server on this machine in
 	// development. Every other server has to offer STARTTLS.
 	Local bool
@@ -90,7 +94,7 @@ func (s *SMTP) Send(ctx context.Context, msg Message) error {
 		return ErrMessage
 	}
 	from, err := checkAddress(s.From)
-	if err != nil || strings.ContainsAny(msg.Subject, "\r\n") {
+	if err != nil || strings.ContainsAny(msg.Subject, "\r\n") || strings.ContainsFunc(s.FromName, unicode.IsControl) {
 		return ErrMessage
 	}
 	body, err := s.compose(from, to, msg)
@@ -164,7 +168,7 @@ func (s *SMTP) Send(ctx context.Context, msg Message) error {
 func NewSMTP(cfg config.SMTP) *SMTP {
 	return &SMTP{
 		Host: cfg.Host, Port: cfg.Port, Username: cfg.Username, Password: cfg.Password.Reveal(),
-		From: cfg.From, Local: cfg.Local(),
+		From: cfg.From, FromName: cfg.FromName, Local: cfg.Local(),
 	}
 }
 
@@ -191,8 +195,12 @@ func (s *SMTP) compose(from, to string, msg Message) ([]byte, error) {
 	if s.Now != nil {
 		now = s.Now
 	}
+	name := s.FromName
+	if name == "" {
+		name = brand.Name
+	}
 	var b strings.Builder
-	b.WriteString("From: " + from + "\r\n")
+	b.WriteString("From: " + (&netmail.Address{Name: name, Address: from}).String() + "\r\n")
 	b.WriteString("To: " + to + "\r\n")
 	b.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject) + "\r\n")
 	b.WriteString("Date: " + now().UTC().Format(time.RFC1123Z) + "\r\n")
