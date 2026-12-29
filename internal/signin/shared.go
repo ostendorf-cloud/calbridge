@@ -97,11 +97,8 @@ func (s *Service) Accept(ctx context.Context, tx pgx.Tx, a accounts.Acceptance) 
 }
 
 func (s *Service) admitted(ctx context.Context, a accounts.Account) bool {
-	var state string
-	err := s.Policy.QueryRow(ctx, `SELECT CASE WHEN EXISTS (SELECT FROM public.organizations o JOIN public.organization_members m ON m.organization_id=o.id
- WHERE o.kind='personal' AND o.owner_account_id=a.id AND m.account_id=a.id AND m.role='owner') THEN state ELSE 'disabled' END FROM public.accounts a WHERE a.id=$1`, a.ID).Scan(&state)
-	// New UUIDs still require the invitation policy and transactional Apply.
-	return errors.Is(err, pgx.ErrNoRows) || err == nil && state == "active"
+	_, err := applicationAccount(ctx, s.Policy, a.ID, true)
+	return err == nil
 }
 
 func (s *Service) rejected(ctx context.Context, id uuid.UUID, credential string) {

@@ -179,6 +179,25 @@ func TestSharedSession(t *testing.T) {
 	}
 }
 
+func TestSharedSessionNeedsPersonalMembership(t *testing.T) {
+	e := newAuthEnv(t)
+	session := e.personSession(t, "member@example.org", "Member")
+	owner := e.owner(t)
+	for _, path := range []string{"/v1/me", "/auth/v1/sessions/current"} {
+		if got := e.req("GET", path, nil, session); got.Code != 200 {
+			t.Fatalf("%s owner = %d", path, got.Code)
+		}
+	}
+	if _, err := owner.Exec(t.Context(), "DELETE FROM public.organization_members"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/v1/me", "/auth/v1/sessions/current"} {
+		if got := e.req("GET", path, nil, session); got.Code != 401 && got.Code != 403 {
+			t.Errorf("%s without membership = %d", path, got.Code)
+		}
+	}
+}
+
 func TestEveryOperationNeedsASession(t *testing.T) {
 	t.Parallel()
 

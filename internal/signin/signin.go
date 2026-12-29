@@ -67,11 +67,47 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Account, erro
 	if err != nil {
 		return Account{}, fmt.Errorf("resolve account session: %w", err)
 	}
+	return applicationAccount(ctx, s.Pool, a.ID, false)
+}
+
+// Resolve membership under the same row security policy as calendar requests.
+// During invitation redemption the new account is not committed yet.
+func applicationAccount(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, allowNew bool) (Account, error) {
 	var acc Account
-	err = s.Pool.QueryRow(ctx, `SELECT a.id,coalesce(p.display_name,''),a.locale FROM public.accounts a
- JOIN public.organizations o ON o.owner_account_id=a.id AND o.kind='personal'
- JOIN public.organization_members m ON m.organization_id=o.id AND m.account_id=a.id AND m.role='owner'
- LEFT JOIN accounts_go.account_profiles p ON p.account_id=a.id WHERE a.id=$1 AND a.state='active'`, a.ID).Scan(&acc.ID, &acc.DisplayName, &acc.Locale)
+	err := db.InReadTx(ctx, pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		person, err := q.GetAccount(ctx, id)
+		if allowNew && db.IsNoRows(err) {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM accounts_go.accounts WHERE id=$1)`, id).Scan(&exists); err != nil {
+				return fmt.Errorf("check shared account: %w", err)
+			}
+			if !exists {
+				return nil
+			}
+			return ErrUnauthenticated
+		}
+		if err != nil {
+			return fmt.Errorf("read account: %w", err)
+		}
+		if person.State != "active" {
+			return ErrUnauthenticated
+		}
+		org, err := q.GetPersonalOrganizationOfAccount(ctx, id)
+		if err != nil {
+			return fmt.Errorf("read personal organization: %w", err)
+		}
+		if err := db.SetOrganization(ctx, tx, org.ID); err != nil {
+			return err
+		}
+		acc.ID, acc.Locale = id, person.Locale
+		if err := tx.QueryRow(ctx, `SELECT coalesce(p.display_name,'') FROM public.organization_members m
+ LEFT JOIN accounts_go.account_profiles p ON p.account_id=m.account_id
+ WHERE m.organization_id=$1 AND m.account_id=$2 AND m.role='owner'`, org.ID, id).Scan(&acc.DisplayName); err != nil {
+			return fmt.Errorf("read personal membership: %w", err)
+		}
+		return nil
+	})
 	if db.IsNoRows(err) {
 		return Account{}, ErrUnauthenticated
 	}
