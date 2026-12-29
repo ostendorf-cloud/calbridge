@@ -52,7 +52,9 @@ var (
 	// ErrEmail is the answer for an address that is not one.
 	ErrEmail = errors.New("share: not an e-mail address")
 	// ErrLevel is the answer for a level that is not busy, title or details.
-	ErrLevel = errors.New("share: unknown level")
+	ErrLevel  = errors.New("share: unknown level")
+	ErrOpen   = errors.New("share: still open")
+	ErrEnding = errors.New("share: copies remain")
 	// ErrClosed is the answer when a level changes on a share that is ended or expired.
 	ErrClosed = errors.New("share: the share is ended or the offer expired")
 	ErrBound  = errors.New("share: the source is already set")
@@ -569,6 +571,66 @@ func (s *Service) End(ctx context.Context, actor, orgID, shareID uuid.UUID) erro
 			return nil
 		}
 		return endLocked(ctx, q, now, actor, orgID, shareID, row.FromOrganizationID, row.ToOrganizationID)
+	})
+}
+
+// Retention is the period after closure enforced by purge_shares.
+const Retention = 90 * 24 * time.Hour
+
+// Purge removes closed shares that have reached their retention limit.
+func (s *Service) Purge(ctx context.Context) (int, error) {
+	n, err := sqlcgen.New(s.Pool).PurgeShares(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("purge shares: %w", err)
+	}
+	return int(n), nil
+}
+
+// Hide removes a closed entry from this organization's list only.
+func (s *Service) Hide(ctx context.Context, actor, orgID, shareID uuid.UUID) error {
+	return s.hide(ctx, actor, orgID, &shareID)
+}
+
+// HideAll skips open shares and entries awaiting cleanup.
+func (s *Service) HideAll(ctx context.Context, actor, orgID uuid.UUID) error {
+	return s.hide(ctx, actor, orgID, nil)
+}
+
+func (s *Service) hide(ctx context.Context, actor, orgID uuid.UUID, id *uuid.UUID) error {
+	now := s.now()
+	return db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return err
+		}
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		if id != nil {
+			row, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{ID: *id, OrganizationID: orgID})
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return fmt.Errorf("lock share: %w", err)
+			}
+			switch stateOf(row.State, row.ExpiresAt, now) {
+			case StateEnded:
+				if row.SourceCalendarID != nil {
+					return ErrEnding
+				}
+			case StateExpired:
+			// An unaccepted offer has no copies.
+			case StateProposed, StateAccepted:
+				return ErrOpen
+			}
+		}
+		if _, err := q.HideShares(ctx, sqlcgen.HideSharesParams{OrganizationID: orgID, Now: now, ID: id}); err != nil {
+			return fmt.Errorf("hide shares: %w", err)
+		}
+		return nil
 	})
 }
 

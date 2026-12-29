@@ -31,8 +31,13 @@ function confirm() {
         <UiAlertDialogDescription>{{ description }}</UiAlertDialogDescription>
       </UiAlertDialogHeader>
       <UiAlertDialogFooter>
-        <UiAlertDialogCancel>{{ cancelLabel }}</UiAlertDialogCancel>
-        <UiButton :variant="destructive ? 'destructive' : 'default'" :disabled="busy" @click="confirm">
+        <UiAlertDialogCancel class="max-sm:min-h-11">{{ cancelLabel }}</UiAlertDialogCancel>
+        <UiButton
+          class="max-sm:min-h-11"
+          :variant="destructive ? 'destructive' : 'default'"
+          :disabled="busy"
+          @click="confirm"
+        >
           {{ confirmLabel }}
         </UiButton>
       </UiAlertDialogFooter>

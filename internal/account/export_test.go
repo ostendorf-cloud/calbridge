@@ -19,6 +19,12 @@ func TestExport(t *testing.T) {
 	e := newEnv(t)
 	w := newWorld(t, e)
 	e.signIn(t, w.A)
+	if err := e.Shares.End(t.Context(), w.A.Account, w.A.Org, w.Open.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Shares.Hide(t.Context(), w.A.Account, w.A.Org, w.Open.ID); err != nil {
+		t.Fatal(err)
+	}
 	// More audit entries than one page holds, so the export has to follow the cursor.
 	const extra = 2*share.MaxAuditPage + 50
 	if _, err := e.Pool.Exec(t.Context(), `
@@ -80,7 +86,7 @@ func TestExport(t *testing.T) {
 	if s := byID[w.BA.ID]; s.OfferedByMe || s.ToEmail != "" || s.OtherName != w.B.Name {
 		t.Errorf("the share B offered to A = %+v", s)
 	}
-	if s := byID[w.Open.ID]; !s.OfferedByMe || s.ToEmail != w.C.Email || s.State != share.StateProposed {
+	if s := byID[w.Open.ID]; !s.OfferedByMe || s.ToEmail != w.C.Email || s.State != share.StateEnded {
 		t.Errorf("the open offer = %+v", s)
 	}
 

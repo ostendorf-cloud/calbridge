@@ -83,15 +83,22 @@ func TestAcceptedSharesStopAtTheLimit(t *testing.T) {
 }
 
 func TestOffersOfADayStopAtTheLimit(t *testing.T) {
-	e := newEnv(t, config.ShareLimits{MaxOpenOffers: 50, MaxAccepted: 20, MaxOffersPerDay: 3, OfferTTL: 24 * time.Hour})
+	e := newEnv(t, config.ShareLimits{MaxOpenOffers: 50, MaxAccepted: 20, MaxOffersPerDay: 5, OfferTTL: 24 * time.Hour})
 	a := e.person(t, "Anna", "en")
 	b := e.person(t, "Ben", "en")
-	for i := range 3 {
+	var now time.Time
+	if err := e.Owner.QueryRow(t.Context(), "SELECT now()").Scan(&now); err != nil {
+		t.Fatal(err)
+	}
+	e.Time.Advance(now.Sub(e.Time.Now()))
+	for i := range 5 {
 		s, _ := e.offer(t, a, "ben@example.org", share.LevelBusy)
 		// Ending offers does not give them back: the limit counts what was sent.
 		if err := e.Svc.End(t.Context(), a.Account, a.Org, s.ID); err != nil {
 			t.Fatalf("End %d: %v", i, err)
 		}
+		mustHide(t, e.Svc.Hide(t.Context(), a.Account, a.Org, s.ID))
+		expectPurge(t, e, 0)
 		e.Time.Advance(time.Hour)
 	}
 	_, err := e.Svc.Offer(t.Context(), a.Account, a.Org, "ben@example.org", share.LevelBusy)
@@ -101,7 +108,7 @@ func TestOffersOfADayStopAtTheLimit(t *testing.T) {
 	// Another organization has its own count.
 	e.offer(t, b, "anna@example.org", share.LevelBusy)
 	// 24 hours after the first offer, a place is free again.
-	e.Time.Advance(21*time.Hour + time.Second)
+	e.Time.Advance(19*time.Hour + time.Second)
 	e.offer(t, a, "ben@example.org", share.LevelBusy)
 }
 

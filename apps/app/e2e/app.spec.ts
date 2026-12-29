@@ -135,9 +135,11 @@ test('a person offers a share, changes its level and ends it', async ({ page }) 
   await expectAccessible(page)
 
   await offered.getByRole('button', { name: 'Withdraw offer' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'End share' }).click()
-  await expect(offered.getByText('Ended')).toBeVisible()
-  await expect(offered.getByRole('button', { name: 'Withdraw offer' })).toHaveCount(0)
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw offer' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove entry' }).click()
+  await expect(page.getByText('Nothing shared yet')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Nothing shared yet')).toBeVisible()
 })
 
 test('a second person accepts the share with its link', async ({ browser }) => {
@@ -163,6 +165,14 @@ test('a second person accepts the share with its link', async ({ browser }) => {
   await guest.getByRole('button', { name: 'Accept' }).click()
   await expect(guest).toHaveURL(/\/en-US\/calendars$/)
   await expect(guest.getByRole('region', { name: 'Shared with you' }).getByText('Accepted')).toBeVisible()
+
+  await guest.getByRole('button', { name: 'End share' }).click()
+  await guest.getByRole('alertdialog').getByRole('button', { name: 'End share' }).click()
+  await guest.getByRole('alertdialog').getByRole('button', { name: 'Remove entry' }).click()
+  await expect(guest.getByText('Nothing shared yet')).toBeVisible()
+  await owner.reload()
+  await owner.getByRole('button', { name: 'Ended', exact: true }).click()
+  await expect(owner.getByText(guestMail, { exact: true })).toBeVisible()
 
   // The token is used. A second try says the link does not work.
   await guest.goto(`/en-US/shares/accept#${token}`)

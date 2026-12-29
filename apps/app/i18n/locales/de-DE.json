@@ -137,12 +137,14 @@
     "tracked": "Nur Kalender mit aktiviertem Abruf stehen zur Wahl. Die Quelle lässt sich danach nicht ändern.",
     "connected": "Verbunden",
     "bound": "Quelle festgelegt",
-    "unbound": "Noch keine Quelle",
     "fixed": "Die andere Person legt die Stufe fest ({level}). Wenn eine Seite die Freigabe beendet, entfernt @:{'app.name'} die Kopien.",
     "remove": "Damit endet auch die Freigabe. @:{'app.name'} entfernt die Kopien aus deinem Zielkalender.",
-    "from": "Freigabe von {name} · {ref}",
+    "from": "Freigabe von {name} · {level} · {date}",
     "heading": "Freigaben",
-    "trouble": "Der Abgleich ist unterbrochen. @:{'app.name'} versucht es erneut."
+    "trouble": "Der Abgleich ist unterbrochen. @:{'app.name'} versucht es erneut.",
+    "choose": "Wähle den Kalender, den du teilen möchtest.",
+    "waiting": "{name} hat noch keinen Kalender ausgewählt.",
+    "target": "Wird in {calendar} kopiert"
   },
   "share": {
     "level": {
@@ -168,10 +170,13 @@
   },
   "end": {
     "title": "Diese Freigabe beenden?",
-    "textOffered": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
-    "textReceived": "Die Freigabe mit {name} endet. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich und versucht es bei Fehlern erneut.",
+    "textOffered": "{name} bekommt deine Termine nicht mehr. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich aus dem Kalender der anderen Person und versucht es bei Fehlern erneut.",
+    "textReceived": "Du bekommst keine Termine mehr von {name}. @:{'app.name'} entfernt die Kopien beim nächsten Abgleich aus deinem Zielkalender und versucht es bei Fehlern erneut.",
     "confirm": "Freigabe beenden",
-    "done": "Die Freigabe wurde beendet."
+    "done": "Die Freigabe wurde beendet. Du findest sie unter „Beendet“ und kannst sie dort entfernen, sobald die Kopien weg sind.",
+    "none": "Die Freigabe mit {name} endet. Es gibt keine Kopien, die entfernt werden müssen.",
+    "withdrawTitle": "Dieses Angebot zurückziehen?",
+    "withdrawText": "{name} kann es dann nicht mehr annehmen."
   },
   "settings": {
     "title": "Einstellungen",
@@ -234,8 +239,8 @@
       "icloud_credential_rejected": "iCloud hat die Apple-ID oder das app-spezifische Passwort nicht akzeptiert.",
       "icloud_account_mismatch": "Diese Apple-ID gehört zu einem anderen Konto als dem verbundenen.",
       "provider_unavailable": "Der Kalenderanbieter hat nicht geantwortet. Versuche es später erneut.",
-      "grant_in_use": "Eine Verbindung nutzt einen Kalender dieses Kontos. Beende zuerst die Verbindung.",
-      "calendar_in_use": "Eine Verbindung nutzt diesen Kalender. Beende zuerst die Verbindung.",
+      "grant_in_use": "Eine Verbindung oder Freigabe nutzt einen Kalender dieses Kontos. Beende sie zuerst.",
+      "calendar_in_use": "Eine Verbindung oder Freigabe nutzt diesen Kalender. Beende sie zuerst.",
       "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt oder ist abgelaufen, vielleicht wurde auch die Freigabe beendet.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "not_implemented": "Das gibt es noch nicht.",
@@ -301,7 +306,8 @@
       "editNamed": "Verbindung von {source} nach {target} bearbeiten",
       "copies": "Keine Kopien | 1 Kopie | {count} Kopien",
       "synced": "Zuletzt abgeglichen {time}",
-      "neverSynced": "Noch nicht abgeglichen"
+      "neverSynced": "Noch nicht abgeglichen",
+      "deleteNamed": "Verbindung von {source} nach {target} löschen"
     },
     "level": {
       "busy": "Beschäftigt",
@@ -539,5 +545,22 @@
   "footer": {
     "version": "Version {value}",
     "build": "Entwicklungsstand {value}"
+  },
+  "closed": {
+    "title": "Beendet",
+    "ended": "Beendet am {date}",
+    "expired": "Abgelaufen am {date}",
+    "pending": "Die Kopien werden noch entfernt. Danach kannst du diesen Eintrag entfernen.",
+    "remove": "Entfernen",
+    "all": "Alle entfernen",
+    "named": "Eintrag für {name} entfernen",
+    "ask": "Diesen Eintrag entfernen?",
+    "one": "Er verschwindet nur aus deiner Liste, bei {name} bleibt er stehen.",
+    "offer": "Das Angebot an {name} verschwindet aus deiner Liste.",
+    "askAll": "Alle beendeten Einträge entfernen?",
+    "many": "Sie verschwinden nur aus deiner Liste. Einträge, deren Kopien noch entfernt werden, bleiben stehen.",
+    "after": "Die Freigabe wurde beendet. Möchtest du auch den Eintrag aus deiner Liste entfernen?",
+    "clear": "Eintrag entfernen",
+    "keep": "Eintrag behalten"
   }
 }

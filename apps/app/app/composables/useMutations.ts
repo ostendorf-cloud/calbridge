@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { useMutation, useQueryCache } from '@pinia/colada'
-import type { Schemas } from '@calbridge/api-client'
+import { ApiError, type Schemas } from '@calbridge/api-client'
 
 /** The body of a successful answer. The client throws for every failure. */
 function body<T>(result: { data?: T }): T {
@@ -40,14 +40,31 @@ export function useMutations() {
     },
   })
 
+  const hideShare = useMutation({
+    mutation: async (id: string) => {
+      try {
+        await $api.POST('/v1/shares/{id}/hide', { params: { path: { id } } })
+      } catch (error) {
+        if (!(error instanceof ApiError && error.code === 'not_found')) throw error
+      }
+    },
+    onSettled: () => cache.invalidateQueries({ key: ['shares'] }),
+  })
+  const hideEndedShares = useMutation({
+    mutation: async () => {
+      await $api.POST('/v1/shares/hide-ended')
+    },
+    onSettled: () => cache.invalidateQueries({ key: ['shares'] }),
+  })
+
   const endShare = useMutation({
     mutation: async (id: string) => {
       await $api.POST('/v1/shares/{id}/end', { params: { path: { id } } })
     },
     onSettled: () => {
-      void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
       void cache.invalidateQueries({ key: [connectionsKey] })
+      return cache.invalidateQueries({ key: ['shares'] })
     },
   })
 
@@ -197,6 +214,8 @@ export function useMutations() {
     offerShare,
     changeLevel,
     endShare,
+    hideShare,
+    hideEndedShares,
     acceptShare,
     updateAccount,
     setTracked,

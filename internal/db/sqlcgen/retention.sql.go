@@ -16,6 +16,7 @@ SELECT purge_deleted_organizations()::bigint AS removed
 `
 
 // SPDX-License-Identifier: Elastic-2.0
+// Owner functions purge closed shares and old audit rows.
 // The one place that deletes audit rows. The audit trail is append only (see audit.sql), with this
 // exception: when an organization was deleted, the audit rows of the other side that name it are
 // purged after a fixed time. The API role cannot delete from audit_events, so the purge is a
@@ -24,6 +25,17 @@ SELECT purge_deleted_organizations()::bigint AS removed
 // tombstones. The function sets the time itself. It returns the number of rows removed.
 func (q *Queries) PurgeDeletedOrganizations(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, purgeDeletedOrganizations)
+	var removed int64
+	err := row.Scan(&removed)
+	return removed, err
+}
+
+const purgeShares = `-- name: PurgeShares :one
+SELECT purge_shares()::bigint AS removed
+`
+
+func (q *Queries) PurgeShares(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeShares)
 	var removed int64
 	err := row.Scan(&removed)
 	return removed, err

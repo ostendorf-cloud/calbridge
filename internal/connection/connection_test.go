@@ -402,7 +402,7 @@ func TestSharedCalendar(t *testing.T) {
 		t.Fatalf("reader: %v", err)
 	}
 	got := createSharedOnce(t, e, b, input)
-	if got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
+	if got.ShareLabel != "A" || got.SourceCalendarID != uuid.Nil || got.ShareID == nil || *got.ShareID != offered.ID {
 		t.Fatalf("create = %+v", got)
 	}
 	if _, err := e.svc.Pause(ctx, b.account, b.org, got.ID); !errors.As(err, &invalid) {
@@ -451,6 +451,18 @@ func TestSharedCalendar(t *testing.T) {
 	}
 	if err := shares.End(ctx, a.account, a.org, offered.ID); err != nil {
 		t.Fatal(err)
+	}
+	e.exec(t, "UPDATE shares SET ended_at=now()-interval '91 days' WHERE id=$1", offered.ID)
+	if n, err := shares.Purge(ctx); err != nil || n != 0 {
+		t.Fatalf("purge: %d %v", n, err)
+	}
+	for _, p := range []person{a, b} {
+		if err := shares.HideAll(ctx, p.account, p.org); err != nil {
+			t.Fatal(err)
+		}
+		if err := shares.Hide(ctx, p.account, p.org, offered.ID); !errors.Is(err, share.ErrEnding) {
+			t.Fatalf("hide ending: %v", err)
+		}
 	}
 	if view, err := e.svc.Get(ctx, b.account, b.org, got.ID); err != nil || view.State != "ending" {
 		t.Fatalf("end = %+v, %v", view, err)

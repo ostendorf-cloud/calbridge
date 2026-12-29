@@ -137,12 +137,14 @@
     "tracked": "Only calendars you track are available. You cannot change the source later.",
     "connected": "Connected",
     "bound": "Source set",
-    "unbound": "No source yet",
     "fixed": "The sender sets the level ({level}). When either person ends sharing, @:{'app.name'} removes the copies.",
     "remove": "This also ends sharing. @:{'app.name'} removes the copies from your target calendar.",
-    "from": "Shared by {name} · {ref}",
+    "from": "Shared by {name} · {level} · {date}",
     "heading": "Shared calendars",
-    "trouble": "Sync is interrupted. @:{'app.name'} will retry."
+    "trouble": "Sync is interrupted. @:{'app.name'} will retry.",
+    "choose": "Choose the calendar you want to share.",
+    "waiting": "{name} has not chosen a calendar yet.",
+    "target": "Copied to {calendar}"
   },
   "share": {
     "level": {
@@ -168,10 +170,13 @@
   },
   "end": {
     "title": "End this share?",
-    "textOffered": "Sharing with {name} ends. @:{'app.name'} removes the copies on the next sync and retries if removal fails.",
-    "textReceived": "Sharing with {name} ends. @:{'app.name'} removes the copies on the next sync and retries if removal fails.",
+    "textOffered": "{name} no longer gets your events. @:{'app.name'} removes the copies from their calendar on the next sync and retries if that fails.",
+    "textReceived": "You no longer get events from {name}. @:{'app.name'} removes the copies from your target calendar on the next sync and retries if that fails.",
     "confirm": "End share",
-    "done": "The share is ended."
+    "done": "The share is ended. You find it under \"Ended\" and can remove it there once the copies are gone.",
+    "none": "Sharing with {name} ends. There are no copies to remove.",
+    "withdrawTitle": "Withdraw this offer?",
+    "withdrawText": "{name} can no longer accept it."
   },
   "settings": {
     "title": "Settings",
@@ -234,8 +239,8 @@
       "icloud_credential_rejected": "iCloud did not accept the Apple ID or the app-specific password.",
       "icloud_account_mismatch": "This Apple ID is not the account that is connected.",
       "provider_unavailable": "The calendar provider did not answer. Try again later.",
-      "grant_in_use": "A connection uses a calendar of this account. End the connection first.",
-      "calendar_in_use": "A connection uses this calendar. End the connection first.",
+      "grant_in_use": "A connection or a share uses a calendar of this account. End it first.",
+      "calendar_in_use": "A connection or a share uses this calendar. End it first.",
       "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
       "share_limit_reached": "A limit of sharing is reached.",
       "not_implemented": "This is not available yet.",
@@ -301,7 +306,8 @@
       "editNamed": "Edit the connection from {source} to {target}",
       "copies": "No copies | 1 copy | {count} copies",
       "synced": "Last synced {time}",
-      "neverSynced": "Not synced yet"
+      "neverSynced": "Not synced yet",
+      "deleteNamed": "Delete the connection from {source} to {target}"
     },
     "level": {
       "busy": "Busy only",
@@ -539,5 +545,22 @@
   "footer": {
     "version": "Version {value}",
     "build": "Development build {value}"
+  },
+  "closed": {
+    "title": "Ended",
+    "ended": "Ended on {date}",
+    "expired": "Expired on {date}",
+    "pending": "The copies are still being removed. You can remove this entry afterwards.",
+    "remove": "Remove",
+    "all": "Remove all",
+    "named": "Remove entry for {name}",
+    "ask": "Remove this entry?",
+    "one": "It disappears from your list only. {name} keeps their own entry.",
+    "offer": "The offer to {name} disappears from your list.",
+    "askAll": "Remove all ended entries?",
+    "many": "They disappear from your list only. Entries whose copies are still being removed stay.",
+    "after": "The share is ended. Remove the entry from your list as well?",
+    "clear": "Remove entry",
+    "keep": "Keep entry"
   }
 }

@@ -52,9 +52,15 @@ func TestAStrangerReachesNothing(t *testing.T) {
 			if _, err := e.Svc.ChangeLevel(t.Context(), c.Account, org.id, id, share.LevelDetails); !errors.Is(err, share.ErrNotFound) {
 				t.Errorf("ChangeLevel(%s org, %v) by C = %v, want ErrNotFound", org.name, id, err)
 			}
+			if err := e.Svc.Hide(t.Context(), c.Account, org.id, id); !errors.Is(err, share.ErrNotFound) {
+				t.Errorf("Hide: %v", err)
+			}
 			if err := e.Svc.End(t.Context(), c.Account, org.id, id); !errors.Is(err, share.ErrNotFound) {
 				t.Errorf("End(%s org, %v) by C = %v, want ErrNotFound", org.name, id, err)
 			}
+		}
+		if err := e.Svc.HideAll(t.Context(), c.Account, org.id); (org.id == c.Org && err != nil) || (org.id != c.Org && !errors.Is(err, share.ErrNotFound)) {
+			t.Errorf("HideAll: %v", err)
 		}
 		if org.id != c.Org {
 			if _, err := listAll(t, e.Svc, c.Account, org.id); !errors.Is(err, share.ErrNotFound) {

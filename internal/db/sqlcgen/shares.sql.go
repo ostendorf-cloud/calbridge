@@ -198,6 +198,31 @@ func (q *Queries) GetShareForOrganization(ctx context.Context, arg GetShareForOr
 	return i, err
 }
 
+const hideShares = `-- name: HideShares :execrows
+UPDATE shares
+SET hidden_by_from_at = CASE WHEN from_organization_id = $1 THEN COALESCE(hidden_by_from_at, $2::timestamptz) ELSE hidden_by_from_at END,
+    hidden_by_to_at = CASE WHEN to_organization_id = $1 THEN COALESCE(hidden_by_to_at, $2::timestamptz) ELSE hidden_by_to_at END
+WHERE ((from_organization_id = $1 AND hidden_by_from_at IS NULL)
+    OR (to_organization_id = $1 AND hidden_by_to_at IS NULL))
+  AND ($3::uuid IS NULL OR id = $3)
+  AND ((state = 'ended' AND source_calendar_id IS NULL)
+    OR (state = 'proposed' AND expires_at <= $2))
+`
+
+type HideSharesParams struct {
+	OrganizationID uuid.UUID
+	Now            time.Time
+	ID             *uuid.UUID
+}
+
+func (q *Queries) HideShares(ctx context.Context, arg HideSharesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, hideShares, arg.OrganizationID, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertShare = `-- name: InsertShare :one
 INSERT INTO shares (
     id, from_organization_id, to_email, level, state, token_hash, expires_at,
@@ -274,13 +299,16 @@ FROM shares s
 LEFT JOIN organizations o ON o.id = CASE WHEN s.from_organization_id = $1
                                          THEN s.to_organization_id ELSE s.from_organization_id END
 WHERE (s.from_organization_id = $1 OR s.to_organization_id = $1)
-  AND ($2::timestamptz IS NULL OR (s.created_at, s.id) < ($2::timestamptz, $3::uuid))
+  AND ($2::boolean OR CASE WHEN s.from_organization_id = $1
+       THEN s.hidden_by_from_at IS NULL ELSE s.hidden_by_to_at IS NULL END)
+  AND ($3::timestamptz IS NULL OR (s.created_at, s.id) < ($3::timestamptz, $4::uuid))
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListSharesForOrganizationPageParams struct {
 	OrganizationID uuid.UUID
+	IncludeHidden  bool
 	CursorAt       *time.Time
 	CursorID       *uuid.UUID
 	RowLimit       int32
@@ -307,6 +335,7 @@ type ListSharesForOrganizationPageRow struct {
 func (q *Queries) ListSharesForOrganizationPage(ctx context.Context, arg ListSharesForOrganizationPageParams) ([]ListSharesForOrganizationPageRow, error) {
 	rows, err := q.db.Query(ctx, listSharesForOrganizationPage,
 		arg.OrganizationID,
+		arg.IncludeHidden,
 		arg.CursorAt,
 		arg.CursorID,
 		arg.RowLimit,

@@ -289,7 +289,7 @@ func exportCalendars(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, o
 func exportOrganization(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, now time.Time, out *Export) error {
 	var shareCursor *share.Cursor
 	for {
-		params := sqlcgen.ListSharesForOrganizationPageParams{OrganizationID: orgID, RowLimit: share.MaxAuditPage + 1}
+		params := sqlcgen.ListSharesForOrganizationPageParams{IncludeHidden: true, OrganizationID: orgID, RowLimit: share.MaxAuditPage + 1}
 		if shareCursor != nil {
 			params.CursorAt, params.CursorID = &shareCursor.At, &shareCursor.ID
 		}

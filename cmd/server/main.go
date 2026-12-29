@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/dbwait"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
 // Set by the linker: -X main.version=... -X main.revision=...
@@ -198,7 +199,10 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	})
 	defer func() { stopTrigger(); waitTrigger() }()
 	stopPurge, waitPurge := background(ctx, "purge", logger, func(ctx context.Context) error {
-		purgeLoop(ctx, logger, &account.Service{Pool: pool, Logger: logger}, purgeInterval)
+		purgeLoop(ctx, logger, []purgeJob{
+			{"deleted organizations", (&account.Service{Pool: pool, Logger: logger}).PurgeDeleted},
+			{"closed shares", (&share.Service{Pool: pool}).Purge},
+		}, purgeInterval)
 		return nil
 	})
 	defer func() { stopPurge(); waitPurge() }()
@@ -237,25 +241,27 @@ func background(ctx context.Context, name string, logger *slog.Logger, fn func(c
 // purgeInterval is how often serve purges the audit rows of deleted organizations.
 const purgeInterval = time.Hour
 
-// purger is what the purge loop needs of the accounts.
-type purger interface {
-	PurgeDeleted(ctx context.Context) (int, error)
+type purgeJob struct {
+	name string
+	run  func(context.Context) (int, error)
 }
 
 // purgeLoop purges once at once and then every interval, until the context ends. A failure is
 // logged and the loop goes on. Several servers can run it: a second purge finds nothing to do.
-func purgeLoop(ctx context.Context, logger *slog.Logger, svc purger, interval time.Duration) {
+func purgeLoop(ctx context.Context, logger *slog.Logger, jobs []purgeJob, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		removed, err := svc.PurgeDeleted(ctx)
-		switch {
-		case ctx.Err() != nil:
-			return
-		case err != nil:
-			logger.ErrorContext(ctx, "purge of deleted organizations failed", "error", err)
-		default:
-			logger.InfoContext(ctx, "purged the audit rows of deleted organizations", "removed", removed)
+		for _, job := range jobs {
+			removed, err := job.run(ctx)
+			switch {
+			case ctx.Err() != nil:
+				return
+			case err != nil:
+				logger.ErrorContext(ctx, "purge failed", "job", job.name, "error", err)
+			default:
+				logger.InfoContext(ctx, "purge finished", "job", job.name, "removed", removed)
+			}
 		}
 		select {
 		case <-ctx.Done():

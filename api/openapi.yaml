@@ -1465,8 +1465,8 @@ paths:
       tags: [Shares]
       summary: The shares of the account
       description: |
-        Lists the shares the account offered and received, the newest first. An ended
-        share stays in the list, so the list takes a cursor.
+        Lists the shares the account offered and received, the newest first. Entries
+        the caller has hidden are omitted.
       parameters:
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: How many shares a page holds. }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 256 }, description: The `next_cursor` of the page before. }
@@ -1620,6 +1620,52 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: The share does not exist for the account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares/{id}/hide:
+    post:
+      operationId: hideShare
+      tags: [Shares]
+      summary: Hide an ended share or expired offer
+      description: |
+        Removes the entry from the caller’s list only. The other side keeps its entry.
+        Hourly cleanup deletes the row when all sides have hidden it and it is at least
+        24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+      parameters:
+        - { $ref: "#/components/parameters/ShareId" }
+      responses:
+        "204":
+          description: The entry is hidden.
+        "401":
+          description: There is no valid session.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: The share does not exist for the account.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The share is open or its copies are still being removed (invalid_state).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /v1/shares/hide-ended:
+    post:
+      operationId: hideEndedShares
+      tags: [Shares]
+      summary: Hide all ended shares and expired offers
+      description: |
+        Removes all closed entries without remaining copies from the caller’s list only. The other side keeps its entry.
+        Hourly cleanup deletes the row when all sides have hidden it and it is at least
+        24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+      responses:
+        "204":
+          description: Eligible entries are hidden.
+        "401":
+          description: There is no valid session.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2294,7 +2340,7 @@ components:
         id: { type: string, format: uuid }
         source_calendar_id: { type: string, format: uuid }
         share_id: { type: string, format: uuid }
-        share_label: { type: string }
+        share_label: { type: string, description: The name of the person who shares }
         trouble: { type: boolean }
         target_calendar_id: { type: string, format: uuid }
         level: { $ref: "#/components/schemas/ConnectionLevel" }

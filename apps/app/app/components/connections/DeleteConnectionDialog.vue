@@ -53,8 +53,10 @@ function confirm() {
         </div>
       </UiRadioGroup>
       <UiAlertDialogFooter>
-        <UiAlertDialogCancel>{{ t('dialog.cancel') }}</UiAlertDialogCancel>
-        <UiButton variant="destructive" @click="confirm">{{ t('connections.delete.confirm') }}</UiButton>
+        <UiAlertDialogCancel class="max-sm:min-h-11">{{ t('dialog.cancel') }}</UiAlertDialogCancel>
+        <UiButton class="max-sm:min-h-11" variant="destructive" @click="confirm">{{
+          t('connections.delete.confirm')
+        }}</UiButton>
       </UiAlertDialogFooter>
     </UiAlertDialogContent>
   </UiAlertDialog>

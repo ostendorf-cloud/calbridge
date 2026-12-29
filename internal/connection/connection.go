@@ -543,7 +543,7 @@ func (s *Service) project(r sqlcgen.ListConnectionViewsRow, now time.Time) Conne
 	}
 	if c.ShareID != nil {
 		c.SourceCalendarID = uuid.Nil
-		c.ShareLabel = r.ShareLabel + " · " + r.ShareID.String()[28:]
+		c.ShareLabel = r.ShareLabel
 		c.Trouble = r.LastErrorCode != nil
 		if c.ErrorSide != "target" {
 			c.ErrorCode = ""

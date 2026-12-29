@@ -139,16 +139,17 @@ func (f *fakePurger) PurgeDeleted(context.Context) (int, error) {
 
 func TestPurgeLoopRunsAtOnceAndEveryInterval(t *testing.T) {
 	t.Parallel()
+	second := &fakePurger{}
 	svc := &fakePurger{err: errors.New("database is down")}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	var logs bytes.Buffer
 	go func() {
-		purgeLoop(ctx, slog.New(slog.NewTextHandler(&logs, nil)), svc, 5*time.Millisecond)
+		purgeLoop(ctx, slog.New(slog.NewTextHandler(&logs, nil)), []purgeJob{{"first", svc.PurgeDeleted}, {"second", second.PurgeDeleted}}, 5*time.Millisecond)
 		close(done)
 	}()
 	deadline := time.After(5 * time.Second)
-	for svc.calls.Load() < 3 {
+	for second.calls.Load() < 3 {
 		select {
 		case <-deadline:
 			t.Fatalf("the loop ran %d times", svc.calls.Load())
