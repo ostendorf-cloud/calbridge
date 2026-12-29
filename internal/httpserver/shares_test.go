@@ -364,9 +364,12 @@ func TestAuditEntriesPageWithACursor(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t)
 	anna := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
-	*e.now = e.now.Add(time.Minute)
-	if rec := e.send(http.MethodPost, "/v1/shares", `{"email":"ben@example.org","level":"busy"}`, anna); rec.Code != http.StatusCreated {
-		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
+	for _, email := range []string{"ben@example.org", "lee@example.org"} {
+		*e.now = e.now.Add(time.Minute)
+		body := `{"email":"` + email + `","level":"busy"}`
+		if rec := e.send(http.MethodPost, "/v1/shares", body, anna); rec.Code != http.StatusCreated {
+			t.Fatalf("offer: %d %s", rec.Code, rec.Body)
+		}
 	}
 	all := decode[gen.AuditEntryPage](t, e.send(http.MethodGet, "/v1/audit-entries", "", anna))
 	if len(all.Items) < 2 {

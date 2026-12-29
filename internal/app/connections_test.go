@@ -72,7 +72,7 @@ func newWorld(t *testing.T) *world {
 		Logger: slog.New(slog.DiscardHandler),
 		Config: config.Config{
 			AppURL: testWebApp, APIURL: testAPI,
-			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test"},
+			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test", "app.test"},
 			Microsoft: config.Microsoft{
 				ClientID: "stub-id", ClientSecret: "stub-secret", Tenant: "common",
 				AuthURL: stubURL + "/common/oauth2/v2.0/authorize", LoginURL: stubURL, GraphURL: stubURL + "/v1.0",
@@ -118,8 +118,8 @@ func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
 // api sends a request of the signed-in person and checks the status.
 func (w *world) api(method, target, body string, want int, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	w.t.Helper()
-	r := httptest.NewRequestWithContext(w.t.Context(), method, target, strings.NewReader(body))
-	r.Host, r.RemoteAddr = "api.test", "192.0.2.10:4444"
+	r := httptest.NewRequestWithContext(w.t.Context(), method, testWebApp+target, strings.NewReader(body))
+	r.RemoteAddr = "192.0.2.10:4444"
 	r.Header.Set("Origin", testWebApp)
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
@@ -131,7 +131,7 @@ func (w *world) api(method, target, body string, want int, cookies ...*http.Cook
 	rec := httptest.NewRecorder()
 	w.app.Handler.ServeHTTP(rec, r)
 	if rec.Code != want {
-		w.t.Fatalf("%s %s = %d, want %d: %s", method, target, rec.Code, want, rec.Body)
+		w.t.Fatalf("%s %s = %d, want %d: %s", method, r.URL.Path, rec.Code, want, rec.Body)
 	}
 	return rec
 }
@@ -162,6 +162,13 @@ func (w *world) connect(email string) map[string]string {
 	back, err := url.Parse(resp.Header.Get("Location"))
 	if err != nil {
 		w.t.Fatal(err)
+	}
+	// The API forwards the callback without access to the app's host-only cookies.
+	reqBack := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, back.String(), nil)
+	forward := httptest.NewRecorder()
+	w.app.Handler.ServeHTTP(forward, reqBack)
+	if forward.Code != http.StatusSeeOther || forward.Header().Get("Location") != testWebApp+back.RequestURI() {
+		w.t.Fatalf("callback did not redirect to the app with its query (status %d)", forward.Code)
 	}
 	w.api(http.MethodGet, back.RequestURI(), "", http.StatusFound, start.Result().Cookies()...)
 
