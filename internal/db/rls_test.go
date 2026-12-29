@@ -689,3 +689,23 @@ func TestSharePurgePrivileges(t *testing.T) {
 		t.Fatalf("public execute: %v %v", public, err)
 	}
 }
+
+func TestSharedAccountPrivileges(t *testing.T) {
+	conn := connect(t, dbtest.APIURL(dbtest.NewMigrated(t)))
+	var ok bool
+	err := conn.QueryRow(t.Context(), `
+ SELECT has_schema_privilege('accounts_go','USAGE')
+ AND NOT has_schema_privilege('accounts_go','CREATE')
+ AND NOT has_table_privilege('accounts_go.accounts_go_version','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+ AND NOT has_table_privilege('public.audit_events','UPDATE,DELETE,TRUNCATE')
+ AND has_table_privilege('accounts_go.sessions','INSERT')
+ AND has_table_privilege('accounts_go.accounts','SELECT')
+ AND NOT has_table_privilege('accounts_go.microsoft_identity_imports','INSERT')
+ AND NOT EXISTS (SELECT FROM pg_catalog.pg_tables WHERE schemaname='accounts_go' AND tableowner=current_user)
+ AND 'accounts_go.accounts'::regclass <> 'public.accounts'::regclass
+ AND 'accounts_go.sessions'::regclass <> 'public.sessions'::regclass
+ AND 'accounts_go.invitations'::regclass <> 'public.invitations'::regclass`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("shared account privileges = %t, %v", ok, err)
+	}
+}

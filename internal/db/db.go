@@ -99,6 +99,9 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 		logger.InfoContext(ctx, "migration applied", "version", r.Source.Version, "file", r.Source.Path,
 			"duration_ms", r.Duration.Milliseconds())
 	}
+	if err := prepareAccounts(ctx, conn, cfg); err != nil {
+		return err
+	}
 	logger.InfoContext(ctx, "migrations done", "applied", len(results))
 	return nil
 }
