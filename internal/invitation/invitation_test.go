@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
 
@@ -80,7 +81,7 @@ func TestTimeToLiveBounds(t *testing.T) {
 
 	// Create checks its arguments before it touches the database, so a Service
 	// without a pool is enough for the refusals.
-	svc := &invitation.Service{}
+	svc := &legacy.Service{}
 	tests := []struct {
 		name  string
 		email string

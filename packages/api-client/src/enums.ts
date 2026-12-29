@@ -93,36 +93,6 @@ export const shareLimits = listOf<Schemas['ShareLimit']>({
 
 export const apiLocales = listOf<Schemas['Locale']>({ en: true, de: true })
 
-export const identityKinds = listOf<Schemas['IdentityKind']>({
-  oidc: true,
-  google: true,
-  microsoft: true,
-  apple: true,
-  passkey: true,
-})
-
-export const identityProviders = listOf<Schemas['IdentityProvider']>({
-  oidc: true,
-  google: true,
-  microsoft: true,
-  apple: true,
-})
-
-/** The failure codes the callback puts in `?error=` of the sign-in page. They are not API error codes. */
-export const signInFailures = listOf<Schemas['SigninError']>({
-  invitation_invalid: true,
-  invitation_email_mismatch: true,
-  email_in_use: true,
-  not_registered: true,
-  signin_failed: true,
-})
-
-/** The codes of a failed link, in `?error=` of the address `/settings/identities` that the API sends. */
-export const linkFailures = listOf<Schemas['LinkError']>({
-  identity_in_use: true,
-  signin_failed: true,
-})
-
 /** The providers a calendar account can be connected at, in the browser. */
 export const connectProviders = listOf<Schemas['ConnectProvider']>({ google: true, microsoft: true })
 

@@ -15,7 +15,7 @@ export const me: Schemas['Me'] = {
 }
 
 /** The sign-in methods of the account: a Google identity and one passkey. */
-export const makeIdentities = (): Schemas['Identity'][] => [
+export const makeIdentities = () => [
   {
     id: id(1),
     provider: 'google',

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { accountClient } from '#ui/accounts'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@calbridge/api-client'
@@ -46,8 +47,9 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Ends the session on the server, then forgets it. Throws when the server does not answer. */
   async function signOut() {
-    const { $api } = useNuxtApp()
-    await $api.POST('/v1/auth/logout')
+    await accountClient(accountConfig()).DELETE('/v1/sessions/current', {
+      params: { header: { Origin: location.origin } },
+    })
     clear()
   }
 

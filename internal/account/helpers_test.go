@@ -20,7 +20,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
@@ -63,7 +63,7 @@ type env struct {
 	Calendars   *calendar.Store
 	Google      *fakeGoogle
 	Shares      *share.Service
-	Invitations *invitation.Service
+	Invitations *legacy.Service
 	// Pool is a pool of the owner of the tables, which row-level security does not bind. The
 	// tests read the raw rows and make fixtures with it. The services run as the API role.
 	Pool *pgxpool.Pool
@@ -108,7 +108,7 @@ func newEnv(t *testing.T) *env {
 			Logger:     slog.New(slog.DiscardHandler),
 		},
 		Shares:      &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
-		Invitations: &invitation.Service{Pool: api, Now: c.Now},
+		Invitations: &legacy.Service{Pool: api, Now: c.Now},
 		Pool:        owner, Time: c, Mail: rec,
 	}
 }

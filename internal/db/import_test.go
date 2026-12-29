@@ -3,6 +3,7 @@
 package db_test
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -49,5 +50,26 @@ func TestAccountCutover(t *testing.T) {
  AND a.password_hash IS NULL AND p.display_name='Example' AND i.client_id='client'
  AND i.subject='original' AND i.issuer IS NULL) FROM public.account_import_complete`, id).Scan(&ok); err != nil || !ok {
 		t.Fatalf("reconciliation = %t, %v", ok, err)
+	}
+}
+
+func TestOnlyNewInstallationsOpenAutomatically(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		url := dbtest.New(t)
+		ctx := t.Context()
+		if !fresh {
+			if err := db.Migrate(ctx, url, slog.Default()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 2 {
+			if err := db.Install(ctx, url, slog.Default()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var initialized bool
+		if err := connect(t, url).QueryRow(ctx, "SELECT to_regclass('public.account_import_complete') IS NOT NULL").Scan(&initialized); err != nil || initialized != fresh {
+			t.Fatalf("fresh %t initialized %t: %v", fresh, initialized, err)
+		}
 	}
 }

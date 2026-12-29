@@ -14,6 +14,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
 
@@ -41,13 +42,13 @@ func (c *clock) Advance(d time.Duration) {
 
 // newService returns a service that runs as the API role, a pool of the owner of the tables for
 // fixtures and raw reads, which row-level security does not bind, and a clock.
-func newService(t *testing.T) (*invitation.Service, *pgxpool.Pool, *clock) {
+func newService(t *testing.T) (*legacy.Service, *pgxpool.Pool, *clock) {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
 	owner := openPool(t, url)
 	api := openPool(t, dbtest.APIURL(url))
 	c := &clock{now: start}
-	return &invitation.Service{Pool: api, Now: c.Now}, owner, c
+	return &legacy.Service{Pool: api, Now: c.Now}, owner, c
 }
 
 func openPool(t *testing.T, url string) *pgxpool.Pool {
@@ -68,15 +69,15 @@ func openPool(t *testing.T, url string) *pgxpool.Pool {
 }
 
 // redeem runs Redeem in a transaction, which it commits only on success.
-func redeem(ctx context.Context, svc *invitation.Service, token, email string) (invitation.Redeemed, error) {
+func redeem(ctx context.Context, svc *legacy.Service, token, email string) (legacy.Redeemed, error) {
 	tx, err := svc.Pool.Begin(ctx)
 	if err != nil {
-		return invitation.Redeemed{}, err
+		return legacy.Redeemed{}, err
 	}
 	res, err := svc.Redeem(ctx, tx, token, email, "Anna Muster", "en")
 	if err != nil {
 		_ = tx.Rollback(ctx)
-		return invitation.Redeemed{}, err
+		return legacy.Redeemed{}, err
 	}
 	return res, tx.Commit(ctx)
 }
@@ -90,7 +91,7 @@ func count(t *testing.T, pool *pgxpool.Pool, table string) int {
 	return n
 }
 
-func mustCreate(t *testing.T, svc *invitation.Service, email string) invitation.Created {
+func mustCreate(t *testing.T, svc *legacy.Service, email string) invitation.Created {
 	t.Helper()
 	created, err := svc.Create(t.Context(), email, "for Anna", 0)
 	if err != nil {
@@ -245,46 +246,46 @@ func TestRedeemFallsBackToTheEmailForTheName(t *testing.T) {
 func TestRedeemRefusals(t *testing.T) {
 	tests := []struct {
 		name  string
-		setup func(t *testing.T, svc *invitation.Service, pool *pgxpool.Pool, clk *clock) (token, email string)
+		setup func(t *testing.T, svc *legacy.Service, pool *pgxpool.Pool, clk *clock) (token, email string)
 		want  error
 	}{
-		{"unknown token", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"unknown token", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			mustCreate(t, svc, "a@example.org")
 			token, _, _ := invitation.NewToken(invitation.RandomSource())
 			return token, "a@example.org"
 		}, invitation.ErrInvalid},
-		{"text that is no token", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"text that is no token", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			mustCreate(t, svc, "a@example.org")
 			return "not-a-token", "a@example.org"
 		}, invitation.ErrInvalid},
-		{"expired", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, clk *clock) (string, string) {
+		{"expired", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, clk *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			clk.Advance(invitation.DefaultTTL)
 			return c.Token, "a@example.org"
 		}, invitation.ErrExpired},
-		{"revoked", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"revoked", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			if err := svc.Revoke(t.Context(), c.ID); err != nil {
 				t.Fatal(err)
 			}
 			return c.Token, "a@example.org"
 		}, invitation.ErrInvalid},
-		{"used", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"used", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			if _, err := redeem(t.Context(), svc, c.Token, "a@example.org"); err != nil {
 				t.Fatal(err)
 			}
 			return c.Token, "a@example.org"
 		}, invitation.ErrUsed},
-		{"other e-mail", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"other e-mail", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			return c.Token, "b@example.org"
 		}, invitation.ErrEmailMismatch},
-		{"empty e-mail", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"empty e-mail", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			return c.Token, ""
 		}, invitation.ErrEmailMismatch},
-		{"e-mail with a name", func(t *testing.T, svc *invitation.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
+		{"e-mail with a name", func(t *testing.T, svc *legacy.Service, _ *pgxpool.Pool, _ *clock) (string, string) {
 			c := mustCreate(t, svc, "a@example.org")
 			return c.Token, "Anna <a@example.org>"
 		}, invitation.ErrEmailMismatch},

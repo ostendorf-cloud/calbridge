@@ -123,7 +123,7 @@ func (g *grantEnv) connectMicrosoft(t *testing.T, session *http.Cookie) {
 
 func TestConnectProviders(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 
 	if rec := g.req(http.MethodGet, "/v1/connect/providers", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("without a session: %d", rec.Code)
@@ -136,7 +136,7 @@ func TestConnectProviders(t *testing.T) {
 
 func TestStartConnect(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 
 	if rec := g.req(http.MethodGet, "/v1/connect/microsoft/start", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("without a session: %d", rec.Code)
@@ -169,7 +169,7 @@ func TestStartConnect(t *testing.T) {
 
 func TestFinishConnect(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 
 	cookie, state := g.startConnect(t, session)
 	rec := g.finishConnect("microsoft", url.Values{"code": {msGoodCode}, "state": {state}}.Encode(), cookie, session)
@@ -268,7 +268,7 @@ func TestFinishConnectFailures(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			g := newGrantEnv(t)
-			session := g.signIn(t, g.invite(t, "anna@example.org"))
+			session := g.personSession(t, "anna@example.org", "Anna Muster")
 			rec := tc.run(t, g, session)
 			if rec.Code != http.StatusFound || rec.Header().Get("Location") != appURL+tc.want {
 				t.Errorf("callback = %d %q, want %q", rec.Code, rec.Header().Get("Location"), appURL+tc.want)
@@ -290,7 +290,7 @@ func TestFinishConnectFailures(t *testing.T) {
 // connect that allows reading only is stored with calendars that cannot be written.
 func TestFinishConnectReadPermission(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	finish := func(code string) string {
 		t.Helper()
 		cookie, state := g.startConnect(t, session)
@@ -432,7 +432,7 @@ func TestFinishConnectProviderOff(t *testing.T) {
 
 func TestUpdateGrantCalendar(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	grant := g.connect(t, session)
 	other := g.secondSession(t)
 	path := func(grant, cal uuid.UUID) string {
@@ -479,7 +479,7 @@ func TestUpdateGrantCalendar(t *testing.T) {
 
 func TestDeleteGrant(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	grant := g.connect(t, session)
 	other := g.secondSession(t)
 	target := "/v1/grants/" + grant.Id.String()
@@ -511,7 +511,7 @@ func TestDeleteGrant(t *testing.T) {
 
 func TestDeleteGrantInUse(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	grant := g.connect(t, session)
 	g.useCalendars(t, session, grant.Calendars[0].Id, grant.Calendars[1].Id)
 

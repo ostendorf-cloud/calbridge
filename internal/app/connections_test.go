@@ -23,17 +23,16 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/app"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
-	"github.com/ostendorf-cloud/calbridge/internal/db"
+
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/microsoftstub"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
-	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 const (
 	testAPI    = "http://api.test"
-	testWebApp = "http://app.test"
+	testWebApp = "https://app.test"
 
 	// The account of the target in the test from start to end.
 	work = "anna@work.example"
@@ -68,8 +67,8 @@ func newWorld(t *testing.T) *world {
 	server.Start()
 	t.Cleanup(server.Close)
 
-	built, err := app.New(app.Options{
-		Pool:   pool,
+	built, err := app.New(t.Context(), app.Options{
+		Pool: pool, Policy: pool,
 		Logger: slog.New(slog.DiscardHandler),
 		Config: config.Config{
 			AppURL: testWebApp, APIURL: testAPI,
@@ -113,15 +112,7 @@ func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
 			w.t.Fatal(err)
 		}
 	}
-	var token string
-	sessions := &signin.Service{Pool: pool}
-	if err := db.InPgxTx(ctx, pool, func(tx pgx.Tx) error {
-		token, err = sessions.CreateSession(ctx, tx, account)
-		return err
-	}); err != nil {
-		w.t.Fatal(err)
-	}
-	return &http.Cookie{Name: "__Host-calbridge_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	return dbtest.Session(w.t, pool, account, account.String()+"@example.org")
 }
 
 // api sends a request of the signed-in person and checks the status.
@@ -133,7 +124,7 @@ func (w *world) api(method, target, body string, want int, cookies ...*http.Cook
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	r.AddCookie(w.session)
+	dbtest.AddSession(r, w.session)
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}

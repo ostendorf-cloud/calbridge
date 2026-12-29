@@ -4,9 +4,11 @@ package httpserver
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,9 +26,7 @@ type Authenticator interface {
 // operations get them from the context, because a strict handler has no request.
 type credentials struct {
 	session string
-	attempt string
 	connect string
-	passkey string
 }
 
 type (
@@ -71,23 +71,30 @@ func isPublic(spec *openapi3.T, op *openapi3.Operation) bool {
 	return len(*requirements) == 0
 }
 
+func cookieNames(origin string) (string, string) {
+	if strings.HasPrefix(origin, "http://") {
+		return "calbridge_session", "calbridge_csrf"
+	}
+	return SessionCookie, "__Host-calbridge_csrf"
+}
+
 // sessionMiddleware reads the cookies of the sign-in. For a route that needs a session it finds
 // the account and answers 401 without one. pattern gives the route the router matched.
-func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(*http.Request) string) Middleware {
+func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(*http.Request) string, origin string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var c credentials
-			if cookie, err := r.Cookie(SessionCookie); err == nil {
-				c.session = cookie.Value
+			for _, obsolete := range []string{AttemptCookie, PasskeyCookie} {
+				if _, err := r.Cookie(obsolete); err == nil {
+					http.SetCookie(w, clearedCookie(obsolete))
+				}
 			}
-			if cookie, err := r.Cookie(AttemptCookie); err == nil {
-				c.attempt = cookie.Value
+			var c credentials
+			session, csrf := cookieNames(origin)
+			if values := r.CookiesNamed(session); len(values) == 1 {
+				c.session = values[0].Value
 			}
 			if cookie, err := r.Cookie(ConnectCookie); err == nil {
 				c.connect = cookie.Value
-			}
-			if cookie, err := r.Cookie(PasskeyCookie); err == nil {
-				c.passkey = cookie.Value
 			}
 			ctx := context.WithValue(r.Context(), credentialsKey{}, c)
 
@@ -96,6 +103,17 @@ func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(
 				if auth == nil || c.session == "" {
 					WriteProblem(w, r, ErrUnauthenticated)
 					return
+				}
+				if r.Method != "GET" && r.Method != "HEAD" {
+					proof := r.Header.Values("X-CSRF-Token")
+					cookies := r.CookiesNamed(csrf)
+					check, ok := auth.(interface {
+						CheckWrite(context.Context, string, string) bool
+					})
+					if !ok || len(proof) != 1 || len(cookies) != 1 || subtle.ConstantTimeCompare([]byte(proof[0]), []byte(cookies[0].Value)) != 1 || !check.CheckWrite(ctx, c.session, proof[0]) {
+						WriteProblem(w, r, ErrForbidden)
+						return
+					}
 				}
 				account, err := auth.Authenticate(ctx, c.session)
 				switch {
@@ -141,8 +159,8 @@ type count struct {
 // maxClients bounds the table. When it is full, the windows that are over are dropped.
 const maxClients = 10000
 
-func newLimiter(limit int, window time.Duration, now func() time.Time) *limiter {
-	return &limiter{limit: limit, window: window, now: now, clients: map[string]*count{}}
+func newLimiter(limit int, now func() time.Time) *limiter {
+	return &limiter{limit: limit, window: time.Minute, now: now, clients: map[string]*count{}}
 }
 
 // allow counts a request of the client and reports whether it is within the limit.
@@ -233,4 +251,14 @@ func accountRateLimitMiddleware(l *limiter, pattern func(*http.Request) string, 
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// AccountLimits bounds repeated requests for the same credential or purpose.
+// Browser requests are also limited by client address at the mount.
+func AccountLimits(limit int) func(context.Context, string) bool {
+	if limit <= 0 {
+		limit = DefaultAuthRateLimit
+	}
+	l := newLimiter(limit, time.Now)
+	return func(_ context.Context, key string) bool { return l.allow(key) }
 }

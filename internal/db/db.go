@@ -57,6 +57,16 @@ func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, er
 // Migrate applies every migration that is not applied yet. Two processes
 // that migrate at once take turns through an advisory lock.
 func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
+	return migrate(ctx, url, logger, false, opts...)
+}
+
+// Install prepares an upgrade without importing any existing installation.
+// Only the job which actually applied public version one can initialize a fresh database.
+func Install(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
+	return migrate(ctx, url, logger, true, opts...)
+}
+
+func migrate(ctx context.Context, url string, logger *slog.Logger, install bool, opts ...Option) error {
 	var wait dbwait.Wait
 	for _, o := range opts {
 		o(&wait)
@@ -95,12 +105,17 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
+	fresh := false
 	for _, r := range results {
+		fresh = fresh || r.Source.Version == 1
 		logger.InfoContext(ctx, "migration applied", "version", r.Source.Version, "file", r.Source.Path,
 			"duration_ms", r.Duration.Milliseconds())
 	}
 	if err := prepareAccounts(ctx, conn, cfg); err != nil {
 		return err
+	}
+	if install && fresh {
+		return ImportAccounts(ctx, url, "")
 	}
 	logger.InfoContext(ctx, "migrations done", "applied", len(results))
 	return nil

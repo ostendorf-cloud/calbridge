@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 )
 
 var linkToken = regexp.MustCompile(`/shares/accept#([A-Za-z0-9_-]{43})`)
@@ -29,7 +29,7 @@ func (e *authEnv) send(method, target, body string, session *http.Cookie) *httpt
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if session != nil {
-		r.AddCookie(session)
+		dbtest.AddSession(r, session)
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, r)
@@ -37,12 +37,9 @@ func (e *authEnv) send(method, target, body string, session *http.Cookie) *httpt
 }
 
 // person signs in a new person through an invitation and returns the session.
-func (e *authEnv) person(t *testing.T, subject, email, name string) *http.Cookie {
+func (e *authEnv) person(t *testing.T, _, email, name string) *http.Cookie {
 	t.Helper()
-	e.google.mu.Lock()
-	e.google.claims = google.Claims{Subject: subject, Email: email, Name: name, Locale: "en"}
-	e.google.mu.Unlock()
-	return e.signIn(t, e.invite(t, email))
+	return e.personSession(t, email, name)
 }
 
 func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
@@ -59,19 +56,19 @@ func TestUpdateMe(t *testing.T) {
 	e := newAuthEnv(t)
 	session := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
 
-	rec := e.send(http.MethodPatch, "/v1/me", `{"display_name":"  Anna M.  ","locale":"de"}`, session)
+	rec := e.send(http.MethodPatch, "/v1/me", `{"locale":"de"}`, session)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch: %d %s", rec.Code, rec.Body)
 	}
 	me := decode[gen.Me](t, rec)
-	if me.DisplayName != "Anna M." || me.Locale != "de" {
+	if me.DisplayName != "Anna Muster" || me.Locale != "de" {
 		t.Errorf("me = %+v", me)
 	}
-	if got := decode[gen.Me](t, e.send(http.MethodGet, "/v1/me", "", session)); got.DisplayName != "Anna M." || got.Locale != "de" {
+	if got := decode[gen.Me](t, e.send(http.MethodGet, "/v1/me", "", session)); got.DisplayName != "Anna Muster" || got.Locale != "de" {
 		t.Errorf("the change is not kept: %+v", got)
 	}
 	// A field left out stays.
-	if got := decode[gen.Me](t, e.send(http.MethodPatch, "/v1/me", `{"locale":"en"}`, session)); got.DisplayName != "Anna M." || got.Locale != "en" {
+	if got := decode[gen.Me](t, e.send(http.MethodPatch, "/v1/me", `{"locale":"en"}`, session)); got.DisplayName != "Anna Muster" || got.Locale != "en" {
 		t.Errorf("a field left out changed: %+v", got)
 	}
 
@@ -271,9 +268,9 @@ func TestAcceptSharesTheRateLimitOfTheSignIn(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t)
 	anna := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
-	// The three sign-ins of person() used three of the requests of this address.
+	// The next request after the configured allowance must be refused.
 	var last int
-	for range httpserver.DefaultAuthRateLimit {
+	for range httpserver.DefaultAuthRateLimit + 1 {
 		last = e.send(http.MethodPost, "/v1/shares/accept", `{"token":"`+strings.Repeat("A", 43)+`"}`, anna).Code
 		if last == http.StatusTooManyRequests {
 			break

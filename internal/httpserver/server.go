@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
@@ -45,16 +47,9 @@ type Options struct {
 	// SignIn keeps sign-ins and sessions. Without it no route has a session, so every
 	// route that needs one answers 401.
 	SignIn *signin.Service
-	// Google is the client of the sign-in with Google. Nil means the sign-in is off.
-	Google GoogleClient
-	// Microsoft is the client of the sign-in with Microsoft. Nil means the sign-in is off.
-	Microsoft      MicrosoftClient
-	OIDC           OIDCClient
-	OIDCButtonName string
-	// Apple is the client of the sign-in with Apple. Nil means the sign-in is off.
-	Apple AppleClient
 	// AppURL is the address of the web app, where every sign-in ends.
 	AppURL string
+	APIURL string
 	// Grants answers the routes of the connected calendar accounts. Without it they answer 404.
 	Grants *Grants
 	// Connect answers the routes that connect a calendar account at a provider. Without it they
@@ -132,7 +127,7 @@ func New(opts Options) (http.Handler, error) {
 	if opts.API == nil {
 		opts.API = &API{
 			Server:  &Server{Database: opts.Database, Lifecycle: opts.Lifecycle},
-			Auth:    &Auth{SignIn: opts.SignIn, Google: opts.Google, OIDC: opts.OIDC, OIDCButtonName: opts.OIDCButtonName, Microsoft: opts.Microsoft, Apple: opts.Apple, AppURL: opts.AppURL},
+			Auth:    &Auth{SignIn: opts.SignIn},
 			Grants:  opts.Grants,
 			Connect: opts.Connect,
 			Shares:  &Shares{Service: opts.Shares, SignIn: opts.SignIn},
@@ -160,6 +155,20 @@ func New(opts Options) (http.Handler, error) {
 		Middlewares: []gen.MiddlewareFunc{gen.MiddlewareFunc(validate)},
 	})
 	router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Existing connector registrations still return to the API origin.
+		// Only the app origin receives the browser's host-only cookies.
+		if opts.APIURL != "" && opts.AppURL != "" && opts.APIURL != opts.AppURL && r.Method == http.MethodGet &&
+			(r.URL.Path == "/v1/connect/google/callback" || r.URL.Path == "/v1/connect/microsoft/callback") {
+			api, _ := url.Parse(opts.APIURL)
+			if api != nil && strings.EqualFold(r.Host, api.Host) {
+				w.Header().Set("Referrer-Policy", "no-referrer")
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Location", opts.AppURL+r.URL.Path+"?"+r.URL.Query().Encode())
+				w.WriteHeader(http.StatusSeeOther)
+				return
+			}
+		}
+
 		_, pattern := mux.Handler(r)
 		if pattern != "" {
 			mux.ServeHTTP(w, r)
@@ -179,9 +188,9 @@ func New(opts Options) (http.Handler, error) {
 		_, p := mux.Handler(r)
 		return p
 	}
-	authLimit := newLimiter(opts.AuthRateLimit, time.Minute, opts.Now)
-	connectLimit := newLimiter(opts.ConnectRateLimit, time.Minute, opts.Now)
-	pushLimit := newLimiter(opts.PushRateLimit, time.Minute, opts.Now)
+	authLimit := newLimiter(opts.AuthRateLimit, opts.Now)
+	connectLimit := newLimiter(opts.ConnectRateLimit, opts.Now)
+	pushLimit := newLimiter(opts.PushRateLimit, opts.Now)
 	// A provider sends no Origin, so its webhook is exempt from the check, and only while it is on:
 	// with push off the path is as unknown as any other.
 	// The same goes for the rate limit: with push off a request is as unknown as on any other path.
@@ -197,7 +206,28 @@ func New(opts Options) (http.Handler, error) {
 		limitedPaths = append(limitedPaths, microsoftPushPath)
 	}
 
-	return chain(router,
+	core := http.Handler(router)
+	if opts.SignIn != nil && opts.SignIn.Shared != nil {
+		session, csrf := cookieNames(opts.AppURL)
+		shared, err := opts.SignIn.Shared.Handler(opts.AppURL, session, csrf)
+		if err != nil {
+			return nil, fmt.Errorf("mount accounts: %w", err)
+		}
+		mounted := http.StripPrefix("/auth", shared)
+		core = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/auth/") {
+				if r.Method != "GET" && !authLimit.allow(clientAddress(r)) {
+					WriteProblem(w, r, ErrRateLimited)
+					return
+				}
+				mounted.ServeHTTP(w, r)
+				return
+			}
+			router.ServeHTTP(w, r)
+		})
+		originExempt = append(originExempt, "/auth/v1/oidc/apple/callback")
+	}
+	return chain(core,
 		requestIDMiddleware(opts.Logger, opts.NewID),
 		observeMiddleware(opts.Metrics, route),
 		recoverMiddleware(),
@@ -205,20 +235,14 @@ func New(opts Options) (http.Handler, error) {
 		hostMiddleware(opts.AllowedHosts),
 		corsMiddleware(opts.AllowedOrigins),
 		originMiddleware(opts.AllowedOrigins, originExempt...),
-		sessionMiddleware(sessions, publicPatterns(spec), pattern),
+		sessionMiddleware(sessions, publicPatterns(spec), pattern, opts.AppURL),
 		// Every route that checks a credential at a provider belongs in this list. They share one
 		// counter for each account.
 		accountRateLimitMiddleware(connectLimit, pattern,
 			"POST /v1/grants/icloud", "PUT /v1/grants/icloud/{grant_id}/credential"),
-		rateLimitMiddleware(authLimit, "/v1/auth/google/start", "/v1/auth/google/callback",
-			"/v1/auth/oidc/start", "/v1/auth/oidc/callback", "/v1/auth/oidc/link",
-			"/v1/auth/microsoft/start", "/v1/auth/microsoft/callback",
-			"/v1/auth/apple/start", "/v1/auth/apple/callback",
-			"/v1/auth/google/link", "/v1/auth/microsoft/link", "/v1/auth/apple/link", "/v1/shares/accept",
-			"/v1/connect/google/start", "/v1/connect/google/callback",
+		rateLimitMiddleware(authLimit, "/v1/shares/accept", "/v1/connect/google/start", "/v1/connect/google/callback",
 			"/v1/connect/microsoft/start", "/v1/connect/microsoft/callback",
-			"/v1/auth/passkey/start", "/v1/auth/passkey/finish",
-			"/v1/me/passkeys/registration", "/v1/me/passkeys/registration/finish"),
+		),
 		rateLimitMiddlewareFunc(pushLimit, func() { opts.PushMetrics.ObserveNotification(metrics.PushRateLimited) }, limitedPaths...),
 		bodyLimitMiddleware(opts.BodyReadTimeout),
 		pushBodyMiddleware(bodylessPaths...),

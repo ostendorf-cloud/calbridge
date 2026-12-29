@@ -21,8 +21,8 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/dbwait"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 // Set by the linker: -X main.version=... -X main.revision=...
@@ -139,21 +139,24 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 		if len(args) == 1 && args[0] == "--import-accounts" {
 			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.SigninMicrosoft.ClientID)
 		}
-		return db.Migrate(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
-	case "invite":
+		return db.Install(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
+	case "invite", "account":
 		pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
 		if err != nil {
 			return fmt.Errorf("connect to database: %w", err)
 		}
 		defer pool.Close()
-		return runInvite(ctx, &invitation.Service{Pool: pool}, cfg.AppURL, args, stdout)
-	case "account":
-		pool, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
-		if err != nil {
-			return fmt.Errorf("connect to database: %w", err)
+		if err := checkImport(ctx, pool); err != nil {
+			return err
 		}
-		defer pool.Close()
-		return runAccount(ctx, &account.Service{Pool: pool, Logger: logger}, args, stdout)
+		svc, err := signin.New(ctx, pool, pool, cfg, httpserver.AccountLimits(cfg.AuthRateLimit))
+		if err != nil {
+			return err
+		}
+		if command == "invite" {
+			return runInvite(ctx, operatorInvitations{pool, svc.Shared}, cfg.AppURL, args, stdout)
+		}
+		return runAccount(ctx, operatorAccounts{&account.Service{Pool: pool, Logger: logger}, svc.Shared}, args, stdout)
 	default:
 		return serve(ctx, logger, cfg, wait)
 	}
@@ -169,7 +172,16 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	}
 	defer pool.Close()
 
-	server, err := app.New(app.Options{
+	if err := checkImport(ctx, pool); err != nil {
+		return err
+	}
+	policy, err := db.Connect(ctx, cfg.DatabaseURL.Reveal(), wait)
+	if err != nil {
+		return fmt.Errorf("open account policy pool: %w", err)
+	}
+	defer policy.Close()
+	server, err := app.New(ctx, app.Options{
+		Policy: policy,
 		Config: cfg, Pool: pool, Logger: logger, Version: version, Revision: revision,
 	})
 	if err != nil {
@@ -178,6 +190,23 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 
 	// The poller, the sync worker and the push parts stop with the server, and the pool closes only
 	// after all of them have returned.
+	if server.Accounts != nil {
+		stopAccounts, waitAccounts := background(ctx, "account cleanup", logger, func(ctx context.Context) error {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				if err := server.Accounts.Shared.RunPendingDeletions(ctx); err != nil && ctx.Err() == nil {
+					logger.ErrorContext(ctx, "account cleanup failed")
+				}
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-ticker.C:
+				}
+			}
+		})
+		defer func() { stopAccounts(); waitAccounts() }()
+	}
 	stopPoller, waitPoller := background(ctx, "poller", logger, func(ctx context.Context) error {
 		if server.Poller == nil {
 			return nil

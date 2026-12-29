@@ -1,12 +1,11 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
-import type { Schemas } from '@calbridge/api-client'
 
 const { t } = useI18n()
 const session = useSessionStore()
 const localePath = useLocalePath()
-const signIn = useProviderSignIn()
+
 const failure = useFailureText()
 const { acceptShare } = useMutations()
 
@@ -23,25 +22,17 @@ const introKey = computed(() =>
 // it in memory only. Changing the layout above mounts the page a second time, when the address
 // has no fragment any more, so the token lives in state that outlasts one mount.
 const token = useState<string | null>('share-token', () => null)
-const busy = ref(false)
+
 const problem = ref<string | null>(null)
 onMounted(() => {
   token.value = readFragmentToken(window.location.hash) ?? token.value
   history.replaceState(history.state, '', window.location.pathname + window.location.search)
 })
 
-async function signInFirst(provider: Schemas['IdentityProvider']) {
+async function signInFirst() {
   if (!token.value) return
-  busy.value = true
-  problem.value = null
-  try {
-    // The API ends the sign-in on the start page. The token waits in this tab until then.
-    keepPendingShare(token.value)
-    await signIn(provider)
-  } catch (error) {
-    problem.value = failure(error)
-    busy.value = false
-  }
+  keepPendingShare(token.value)
+  await navigateTo(localePath('/sign-in'))
 }
 
 async function accept() {
@@ -73,7 +64,7 @@ async function accept() {
         <UiButton v-if="session.user" :disabled="acceptShare.isLoading.value" @click="accept">
           {{ t('accept.button') }}
         </UiButton>
-        <ProviderSignIn v-else :busy="busy" @choose="signInFirst" />
+        <UiButton v-else @click="signInFirst">{{ t('signIn.title') }}</UiButton>
       </div>
     </template>
   </section>

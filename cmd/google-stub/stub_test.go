@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/calbridge/internal/config"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/oidc"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
 )
 
 const redirect = "http://localhost:8080/v1/auth/google/callback"
@@ -223,16 +223,18 @@ func t0() context.Context { return context.Background() }
 
 func TestOIDCDiscoveryAndSignIn(t *testing.T) {
 	t.Parallel()
-	const callback = "https://api.example.org/v1/auth/oidc/callback"
+	const callback = "https://app.example.org/auth/v1/oidc/oidc/callback"
 	stub := newStub("", "id", "secret", []string{callback})
 	server := httptest.NewTLSServer(stub.handler())
 	defer server.Close()
 	stub.issuer = server.URL
-	client, err := oidc.New(config.SigninOIDC{Issuer: server.URL, ClientID: "id", ClientSecret: "secret"}, callback, server.Client().Transport)
+	ctx := oidc.ClientContext(t.Context(), server.Client())
+	provider, err := oidc.NewProvider(ctx, server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(client.AuthCodeURL("st", "no", verifier))
+	client := oauth2.Config{ClientID: "id", ClientSecret: "secret", RedirectURL: callback, Endpoint: provider.Endpoint(), Scopes: []string{"openid", "email"}}
+	u, err := url.Parse(client.AuthCodeURL("st", oidc.Nonce("no"), oauth2.S256ChallengeOption(verifier)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,8 +256,17 @@ func TestOIDCDiscoveryAndSignIn(t *testing.T) {
 	if err != nil || loc.Query().Get("state") != "st" {
 		t.Fatal("missing callback")
 	}
-	claims, err := client.Exchange(t.Context(), loc.Query().Get("code"), verifier, "no")
-	if err != nil || claims.Issuer != server.URL || claims.Email != "a@example.org" {
-		t.Fatalf("exchange: %v", err)
+	token, err := client.Exchange(ctx, loc.Query().Get("code"), oauth2.VerifierOption(verifier))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := token.Extra("id_token").(string)
+	id, err := provider.VerifierContext(ctx, &oidc.Config{ClientID: "id"}).Verify(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims struct{ Email string }
+	if err = id.Claims(&claims); err != nil || id.Issuer != server.URL || id.Nonce != "no" || claims.Email != "a@example.org" {
+		t.Fatal("unexpected identity")
 	}
 }

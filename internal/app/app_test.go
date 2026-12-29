@@ -58,7 +58,7 @@ func TestPollerAndWorkerFollowTheConnectors(t *testing.T) {
 			if tt.pool {
 				o.Pool = lazyPool(t)
 			}
-			got, err := app.New(o)
+			got, err := app.New(t.Context(), o)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("New succeeded")
@@ -99,7 +99,7 @@ func TestAppHandsTheSyncLimitsOver(t *testing.T) {
 	cfg := config.Config{
 		GoogleCalendar: google, Encryption: keys(), SyncInterval: time.Minute, SyncRatePerGrant: 2.5, SyncBurstPerGrant: 7,
 	}
-	got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
+	got, err := app.New(t.Context(), app.Options{Config: cfg, Pool: lazyPool(t)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestPushPartsFollowTheSetting(t *testing.T) {
 
 			cfg := base
 			cfg.GooglePush = on
-			got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
+			got, err := app.New(t.Context(), app.Options{Config: cfg, Pool: lazyPool(t)})
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
@@ -173,7 +173,7 @@ func TestMicrosoftPushPartsFollowTheSetting(t *testing.T) {
 				cfg.GooglePush = true
 				want = append([]string{"https://api.example.com/v1/push/google"}, want...)
 			}
-			got, err := app.New(app.Options{Config: cfg, Pool: lazyPool(t)})
+			got, err := app.New(t.Context(), app.Options{Config: cfg, Pool: lazyPool(t)})
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
@@ -198,13 +198,13 @@ func TestMicrosoftPushPartsFollowTheSetting(t *testing.T) {
 func TestPasskeysNeedAValidRelyingParty(t *testing.T) {
 	t.Parallel()
 
-	base := config.Config{AppURL: "https://app.example.com:8443", AllowedOrigins: []string{"https://app.example.com"}, AllowedHosts: []string{"api.example.com"}}
-	if _, err := app.New(app.Options{Config: base, Pool: lazyPool(t)}); err != nil {
+	base := config.Config{AppURL: "https://app.example.com:8443", AllowedOrigins: []string{"https://app.example.com:8443"}, AllowedHosts: []string{"api.example.com"}}
+	if _, err := app.New(t.Context(), app.Options{Config: base, Pool: lazyPool(t)}); err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	bad := base
 	bad.AllowedOrigins = []string{"app.example.com"}
-	_, err := app.New(app.Options{Config: bad, Pool: lazyPool(t)})
+	_, err := app.New(t.Context(), app.Options{Config: bad, Pool: lazyPool(t)})
 	if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_ALLOWED_ORIGINS") {
 		t.Errorf("New = %v, want an error that names the setting", err)
 	}

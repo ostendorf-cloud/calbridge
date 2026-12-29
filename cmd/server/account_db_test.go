@@ -16,7 +16,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
@@ -32,7 +32,7 @@ func TestAccountAgainstTheStore(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	ctx := t.Context()
-	invitations := &invitation.Service{Pool: pool}
+	invitations := &legacy.Service{Pool: pool}
 	rec := &mailtest.Recorder{}
 	shares := &share.Service{
 		Pool: pool, Mail: rec, AppURL: "https://app.example.org",

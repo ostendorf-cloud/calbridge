@@ -21,9 +21,9 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
 )
 
 // The passwords of the fake iCloud. The first one is the sentinel of the leak checks.
@@ -102,7 +102,7 @@ func (g *grantEnv) do(method, target string, body any, session *http.Cookie) *ht
 	r.RemoteAddr = "192.0.2.10:4444"
 	r.Header.Set("Origin", appURL)
 	r.Header.Set("Content-Type", "application/json")
-	r.AddCookie(session)
+	dbtest.AddSession(r, session)
 	rec := httptest.NewRecorder()
 	g.h.ServeHTTP(rec, r)
 	return rec
@@ -171,10 +171,7 @@ func (g *grantEnv) signinAccount(t *testing.T, session *http.Cookie) (acct, erro
 
 func (g *grantEnv) secondSession(t *testing.T) *http.Cookie {
 	t.Helper()
-	g.google.mu.Lock()
-	g.google.claims = google.Claims{Subject: "sub-2", Email: "ben@example.org", Name: "Ben Muster", Locale: "en"}
-	g.google.mu.Unlock()
-	return g.signIn(t, g.invite(t, "ben@example.org"))
+	return g.personSession(t, "ben@example.org", "Ben Muster")
 }
 
 func (g *grantEnv) connect(t *testing.T, session *http.Cookie) gen.Grant {
@@ -188,7 +185,7 @@ func (g *grantEnv) connect(t *testing.T, session *http.Cookie) gen.Grant {
 
 func TestCreateICloudGrant(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 
 	rec := g.do(http.MethodPost, "/v1/grants/icloud", map[string]any{"apple_id": " Anna@iCloud.example ", "app_password": goodPassword}, session)
 	if rec.Code != http.StatusCreated {
@@ -232,7 +229,7 @@ func TestCreateICloudGrant(t *testing.T) {
 
 func TestCreateICloudGrantInterval(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	rec := g.do(http.MethodPost, "/v1/grants/icloud", map[string]any{"apple_id": "anna@icloud.example", "app_password": goodPassword, "poll_interval_seconds": 3600}, session)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
@@ -244,7 +241,7 @@ func TestCreateICloudGrantInterval(t *testing.T) {
 
 func TestCreateICloudGrantErrors(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 
 	tests := []struct {
 		name   string
@@ -305,7 +302,7 @@ func TestCreateICloudGrantErrors(t *testing.T) {
 
 func TestReplaceICloudCredential(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	grant := g.connect(t, session)
 	target := "/v1/grants/icloud/" + grant.Id.String() + "/credential"
 	body := func(pw string) map[string]any {
@@ -405,7 +402,7 @@ func TestReplaceICloudCredential(t *testing.T) {
 
 func TestUpdateGrantInterval(t *testing.T) {
 	g := newGrantEnv(t)
-	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	session := g.personSession(t, "anna@example.org", "Anna Muster")
 	grant := g.connect(t, session)
 	target := "/v1/grants/" + grant.Id.String()
 
@@ -444,7 +441,7 @@ func TestUpdateGrantInterval(t *testing.T) {
 
 func TestGrantRoutesAreOffWithoutAStore(t *testing.T) {
 	e := newAuthEnv(t)
-	session := e.signIn(t, e.invite(t, "anna@example.org"))
+	session := e.personSession(t, "anna@example.org", "Anna Muster")
 	g := &grantEnv{authEnv: e}
 	if rec := g.do(http.MethodGet, "/v1/grants", nil, session); rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
@@ -476,7 +473,7 @@ func TestRateLimitOnTheICloudCredentialChecks(t *testing.T) {
 	t.Run("POST", func(t *testing.T) {
 		t.Parallel()
 		g := newGrantEnv(t)
-		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		session := g.personSession(t, "anna@example.org", "Anna Muster")
 		for i := range httpserver.DefaultConnectRateLimit {
 			if got := post(g, session).Code; got != http.StatusCreated {
 				t.Fatalf("request %d: status = %d", i+1, got)
@@ -503,7 +500,7 @@ func TestRateLimitOnTheICloudCredentialChecks(t *testing.T) {
 	t.Run("PUT with two grant IDs", func(t *testing.T) {
 		t.Parallel()
 		g := newGrantEnv(t)
-		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		session := g.personSession(t, "anna@example.org", "Anna Muster")
 		for i := range httpserver.DefaultConnectRateLimit {
 			if got := put(g, session).Code; got != http.StatusNotFound {
 				t.Fatalf("request %d: status = %d, want 404", i+1, got)
@@ -515,7 +512,7 @@ func TestRateLimitOnTheICloudCredentialChecks(t *testing.T) {
 	t.Run("accounts and sessions", func(t *testing.T) {
 		t.Parallel()
 		g := newGrantEnv(t)
-		session := g.signIn(t, g.invite(t, "anna@example.org"))
+		session := g.personSession(t, "anna@example.org", "Anna Muster")
 		second := g.secondSession(t)
 		for range httpserver.DefaultConnectRateLimit {
 			post(g, session)

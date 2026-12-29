@@ -18,7 +18,20 @@ export default defineNuxtPlugin({
       })
     }
     // A missing session is an answer the pages handle, so the client does nothing special for it.
-    const api = createApiClient(settings.api_url)
+    const api = createApiClient(location.origin, {
+      fetch(request) {
+        const req = new Request(request)
+        if (req.method !== 'GET') {
+          const prefix = accountConfig().csrfCookie + '='
+          const value = document.cookie
+            .split('; ')
+            .find((v) => v.startsWith(prefix))
+            ?.slice(prefix.length)
+          if (value) req.headers.set('X-CSRF-Token', value)
+        }
+        return fetch(req)
+      },
+    })
     return { provide: { settings, api } }
   },
 })

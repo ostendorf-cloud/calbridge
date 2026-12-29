@@ -1,0 +1,195 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import {
+  accountDeletionLabels,
+  takeMailLink,
+  takeProviderReturn,
+  type ProfileAccount,
+  type MailLink,
+  type AccountLabels,
+} from '#ui/accounts'
+
+const props = defineProps<{ mode: 'settings' | 'login' | 'invitation' | 'return' | 'mail' }>()
+const { locale, t } = useI18n()
+const { languages, language } = useAppearance()
+const session = useSessionStore()
+const localePath = useLocalePath()
+const router = useRouter()
+const config = accountConfig()
+if (props.mode === 'login' || props.mode === 'invitation') config.returnTo = localePath('/')
+const labels = computed(() => {
+  return {
+    ...({
+      login: t('accounts.login'),
+      signup: t('accounts.signup'),
+      logout: t('accounts.logout'),
+      provider: t('accounts.provider', { provider: '{provider}' }),
+      passkey: t('accounts.passkey'),
+      complete: t('accounts.complete'),
+      confirmTotp: t('accounts.confirmTotp'),
+      change_password: t('accounts.change_password'),
+      link_oidc: t('accounts.link_oidc'),
+      unlink_oidc: t('accounts.unlink_oidc'),
+      setup_totp: t('accounts.setup_totp'),
+      disable_totp: t('accounts.disable_totp'),
+      regenerate_codes: t('accounts.regenerate_codes'),
+      create_api_key: t('accounts.create_api_key'),
+      revoke: t('accounts.revoke'),
+      deletion: t('accounts.deletion'),
+      email: t('accounts.email'),
+      password: t('accounts.password'),
+      newPassword: t('accounts.newPassword'),
+      currentPassword: t('accounts.currentPassword'),
+      name: t('accounts.name'),
+      scope: t('accounts.scope'),
+      otp: t('accounts.otp'),
+      recovery: t('accounts.recovery'),
+      register_passkey: t('accounts.register_passkey'),
+      remove_passkey: t('accounts.remove_passkey'),
+      resetRequest: t('accounts.resetRequest'),
+      reset: t('accounts.reset'),
+      confirmEmail: t('accounts.confirmEmail'),
+      sendMail: t('accounts.sendMail'),
+      retry: t('accounts.retry'),
+      pending: t('accounts.pending'),
+      success: t('accounts.success'),
+      accepted: t('accounts.accepted'),
+      cancel: t('accounts.cancel'),
+      dismiss: t('accounts.dismiss'),
+      error: t('accounts.error'),
+      invalidInput: t('accounts.invalidInput'),
+      unsupported: t('accounts.unsupported'),
+      canceled: t('accounts.canceled'),
+      profile: t('accounts.profile'),
+      account: t('accounts.account'),
+      security: t('accounts.security'),
+      apiKeys: t('accounts.apiKeys'),
+      warning: t('accounts.warning'),
+      language: t('accounts.language'),
+      secret: t('accounts.secret'),
+      codes: t('accounts.codes'),
+      setup: t('accounts.setup'),
+      remaining: t('accounts.remaining'),
+      recent: t('accounts.recent'),
+      verify: t('accounts.verify'),
+      unknownProvider: t('accounts.unknownProvider'),
+      secondFactor: t('accounts.secondFactor'),
+      emptyKeys: t('accounts.emptyKeys'),
+      emptyPasskeys: t('accounts.emptyPasskeys'),
+      signedOut: t('accounts.signedOut'),
+      access: {
+        mailRequest: t('accounts.access.mailRequest'),
+        mailLogin: t('accounts.access.mailLogin'),
+        inbox: t('accounts.access.inbox'),
+        invalidMail: t('accounts.access.invalidMail'),
+        closed: t('accounts.access.closed'),
+        invitation_only: t('accounts.access.invitation_only'),
+        open: t('accounts.access.open'),
+        combined: t('accounts.access.combined'),
+      },
+      editor: {
+        name: t('accounts.editor.name'),
+        hint: t('accounts.editor.hint'),
+        saveName: t('accounts.editor.saveName'),
+        clear: t('accounts.editor.clear'),
+        picture: t('accounts.editor.picture'),
+        replace: t('accounts.editor.replace'),
+        remove: t('accounts.editor.remove'),
+        savePicture: t('accounts.editor.savePicture'),
+        preview: t('accounts.editor.preview'),
+        horizontal: t('accounts.editor.horizontal'),
+        vertical: t('accounts.editor.vertical'),
+        zoom: t('accounts.editor.zoom'),
+        invalidName: t('accounts.editor.invalidName'),
+        invalidPicture: t('accounts.editor.invalidPicture'),
+        large: t('accounts.editor.large'),
+      },
+      invitations: {
+        open: t('accounts.invitations.open'),
+        invalid: t('accounts.invitations.invalid'),
+        expired: t('accounts.invitations.expired'),
+        revoked: t('accounts.invitations.revoked'),
+        exhausted: t('accounts.invitations.exhausted'),
+        mismatch: t('accounts.invitations.mismatch'),
+        confirmation: t('accounts.invitations.confirmation'),
+        accepted: t('accounts.invitations.accepted'),
+        from: t('accounts.invitations.from'),
+        destination: t('accounts.invitations.destination'),
+        purpose: t('accounts.invitations.purpose'),
+        accept: t('accounts.invitations.accept'),
+        request: t('accounts.invitations.request'),
+        proof: t('accounts.invitations.proof'),
+        paste: t('accounts.invitations.paste'),
+        manage: t('accounts.invitations.manage'),
+        delivery: t('accounts.invitations.delivery'),
+        mail: t('accounts.invitations.mail'),
+        link: t('accounts.invitations.link'),
+        expires: t('accounts.invitations.expires'),
+        create: t('accounts.invitations.create'),
+        copy: t('accounts.invitations.copy'),
+        copied: t('accounts.invitations.copied'),
+        copyFailed: t('accounts.invitations.copyFailed'),
+        empty: t('accounts.invitations.empty'),
+        revoke: t('accounts.invitations.revoke'),
+        denied: t('accounts.invitations.denied'),
+        switchAccount: t('accounts.invitations.switchAccount'),
+        apply: t('accounts.invitations.apply'),
+        sent: t('accounts.invitations.sent'),
+      },
+      problems: {
+        unauthorized: t('accounts.problems.unauthorized'),
+        oidc_failed: t('accounts.problems.oidc_failed'),
+        oidc_refused: t('accounts.problems.oidc_refused'),
+        oidc_stale: t('accounts.problems.oidc_stale'),
+      },
+    } satisfies AccountLabels),
+    accountDeletion: accountDeletionLabels[locale.value === 'de-DE' ? 'de-DE' : 'en-US'],
+  }
+})
+let mail: MailLink | undefined
+if (props.mode === 'invitation') mail = await takeMailLink(router, 'invitation')
+if (props.mode === 'mail') {
+  const action = router.currentRoute.value.query.action
+  if (action === 'mailLogin' || action === 'reset' || action === 'confirmEmail' || action === 'deletion')
+    mail = await takeMailLink(router, action)
+}
+const handoff = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
+async function changed(person?: ProfileAccount) {
+  session.clear()
+  if (!person) {
+    await navigateTo(localePath('/sign-in'))
+    return
+  }
+  const me = await session.load()
+  if (!me || props.mode === 'settings' || props.mode === 'return') return
+  await navigateTo('/' + fromApiLocale(me.locale), { replace: true })
+}
+</script>
+<template>
+  <CustomAccountDeletionPage
+    v-if="mail?.action === 'deletion'"
+    :link="mail"
+    :config="config"
+    :labels="labels"
+    :consequences="t('deletionConsequences')"
+    @deleted="changed()"
+  />
+  <CustomAccounts
+    v-else
+    :config="config"
+    :labels="labels"
+    :locale="locale"
+    :locales="languages"
+    :actions="{ apiKeys: true, deletion: true, totpSetup: true, confirmationMail: true }"
+    :mail="mail"
+    :provider-return="handoff"
+    :deletion="{ consequences: t('deletionConsequences') }"
+    @locale="language = $event"
+    @account="changed"
+    @profile="changed"
+  >
+    <template #deletion-export
+      ><a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a></template
+    >
+  </CustomAccounts>
+</template>
