@@ -164,10 +164,16 @@ func (p *Provider) list(ctx context.Context, cred connector.Credential, loc loca
 	if err != nil {
 		return nil, err
 	}
+	if len(ms.Responses) == 0 {
+		return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+	}
 	var out []connector.Calendar
 	for _, r := range ms.Responses {
 		pr := r.okProp()
-		if pr.ResourceType.Calendar == nil || !supportsEvents(pr) || r.href() == "" {
+		if code := statusCode(r.Status); r.href() == "" || pr.ResourceType.XMLName.Local == "" || (r.Status != "" && (code < 200 || code >= 300)) {
+			return nil, &connector.Error{Code: connector.CodeInvalidResponse}
+		}
+		if pr.ResourceType.Calendar == nil || !supportsEvents(pr) {
 			continue
 		}
 		u, err := resolve(at, r.href())

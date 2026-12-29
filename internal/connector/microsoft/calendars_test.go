@@ -63,3 +63,25 @@ func TestCalendarsRefuseForeignNextLink(t *testing.T) {
 		t.Errorf("code = %q", got)
 	}
 }
+
+func TestIncompleteList(t *testing.T) {
+	t.Parallel()
+	for _, second := range []bool{false, true} {
+		var f *fake
+		f = newFake(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1.0/me" {
+				_, _ = w.Write([]byte(`{"id":"acct","mail":"a@example.org"}`))
+				return
+			}
+			if second && r.URL.Query().Get("page") == "" {
+				_, _ = w.Write([]byte(`{"value":[{"id":"a"}],"@odata.nextLink":"` + f.srv.URL + `/v1.0/me/calendars?page=2"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		})
+		got, err := f.p.Calendars(t.Context(), cred())
+		if len(got) != 0 || code(t, err) != connector.CodeInvalidResponse {
+			t.Fatalf("second=%v: %v, %v", second, got, err)
+		}
+	}
+}

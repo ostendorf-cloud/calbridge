@@ -12,6 +12,7 @@ import (
 const maxPages = 4000
 
 type listEntry struct {
+	Hidden          bool   `json:"hidden"`
 	ID              string `json:"id"`
 	Summary         string `json:"summary"`
 	SummaryOverride string `json:"summaryOverride"`
@@ -27,9 +28,10 @@ func (p *Provider) Calendars(ctx context.Context, cred connector.Credential) ([]
 	pageToken := ""
 	for range maxPages {
 		q := url.Values{
+			"showHidden":    {"true"},
 			"minAccessRole": {"reader"},
 			"maxResults":    {"250"},
-			"fields":        {"nextPageToken,items(id,summary,summaryOverride,backgroundColor,accessRole,primary)"},
+			"fields":        {"nextPageToken,items(id,summary,summaryOverride,backgroundColor,accessRole,hidden,primary)"},
 		}
 		if pageToken != "" {
 			q.Set("pageToken", pageToken)
@@ -53,7 +55,7 @@ func (p *Provider) Calendars(ctx context.Context, cred connector.Credential) ([]
 			if name == "" {
 				name = e.Summary
 			}
-			cal := connector.Calendar{ID: e.ID, Name: name, Color: e.BackgroundColor, Role: role}
+			cal := connector.Calendar{ID: e.ID, Name: name, Color: e.BackgroundColor, Hidden: e.Hidden, Role: role}
 			if e.Primary {
 				out = append([]connector.Calendar{cal}, out...)
 				continue

@@ -24,11 +24,14 @@ func TestCalendars(t *testing.T) {
 		if r.URL.Query().Get("minAccessRole") != "reader" {
 			t.Errorf("minAccessRole = %q", r.URL.Query().Get("minAccessRole"))
 		}
+		if q := r.URL.Query(); q.Get("showHidden") != "true" || !strings.Contains(q.Get("fields"), "hidden") {
+			t.Error("missing hidden calendars")
+		}
 		pages++
 		switch r.URL.Query().Get("pageToken") {
 		case "":
 			_, _ = w.Write([]byte(`{"nextPageToken":"p2","items":[
-				{"id":"team@group.calendar.google.com","summary":"Team","backgroundColor":"#0b8043","accessRole":"writer"},
+				{"id":"team@group.calendar.google.com","hidden":true,"summary":"Team","backgroundColor":"#0b8043","accessRole":"writer"},
 				{"id":"busy@example.org","summary":"Busy times only","accessRole":"freeBusyReader"},
 				{"id":"holidays#holiday@group.v.calendar.google.com","summary":"Holidays","backgroundColor":"#16a765","accessRole":"reader"}]}`))
 		case "p2":
@@ -45,7 +48,7 @@ func TestCalendars(t *testing.T) {
 	}
 	want := []connector.Calendar{
 		{ID: "anna@example.org", Name: "Anna", Color: "#9fe1e7", Role: connector.RoleOwner},
-		{ID: "team@group.calendar.google.com", Name: "Team", Color: "#0b8043", Role: connector.RoleWriter},
+		{ID: "team@group.calendar.google.com", Hidden: true, Name: "Team", Color: "#0b8043", Role: connector.RoleWriter},
 		{ID: "holidays#holiday@group.v.calendar.google.com", Name: "Holidays", Color: "#16a765", Role: connector.RoleReader},
 	}
 	if len(got) != len(want) {
@@ -92,5 +95,23 @@ func TestCalendarsErrors(t *testing.T) {
 				t.Errorf("the error holds provider text: %v", err)
 			}
 		})
+	}
+}
+
+func TestIncompleteList(t *testing.T) {
+	t.Parallel()
+	for _, second := range []bool{false, true} {
+
+		f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+			if second && r.URL.Query().Get("pageToken") == "" {
+				_, _ = w.Write([]byte(`{"items":[{"id":"a","accessRole":"reader"}],"nextPageToken":"next"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`[`))
+		})
+		got, err := f.p.Calendars(t.Context(), cred())
+		if len(got) != 0 || code(t, err) != connector.CodeInvalidResponse {
+			t.Fatalf("second=%v: %v, %v", second, got, err)
+		}
 	}
 }
