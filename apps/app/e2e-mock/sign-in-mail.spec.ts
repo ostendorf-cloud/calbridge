@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Elastic-2.0
 import { expect, test } from '@playwright/test'
 
-test.use({ locale: 'de-DE' })
 for (const invited of [true, false]) {
-  test(
-    'email link uses the ' + (invited ? 'invitation' : 'account') + ' language',
-    async ({ page, request }) => {
+  test.describe('email link uses the ' + (invited ? 'invitation' : 'account') + ' language', () => {
+    const browserLocale = invited ? 'de-DE' : 'en-US'
+    test.use({ locale: browserLocale })
+    test('overrides the browser preference', async ({ page, request }) => {
       await request.post('/__mock/reset')
       const me = await (await request.get('/v1/me')).json()
       const person = await (await request.get('/auth/v1/sessions/current')).json()
@@ -26,7 +26,7 @@ for (const invited of [true, false]) {
         signedIn = true
         return route.fulfill({ json: person })
       })
-      await page.addInitScript(() => localStorage.setItem('ui-locale', 'de-DE'))
+      await page.addInitScript((tag) => localStorage.setItem('ui-locale', tag), browserLocale)
       await page.goto('/account-mail?action=mailLogin&locale=en-US#' + 'A'.repeat(43))
       await page.getByRole('button', { name: /Sign in with this link|Mit diesem Link anmelden/ }).click()
       const tag = invited ? 'en-US' : 'de-DE'
@@ -34,8 +34,8 @@ for (const invited of [true, false]) {
       expect(language).toBe('en-US')
       expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(tag)
       expect(changes).toEqual([])
-    },
-  )
+    })
+  })
 }
 
 test('the invitation page sends its language with the email request', async ({ page }) => {
