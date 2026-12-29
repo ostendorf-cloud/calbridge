@@ -219,6 +219,64 @@ func TestExchangeReadOnlyAnswer(t *testing.T) {
 	}
 }
 
+func TestExchangeScopes(t *testing.T) {
+	t.Parallel()
+
+	const tokens = `"access_token":"new-access","refresh_token":"new-refresh","expires_in":3600`
+	tests := []struct {
+		name      string
+		answer    string
+		wantCode  connector.Code
+		wantWrite bool
+		// wantRefresh is the scope the next renewal asks for.
+		wantRefresh string
+	}{
+		{"full", `{` + tokens + `,"scope":"User.Read Calendars.ReadWrite"}`, "", true, Scopes},
+		{"full with the Graph prefix in another case", `{` + tokens + `,"scope":"HTTPS://Graph.Microsoft.com/calendars.READWRITE"}`, "", true, Scopes},
+		{"read only", `{` + tokens + `,"scope":"User.Read Calendars.Read"}`, "", false, ReadScopes},
+		{"read only with the Graph prefix in another case", `{` + tokens + `,"scope":"https://graph.microsoft.com/calendars.read"}`, "", false, ReadScopes},
+		{"no scope data", `{` + tokens + `}`, "", false, ReadScopes},
+		{"no calendar scope", `{` + tokens + `,"scope":"openid User.Read"}`, connector.CodeCalendarReadRequired, false, ""},
+		{"a longer scope name", `{` + tokens + `,"scope":"User.Read Calendars.Read.Shared Calendars.ReadBasic"}`, connector.CodeCalendarReadRequired, false, ""},
+		{"the scope of another resource", `{` + tokens + `,"scope":"https://example.org/Calendars.Read"}`, connector.CodeCalendarReadRequired, false, ""},
+		{"no calendar scope and no refresh token", `{"access_token":"new-access","expires_in":3600,"scope":"User.Read"}`, connector.CodeForbidden, false, ""},
+		{"no calendar scope and no access token", `{"refresh_token":"r","expires_in":3600,"scope":"User.Read"}`, connector.CodeInvalidResponse, false, ""},
+		{"not json", `<html>`, connector.CodeInvalidResponse, false, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var form url.Values
+			answer := tokenServer(t, tt.answer, http.StatusOK, "anna@example.org", "", &form)
+			f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
+				if tt.wantCode != "" && r.URL.Path == "/v1.0/me" {
+					t.Error("the account is read after a refused exchange")
+				}
+				answer(w, r)
+			})
+			c, _, err := f.p.Exchange(t.Context(), "the-code", "the-verifier")
+			if tt.wantCode != "" {
+				if got := code(t, err); got != tt.wantCode {
+					t.Errorf("code = %q, want %q", got, tt.wantCode)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Exchange: %v", err)
+			}
+			if got := CanWrite(c.Scopes); got != tt.wantWrite {
+				t.Errorf("CanWrite(%v) = %v, want %v", c.Scopes, got, tt.wantWrite)
+			}
+			if _, err := f.p.Refresh(t.Context(), c); err != nil {
+				t.Fatalf("Refresh: %v", err)
+			}
+			if got := form.Get("scope"); got != tt.wantRefresh {
+				t.Errorf("the renewal asks for %q, want %q", got, tt.wantRefresh)
+			}
+		})
+	}
+}
+
 func TestCanWrite(t *testing.T) {
 	t.Parallel()
 

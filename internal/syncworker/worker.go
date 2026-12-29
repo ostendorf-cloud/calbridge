@@ -341,6 +341,8 @@ func outcome(err error, timedOut bool) (code, side *string) {
 		c = string(got)
 	case connector.CodeThrottled:
 		c = string(syncengine.CodeRateLimited)
+	case connector.CodeCalendarReadRequired:
+		// Only a connect returns it (decision 0018), so a pass that sees it has a bug.
 	}
 	if s := string(syncengine.SideOf(err)); s != "" {
 		side = &s

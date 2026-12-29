@@ -44,7 +44,9 @@ type tokenAnswer struct {
 
 // Exchange trades the code of the redirect for tokens and reads the account. It needs a
 // refresh token and the read scope: without them the grant would die in an hour or could not
-// read. An answer without WriteScope succeeds: the grant is a reader, see CanWrite.
+// read. An answer that lists scopes without CalendarScope is CodeCalendarReadRequired, also when
+// it holds WriteScope, which cannot list calendars. An answer without WriteScope succeeds: the
+// grant is a reader, see CanWrite.
 func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connector.Credential, connector.Account, error) {
 	cred, err := p.token(ctx, url.Values{
 		"grant_type":    {"authorization_code"},
@@ -55,8 +57,11 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connect
 	if err != nil {
 		return connector.Credential{}, connector.Account{}, err
 	}
-	if cred.RefreshToken == "" || !slices.Contains(cred.Scopes, CalendarScope) {
+	if cred.RefreshToken == "" || len(cred.Scopes) == 0 {
 		return connector.Credential{}, connector.Account{}, &connector.Error{Code: connector.CodeInvalidResponse}
+	}
+	if !slices.Contains(cred.Scopes, CalendarScope) {
+		return connector.Credential{}, connector.Account{}, &connector.Error{Code: connector.CodeCalendarReadRequired}
 	}
 	account, err := p.account(ctx, cred)
 	if err != nil {

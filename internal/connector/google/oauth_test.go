@@ -90,7 +90,11 @@ func TestExchange(t *testing.T) {
 	}{
 		{"works", goodToken, 200, goodInfo, ""},
 		{"no refresh token", `{"access_token":"new-access","expires_in":3599,"scope":"` + scopeAnswer + `"}`, 200, goodInfo, connector.CodeInvalidResponse},
-		{"no calendar scope", `{"access_token":"new-access","refresh_token":"r","expires_in":3599,"scope":"openid email"}`, 200, goodInfo, connector.CodeInvalidResponse},
+		{"no calendar scope", `{"access_token":"new-access","refresh_token":"r","expires_in":3599,"scope":"openid email"}`, 200, goodInfo, connector.CodeCalendarReadRequired},
+		{"write scope only", `{"access_token":"new-access","refresh_token":"r","expires_in":3599,"scope":"openid email ` + WriteScope + `"}`, 200, goodInfo, connector.CodeCalendarReadRequired},
+		{"no calendar scope and no refresh token", `{"access_token":"new-access","expires_in":3599,"scope":"openid email"}`, 200, goodInfo, connector.CodeInvalidResponse},
+		{"no calendar scope and no expiry", `{"access_token":"new-access","refresh_token":"r","scope":"openid email"}`, 200, goodInfo, connector.CodeInvalidResponse},
+		{"blank scope", `{"access_token":"new-access","refresh_token":"r","expires_in":3599,"scope":" "}`, 200, goodInfo, connector.CodeInvalidResponse},
 		{"no scope at all", `{"access_token":"new-access","refresh_token":"r","expires_in":3599}`, 200, goodInfo, connector.CodeInvalidResponse},
 		{"no access token", `{"refresh_token":"r","expires_in":3599,"scope":"` + scopeAnswer + `"}`, 200, goodInfo, connector.CodeInvalidResponse},
 		{"no expiry", `{"access_token":"new-access","refresh_token":"r","scope":"` + scopeAnswer + `"}`, 200, goodInfo, connector.CodeInvalidResponse},
