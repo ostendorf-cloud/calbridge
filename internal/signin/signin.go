@@ -30,9 +30,10 @@ type Account struct {
 
 // Service keeps sign-ins and sessions.
 type Service struct {
-	Policy *pgxpool.Pool
-	Shared *accounts.Service
-	Pool   *pgxpool.Pool
+	mailConfig accounts.MailConfig
+	Policy     *pgxpool.Pool
+	Shared     *accounts.Service
+	Pool       *pgxpool.Pool
 }
 
 func (s *Service) now() time.Time { return time.Now().UTC() }

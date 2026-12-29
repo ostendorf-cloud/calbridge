@@ -209,7 +209,7 @@ func New(opts Options) (http.Handler, error) {
 	core := http.Handler(router)
 	if opts.SignIn != nil && opts.SignIn.Shared != nil {
 		session, csrf := cookieNames(opts.AppURL)
-		shared, err := opts.SignIn.Shared.Handler(opts.AppURL, session, csrf)
+		shared, err := opts.SignIn.Handler(opts.AppURL, session, csrf)
 		if err != nil {
 			return nil, fmt.Errorf("mount accounts: %w", err)
 		}

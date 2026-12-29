@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (s *Service) Accept(ctx context.Context, tx pgx.Tx, a accounts.Acceptance) 
 	if err != nil {
 		return fmt.Errorf("organization ID: %w", err)
 	}
-	if _, err = q.InsertAccount(ctx, sqlcgen.InsertAccountParams{ID: a.AccountID, DisplayName: name, Locale: "de", Now: now}); err != nil {
+	if _, err = q.InsertAccount(ctx, sqlcgen.InsertAccountParams{ID: a.AccountID, DisplayName: name, Locale: signupLanguage(ctx), Now: now}); err != nil {
 		return fmt.Errorf("insert account: %w", err)
 	}
 	if _, err = q.InsertPersonalOrganization(ctx, sqlcgen.InsertPersonalOrganizationParams{ID: org, Name: name, OwnerAccountID: &a.AccountID, Now: now}); err != nil {
@@ -147,7 +148,8 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 		return nil, fmt.Errorf("configure accounts: %w", err)
 	}
 	if c.SMTP.Enabled() {
-		svc, err = svc.WithMail(accountMail(ctx, c))
+		s.mailConfig = accountMail(ctx, c)
+		svc, err = svc.WithMail(s.mailConfig)
 		if err != nil {
 			return nil, fmt.Errorf("configure account mail: %w", err)
 		}
@@ -206,6 +208,57 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 	return s, nil
 }
 
+type englishSignup struct{}
+
+func signupLanguage(ctx context.Context) string {
+	if ctx.Value(englishSignup{}) == true {
+		return "en"
+	}
+	return "de"
+}
+
+// Handler carries the invitation language through the queued sign-in mail.
+// Only Accept reads it on confirmation, so a login cannot change an existing preference.
+func (s *Service) Handler(origin, session, csrf string) (http.Handler, error) {
+	base, err := s.Shared.Handler(origin, session, csrf)
+	if err != nil {
+		return nil, fmt.Errorf("account handler: %w", err)
+	}
+	var english http.Handler
+	if s.mailConfig.Submit != nil {
+		// Submit runs after the request with its own context. Share the queue and
+		// its concurrency limit, passing only the language to the worker.
+		cfg := s.mailConfig
+		cfg.Submit = func(work func(context.Context)) bool {
+			return s.mailConfig.Submit(func(ctx context.Context) {
+				work(context.WithValue(ctx, englishSignup{}, true))
+			})
+		}
+		localized, err := s.Shared.WithMail(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("configure English links: %w", err)
+		}
+		english, err = localized.Handler(origin, session, csrf)
+		if err != nil {
+			return nil, fmt.Errorf("configure English link handler: %w", err)
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Accept-Language") == "en-US" {
+			switch r.URL.Path {
+			case "/v1/email-sign-ins":
+				if english != nil {
+					english.ServeHTTP(w, r)
+					return
+				}
+			case "/v1/email-sign-ins/confirm":
+				r = r.WithContext(context.WithValue(r.Context(), englishSignup{}, true))
+			}
+		}
+		base.ServeHTTP(w, r)
+	}), nil
+}
+
 type delivery struct {
 	sender mail.Sender
 	origin string
@@ -216,6 +269,13 @@ func (d delivery) Send(ctx context.Context, m accounts.Message) error {
 		action := map[accounts.MailPurpose]string{accounts.EmailSignIn: "mailLogin", accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset", accounts.DeletionConfirmation: "deletion"}[m.Purpose]
 		if action == "" {
 			return errors.New("unknown account link")
+		}
+		if m.Purpose == accounts.EmailSignIn {
+			tag := "de-DE"
+			if signupLanguage(ctx) == "en" {
+				tag = "en-US"
+			}
+			action += "&locale=" + tag
 		}
 		m.Link = d.origin + "/account-mail?action=" + action + "#" + m.Token
 	}

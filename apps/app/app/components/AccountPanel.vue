@@ -158,6 +158,16 @@ if (props.mode === 'mail') {
   if (action === 'mailLogin' || action === 'reset' || action === 'confirmEmail' || action === 'deletion')
     mail = await takeMailLink(router, action)
 }
+if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
+  const linkLocale = router.currentRoute.value.query.locale
+  config.fetch = (request) => {
+    const path = new URL(request.url).pathname
+    if (path === '/auth/v1/email-sign-ins') request.headers.set('Accept-Language', locale.value)
+    if (path === '/auth/v1/email-sign-ins/confirm')
+      request.headers.set('Accept-Language', linkLocale === 'en-US' ? 'en-US' : 'de-DE')
+    return fetch(request)
+  }
+}
 const incoming = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
 // The shared panel calls finish only after the provider and any second factor succeed.
 const handoff: ProviderReturn | undefined = incoming && {

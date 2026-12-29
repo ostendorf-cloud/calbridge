@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Elastic-2.0
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'de-DE' })
+for (const invited of [true, false]) {
+  test(
+    'email link uses the ' + (invited ? 'invitation' : 'account') + ' language',
+    async ({ page, request }) => {
+      await request.post('/__mock/reset')
+      const me = await (await request.get('/v1/me')).json()
+      const person = await (await request.get('/auth/v1/sessions/current')).json()
+      let signedIn = false
+      let language = ''
+      const changes: string[] = []
+      await page.route('**/auth/v1/sessions/current', (route) =>
+        signedIn
+          ? route.fulfill({ json: person })
+          : route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+      )
+      await page.route('**/v1/me', (route) => {
+        if (route.request().method() === 'PATCH') changes.push(route.request().postDataJSON().locale)
+        return route.fulfill({ json: { ...me, locale: invited && language === 'en-US' ? 'en' : 'de' } })
+      })
+      await page.route('**/auth/v1/email-sign-ins/confirm', (route) => {
+        language = route.request().headers()['accept-language'] ?? ''
+        signedIn = true
+        return route.fulfill({ json: person })
+      })
+      await page.addInitScript(() => localStorage.setItem('ui-locale', 'de-DE'))
+      await page.goto('/account-mail?action=mailLogin&locale=en-US#' + 'A'.repeat(43))
+      await page.getByRole('button', { name: /Sign in with this link|Mit diesem Link anmelden/ }).click()
+      const tag = invited ? 'en-US' : 'de-DE'
+      await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
+      expect(language).toBe('en-US')
+      expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(tag)
+      expect(changes).toEqual([])
+    },
+  )
+}
+
+test('the invitation page sends its language with the email request', async ({ page }) => {
+  await page.route('**/v1/me', (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: 'application/problem+json',
+      json: { status: 401, title: 'Sign in', type: 'about:blank', code: 'unauthenticated' },
+    }),
+  )
+  await page.route('**/auth/v1/sessions/current', (route) =>
+    route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+  )
+  await page.route('**/auth/v1/invitations/preview', (route) =>
+    route.fulfill({ json: { status: 'open', inviter: 'calbridge', purpose: 'calbridge' } }),
+  )
+  await page.route('**/auth/v1/email-sign-ins', (route) => route.fulfill({ status: 202 }))
+  const token = 'A'.repeat(43)
+  await page.goto('/en-US/invite#' + token)
+  const button = { name: 'Send a sign-in link' }
+  await page.getByRole('button', button).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill('first@example.org')
+  const request = page.waitForRequest('**/auth/v1/email-sign-ins')
+  await dialog.getByRole('button', button).click()
+  const sent = await request
+  expect(sent.headers()['accept-language']).toBe('en-US')
+  expect(sent.postDataJSON()).toMatchObject({ invited_signup: { token } })
+})
