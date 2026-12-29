@@ -31,8 +31,9 @@ import (
 )
 
 const (
-	testAPI    = "http://api.test"
-	testWebApp = "https://app.test"
+	testAPI     = "http://api.test"
+	testAppHost = "app.test"
+	testWebApp  = "https://" + testAppHost
 
 	// The account of the target in the test from start to end.
 	work = "anna@work.example"
@@ -72,7 +73,7 @@ func newWorld(t *testing.T) *world {
 		Logger: slog.New(slog.DiscardHandler),
 		Config: config.Config{
 			AppURL: testWebApp, APIURL: testAPI,
-			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test", "app.test"},
+			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test", testAppHost},
 			Microsoft: config.Microsoft{
 				ClientID: "stub-id", ClientSecret: "stub-secret", Tenant: "common",
 				AuthURL: stubURL + "/common/oauth2/v2.0/authorize", LoginURL: stubURL, GraphURL: stubURL + "/v1.0",
@@ -118,7 +119,8 @@ func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
 // api sends a request of the signed-in person and checks the status.
 func (w *world) api(method, target, body string, want int, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	w.t.Helper()
-	r := httptest.NewRequestWithContext(w.t.Context(), method, testWebApp+target, strings.NewReader(body))
+	r := httptest.NewRequestWithContext(w.t.Context(), method, target, strings.NewReader(body))
+	r.Host = testAppHost
 	r.RemoteAddr = "192.0.2.10:4444"
 	r.Header.Set("Origin", testWebApp)
 	if body != "" {
@@ -164,7 +166,8 @@ func (w *world) connect(email string) map[string]string {
 		w.t.Fatal(err)
 	}
 	// The API forwards the callback without access to the app's host-only cookies.
-	reqBack := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, back.String(), nil)
+	reqBack := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, back.RequestURI(), nil)
+	reqBack.Host = back.Host
 	forward := httptest.NewRecorder()
 	w.app.Handler.ServeHTTP(forward, reqBack)
 	if forward.Code != http.StatusSeeOther || forward.Header().Get("Location") != testWebApp+back.RequestURI() {
