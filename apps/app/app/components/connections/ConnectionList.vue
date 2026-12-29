@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ArrowRight, Pencil } from '@lucide/vue'
+import { ArrowRight, Pencil, Trash2 } from '@lucide/vue'
 
 // Every connection as a row: the accessible alternative of the graph. A table from the width of a
 // tablet, cards below it, so nothing scrolls sideways on a phone.
 defineProps<{ rows: ConnectionRow[] }>()
-const emit = defineEmits<{ select: [connectionId: string] }>()
+const emit = defineEmits<{ select: [connectionId: string]; remove: [id: string] }>()
 const { t } = useI18n()
 const { formatDate } = useFormat()
 
@@ -53,9 +53,28 @@ function editName(row: ConnectionRow): string {
             </div>
           </UiTableCell>
           <UiTableCell>
-            <UiButton variant="outline" size="sm" :aria-label="editName(row)" @click="emit('select', row.id)">
-              <Pencil />{{ t('connections.list.edit') }}
-            </UiButton>
+            <div class="flex flex-wrap gap-2">
+              <UiButton
+                variant="outline"
+                size="sm"
+                class="max-sm:min-h-11"
+                :aria-label="editName(row)"
+                @click="emit('select', row.id)"
+              >
+                <Pencil />{{ t('connections.list.edit') }}
+              </UiButton>
+              <UiButton
+                v-if="row.state !== 'ending'"
+                variant="outline"
+                size="sm"
+                class="max-sm:min-h-11"
+                :aria-label="
+                  t('connections.list.deleteNamed', { source: row.sourceName, target: row.targetName })
+                "
+                @click="emit('remove', row.id)"
+                ><Trash2 />{{ t('connections.panel.delete') }}</UiButton
+              >
+            </div>
           </UiTableCell>
         </UiTableRow>
       </UiTableBody>
@@ -87,15 +106,27 @@ function editName(row: ConnectionRow): string {
               : t('connections.list.neverSynced')
           }}
         </div>
-        <UiButton
-          variant="outline"
-          size="sm"
-          class="w-fit"
-          :aria-label="editName(row)"
-          @click="emit('select', row.id)"
-        >
-          <Pencil />{{ t('connections.list.edit') }}
-        </UiButton>
+        <div class="flex flex-wrap gap-2">
+          <UiButton
+            variant="outline"
+            class="min-h-11"
+            :aria-label="editName(row)"
+            @click="emit('select', row.id)"
+          >
+            <Pencil />{{ t('connections.list.edit') }}
+          </UiButton>
+          <UiButton
+            v-if="row.state !== 'ending'"
+            variant="outline"
+            size="sm"
+            class="max-sm:min-h-11"
+            :aria-label="
+              t('connections.list.deleteNamed', { source: row.sourceName, target: row.targetName })
+            "
+            @click="emit('remove', row.id)"
+            ><Trash2 />{{ t('connections.panel.delete') }}</UiButton
+          >
+        </div>
       </li>
     </ul>
   </div>

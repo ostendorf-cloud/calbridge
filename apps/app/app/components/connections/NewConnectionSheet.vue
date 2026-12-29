@@ -34,6 +34,7 @@ const calendars = computed(() =>
 )
 const none = computed(() => ({ value: '', label: t('connections.create.choose') }))
 const { items, query } = useSharesQuery()
+const { formatDate } = useFormat()
 const eligible = computed(() =>
   items.value.filter((s) => s.side === 'received' && s.state === 'accepted' && s.bound && !s.connected),
 )
@@ -43,7 +44,11 @@ const sourceOptions = computed(() => [
   ...calendars.value,
   ...eligible.value.map((s) => ({
     value: 'share-' + s.id,
-    label: t('shares.from', { name: s.other_name, ref: s.id.slice(-8) }),
+    label: t('shares.from', {
+      name: s.other_name,
+      level: t(`share.level.${s.level}`),
+      date: formatDate(s.accepted_at ?? s.created_at),
+    }),
   })),
 ])
 watch(

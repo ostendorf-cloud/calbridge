@@ -8,6 +8,7 @@ import type { Schemas } from '@calbridge/api-client'
 const props = defineProps<{
   shares: Schemas['Share'][]
   offered: boolean
+  targets?: Map<string, string>
   busy?: boolean
   sources?: { value: string; label: string }[]
 }>()
@@ -20,43 +21,28 @@ const { t } = useI18n()
 
 const selected = ref<Record<string, string>>({})
 const localePath = useLocalePath()
-function remedy(share: Schemas['Share']) {
-  if (!share.error_code) return t('connections.health.needs_attention')
-  if (!share.source_calendar_id) return t(`connections.errorShort.${share.error_code}`)
-  const source = {
-    calendar:
-      props.sources?.find((c) => c.value === share.source_calendar_id)?.label ??
-      t('connections.create.source'),
-    account: '',
-  }
-  const message = errorText({ code: share.error_code, calendar: 'source' }, source, source)
-  return t(message.key, message.params)
-}
+const { who, remedy } = useShareText(() => props.sources)
 const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: t(`share.level.${value}`) })))
-const who = (share: Schemas['Share']) => (props.offered ? (share.to_email ?? '') : share.other_name)
-const active = (share: Schemas['Share']) => share.state === 'proposed' || share.state === 'accepted'
 </script>
 
 <template>
   <ul class="divide-y rounded-md border">
     <li v-for="share in shares" :key="share.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
       <div class="min-w-0 flex-1">
-        <p class="truncate font-medium">{{ who(share) || t('shares.unnamed') }}</p>
+        <p class="truncate font-medium">{{ who(share) }}</p>
         <p class="text-sm text-muted-foreground">
           {{ t(`share.state.${share.state}`) }} ·
           {{ t('shares.levelLabel', { level: t(`share.level.${share.level}`) }) }}
         </p>
         <p class="text-sm">
-          {{ share.id.slice(-8) }} ·
-          {{
-            share.ending
-              ? t('connections.health.ending')
-              : share.connected
-                ? t('shares.connected')
-                : share.bound
-                  ? t('shares.bound')
-                  : t('shares.unbound')
-          }}
+          <template v-if="share.connection_id && targets?.get(share.connection_id)">{{
+            t('shares.target', { calendar: targets.get(share.connection_id) })
+          }}</template>
+          <template v-else-if="share.connected">{{ t('shares.connected') }}</template>
+          <template v-else-if="!share.bound">{{
+            offered ? t('shares.choose') : t('shares.waiting', { name: who(share) })
+          }}</template>
+          <template v-else>{{ t('shares.bound') }}</template>
         </p>
         <p v-if="share.source_calendar_id">
           {{ sources?.find((c) => c.value === share.source_calendar_id)?.label }}
@@ -71,7 +57,7 @@ const active = (share: Schemas['Share']) => share.state === 'proposed' || share.
           >{{ t('connections.title') }}</NuxtLink
         >
       </div>
-      <div v-if="active(share)" class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <template v-if="offered">
           <div v-if="!share.bound" class="flex flex-wrap items-end gap-2">
             <SelectField
@@ -100,7 +86,7 @@ const active = (share: Schemas['Share']) => share.state === 'proposed' || share.
             </UiNativeSelectOption>
           </UiNativeSelect>
         </template>
-        <UiButton variant="outline" size="sm" :disabled="busy" @click="emit('end', share)">
+        <UiButton variant="outline" class="min-h-11" :disabled="busy" @click="emit('end', share)">
           {{ offered && share.state === 'proposed' ? t('shares.withdraw') : t('shares.end') }}
         </UiButton>
       </div>

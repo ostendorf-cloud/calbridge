@@ -78,6 +78,7 @@ const received = (): Schemas['Share'] => ({
   ended_at: null,
   expires_at: new Date().toISOString(),
 })
+const hiddenShares = new Set<string>()
 let shares = [received()]
 let grants = makeGrants()
 let connections = makeConnections()
@@ -88,6 +89,7 @@ let nextPasskey = 700
 let listReads = 0
 
 function reset() {
+  hiddenShares.clear()
   shares = [received()]
   auditEntries = makeAuditEntries()
   grants = makeGrants()
@@ -188,6 +190,44 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://mock')
   const path = url.pathname
 
+  if (req.method === 'POST' && path === '/__mock/closed') {
+    const date = new Date().toISOString()
+    const ended: Schemas['Share'] = {
+      ...received(),
+      id: id(891),
+      state: 'ended',
+      other_name: 'Robin',
+      ended_at: date,
+      bound: false,
+    }
+    shares.push(
+      ended,
+      { ...ended, id: id(892), side: 'offered', to_email: 'lee@example.org' },
+      {
+        ...ended,
+        id: id(893),
+        side: 'offered',
+        state: 'expired',
+        to_email: 'pat@example.org',
+        accepted_at: null,
+        ended_at: null,
+      },
+      { ...ended, id: id(894), other_name: 'Sam', connected: true, ending: true, bound: true },
+    )
+    send(res, 200, { status: 'ok' })
+    return
+  }
+  if (req.method === 'POST' && path === '/__mock/cleanup') {
+    for (const s of shares)
+      if (s.ending) {
+        s.ending = false
+        s.connected = false
+        s.bound = false
+      }
+    connections = connections.filter((c) => !(c.share_id && c.state === 'ending'))
+    send(res, 200, { status: 'ok' })
+    return
+  }
   if (req.method === 'POST' && path === '/__mock/reset') {
     reset()
     send(res, 200, { status: 'ok' })
@@ -459,7 +499,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (shared) {
       delete created.source_calendar_id
       created.share_id = shared.id
-      created.share_label = shared.other_name + ' · ' + shared.id.slice(-8)
+      created.share_label = shared.other_name
       shared.connected = true
       shared.connection_id = created.id
     }
@@ -516,6 +556,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const h = shares.find((s) => s.id === connection.share_id)
       if (h) {
         h.state = 'ended'
+        h.ended_at = new Date().toISOString()
         h.ending = true
       }
       // A repeated `remove` changes nothing, as at the server.
@@ -600,6 +641,29 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 201, offer)
     return
   }
+  if (
+    req.method === 'POST' &&
+    (path === '/v1/shares/hide-ended' || /^\/v1\/shares\/[^/]+\/hide$/.test(path))
+  ) {
+    const single = path.endsWith('/hide')
+    const entry = shares.find((s) => s.id === path.split('/')[3])
+    const closed = (s: Schemas['Share']) => s.state === 'ended' || s.state === 'expired'
+    if (!signedIn) return sendProblem(res, problem(401, 'unauthenticated', 'A sign-in is required'))
+    if (single && !entry) return sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+    if (entry && (!closed(entry) || entry.ending)) {
+      const conflict = problem(409, 'invalid_state', 'Invalid state')
+      conflict.body.detail = entry.ending
+        ? 'The copies are still being removed'
+        : 'End the share or withdraw the offer first'
+      return sendProblem(res, conflict)
+    }
+    for (const s of shares) {
+      if ((!single || s === entry) && closed(s) && !s.ending) hiddenShares.add(s.id)
+    }
+    res.writeHead(204)
+    res.end()
+    return
+  }
   const share = shares.find((s) => path === '/v1/shares/' + s.id || path === '/v1/shares/' + s.id + '/end')
   if (share && req.method === 'PATCH' && share.side === 'offered') {
     const input = (await readJson(req)) as Schemas['UpdateShareRequest']
@@ -613,6 +677,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (share && req.method === 'POST' && path.endsWith('/end')) {
     share.state = 'ended'
+    share.ended_at ??= new Date().toISOString()
     share.ending = share.connected
     const linked = connections.find((c) => c.share_id === share.id)
     if (linked) linked.state = 'ending'
@@ -621,7 +686,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/shares') {
-    send(res, 200, { items: shares, next_cursor: null })
+    send(res, 200, { items: shares.filter((s) => !hiddenShares.has(s.id)), next_cursor: null })
     return
   }
   if (req.method === 'GET' && !path.startsWith('/v1/') && (await serveStatic(path, res))) return

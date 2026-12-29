@@ -15,6 +15,8 @@ const providersQuery = useConnectProvidersQuery()
 const {
   changeLevel,
   endShare,
+  hideShare,
+  hideEndedShares,
   setTracked,
   removeGrant,
   connectICloud,
@@ -64,8 +66,19 @@ onMounted(() => {
   const { connected: _connected, connect_error: _error, ...rest } = route.query
   void router.replace({ query: rest, hash: route.hash })
 })
-const offered = computed(() => items.value.filter((s) => s.side === 'offered'))
-const received = computed(() => items.value.filter((s) => s.side === 'received'))
+const connections = useConnectionsQuery()
+const targets = computed(() => {
+  const names = new Map(grants.value.flatMap((g) => g.calendars.map((c) => [c.id, c.name] as const)))
+  return new Map((connections.data.value ?? []).map((c) => [c.id, names.get(c.target_calendar_id) ?? '']))
+})
+const { who } = useShareText(() => sources.value)
+const closed = computed(() => items.value.filter((s) => s.state === 'ended' || s.state === 'expired'))
+usePolling(() => {
+  if (closed.value.some((s) => s.ending)) return query.refetch()
+})
+const active = computed(() => items.value.filter((s) => s.state === 'proposed' || s.state === 'accepted'))
+const offered = computed(() => active.value.filter((s) => s.side === 'offered'))
+const received = computed(() => active.value.filter((s) => s.side === 'received'))
 
 const offerOpen = ref(false)
 const confirmOpen = ref(false)
@@ -153,12 +166,39 @@ function askToEnd(share: Schemas['Share']) {
   confirmOpen.value = true
 }
 
+const hideOpen = ref(false)
+const hiding = ref<Schemas['Share']>()
+const afterEnd = ref(false)
+function askToHide(share?: Schemas['Share'], after = false) {
+  hiding.value = share
+  afterEnd.value = after
+  hideOpen.value = true
+}
+const hideText = computed(() => {
+  if (afterEnd.value) return t('closed.after')
+  const share = hiding.value
+  if (!share) return t('closed.many')
+  return t(share.accepted_at ? 'closed.one' : 'closed.offer', { name: who(share) })
+})
+async function confirmHide() {
+  try {
+    if (hiding.value) await hideShare.mutateAsync(hiding.value.id)
+    else await hideEndedShares.mutateAsync()
+    await nextTick()
+    const focus = document.getElementById('ended-trigger') ?? document.querySelector('h1')
+    focus?.focus()
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
+const withdrawing = computed(() => ending.value?.state === 'proposed')
 const endText = computed(() => {
   const share = ending.value
   if (!share) return ''
-  return t(share.side === 'offered' ? 'end.textOffered' : 'end.textReceived', {
-    name: (share.side === 'offered' ? share.to_email : share.other_name) || t('shares.unnamed'),
-  })
+  const name = who(share)
+  if (withdrawing.value) return t('end.withdrawText', { name })
+  if (!share.connected) return t('end.none', { name })
+  return t(share.side === 'offered' ? 'end.textOffered' : 'end.textReceived', { name })
 })
 
 async function confirmEnd() {
@@ -166,7 +206,8 @@ async function confirmEnd() {
   if (!share) return
   try {
     await endShare.mutateAsync(share.id)
-    notify.success(t('end.done'))
+    if (share.connected) notify.success(t('end.done'))
+    else askToHide(share, true)
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -327,6 +368,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         <ShareList
           v-else
           :shares="received"
+          :targets="targets"
           :offered="false"
           :busy="endShare.isLoading.value"
           @end="askToEnd"
@@ -341,8 +383,22 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           {{ t('states.more') }}
         </UiButton>
       </div>
+      <EndedShareList
+        v-if="closed.length"
+        :shares="closed"
+        :sources="sources"
+        :busy="hideShare.isLoading.value || hideEndedShares.isLoading.value"
+        @hide="askToHide"
+      />
     </template>
-
+    <ConfirmDialog
+      v-model:open="hideOpen"
+      :title="afterEnd ? t('closed.clear') : hiding ? t('closed.ask') : t('closed.askAll')"
+      :description="hideText"
+      :confirm-label="afterEnd ? t('closed.clear') : hiding ? t('closed.remove') : t('closed.all')"
+      :cancel-label="afterEnd ? t('closed.keep') : t('dialog.cancel')"
+      @confirm="confirmHide"
+    />
     <OfferShareDialog v-model:open="offerOpen" :sources="sources" />
     <ICloudDialog
       v-model:open="iCloudOpen"
@@ -361,9 +417,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
     />
     <ConfirmDialog
       v-model:open="confirmOpen"
-      :title="t('end.title')"
+      :title="withdrawing ? t('end.withdrawTitle') : t('end.title')"
       :description="endText"
-      :confirm-label="t('end.confirm')"
+      :confirm-label="withdrawing ? t('shares.withdraw') : t('end.confirm')"
       :cancel-label="t('dialog.cancel')"
       @confirm="confirmEnd"
     />

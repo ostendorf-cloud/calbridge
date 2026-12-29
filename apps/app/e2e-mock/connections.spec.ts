@@ -474,7 +474,9 @@ test('a received calendar has a fixed level and no keep choice', async ({ page }
   await page.goto(page_)
   await page.getByRole('button', { name: 'New connection' }).click()
   const sheet = page.getByRole('dialog', { name: 'New connection' })
-  await sheet.getByLabel('Source calendar').selectOption({ label: 'Shared by Alex · 00000890' })
+  const option = sheet.getByRole('option', { name: /Shared by Alex · Title/ })
+  await expect(option).not.toContainText('00000890')
+  await sheet.getByLabel('Source calendar').selectOption({ label: await option.innerText() })
   await expect(sheet.getByRole('button', { name: 'Add a rule' })).toHaveCount(0)
   await sheet.getByLabel('Target calendar').selectOption({ label: 'Home (anna@example.org)' })
   await sheet.getByRole('button', { name: 'Create connection' }).press('Enter')
@@ -501,3 +503,15 @@ test('binds an open offer on a German phone screen', async ({ page }) => {
   await expect(page.getByText('Home (anna@example.org)', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Quelle festlegen' })).toHaveCount(0)
 })
+
+for (const width of [360, 1280]) {
+  test(`delete directly from the list at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(page_ + '?view=list')
+    const remove = page.getByRole('button', { name: 'Delete the connection from Home to Work' })
+    await remove.press('Enter')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete connection' }).click()
+    await expect(remove).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Edit the connection from Home to Work' })).toBeVisible()
+  })
+}

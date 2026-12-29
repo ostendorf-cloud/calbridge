@@ -29,6 +29,24 @@ const labelWidths = computed(
       ]),
     ),
 )
+const { deleteConnection } = useMutations()
+const notify = useNotify()
+const failureText = useFailureText()
+const deleting = ref('')
+const deleteOpen = ref(false)
+const shared = computed(() => !!connectionItems.value.find((c) => c.id === deleting.value)?.share_id)
+function askDelete(id: string) {
+  deleting.value = id
+  deleteOpen.value = true
+}
+async function confirmDelete(copies: 'remove' | 'keep') {
+  try {
+    await deleteConnection.mutateAsync({ id: deleting.value, copies })
+    notify.success(t('connections.panel.deleteStarted'))
+  } catch (error) {
+    notify.error(failureText(error))
+  }
+}
 const graph = computed(() => buildGraph(grantItems.value, connectionItems.value, labelWidths.value))
 const rows = computed(() => connectionRows(grantItems.value, connectionItems.value))
 
@@ -141,9 +159,10 @@ function retry() {
         </UiButton>
       </div>
       <ConnectionsConnectionGraph v-if="view === 'graph'" :graph="graph" @select="selected = $event" />
-      <ConnectionsConnectionList v-else :rows="rows" @select="selected = $event" />
+      <ConnectionsConnectionList v-else :rows="rows" @remove="askDelete" @select="selected = $event" />
     </template>
 
+    <ConnectionsDeleteConnectionDialog v-model:open="deleteOpen" :shared="shared" @confirm="confirmDelete" />
     <ConnectionsConnectionPanel
       :connection-id="selected"
       :row="chosen"
