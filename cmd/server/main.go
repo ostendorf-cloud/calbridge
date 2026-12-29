@@ -36,6 +36,7 @@ const usage = `usage: calbridge-server [command]
 commands:
   serve                                   run the API (the default)
   migrate                                 apply the database migrations
+  migrate --import-accounts               import accounts once with all writers stopped
   invite create --email ADDRESS [--note TEXT] [--ttl DURATION]
   invite list
   invite revoke ID
@@ -75,7 +76,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	if command != "invite" && command != "account" && command != "connector-check" && len(args) > 0 {
+	importing := command == "migrate" && len(args) == 1 && args[0] == "--import-accounts"
+	if !importing && command != "invite" && command != "account" && command != "connector-check" && len(args) > 0 {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -133,6 +135,9 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 	case "migrate":
 		if err := cfg.ValidateMigrate(); err != nil {
 			return err
+		}
+		if len(args) == 1 && args[0] == "--import-accounts" {
+			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.SigninMicrosoft.ClientID)
 		}
 		return db.Migrate(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
 	case "invite":

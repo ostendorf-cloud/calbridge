@@ -5,10 +5,16 @@ package db
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"fmt"
+	"io/fs"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	accounts "github.com/ostendorf-cloud/accounts-go"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
 )
 
 // The library runs its own Goose provider. Serialize it across migration jobs
@@ -58,3 +64,35 @@ GRANT SELECT, INSERT, UPDATE ON accounts_go.account_deletions,
 GRANT SELECT, INSERT ON accounts_go.oidc_identity_emails TO calbridge_api;
 GRANT SELECT, UPDATE, DELETE ON accounts_go.microsoft_identity_imports TO calbridge_api;
 `
+
+//go:embed cutover/*.sql
+var cutoverFiles embed.FS
+
+// ImportAccounts runs once, after operators have stopped all old writers.
+func ImportAccounts(ctx context.Context, url, microsoftClient string) error {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return fmt.Errorf("parse migration database URL: %w", err)
+	}
+	conn := sql.OpenDB(stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
+		_, err := c.Exec(ctx, "SELECT set_config('calbridge.microsoft_client', $1, false)", microsoftClient)
+		return err
+	})))
+	defer func() { _ = conn.Close() }()
+	files, err := fs.Sub(cutoverFiles, "cutover")
+	if err != nil {
+		return fmt.Errorf("load account import: %w", err)
+	}
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return fmt.Errorf("create account import lock: %w", err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithAllowOutofOrder(true), goose.WithSessionLocker(locker))
+	if err != nil {
+		return fmt.Errorf("open account import: %w", err)
+	}
+	if _, err = provider.Up(ctx); err != nil {
+		return fmt.Errorf("import accounts: %w", err)
+	}
+	return nil
+}
