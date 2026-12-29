@@ -63,8 +63,8 @@ LANDING = f"{RELEASE}-landing"
 DOCS = f"{RELEASE}-docs"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
-    "rancher/k3s:v1.37.4-k3s1@sha256:"
-    "df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"
+    "rancher/k3s:v1.37.4-k3s1@"
+    "sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"
 )
 # Compose builds these images. The engines name them differently (Podman adds localhost/), so the
 # check tags each as localhost/<name>:local and loads that name into the cluster.
