@@ -147,7 +147,11 @@ func TestDocumentedMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /healthz returned %d, want 200", rec.Code)
+	}
 
 	// Collect pool statistics without opening a database connection.
 	pool, err := pgxpool.New(t.Context(), "postgres://localhost/calbridge?pool_min_conns=0")
