@@ -180,7 +180,7 @@ func (e *env) holders(t *testing.T) []holder {
 		SELECT c.conrelid::regclass::text, a.attname, c.confrelid::regclass::text
 		FROM pg_constraint c
 		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
-		WHERE c.contype = 'f' AND c.confrelid IN ('accounts'::regclass, 'organizations'::regclass)
+		WHERE c.contype = 'f' AND c.confrelid IN ('accounts'::regclass, 'organizations'::regclass, 'accounts_go.accounts'::regclass)
 		ORDER BY 1, 2`)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func (e *env) rowsOf(t *testing.T, p person) map[string]int {
 		if h.References == "organizations" {
 			id = p.Org
 		}
-		query := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", pgx.Identifier{h.Table}.Sanitize(), pgx.Identifier{h.Column}.Sanitize())
+		query := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", pgx.Identifier(strings.Split(h.Table, ".")).Sanitize(), pgx.Identifier{h.Column}.Sanitize())
 		var n int
 		if err := e.Pool.QueryRow(t.Context(), query, id).Scan(&n); err != nil {
 			t.Fatalf("count %s.%s: %v", h.Table, h.Column, err)
@@ -227,8 +227,8 @@ func (e *env) rowsOf(t *testing.T, p person) map[string]int {
 // tablesHolding lists the tables with a row whose text holds the needle.
 func (e *env) tablesHolding(t *testing.T, needle string) []string {
 	t.Helper()
-	rows, err := e.Pool.Query(t.Context(), `SELECT table_name FROM information_schema.tables
-		WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`)
+	rows, err := e.Pool.Query(t.Context(), `SELECT CASE WHEN table_schema='public' THEN table_name ELSE table_schema||'.'||table_name END
+ FROM information_schema.tables WHERE table_schema IN ('public','accounts_go') AND table_type = 'BASE TABLE' ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func (e *env) tablesHolding(t *testing.T, needle string) []string {
 	rows.Close()
 	var found []string
 	for _, name := range names {
-		query := fmt.Sprintf("SELECT count(*) FROM %s r WHERE r::text ILIKE '%%' || $1 || '%%'", pgx.Identifier{name}.Sanitize())
+		query := fmt.Sprintf("SELECT count(*) FROM %s r WHERE r::text ILIKE '%%' || $1 || '%%'", pgx.Identifier(strings.Split(name, ".")).Sanitize())
 		var n int
 		if err := e.Pool.QueryRow(t.Context(), query, needle).Scan(&n); err != nil {
 			t.Fatalf("search %s: %v", name, err)

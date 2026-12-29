@@ -24,7 +24,8 @@
 // deleted_organizations holds the random ID of the deleted organization and the time of the
 // deletion, nothing else, until its last audit row is purged.
 //
-// The package has no HTTP endpoints. The operator runs it through `calbridge-server account`. A log line holds IDs and counts only, never a name or an address.
+// The CLI and the shared account handler use the same cleanup and export services.
+// A log line holds IDs and counts only, never a name or an address.
 package account
 
 import (
