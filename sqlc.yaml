@@ -2,7 +2,7 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: internal/db/migrations
+    schema: [internal/db/migrations, internal/db/shared_schema.sql]
     queries: internal/db/queries
     gen:
       go:

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
-	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 // The cookies of the sign-in. Both carry the __Host- prefix, so a browser takes them only from
@@ -40,20 +39,8 @@ func newCookie(name, value string, maxAge time.Duration) *http.Cookie {
 	}
 }
 
-func sessionCookie(token string) *http.Cookie {
-	return newCookie(SessionCookie, token, signin.SessionLifetime)
-}
-
-func attemptCookie(token string) *http.Cookie {
-	return newCookie(AttemptCookie, token, signin.AttemptLifetime)
-}
-
 func connectCookie(token string) *http.Cookie {
 	return newCookie(ConnectCookie, token, calendar.ConnectAttemptLifetime)
-}
-
-func passkeyCookie(token string) *http.Cookie {
-	return newCookie(PasskeyCookie, token, signin.CeremonyLifetime)
 }
 
 func clearedCookie(name string) *http.Cookie { return newCookie(name, "", -1) }

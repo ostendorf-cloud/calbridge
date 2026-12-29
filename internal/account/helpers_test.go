@@ -20,7 +20,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
@@ -59,11 +59,11 @@ type person struct {
 }
 
 type env struct {
-	Accounts    *account.Service
-	Calendars   *calendar.Store
-	Google      *fakeGoogle
-	Shares      *share.Service
-	Invitations *invitation.Service
+	Accounts  *account.Service
+	Calendars *calendar.Store
+	Google    *fakeGoogle
+	Shares    *share.Service
+
 	// Pool is a pool of the owner of the tables, which row-level security does not bind. The
 	// tests read the raw rows and make fixtures with it. The services run as the API role.
 	Pool *pgxpool.Pool
@@ -107,9 +107,9 @@ func newEnv(t *testing.T) *env {
 			Connectors: map[string]any{"google": google},
 			Logger:     slog.New(slog.DiscardHandler),
 		},
-		Shares:      &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
-		Invitations: &invitation.Service{Pool: api, Now: c.Now},
-		Pool:        owner, Time: c, Mail: rec,
+		Shares: &share.Service{Pool: api, Now: c.Now, Limits: limits, Mail: rec, AppURL: "https://app.example.org/"},
+
+		Pool: owner, Time: c, Mail: rec,
 	}
 }
 
@@ -117,20 +117,8 @@ func newEnv(t *testing.T) *env {
 func (e *env) person(t *testing.T, name string) person {
 	t.Helper()
 	p := person{Name: name, Email: strings.ToLower(strings.ReplaceAll(name, " ", ".")) + "@example.org"}
-	created, err := e.Invitations.Create(t.Context(), p.Email, "invited "+name, time.Hour)
+	redeemed, err := legacy.Owner(t.Context(), e.Shares.Pool, e.Time.Now(), p.Email, name, "invited "+name)
 	if err != nil {
-		t.Fatalf("create invitation: %v", err)
-	}
-	tx, err := e.Invitations.Pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(t.Context()) }()
-	redeemed, err := e.Invitations.Redeem(t.Context(), tx, created.Token, p.Email, name, "en")
-	if err != nil {
-		t.Fatalf("redeem: %v", err)
-	}
-	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	p.Account, p.Org = redeemed.AccountID, redeemed.OrganizationID
@@ -180,7 +168,7 @@ func (e *env) holders(t *testing.T) []holder {
 		SELECT c.conrelid::regclass::text, a.attname, c.confrelid::regclass::text
 		FROM pg_constraint c
 		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
-		WHERE c.contype = 'f' AND c.confrelid IN ('accounts'::regclass, 'organizations'::regclass)
+		WHERE c.contype = 'f' AND c.confrelid IN ('accounts'::regclass, 'organizations'::regclass, 'accounts_go.accounts'::regclass)
 		ORDER BY 1, 2`)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +200,7 @@ func (e *env) rowsOf(t *testing.T, p person) map[string]int {
 		if h.References == "organizations" {
 			id = p.Org
 		}
-		query := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", pgx.Identifier{h.Table}.Sanitize(), pgx.Identifier{h.Column}.Sanitize())
+		query := fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", pgx.Identifier(strings.Split(h.Table, ".")).Sanitize(), pgx.Identifier{h.Column}.Sanitize())
 		var n int
 		if err := e.Pool.QueryRow(t.Context(), query, id).Scan(&n); err != nil {
 			t.Fatalf("count %s.%s: %v", h.Table, h.Column, err)
@@ -227,8 +215,8 @@ func (e *env) rowsOf(t *testing.T, p person) map[string]int {
 // tablesHolding lists the tables with a row whose text holds the needle.
 func (e *env) tablesHolding(t *testing.T, needle string) []string {
 	t.Helper()
-	rows, err := e.Pool.Query(t.Context(), `SELECT table_name FROM information_schema.tables
-		WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`)
+	rows, err := e.Pool.Query(t.Context(), `SELECT CASE WHEN table_schema='public' THEN table_name ELSE table_schema||'.'||table_name END
+ FROM information_schema.tables WHERE table_schema IN ('public','accounts_go') AND table_type = 'BASE TABLE' ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +231,7 @@ func (e *env) tablesHolding(t *testing.T, needle string) []string {
 	rows.Close()
 	var found []string
 	for _, name := range names {
-		query := fmt.Sprintf("SELECT count(*) FROM %s r WHERE r::text ILIKE '%%' || $1 || '%%'", pgx.Identifier{name}.Sanitize())
+		query := fmt.Sprintf("SELECT count(*) FROM %s r WHERE r::text ILIKE '%%' || $1 || '%%'", pgx.Identifier(strings.Split(name, ".")).Sanitize())
 		var n int
 		if err := e.Pool.QueryRow(t.Context(), query, needle).Scan(&n); err != nil {
 			t.Fatalf("search %s: %v", name, err)

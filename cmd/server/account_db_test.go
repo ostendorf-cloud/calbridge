@@ -16,7 +16,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
@@ -32,7 +32,7 @@ func TestAccountAgainstTheStore(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	ctx := t.Context()
-	invitations := &invitation.Service{Pool: pool}
+
 	rec := &mailtest.Recorder{}
 	shares := &share.Service{
 		Pool: pool, Mail: rec, AppURL: "https://app.example.org",
@@ -42,20 +42,8 @@ func TestAccountAgainstTheStore(t *testing.T) {
 	type person struct{ account, org uuid.UUID }
 	redeem := func(name string) person {
 		email := strings.ToLower(name) + "@example.org"
-		created, err := invitations.Create(ctx, email, "", time.Hour)
+		r, err := legacy.Owner(ctx, pool, time.Now().UTC(), email, name, "")
 		if err != nil {
-			t.Fatal(err)
-		}
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		r, err := invitations.Redeem(ctx, tx, created.Token, email, name, "en")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
 		return person{r.AccountID, r.OrganizationID}

@@ -262,6 +262,7 @@ def real_steps(compose: str) -> Steps:
         "METRICS_PORT": str(free_port()),
         "POSTGRES_PORT": str(free_port()),
         "APP_PORT": str(app_port),
+        "MAIL_PORT": str(free_port()),
         "GOOGLE_STUB_PORT": str(free_port()),
         "MICROSOFT_STUB_PORT": str(free_port()),
         "LANDING_PORT": str(landing_port),

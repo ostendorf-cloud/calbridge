@@ -5,6 +5,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -19,7 +20,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/connector/icloud"
 	"github.com/ostendorf-cloud/calbridge/internal/connector/microsoft"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
-	"github.com/ostendorf-cloud/calbridge/internal/invitation"
+
 	"github.com/ostendorf-cloud/calbridge/internal/mail"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 	"github.com/ostendorf-cloud/calbridge/internal/poller"
@@ -27,16 +28,13 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/apple"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/google"
-	signinmicrosoft "github.com/ostendorf-cloud/calbridge/internal/signin/microsoft"
-	"github.com/ostendorf-cloud/calbridge/internal/signin/oidc"
 	"github.com/ostendorf-cloud/calbridge/internal/syncengine"
 	"github.com/ostendorf-cloud/calbridge/internal/syncworker"
 )
 
 // Options are the inputs of the server.
 type Options struct {
+	Policy *pgxpool.Pool
 	Config config.Config
 	// Pool is the database. Readiness pings it.
 	Pool    *pgxpool.Pool
@@ -52,7 +50,8 @@ type Options struct {
 
 // App is the built server.
 type App struct {
-	Handler http.Handler
+	Accounts *signin.Service
+	Handler  http.Handler
 	// Poller reads the calendars of the connected accounts. It is nil when no connector is
 	// configured. The caller runs it.
 	Poller *poller.Poller
@@ -70,7 +69,7 @@ type App struct {
 }
 
 // New builds the server.
-func New(o Options) (*App, error) {
+func New(ctx context.Context, o Options) (*App, error) {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
@@ -112,11 +111,13 @@ func New(o Options) (*App, error) {
 	var connections *httpserver.Connections
 	if o.Pool != nil {
 		database = o.Pool
-		signIn = &signin.Service{Pool: o.Pool, Invitations: &invitation.Service{Pool: o.Pool}}
-		// Passkeys need the address of the web app: its host name is the relying party ID.
 		if o.Config.AppURL != "" {
-			if signIn.WebAuthn, err = signin.NewWebAuthn(o.Config.AppURL, o.Config.AllowedOrigins); err != nil {
-				return nil, fmt.Errorf("%sAPP_URL or %sALLOWED_ORIGINS: passkeys: %w", config.Prefix, config.Prefix, err)
+			signIn, err = signin.New(ctx, o.Pool, o.Policy, o.Config, httpserver.AccountLimits(o.Config.AuthRateLimit))
+			if err != nil {
+				return nil, err
+			}
+			if err = signIn.Providers(ctx, o.Config); err != nil {
+				return nil, err
 			}
 		}
 		shares = newShares(o)
@@ -142,26 +143,6 @@ func New(o Options) (*App, error) {
 			}
 		}
 	}
-	// A nil pointer in the interface would be a client that is not there, so set it only when on.
-	var googleClient httpserver.GoogleClient
-	if o.Config.Google.Enabled() {
-		g := o.Config.Google
-		googleClient = google.New(g, o.Config.APIURL+"/v1/auth/google/callback", google.Endpoints{
-			Issuer: g.Issuer, AuthURL: g.AuthURL, TokenURL: g.TokenURL, JWKSURL: g.JWKSURL,
-		}, nil)
-	}
-	var oidcClient httpserver.OIDCClient
-	if cfg := o.Config.SigninOIDC; cfg.Enabled() {
-		client, err := oidc.New(cfg, o.Config.APIURL+"/v1/auth/oidc/callback", nil)
-		if err != nil {
-			return nil, err
-		}
-		oidcClient = client
-	}
-	var microsoftClient httpserver.MicrosoftClient
-	if o.Config.SigninMicrosoft.Enabled() {
-		microsoftClient = signinmicrosoft.New(o.Config.SigninMicrosoft, o.Config.APIURL+"/v1/auth/microsoft/callback", signinmicrosoft.Endpoints{}, nil)
-	}
 	// A nil pointer in the interface would be a receiver that is not there, so set it only when on.
 	var pushReceiver httpserver.PushReceiver
 	var microsoftReceiver httpserver.MicrosoftPushReceiver
@@ -173,10 +154,6 @@ func New(o Options) (*App, error) {
 			microsoftReceiver = parts.receiver
 		}
 	}
-	var appleClient httpserver.AppleClient
-	if o.Config.Apple.Enabled() {
-		appleClient = apple.New(o.Config.Apple, o.Config.APIURL+apple.CallbackPath, apple.Endpoints{}, nil)
-	}
 	handler, err := httpserver.New(httpserver.Options{
 		Logger:         o.Logger,
 		Metrics:        m,
@@ -186,25 +163,21 @@ func New(o Options) (*App, error) {
 		Lifecycle:      lifecycle,
 		SignIn:         signIn,
 		Shares:         shares,
-		Google:         googleClient,
-		OIDC:           oidcClient,
-		OIDCButtonName: o.Config.SigninOIDC.ButtonName,
-		Microsoft:      microsoftClient,
-		Apple:          appleClient,
-		AppURL:         o.Config.AppURL,
-		Grants:         grants,
-		Connect:        connect,
-		Connections:    connections,
-		AuthRateLimit:  o.Config.AuthRateLimit,
-		Push:           pushReceiver,
-		MicrosoftPush:  microsoftReceiver,
-		PushMetrics:    pushMetrics,
+		AppURL:         o.Config.AppURL, APIURL: o.Config.APIURL,
+		Grants:        grants,
+		Connect:       connect,
+		Connections:   connections,
+		AuthRateLimit: o.Config.AuthRateLimit,
+		Push:          pushReceiver,
+		MicrosoftPush: microsoftReceiver,
+		PushMetrics:   pushMetrics,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build the handler: %w", err)
 	}
 	return &App{
-		Handler: handler, Poller: parts.poller, Worker: parts.worker, Keepers: parts.keepers, Trigger: parts.trigger,
+		Accounts: signIn,
+		Handler:  handler, Poller: parts.poller, Worker: parts.worker, Keepers: parts.keepers, Trigger: parts.trigger,
 		Lifecycle: lifecycle, Metrics: m, CopyMetrics: copyMetrics,
 	}, nil
 }

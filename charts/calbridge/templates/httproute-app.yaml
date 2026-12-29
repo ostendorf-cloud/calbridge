@@ -23,6 +23,16 @@ spec:
     - matches:
         - path:
             type: PathPrefix
+            value: /auth
+        - path:
+            type: PathPrefix
+            value: /v1
+      backendRefs:
+        - name: {{ include "calbridge.componentName" (dict "root" . "component" "api") }}
+          port: {{ .Values.api.servicePort }}
+    - matches:
+        - path:
+            type: PathPrefix
             value: {{ .Values.app.ingressPath | quote }}
       backendRefs:
         - name: {{ include "calbridge.componentName" $ctx }}

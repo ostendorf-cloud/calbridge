@@ -540,13 +540,9 @@ tasks:
       # A key for local use only, so the server starts with a connector. Never use it anywhere else.
       CALBRIDGE_ENCRYPTION_KEYS: development:Y2FsYnJpZGdlLWRldmVsb3BtZW50LWtleS1vbmx5ISE=
       CALBRIDGE_ENCRYPTION_KEY_ID: development
-      # The Google stub of Compose stands in for Google. The browser and the host reach it as localhost.
-      CALBRIDGE_GOOGLE_CLIENT_ID: calbridge-local
-      CALBRIDGE_GOOGLE_CLIENT_SECRET: calbridge-local-secret
-      CALBRIDGE_GOOGLE_AUTH_URL: http://localhost:8090/authorize
-      CALBRIDGE_GOOGLE_TOKEN_URL: http://localhost:8090/token
-      CALBRIDGE_GOOGLE_JWKS_URL: http://localhost:8090/jwks
-      CALBRIDGE_GOOGLE_ISSUER: http://localhost:8090
+      CALBRIDGE_SMTP_HOST: 127.0.0.1
+      CALBRIDGE_SMTP_PORT: "1025"
+      CALBRIDGE_SMTP_FROM: calbridge@example.org
       # The Microsoft stub of Compose stands in for Microsoft 365. The browser and the host reach it as
       # localhost, so it builds its links with that address too.
       CALBRIDGE_MICROSOFT_CLIENT_ID: calbridge-local-microsoft
@@ -556,7 +552,7 @@ tasks:
       CALBRIDGE_MICROSOFT_GRAPH_URL: http://localhost:8091/v1.0
       MICROSOFT_STUB_GRAPH_URL: http://localhost:8091/v1.0
     cmds:
-      - "{{.COMPOSE}} up --detach --build postgres google-stub microsoft-stub"
+      - "{{.COMPOSE}} --profile dev up --detach --build postgres dev-mail google-stub microsoft-stub"
       - "{{.COMPOSE}} run --rm --build migrate"
       - air
 

@@ -8,14 +8,7 @@ export type Account = Schemas['Me']
 export const publicPaths = ['/sign-in', '/invite', '/shares/accept'] as const
 
 /** The pages that exist without a locale. The app takes them to the same page under a locale. */
-export const unprefixedPaths = [
-  '/',
-  '/sign-in',
-  '/invite',
-  '/shares/accept',
-  '/settings/identities',
-  '/calendars',
-] as const
+export const unprefixedPaths = ['/', '/sign-in', '/invite', '/shares/accept', '/calendars'] as const
 
 export interface GuardDeps {
   /** The active locale code, for example `en-US`. */
@@ -59,12 +52,11 @@ export async function guardSession(to: { path: string }, deps: GuardDeps): Promi
 
 /**
  * The address of an unprefixed page under a locale, or `null` when the path is no such page.
- * The query (the sign-in sends `?error=`) and the fragment (it holds a token) stay.
+ * Keep the query and fragment while choosing a language. Provider returns bypass this redirect.
  */
 export function prefixedAddress(path: string, hash: string, locale: string, search = ''): string | null {
   const clean = path.replace(/\/+$/, '') || '/'
   if (!(unprefixedPaths as readonly string[]).includes(clean)) return null
-  // The API ends a link of an identity here. The identities are a part of the settings page.
-  const page = clean === '/settings/identities' ? '/settings' : clean === '/' ? '' : clean
+  const page = clean === '/' ? '' : clean
   return `/${locale}${page}${search}${hash}`
 }

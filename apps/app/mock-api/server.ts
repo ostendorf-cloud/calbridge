@@ -296,9 +296,70 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, { status: 'ok' })
     return
   }
-  if (req.method === 'GET' && path === '/v1/auth/providers') {
-    const list: Schemas['IdentityProviderList'] = { items: ['oidc', 'google', 'microsoft', 'apple'] }
-    send(res, 200, list)
+  const providers = [
+    { id: 'oidc', kind: 'keycloak', display_name: 'Keycloak' },
+    { id: 'google', kind: 'google', display_name: 'Google' },
+    { id: 'microsoft', kind: 'microsoft', display_name: 'Microsoft' },
+    { id: 'apple', kind: 'apple', display_name: 'Apple' },
+  ]
+  if (path === '/auth/v1/sign-in-methods') {
+    res.setHeader('Set-Cookie', 'calbridge_csrf=fixture; Path=/; SameSite=Lax')
+    send(res, 200, {
+      providers,
+      passkey: true,
+      password: true,
+      email_sign_in: true,
+      signup: false,
+      signup_mode: 'invitation_only',
+      password_reset: true,
+    })
+    return
+  }
+  const person = { id: me.id, email: 'anna@example.org' }
+  if (path === '/auth/v1/sessions/current' && req.method === 'GET') {
+    if (signedIn) send(res, 200, person)
+    else send(res, 401, { code: 'unauthorized' })
+    return
+  }
+  if (path === '/auth/v1/accounts/current/profile') {
+    if (req.method === 'PATCH') {
+      const body = (await readJson(req)) as { display_name: string }
+      me.display_name = body.display_name
+    }
+    send(res, 200, {
+      account_id: me.id,
+      email: person.email,
+      display_name: me.display_name,
+      picture_version: null,
+    })
+    return
+  }
+  if (path === '/auth/v1/accounts/current/sign-in-methods') {
+    send(res, 200, {
+      password_set: false,
+      totp_enabled: false,
+      recovery_codes_remaining: 0,
+      identities: {
+        items: [
+          {
+            provider: providers[1],
+            subject: 'fixture',
+            email: person.email,
+            linked_at: '2026-01-02T10:00:00Z',
+            removable: true,
+          },
+        ],
+        next_cursor: '',
+      },
+    })
+    return
+  }
+  if (path === '/auth/v1/accounts/current/api-keys') {
+    send(res, 200, { items: [], next_cursor: '' })
+    return
+  }
+  if (path === '/auth/v1/accounts/current/deletion') {
+    send(res, 200, { pending: false, email_confirmation_required: true })
     return
   }
   if (req.method === 'GET' && path === '/v1/connect/providers') {
@@ -311,7 +372,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     else send(res, 200, me)
     return
   }
-  if (req.method === 'POST' && path === '/v1/auth/logout') {
+  if (req.method === 'DELETE' && path === '/auth/v1/sessions/current') {
     signedIn = false
     res.writeHead(204)
     res.end()
@@ -321,11 +382,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   // check what the app does with them. The relying party is the host of the request.
   if (
     req.method === 'POST' &&
-    (path === '/v1/me/passkeys/registration' || path === '/v1/auth/passkey/start')
+    (path === '/auth/v1/accounts/current/passkeys/registration/begin' ||
+      path === '/auth/v1/sessions/passkeys/begin')
   ) {
     const rpId = (req.headers.host ?? 'localhost').replace(/:\d+$/, '')
     const challenge = 'bW9jay1jaGFsbGVuZ2UtMDEyMzQ1Njc4OWFiY2RlZg'
-    if (path === '/v1/auth/passkey/start') {
+    if (path === '/auth/v1/sessions/passkeys/begin') {
       send(res, 200, { publicKey: { challenge, rpId, timeout: 60000, userVerification: 'required' } })
       return
     }
@@ -346,14 +408,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     })
     return
   }
-  if (req.method === 'POST' && path === '/v1/me/passkeys/registration/finish') {
+  if (req.method === 'POST' && path === '/auth/v1/accounts/current/passkeys/registration/finish') {
     const body = await readJson(req)
     if (typeof body !== 'object' || body === null) {
       sendProblem(res, problem(400, 'passkey_invalid', 'The passkey could not be added'))
       return
     }
     const now = new Date().toISOString()
-    const added: Schemas['Identity'] = {
+    const added = {
       id: `0197f2a0-0000-7000-8000-${String(nextPasskey++).padStart(12, '0')}`,
       provider: 'passkey',
       email: '',
@@ -364,18 +426,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 201, added)
     return
   }
-  if (req.method === 'POST' && path === '/v1/auth/passkey/finish') {
+  if (req.method === 'POST' && path === '/auth/v1/sessions/passkeys/finish') {
     await readJson(req)
     if (!identities.some((i) => i.provider === 'passkey')) {
       sendProblem(res, problem(401, 'signin_failed', 'The sign-in failed'))
       return
     }
     signedIn = true
-    res.writeHead(204)
-    res.end()
+    send(res, 200, person)
     return
   }
-  const identityPath = /^\/v1\/me\/identities\/([^/]+)$/.exec(path)
+  const identityPath = /^\/auth\/v1\/accounts\/current\/passkeys\/([^/]+)$/.exec(path)
   if (req.method === 'DELETE' && identityPath) {
     if (identities.length <= 1) {
       sendProblem(res, problem(409, 'last_identity', 'The last identity of an account cannot be removed'))
@@ -670,8 +731,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, { items, next_cursor: next })
     return
   }
-  if (req.method === 'GET' && path === '/v1/me/identities') {
-    send(res, 200, { items: identities, next_cursor: null })
+  if (req.method === 'GET' && path === '/auth/v1/accounts/current/passkeys') {
+    send(res, 200, { items: identities.filter((i) => i.provider === 'passkey'), next_cursor: '' })
     return
   }
   if (req.method === 'POST' && path === '/v1/shares') {

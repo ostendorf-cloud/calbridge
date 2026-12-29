@@ -6,7 +6,6 @@ import type { Schemas } from '@calbridge/api-client'
 const { t } = useI18n()
 const notify = useNotify()
 const failureText = useFailureText()
-const { $settings } = useNuxtApp()
 const route = useRoute()
 const router = useRouter()
 const { query, items } = useSharesQuery()
@@ -47,7 +46,7 @@ async function bind(id: string, source: string) {
 const grantsStatus = useViewState(grantsQuery, () => grants.value.length)
 const providers = computed(() => providersQuery.data.value ?? [])
 const iCloudName = computed(() => providerName('icloud'))
-const connectLink = (provider: string) => connectStartUrl($settings.api_url, provider)
+const connectLink = (provider: string) => connectStartUrl(location.origin, provider)
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
 
 // The API ends a connect here with `?connected=<provider>` or `?connect_error=<code>`. The page says

@@ -227,21 +227,3 @@ export function useMutations() {
     updateConnection,
   }
 }
-
-/**
- * Leaves for the sign-in at the API, which sends the browser to the provider and back. The API
- * ends the sign-in at the app, on `/` or on `/sign-in?error=`. A token of an invitation goes along
- * as a query of this one request, and the API keeps it on the server.
- */
-export function useProviderSignIn() {
-  const { $settings } = useNuxtApp()
-  return (provider: Schemas['IdentityProvider'], options: { invitationToken?: string } = {}) => {
-    try {
-      sessionStorage.setItem(signedInMarker, '1')
-    } catch {
-      // Without storage the app keeps the language of the page.
-    }
-    window.location.assign(signInStartUrl($settings.api_url, provider, options.invitationToken))
-    return Promise.resolve()
-  }
-}

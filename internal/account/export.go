@@ -19,7 +19,7 @@ import (
 // The format of an export. The version goes up when a part is added.
 const (
 	ExportFormat  = "calbridge-account-export"
-	ExportVersion = 3
+	ExportVersion = 4
 )
 
 // Export is everything stored about one account, as the account may see it. It holds no token
@@ -96,12 +96,15 @@ type ExportConnectionRule struct {
 
 // ExportAccount is the row of the account.
 type ExportAccount struct {
-	ID          uuid.UUID `json:"id"`
-	DisplayName string    `json:"display_name"`
-	Locale      string    `json:"locale"`
-	State       string    `json:"state"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Picture          []byte    `json:"picture,omitempty"`
+	PictureMediaType string    `json:"picture_media_type,omitempty"`
+	Email            string    `json:"email,omitempty"`
+	ID               uuid.UUID `json:"id"`
+	DisplayName      string    `json:"display_name"`
+	Locale           string    `json:"locale"`
+	State            string    `json:"state"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // ExportOrg is an organization the account is a member of.
@@ -197,12 +200,8 @@ func (s *Service) Export(ctx context.Context, accountID uuid.UUID) (Export, erro
 		for _, o := range orgs {
 			out.Organizations = append(out.Organizations, ExportOrg{ID: o.ID, Name: o.Name, Kind: o.Kind, Role: o.Role})
 		}
-		idents, err := q.ListIdentitiesForExport(ctx, accountID)
-		if err != nil {
-			return fmt.Errorf("list identities: %w", err)
-		}
-		for _, i := range idents {
-			out.Identities = append(out.Identities, ExportIdent{Provider: i.Provider, Email: i.Email, CreatedAt: i.CreatedAt, LastUsedAt: i.LastUsedAt})
+		if err := exportProfile(ctx, tx, accountID, &out); err != nil {
+			return err
 		}
 		invs, err := q.ListInvitationsUsedBy(ctx, &accountID)
 		if err != nil {
@@ -347,4 +346,44 @@ func exportOrganization(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID
 			return nil
 		}
 	}
+}
+
+// Read the profile and methods from the same snapshot as calendars and shares.
+// An absent shared record is possible before import, when operators can still export.
+func exportProfile(ctx context.Context, tx pgx.Tx, id uuid.UUID, out *Export) error {
+	q := sqlcgen.New(tx)
+	profile, err := q.ExportProfile(ctx, sqlcgen.ExportProfileParams{ID: id, Changed: out.Account.UpdatedAt})
+	if db.IsNoRows(err) {
+		idents, err := sqlcgen.New(tx).ListIdentitiesForExport(ctx, id)
+		if err != nil {
+			return fmt.Errorf("list previous identities: %w", err)
+		}
+		for _, i := range idents {
+			out.Identities = append(out.Identities, ExportIdent{Provider: i.Provider, Email: i.Email, CreatedAt: i.CreatedAt, LastUsedAt: i.LastUsedAt})
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read profile: %w", err)
+	}
+	out.Account.Email, out.Account.DisplayName = profile.Email, profile.DisplayName
+	out.Account.Picture, out.Account.UpdatedAt = profile.Picture, profile.UpdatedAt
+	if len(out.Account.Picture) > 0 {
+		out.Account.PictureMediaType = "image/jpeg"
+	}
+	methods, err := q.ExportMethods(ctx, id)
+	if err != nil {
+		return fmt.Errorf("read sign-in methods: %w", err)
+	}
+	for _, m := range methods {
+		out.Identities = append(out.Identities, ExportIdent(m))
+	}
+	invites, err := q.ExportAcceptedInvitations(ctx, id)
+	if err != nil {
+		return fmt.Errorf("read invitations: %w", err)
+	}
+	for _, i := range invites {
+		out.Invitations = append(out.Invitations, ExportInvite{Email: i.Email, Note: i.Note, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, UsedAt: &i.UsedAt})
+	}
+	return nil
 }

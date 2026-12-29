@@ -18,6 +18,79 @@ type Account struct {
 	DeletionRequestedAt *time.Time
 }
 
+type AccountImportComplete struct {
+	Complete bool
+}
+
+type AccountsGoAccount struct {
+	ID        uuid.UUID
+	Email     string
+	UpdatedAt time.Time
+}
+
+type AccountsGoAccountDeletion struct {
+	AccountID   uuid.UUID
+	CompletedAt *time.Time
+}
+
+type AccountsGoAccountProfile struct {
+	AccountID   uuid.UUID
+	DisplayName *string
+	Picture     []byte
+	UpdatedAt   time.Time
+}
+
+type AccountsGoInvitation struct {
+	ID        uuid.UUID
+	EmailKey  *string
+	Payload   []byte
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	IssuerID  *uuid.UUID
+	Scope     *string
+	Uses      int32
+}
+
+type AccountsGoInvitationAcceptance struct {
+	InvitationID uuid.UUID
+	AccountID    *uuid.UUID
+	CreatedAt    time.Time
+}
+
+type AccountsGoMicrosoftIdentityImport struct {
+	AccountID uuid.UUID
+	Email     *string
+	LinkedAt  time.Time
+}
+
+type AccountsGoOidcIdentity struct {
+	Issuer    string
+	Subject   string
+	AccountID uuid.UUID
+	CreatedAt time.Time
+}
+
+type AccountsGoOidcIdentityEmail struct {
+	Issuer    string
+	Subject   string
+	Email     *string
+	UpdatedAt time.Time
+}
+
+type AccountsGoPasskeyCredential struct {
+	AccountID uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoSession struct {
+	TokenHash []byte
+	CsrfHash  []byte
+	RevokedAt *time.Time
+	ExpiresAt time.Time
+}
+
 type AuditEvent struct {
 	ID                  uuid.UUID
 	OrganizationID      uuid.UUID

@@ -72,7 +72,7 @@ spec:
         - name: STUB_CLIENT_SECRET
           value: calbridge-local-secret
         - name: STUB_REDIRECT_URIS
-          value: http://localhost:8080/v1/auth/google/callback
+          value: https://localhost:3000/auth/v1/oidc/oidc/callback
       ports:
         - containerPort: 8090
       readinessProbe:

@@ -12,7 +12,7 @@ chart:
 # Helm stops at the first template that fails, so a test names the template that meets the rule first.
 tests:
   - it: fails without apiUrl
-    templates: [templates/deployment-app.yaml]
+    templates: [templates/deployment-api.yaml]
     set: { appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner" }
     asserts:
       - failedTemplate: { errorMessage: "set apiUrl or api.ingressHost" }

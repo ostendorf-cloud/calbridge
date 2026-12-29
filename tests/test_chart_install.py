@@ -264,6 +264,12 @@ class InstallArgumentsTest(unittest.TestCase):
             chart_install.ADDRESSES,
         )
 
+    def test_the_browser_uses_the_app_origin_for_the_api(self) -> None:
+        values = set_values(chart_install.install_arguments())
+        self.assertIn(
+            (chart_install.WEB, "/config.json", values["appUrl"]), chart_install.ADDRESSES
+        )
+
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         values = set_values(chart_install.install_arguments())
         self.assertEqual(json.loads(values["networkPolicyIngressFrom"]), [{"podSelector": {}}])
@@ -280,13 +286,13 @@ class InstallArgumentsTest(unittest.TestCase):
     def test_the_stubs_replace_the_providers_with_the_addresses_of_the_fixture(self) -> None:
         values = set_values(chart_install.install_arguments())
         env = {e["name"]: e["value"] for e in json.loads(values["api.extraEnv"])}
-        self.assertEqual(env["CALBRIDGE_GOOGLE_ISSUER"], chart_install.GOOGLE_URL)
+        self.assertNotIn("CALBRIDGE_GOOGLE_ISSUER", env)
         self.assertEqual(env["CALBRIDGE_MICROSOFT_LOGIN_URL"], chart_install.MICROSOFT_URL)
         fixture = (chart_install.CHART / "ci" / "backing-fixture.yaml").read_text(encoding="utf-8")
         self.assertIn(f"value: {chart_install.GOOGLE_URL}\n", fixture)
         self.assertIn(f"value: {env['CALBRIDGE_MICROSOFT_GRAPH_URL']}\n", fixture)
-        for provider, path in (("google", "auth"), ("microsoft", "connect")):
-            self.assertIn(f"value: {values['apiUrl']}/v1/{path}/{provider}/callback\n", fixture)
+        self.assertIn(f"value: {values['apiUrl']}/v1/connect/microsoft/callback\n", fixture)
+        self.assertIn("/auth/v1/accounts", chart_install.REAL_USE)
 
 
 class SecretsTest(unittest.TestCase):
@@ -435,6 +441,12 @@ class RealUseTest(unittest.TestCase):
     def test_sends_the_host_that_the_server_answers_to(self) -> None:
         values = set_values(chart_install.install_arguments())
         self.assertIn(f"api={values['apiUrl']}\n", chart_install.REAL_USE)
+
+    def test_waits_for_the_api_before_spending_the_invitation(self) -> None:
+        probe, health, signup = chart_install.REAL_USE.partition('"$api/healthz"')
+        self.assertTrue(health)
+        self.assertIn("--retry-all-errors", probe.splitlines()[-1])
+        self.assertIn('"$api/auth/v1/accounts"', signup)
 
     def test_the_link_of_the_invitation_goes_to_the_pod_on_standard_input(self) -> None:
         run = Recorder()

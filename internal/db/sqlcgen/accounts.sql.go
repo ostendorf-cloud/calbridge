@@ -369,18 +369,16 @@ func (q *Queries) MarkAccountDeleting(ctx context.Context, arg MarkAccountDeleti
 
 const updateAccountProfile = `-- name: UpdateAccountProfile :one
 UPDATE accounts
-SET display_name = COALESCE($1::text, display_name),
-    locale = COALESCE($2::text, locale),
-    updated_at = $3::timestamptz
-WHERE id = $4
+SET locale = COALESCE($1::text, locale),
+    updated_at = $2::timestamptz
+WHERE id = $3
 RETURNING id, display_name, locale, state, created_at, updated_at
 `
 
 type UpdateAccountProfileParams struct {
-	DisplayName *string
-	Locale      *string
-	Now         time.Time
-	ID          uuid.UUID
+	Locale *string
+	Now    time.Time
+	ID     uuid.UUID
 }
 
 type UpdateAccountProfileRow struct {
@@ -393,12 +391,7 @@ type UpdateAccountProfileRow struct {
 }
 
 func (q *Queries) UpdateAccountProfile(ctx context.Context, arg UpdateAccountProfileParams) (UpdateAccountProfileRow, error) {
-	row := q.db.QueryRow(ctx, updateAccountProfile,
-		arg.DisplayName,
-		arg.Locale,
-		arg.Now,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, updateAccountProfile, arg.Locale, arg.Now, arg.ID)
 	var i UpdateAccountProfileRow
 	err := row.Scan(
 		&i.ID,

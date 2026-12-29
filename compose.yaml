@@ -2,7 +2,7 @@
 #
 # The local environment. The credentials below are for local use only.
 # Ports are bound to 127.0.0.1: PostgreSQL 5432, API 8080, metrics 9090, web app 3000, landing page 3200,
-# docs 3100, Google stub 8090, Microsoft stub 8091. The Google stub stands in for Google sign-in. The
+# docs 3100, Google stub 8090, Microsoft stub 8091. Mailpit receives local confirmation links. The
 # Microsoft stub stands in for Microsoft 365. Both are for local runs and tests only.
 
 x-api-environment: &api-environment
@@ -16,14 +16,9 @@ x-api-environment: &api-environment
   CALBRIDGE_LOG_LEVEL: info
   # The browser tests sign in many times from one address, so the limit of the sign-in is higher here.
   CALBRIDGE_AUTH_RATE_LIMIT: 200
-  # The Google stub stands in for Google. The browser reaches it as localhost, the API reaches it by
-  # its service name. There is no discovery, so every address is set.
-  CALBRIDGE_GOOGLE_CLIENT_ID: calbridge-local
-  CALBRIDGE_GOOGLE_CLIENT_SECRET: calbridge-local-secret
-  CALBRIDGE_GOOGLE_AUTH_URL: http://localhost:${GOOGLE_STUB_PORT:-8090}/authorize
-  CALBRIDGE_GOOGLE_TOKEN_URL: http://google-stub:8090/token
-  CALBRIDGE_GOOGLE_JWKS_URL: http://google-stub:8090/jwks
-  CALBRIDGE_GOOGLE_ISSUER: http://localhost:${GOOGLE_STUB_PORT:-8090}
+  CALBRIDGE_SMTP_HOST: 127.0.0.1
+  CALBRIDGE_SMTP_PORT: "1025"
+  CALBRIDGE_SMTP_FROM: calbridge@example.org
   # The Microsoft stub stands in for Microsoft 365. The browser reaches it as localhost, the API
   # reaches it by its service name.
   CALBRIDGE_MICROSOFT_CLIENT_ID: calbridge-local-microsoft
@@ -73,7 +68,7 @@ services:
       STUB_ISSUER: ${OIDC_STUB_ISSUER:-http://localhost:${GOOGLE_STUB_PORT:-8090}}
       STUB_CLIENT_ID: calbridge-local
       STUB_CLIENT_SECRET: calbridge-local-secret
-      STUB_REDIRECT_URIS: http://localhost:${API_PORT:-8080}/v1/auth/google/callback,http://localhost:${API_PORT:-8080}/v1/auth/oidc/callback
+      STUB_REDIRECT_URIS: https://localhost:${APP_PORT:-3000}/auth/v1/oidc/oidc/callback
     read_only: true
     ports:
       - "127.0.0.1:${GOOGLE_STUB_PORT:-8090}:8090"
@@ -130,6 +125,7 @@ services:
     read_only: true
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
       - "127.0.0.1:${METRICS_PORT:-9090}:9090"
     healthcheck:
       test: ["CMD", "/calbridge-server", "healthcheck"]
@@ -146,6 +142,34 @@ services:
       microsoft-stub:
         condition: service_healthy
 
+  # SMTP is loopback-only unless it offers STARTTLS.
+  mail:
+    profiles: [app]
+    image: &mail-image docker.io/axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    network_mode: service:api
+
+  dev-mail:
+    profiles: [dev]
+    image: *mail-image
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  local-proxy:
+    profiles: [app]
+    image: node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    command: ["node", "/local-proxy.mjs"]
+    volumes:
+      - ./build/app/local-proxy.mjs:/local-proxy.mjs:ro
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    read_only: true
+    depends_on:
+      app:
+        condition: service_healthy
+      mail:
+        condition: service_started
+
   app:
     profiles: [app]
     image: calbridge-app:local
@@ -157,15 +181,12 @@ services:
         REVISION: ${REVISION:-unknown}
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":3000"
-      # The address the browser calls, so it names the published port of the API.
-      STATIC_SERVER_VAR_API_URL: http://localhost:${API_PORT:-8080}
+      STATIC_SERVER_VAR_API_URL: http://localhost:${APP_PORT:-3000}
       # The links to the imprint and the privacy policy: the pages of the landing page.
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL-http://localhost:${LANDING_PORT:-3200}/imprint}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL-http://localhost:${LANDING_PORT:-3200}/privacy}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
-    ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s

@@ -75,7 +75,7 @@ class RunTest(unittest.TestCase):
 
 class EnvironmentTest(unittest.TestCase):
     def test_names_the_addresses_of_the_run(self) -> None:
-        env = e2e.environment({"PATH": "/bin"}, [1, 2, 3, 4, 5, 6], "p", "docker compose")
+        env = e2e.environment({"PATH": "/bin"}, [1, 2, 3, 4, 5, 6, 7], "p", "docker compose")
         self.assertEqual(env["VERSION"], "1.2.3")
         self.assertEqual(env["E2E_RELEASE_TAG"], "v1.2.3")
         self.assertEqual(env["API_PORT"], "1")

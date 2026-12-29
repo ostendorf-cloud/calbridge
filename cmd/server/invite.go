@@ -28,7 +28,7 @@ type inviter interface {
 	Revoke(ctx context.Context, id uuid.UUID) error
 }
 
-var _ inviter = (*invitation.Service)(nil)
+var _ inviter = operatorInvitations{}
 
 // runInvite runs `invite create`, `invite list` and `invite revoke`. A token is printed once,
 // as the link of the invitation, and only by `create`.

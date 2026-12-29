@@ -1,16 +1,51 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ChevronsUpDown, LogOut, Monitor, Moon, Settings, Sun } from '@lucide/vue'
-
+import { accountClient } from '#ui/accounts'
 // The menu of the person at the bottom of the sidebar: language, theme, settings, sign out.
 const { t } = useI18n()
-const { languages, language, mode } = useAppearance()
-const modeIcons = { light: Sun, dark: Moon, system: Monitor }
+const { languages, language } = useAppearance()
 const session = useSessionStore()
 const localePath = useLocalePath()
 const notify = useNotify()
 
-const name = computed(() => session.user?.display_name ?? '')
+const name = computed(() => session.user?.display_name || email.value || t('accounts.account'))
+// Include the visible avatar initials in the accessible name of the trigger.
+const menuLabel = computed(() => {
+  const words = name.value.trim().split(/\s+/u)
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  const initials = (words.length > 1 ? [words[0], words.at(-1)] : words)
+    .map((word) => segmenter.segment(word ?? '').containing(0)?.segment ?? '')
+    .join('')
+    .toUpperCase()
+  return t('userMenu.label') + ' ' + initials
+})
+const picture = ref<string>()
+const email = ref('')
+watch(
+  () => session.user,
+  async (user, _, onCleanup) => {
+    picture.value = undefined
+    email.value = ''
+    if (!user) return
+    let active = true
+    onCleanup(() => {
+      active = false
+    })
+    const result = await accountClient(accountConfig())
+      .GET('/v1/accounts/current/profile')
+      .catch(() => undefined)
+    const data = result?.data
+    if (!active || data?.account_id !== user.id) return
+    email.value = data.email
+    if (data.picture_version)
+      picture.value =
+        '/auth/v1/accounts/' +
+        encodeURIComponent(user.id) +
+        '/pictures/' +
+        encodeURIComponent(data.picture_version)
+  },
+  { immediate: true },
+)
 
 async function signOut() {
   try {
@@ -23,59 +58,27 @@ async function signOut() {
 </script>
 
 <template>
-  <UiSidebarMenu>
-    <UiSidebarMenuItem>
-      <UiDropdownMenu>
-        <UiDropdownMenuTrigger as-child>
-          <UiSidebarMenuButton size="lg">
-            <UiAvatar class="size-8 rounded-md">
-              <UiAvatarFallback class="rounded-md">{{ name.slice(0, 1) }}</UiAvatarFallback>
-            </UiAvatar>
-            <span class="truncate">{{ name }}</span>
-            <span class="sr-only">{{ t('userMenu.label') }}</span>
-            <ChevronsUpDown class="ml-auto" />
-          </UiSidebarMenuButton>
-        </UiDropdownMenuTrigger>
-        <UiDropdownMenuContent
-          side="top"
-          align="start"
-          class="w-(--reka-dropdown-menu-trigger-width) min-w-56"
-        >
-          <UiDropdownMenuSub>
-            <UiDropdownMenuSubTrigger>{{ t('preferences.language') }}</UiDropdownMenuSubTrigger>
-            <UiDropdownMenuSubContent>
-              <UiDropdownMenuRadioGroup v-model="language">
-                <UiDropdownMenuRadioItem v-for="item in languages" :key="item.code" :value="item.code">
-                  <CustomLocaleFlag :code="item.code" />
-                  {{ item.name }}
-                </UiDropdownMenuRadioItem>
-              </UiDropdownMenuRadioGroup>
-            </UiDropdownMenuSubContent>
-          </UiDropdownMenuSub>
-          <UiDropdownMenuSub>
-            <UiDropdownMenuSubTrigger>{{ t('preferences.theme') }}</UiDropdownMenuSubTrigger>
-            <UiDropdownMenuSubContent>
-              <UiDropdownMenuRadioGroup v-model="mode">
-                <UiDropdownMenuRadioItem v-for="value in colorModes" :key="value" :value="value">
-                  <component :is="modeIcons[value]" aria-hidden="true" />
-                  {{ t(`theme.${value}`) }}
-                </UiDropdownMenuRadioItem>
-              </UiDropdownMenuRadioGroup>
-            </UiDropdownMenuSubContent>
-          </UiDropdownMenuSub>
-          <UiDropdownMenuSeparator />
-          <UiDropdownMenuItem as-child>
-            <NuxtLink :to="localePath('/settings')">
-              <Settings />
-              {{ t('nav.settings') }}
-            </NuxtLink>
-          </UiDropdownMenuItem>
-          <UiDropdownMenuItem @select="signOut">
-            <LogOut />
-            {{ t('userMenu.signOut') }}
-          </UiDropdownMenuItem>
-        </UiDropdownMenuContent>
-      </UiDropdownMenu>
-    </UiSidebarMenuItem>
-  </UiSidebarMenu>
+  <div v-if="session.user" class="flex items-center gap-2">
+    <CustomUserMenu
+      v-model="language"
+      variant="button"
+      :account-id="session.user.id"
+      :name="name"
+      :picture-url="picture"
+      :locales="languages"
+      :settings-to="localePath('/settings')"
+      :labels="{
+        menu: menuLabel,
+        language: t('preferences.language'),
+        theme: t('preferences.theme'),
+        light: t('theme.light'),
+        dark: t('theme.dark'),
+        system: t('theme.system'),
+        settings: t('nav.settings'),
+        signOut: t('userMenu.signOut'),
+      }"
+      @sign-out="signOut"
+    />
+    <span class="truncate text-sm">{{ name }}</span>
+  </div>
 </template>

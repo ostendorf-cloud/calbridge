@@ -116,6 +116,16 @@ func (a *Authenticator) clientData(kind, challenge string) []byte {
 	return out
 }
 
+// PublicKey returns the COSE public key persisted by the old service.
+func (a *Authenticator) PublicKey() []byte {
+	x, y := a.Key.X.FillBytes(make([]byte, 32)), a.Key.Y.FillBytes(make([]byte, 32))
+	cose, err := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: x, -3: y})
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return cose
+}
+
 // Register answers the creation options with a new credential. The UserHandle of the options is
 // not used, because the answer of a registration holds none.
 func (a *Authenticator) Register(creationOptions []byte) []byte {
@@ -123,11 +133,6 @@ func (a *Authenticator) Register(creationOptions []byte) []byte {
 	o := a.parse(creationOptions)
 	rp := a.rpHash(o.PublicKey.RP.ID)
 
-	x, y := a.Key.X.FillBytes(make([]byte, 32)), a.Key.Y.FillBytes(make([]byte, 32))
-	cose, err := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: x, -3: y})
-	if err != nil {
-		a.t.Fatal(err)
-	}
 	var data []byte
 	data = append(data, rp[:]...)
 	data = append(data, a.flags(flagAttested))
@@ -135,7 +140,7 @@ func (a *Authenticator) Register(creationOptions []byte) []byte {
 	data = append(data, make([]byte, 16)...)                                // The AAGUID of "no model".
 	data = binary.BigEndian.AppendUint16(data, uint16(len(a.CredentialID))) //nolint:gosec // G115: a test credential ID is 32 bytes.
 	data = append(data, a.CredentialID...)
-	data = append(data, cose...)
+	data = append(data, a.PublicKey()...)
 	attestation, err := cbor.Marshal(map[string]any{"fmt": "none", "attStmt": map[string]any{}, "authData": data})
 	if err != nil {
 		a.t.Fatal(err)

@@ -102,7 +102,7 @@ The link has the form `APP_URL/invite#<token>`. The token is in the fragment, so
 
 ### Sign in locally
 
-With `task dev` or `task up` the API signs in through the Google stub. Create an invitation, open its link in the web app, choose "Sign in with Google" and type the invited e-mail address in the form of the stub. Typing the same address later signs in again. The address decides who a person is, so the stub is for local use and tests only. With the same commands, "Connect Microsoft 365" on the calendars page opens the Microsoft stub, which accepts any e-mail address and lists two calendars, `Calendar` and `Holidays`. The stub keeps events in memory: `POST /stub/<email>/calendars/<id>/events` adds one and `GET` on the same path lists them.
+Open an invitation at `http://localhost:3000`. Request a confirmation code and open [Mailpit](http://localhost:8025) in another tab. Copy the code to the invitation, choose **Create account** and enter the invited address and a password. Use that password or an email link to sign in again. Provider sign-in and passkeys require HTTPS. The Microsoft stub handles calendar access.
 
 The flags of `invite create` are in the [reference of the commands](docs/04.reference/2.commands.md).
 
@@ -133,7 +133,7 @@ The flags `--port` and `--calendar` are in the [reference of the commands](docs/
 
 ### Sign in with Keycloak
 
-Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://api.example.org/v1/auth/oidc/callback` at your API address. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_SIGNIN_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_SIGNIN_OIDC_CLIENT_ID` and `CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Optionally set `CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME`.
+Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://app.example.org/auth/v1/oidc/oidc/callback` on the app origin and use RS256. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_SIGNIN_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_SIGNIN_OIDC_CLIENT_ID` and `CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Optionally set `CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME`.
 
 The API needs HTTPS access to discovery, the token endpoint and signing keys at their final addresses. The browser needs the authorization endpoint. Use the exact issuer, including any trailing slash. The ID token must include the invited address and `email_verified` set to the boolean `true`. Run `calbridge-server invite create --email user@example.org` and open the link. Connect Microsoft 365 and iCloud separately on the calendars page.
 
@@ -144,12 +144,12 @@ For local tests the Google stub also serves discovery and accepts the OpenID Con
 ### Register the Google app
 
 1. In the Google Cloud console, create an OAuth client of type "Web application".
-2. Add the redirect `<CALBRIDGE_API_URL>/v1/auth/google/callback`.
+2. Register `<CALBRIDGE_APP_URL>/auth/v1/oidc/google/callback`.
 3. Use the scopes `openid email profile`.
-4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Both or neither. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Google routes answer `404`.
-5. Know the flow. An invited person opens `<CALBRIDGE_API_URL>/v1/auth/google/start?invitation=<token>`. A registered person uses the same link without `invitation`. The browser ends on `<CALBRIDGE_APP_URL>/`, or on `<CALBRIDGE_APP_URL>/sign-in?error=<code>` when the sign-in fails. The codes are in the [reference of the errors](docs/04.reference/3.errors.md).
+4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Set both the app and API URLs.
+5. Open an invitation and confirm the address by email. Complete the provider flow in the same tab. The browser returns to `/sign-in/return`.
 
-An address that an account owns already is never joined to a second identity at sign-in: the code is `email_in_use`. The session cookie `__Host-calbridge_session` needs HTTPS or `localhost`. A session ends after 30 days, or after 7 days without use.
+Serve `/auth` and `/v1` on the app origin for the host-only session and CSRF cookies. Follow the [account upgrade procedure](docs/05.operations/3.database-and-migrations.md#move-existing-accounts) before replacing an older installation.
 
 ### Register the Google calendar app and check the connector
 
@@ -199,14 +199,14 @@ A grant that needs attention is not read, so its credential keeps the old key un
 Sign in with Apple needs a paid Apple Developer account. Do this in the Apple Developer portal, under Certificates, Identifiers & Profiles. The values below are for `https://api.calbridge.de`: for another API host, use the host of `CALBRIDGE_API_URL`.
 
 1. Add an App ID of type "App" with the description `calbridge` and the explicit bundle ID `de.calbridge.app`. Tick the capability "Sign in with Apple".
-2. Add a Services ID with the description `calbridge sign-in` and the identifier `de.calbridge.signin`. This is `CALBRIDGE_APPLE_SERVICE_ID`. Open it, tick "Sign in with Apple" and choose Configure: the primary App ID is `de.calbridge.app`, the domain is `api.calbridge.de` and the return URL is `https://api.calbridge.de/v1/auth/apple/callback`. No file has to be uploaded to the server.
+2. Add a Services ID with the description `calbridge sign-in` and the identifier `de.calbridge.signin`. This is `CALBRIDGE_APPLE_SERVICE_ID`. Open it, tick "Sign in with Apple" and choose Configure: the primary App ID is `de.calbridge.app`, the domain is `app.calbridge.de` and the return URL is `https://app.calbridge.de/auth/v1/oidc/apple/callback`. No file has to be uploaded to the server.
 3. Add a key named `calbridge sign-in` with "Sign in with Apple" and the primary App ID `de.calbridge.app`. Download the `.p8` file, which Apple allows once. The Key ID is `CALBRIDGE_APPLE_KEY_ID`.
 4. Copy the Team ID from the membership details. It is `CALBRIDGE_APPLE_TEAM_ID`.
 5. Keep the key in OpenBao only: the KV v2 mount `calbridge.de/sign-in-keys`, path `apple`, key `private_key` with the full PEM text, custom metadata `owner=calbridge` and `rotation=manual`. Delete the downloaded file. The mount, its read policy and the delivery of the value as the file `/run/secrets/apple-sign-in-key` belong to the infrastructure repository.
 6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Apple routes answer `404`. Calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
-7. Know the flow. It is the flow of Google with the route `<CALBRIDGE_API_URL>/v1/auth/apple/start?invitation=<token>`. Apple sends the browser back with a `POST` from another site, and Calbridge answers it with a redirect to the `GET` route of the same path, which finishes the sign-in. The scope is `email`, so Apple sends no name: the display name is the part of the address before the `@`.
+7. Allow form POST on the Apple callback. Restart the API before the generated client secret reaches 179 days.
 
-A person who chooses "Hide My Email" gets a relay address of Apple (`privaterelay.appleid.com` or `private.icloud.com`). Calbridge takes it as verified and keeps it as it comes, but never matches it to an account by e-mail. It registers only with an invitation made for exactly that address. Calbridge sends no mail to relay addresses, so no sending domain is registered at Apple. A signed-in person links an Apple identity with `GET /v1/auth/apple/link`.
+For Hide My Email, invite the Apple relay address and configure delivery to the relay. Existing identities continue to use the verified issuer and subject.
 
 ## 📄 License
 

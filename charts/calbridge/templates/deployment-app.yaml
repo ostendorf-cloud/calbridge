@@ -57,7 +57,7 @@ spec:
             - name: STATIC_SERVER_PUBLIC_URL
               value: {{ include "calbridge.appUrl" . | quote }}
             - name: STATIC_SERVER_VAR_API_URL
-              value: {{ include "calbridge.apiUrl" . | quote }}
+              value: {{ include "calbridge.appUrl" . | quote }}
             {{- with include "calbridge.legalLinks" . }}
             {{- . | nindent 12 }}
             {{- end }}

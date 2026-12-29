@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from '@pinia/colada'
 import type { EntryKey } from '@pinia/colada'
-import { identityProviders, type Schemas } from '@calbridge/api-client'
+import type { Schemas } from '@calbridge/api-client'
 
 interface Page<T> {
   items: T[]
@@ -62,36 +62,12 @@ export function useAuditEntriesQuery() {
   )
 }
 
-/** The sign-in methods of the account. */
-export function useIdentitiesQuery() {
-  const { $api } = useNuxtApp()
-  return useQuery({
-    key: () => ['identities'],
-    query: async ({ signal }) => body(await $api.GET('/v1/me/identities', { signal })),
-  })
-}
-
 /** The connected calendar accounts of the person with their calendars. */
 export function useGrantsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['grants'],
     query: async ({ signal }) => body(await $api.GET('/v1/grants', { signal })).items,
-  })
-}
-
-/** The providers the server has a sign-in for. A name the app does not know is left out. */
-export function useSignInProvidersQuery() {
-  const { $api } = useNuxtApp()
-  return useQuery({
-    key: () => ['sign-in-providers'],
-    query: async ({ signal }) => {
-      const list = body(await $api.GET('/v1/auth/providers', { signal }))
-      return {
-        items: list.items.filter((provider) => identityProviders.includes(provider)),
-        name: list.oidc_button_name?.trim(),
-      }
-    },
   })
 }
 

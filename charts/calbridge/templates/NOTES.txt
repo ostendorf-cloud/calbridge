@@ -3,6 +3,10 @@
 {{- $apiUrl := include "calbridge.apiUrl" . -}}
 Calbridge {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ $namespace }}.
 
+Before the first start, stop old writers, back up PostgreSQL and run
+calbridge-server migrate --import-accounts with the migration credentials
+and the original Microsoft sign-in client ID. Reissue open invitations.
+
 Wait for the API:
   kubectl --namespace {{ $namespace }} rollout status deployment/{{ $api }}
 
@@ -20,16 +24,16 @@ The documentation site is configured for {{ include "calbridge.docsUrl" . }}.
 
 Register these redirect addresses at the providers:
 {{- if .Values.api.signinOidcIssuer }}
-  OpenID Connect:          {{ $apiUrl }}/v1/auth/oidc/callback
+  OpenID Connect:          {{ include "calbridge.appUrl" . }}/auth/v1/oidc/oidc/callback
 {{- end }}
 {{- if .Values.api.googleClientId }}
-  Sign-in with Google:     {{ $apiUrl }}/v1/auth/google/callback
+  Sign-in with Google:     {{ include "calbridge.appUrl" . }}/auth/v1/oidc/google/callback
 {{- end }}
 {{- if .Values.api.signinMicrosoftClientId }}
-  Sign-in with Microsoft:  {{ $apiUrl }}/v1/auth/microsoft/callback
+  Sign-in with Microsoft:  {{ include "calbridge.appUrl" . }}/auth/v1/oidc/microsoft/callback
 {{- end }}
 {{- if .Values.api.appleServiceId }}
-  Sign-in with Apple:      {{ $apiUrl }}/v1/auth/apple/callback
+  Sign-in with Apple:      {{ include "calbridge.appUrl" . }}/auth/v1/oidc/apple/callback
 {{- end }}
 {{- if .Values.api.googleCalendarClientId }}
   Google calendar:         {{ $apiUrl }}/v1/connect/google/callback

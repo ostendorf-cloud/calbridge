@@ -32,7 +32,13 @@ export default defineNuxtConfig({
 
   // static-server compresses nothing when a request arrives. The build writes .gz and .br files
   // next to its text files, and the server serves them to a client that accepts them.
-  nitro: { compressPublicAssets: true },
+  nitro: {
+    compressPublicAssets: true,
+    devProxy: {
+      '/auth': { target: 'http://localhost:8080/auth' },
+      '/v1': { target: 'http://localhost:8080/v1' },
+    },
+  },
 
   // The API address is not part of the build. The app loads /config.json at start.
   app: {

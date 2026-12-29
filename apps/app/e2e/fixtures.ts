@@ -16,11 +16,45 @@ export async function expectAccessible(page: Page): Promise<void> {
   expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
 }
 
-/** Signs in on the page of the Google stub with an e-mail address. The page of the app starts it. */
-export async function approveAtGoogle(page: Page, email: string): Promise<void> {
-  await page.waitForURL(/\/authorize/)
-  await page.getByLabel('E-mail address').fill(email)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+// The heading and profile field can appear while the panel still has disabled, fading buttons.
+// Wait for the account request to finish before expectAccessible waits for the transitions.
+export async function expectSettingsAccessible(page: Page, deletionLabel = 'Delete account') {
+  const deletion = page.getByRole('button', { name: deletionLabel, exact: true })
+  await expect(deletion).toBeEnabled()
+  await expect(deletion).toHaveCSS('opacity', '1')
+  await expectAccessible(page)
+}
+
+const testPassword = 'calendar browser fixture'
+export async function credentials(page: Page, email: string, action = 'Sign in') {
+  await page.getByRole('button', { name: action, exact: true }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Email address').fill(email)
+  await form.locator('input[type=password]').fill(testPassword)
+  await form.getByRole('button', { name: action, exact: true }).click()
+}
+
+export async function confirmInvitation(page: Page, email: string) {
+  const mailbox = 'http://127.0.0.1:' + process.env.MAIL_PORT + '/api/v1'
+  await page.getByRole('button', { name: 'Request confirmation' }).click()
+  let proof = ''
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(mailbox + '/messages')
+      const { messages } = (await response.json()) as {
+        messages: { ID: string; To: { Address: string }[] }[]
+      }
+      const message = messages.find((m) => m.To.some((to) => to.Address === email))
+      if (!message) return false
+      const body = await page.request.get(mailbox + '/message/' + message.ID)
+      const { Text } = (await body.json()) as { Text: string }
+      proof = Text.match(/#confirmation=([A-Za-z0-9_-]{43})/)?.[1] ?? ''
+      return Boolean(proof)
+    })
+    .toBe(true)
+  await page.getByLabel('Confirmation code').fill(proof)
+  await page.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(page.getByLabel('Confirmation code')).toBeHidden()
 }
 
 /** Signs in on the page of the Microsoft stub with an e-mail address. A link of the app starts it. */
@@ -37,8 +71,8 @@ export async function signUp(
   email: string,
 ): Promise<void> {
   await page.goto(`${invite.path}${invite.hash}`)
-  await page.getByRole('button', { name: 'Sign in with Google' }).click()
-  await approveAtGoogle(page, email)
+  await confirmInvitation(page, email)
+  await credentials(page, email, 'Create account')
   await expect(page).toHaveURL(/\/en-US\/calendars$/)
 }
 

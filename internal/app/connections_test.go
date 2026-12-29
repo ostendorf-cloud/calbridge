@@ -23,17 +23,17 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/app"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
-	"github.com/ostendorf-cloud/calbridge/internal/db"
+
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
 	"github.com/ostendorf-cloud/calbridge/internal/microsoftstub"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
-	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 const (
-	testAPI    = "http://api.test"
-	testWebApp = "http://app.test"
+	testAPI     = "http://api.test"
+	testAppHost = "app.test"
+	testWebApp  = "https://" + testAppHost
 
 	// The account of the target in the test from start to end.
 	work = "anna@work.example"
@@ -68,12 +68,12 @@ func newWorld(t *testing.T) *world {
 	server.Start()
 	t.Cleanup(server.Close)
 
-	built, err := app.New(app.Options{
-		Pool:   pool,
+	built, err := app.New(t.Context(), app.Options{
+		Pool: pool, Policy: pool,
 		Logger: slog.New(slog.DiscardHandler),
 		Config: config.Config{
 			AppURL: testWebApp, APIURL: testAPI,
-			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test"},
+			AllowedOrigins: []string{testWebApp}, AllowedHosts: []string{"api.test", testAppHost},
 			Microsoft: config.Microsoft{
 				ClientID: "stub-id", ClientSecret: "stub-secret", Tenant: "common",
 				AuthURL: stubURL + "/common/oauth2/v2.0/authorize", LoginURL: stubURL, GraphURL: stubURL + "/v1.0",
@@ -113,34 +113,27 @@ func (w *world) signUp(pool *pgxpool.Pool, ownerURL string) *http.Cookie {
 			w.t.Fatal(err)
 		}
 	}
-	var token string
-	sessions := &signin.Service{Pool: pool}
-	if err := db.InPgxTx(ctx, pool, func(tx pgx.Tx) error {
-		token, err = sessions.CreateSession(ctx, tx, account)
-		return err
-	}); err != nil {
-		w.t.Fatal(err)
-	}
-	return &http.Cookie{Name: "__Host-calbridge_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	return dbtest.Session(w.t, pool, account, account.String()+"@example.org")
 }
 
 // api sends a request of the signed-in person and checks the status.
 func (w *world) api(method, target, body string, want int, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	w.t.Helper()
 	r := httptest.NewRequestWithContext(w.t.Context(), method, target, strings.NewReader(body))
-	r.Host, r.RemoteAddr = "api.test", "192.0.2.10:4444"
+	r.Host = testAppHost
+	r.RemoteAddr = "192.0.2.10:4444"
 	r.Header.Set("Origin", testWebApp)
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	r.AddCookie(w.session)
+	dbtest.AddSession(r, w.session)
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
 	rec := httptest.NewRecorder()
 	w.app.Handler.ServeHTTP(rec, r)
 	if rec.Code != want {
-		w.t.Fatalf("%s %s = %d, want %d: %s", method, target, rec.Code, want, rec.Body)
+		w.t.Fatalf("%s %s = %d, want %d: %s", method, r.URL.Path, rec.Code, want, rec.Body)
 	}
 	return rec
 }
@@ -171,6 +164,14 @@ func (w *world) connect(email string) map[string]string {
 	back, err := url.Parse(resp.Header.Get("Location"))
 	if err != nil {
 		w.t.Fatal(err)
+	}
+	// The API forwards the callback without access to the app's host-only cookies.
+	reqBack := httptest.NewRequestWithContext(w.t.Context(), http.MethodGet, back.RequestURI(), nil)
+	reqBack.Host = back.Host
+	forward := httptest.NewRecorder()
+	w.app.Handler.ServeHTTP(forward, reqBack)
+	if forward.Code != http.StatusSeeOther || forward.Header().Get("Location") != testWebApp+back.RequestURI() {
+		w.t.Fatalf("callback did not redirect to the app with its query (status %d)", forward.Code)
 	}
 	w.api(http.MethodGet, back.RequestURI(), "", http.StatusFound, start.Result().Cookies()...)
 

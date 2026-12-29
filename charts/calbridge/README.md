@@ -52,12 +52,12 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | api.affinity | object | `{}` | Affinity of the pod. |
-| api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `apiUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`. |
+| api.allowedHosts | list | `[]` | Host names the API answers to besides those of `apiUrl` and `appUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`. |
 | api.allowedOrigins | list | `[]` | Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://app2.example.com]`. |
 | api.appleKeyId | string | `""` | ID of the key for Sign in with Apple (`CALBRIDGE_APPLE_KEY_ID`). |
 | api.applePrivateKeySecretKey | string | `"privateKey"` | Key in that Secret. |
 | api.applePrivateKeySecretName | string | `""` | Name of the existing Secret with that key, the `.p8` file of Apple (`CALBRIDGE_APPLE_PRIVATE_KEY`). |
-| api.appleServiceId | string | `""` | Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `apiUrl` plus `/v1/auth/apple/callback`. |
+| api.appleServiceId | string | `""` | Services ID of the sign-in with Apple (`CALBRIDGE_APPLE_SERVICE_ID`). Set the four Apple values together. The redirect address is `appUrl` plus `/auth/v1/oidc/apple/callback`. |
 | api.appleTeamId | string | `""` | Team ID of the Apple Developer account (`CALBRIDGE_APPLE_TEAM_ID`). |
 | api.authRateLimit | string | `""` | Requests one client address may make in a minute to the sign-in and to the accept of a share (`CALBRIDGE_AUTH_RATE_LIMIT`), for example `100`. Empty uses the default of the server, 20. The server ignores forwarded headers, so behind a proxy all clients share one address, and each replica counts on its own. |
 | api.connectionMaxPerOrganization | string | `""` | Connections of one organization (`CALBRIDGE_CONNECTION_MAX_PER_ORGANIZATION`), for example `40`. Empty uses the default of the server, 20. |
@@ -73,7 +73,7 @@ Kubernetes: `>=1.30.0-0`
 | api.googleCalendarClientId | string | `""` | Client ID of the Google calendar connector (`CALBRIDGE_GOOGLE_CALENDAR_CLIENT_ID`). Needs the encryption keys. Its redirect address is `apiUrl` plus `/v1/connect/google/callback`. |
 | api.googleCalendarClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.googleCalendarClientSecretName | string | `""` | Name of the existing Secret with its client secret (`CALBRIDGE_GOOGLE_CALENDAR_CLIENT_SECRET`). |
-| api.googleClientId | string | `""` | Client ID of the sign-in with Google (`CALBRIDGE_GOOGLE_CLIENT_ID`). Its redirect address is `apiUrl` plus `/v1/auth/google/callback`. |
+| api.googleClientId | string | `""` | Client ID of the sign-in with Google (`CALBRIDGE_GOOGLE_CLIENT_ID`). Its redirect address is `appUrl` plus `/auth/v1/oidc/google/callback`. |
 | api.googleClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.googleClientSecretName | string | `""` | Name of the existing Secret with its client secret (`CALBRIDGE_GOOGLE_CLIENT_SECRET`). |
 | api.googlePush | bool | `false` | Push notifications of Google Calendar on top of polling (`CALBRIDGE_GOOGLE_PUSH`). Needs the Google calendar connector and an `https` `apiUrl` that Google reaches from the internet. |
@@ -116,14 +116,14 @@ Kubernetes: `>=1.30.0-0`
 | api.shareMaxOpenOffers | string | `""` | Open share offers of one organization (`CALBRIDGE_SHARE_MAX_OPEN_OFFERS`), for example `20`. Empty uses the default of the server, 10. |
 | api.shareOfferTtl | string | `""` | How long a share offer is valid, `1h` to `2160h` (`CALBRIDGE_SHARE_OFFER_TTL`), for example `72h`. Empty uses the default of the server, 336 hours. |
 | api.shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`CALBRIDGE_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
-| api.signinMicrosoftClientId | string | `""` | Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `apiUrl` plus `/v1/auth/microsoft/callback`. |
+| api.signinMicrosoftClientId | string | `""` | Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `appUrl` plus `/auth/v1/oidc/microsoft/callback`. |
 | api.signinMicrosoftClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.signinMicrosoftClientSecretName | string | `""` | Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`). |
 | api.signinOidcButtonName | string | `""` | Optional provider name on the sign-in and link buttons. |
 | api.signinOidcClientId | string | `""` | ID of the confidential OpenID Connect client. |
 | api.signinOidcClientSecretKey | string | `"clientSecret"` | Key in the OpenID Connect Secret. |
 | api.signinOidcClientSecretName | string | `""` | Existing Secret holding the OpenID Connect client secret. |
-| api.signinOidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `apiUrl` plus `/v1/auth/oidc/callback`. |
+| api.signinOidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `appUrl` plus `/auth/v1/oidc/oidc/callback`. |
 | api.smtpFrom | string | `""` | Sender of the mails (`CALBRIDGE_SMTP_FROM`): one address with or without a name, for example `Calbridge <calbridge@example.com>`. Without a name, mails show `Calbridge`. Required with `api.smtpHost`. |
 | api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key in that Secret. |
