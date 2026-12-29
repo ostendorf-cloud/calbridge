@@ -213,7 +213,7 @@ OPERATOR = "Example Operator"
 ADDRESSES = (
     (API, "/healthz", "ok"),
     (API, "/readyz", "ready"),
-    (WEB, "/config.json", f"http://{PUBLIC_HOST}"),
+    (WEB, "/config.json", APP_URL),
     (LANDING, "/en-US/imprint/", OPERATOR),
     (DOCS, "/healthz", "ok"),
 )

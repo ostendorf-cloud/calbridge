@@ -264,6 +264,12 @@ class InstallArgumentsTest(unittest.TestCase):
             chart_install.ADDRESSES,
         )
 
+    def test_the_browser_uses_the_app_origin_for_the_api(self) -> None:
+        values = set_values(chart_install.install_arguments())
+        self.assertIn(
+            (chart_install.WEB, "/config.json", values["appUrl"]), chart_install.ADDRESSES
+        )
+
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         values = set_values(chart_install.install_arguments())
         self.assertEqual(json.loads(values["networkPolicyIngressFrom"]), [{"podSelector": {}}])
