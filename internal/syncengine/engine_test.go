@@ -754,8 +754,10 @@ func TestSweepLeavesAPausedConnectionAndKeptCopies(t *testing.T) {
 	t.Parallel()
 
 	for name, set := range map[string]func(*syncengine.Connection){
-		"paused": func(c *syncengine.Connection) { c.State = syncengine.ConnectionPaused },
-		"kept":   func(c *syncengine.Connection) { c.State, c.KeepCopies = syncengine.ConnectionEnding, true },
+		"gone source": func(c *syncengine.Connection) { c.Source.Gone = true },
+		"gone target": func(c *syncengine.Connection) { c.Target.Gone = true },
+		"paused":      func(c *syncengine.Connection) { c.State = syncengine.ConnectionPaused },
+		"kept":        func(c *syncengine.Connection) { c.State, c.KeepCopies = syncengine.ConnectionEnding, true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

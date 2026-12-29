@@ -614,8 +614,8 @@ func (e *Engine) Sweep(ctx context.Context, now time.Time) error {
 
 func (e *Engine) sweepConnection(ctx context.Context, ref ConnectionRef, before, now time.Time) error {
 	conn, connErr := e.Connections.Connection(ctx, ref.ConnectionID)
-	// The 14 days do not run out during a pause, and copies that are to be kept are never swept.
-	if connErr == nil && (conn.State == ConnectionPaused || conn.KeepCopies) {
+	// An endpoint can disappear or the connection can pause after the sweep selected it.
+	if connErr == nil && (conn.State == ConnectionPaused || conn.KeepCopies || conn.Source.Gone || conn.Target.Gone) {
 		return nil
 	}
 	n, err := e.Store.ExpireToRemoving(ctx, ref.OrganizationID, ref.ConnectionID, before, now)
