@@ -787,6 +787,78 @@ func TestParseCalendarDistinctClockValues(t *testing.T) {
 	}
 }
 
+func TestUnreachableSetPositions(t *testing.T) {
+	t.Parallel()
+	for _, rule := range []string{
+		"DAILY;BYHOUR=9,9;BYSETPOS=2,-2;COUNT=1",
+		"WEEKLY;BYDAY=MO,WE;BYMINUTE=0,30;BYSETPOS=-5,6",
+		"MONTHLY;BYDAY=MO;BYSETPOS=6",
+		"MONTHLY;INTERVAL=12;BYMONTHDAY=1,2;BYMONTH=2;BYSETPOS=-2",
+		"YEARLY;BYSETPOS=2",
+		"YEARLY;BYMONTH=2;BYDAY=MO;BYSETPOS=-6",
+	} {
+		t.Run(rule, func(t *testing.T) {
+			t.Parallel()
+			o, err := rrule.StrToROption("FREQ=" + rule)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o.Dtstart = at("2026-01-01T09:00:00Z")
+			if !normalizeClock(o) {
+				t.Fatal("invalid clock")
+			}
+			normalizeDates(o)
+			if _, err := newRule(*o); !errors.Is(err, errExpansion) {
+				t.Errorf("newRule error = %v, want errExpansion", err)
+			}
+		})
+	}
+}
+
+func TestKeepOnlyReachableSetPositions(t *testing.T) {
+	t.Parallel()
+	o := rrule.ROption{
+		Freq: rrule.YEARLY, Dtstart: at("2026-01-01T09:00:00Z"),
+		Bymonth: []int{2}, Byweekday: []rrule.Weekday{rrule.MO},
+	}
+	for i := 366; i >= 5; i-- {
+		o.Bysetpos = append(o.Bysetpos, -i, i)
+	}
+	rule, err := newRule(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]int{-5, 5}, rule.Options.Bysetpos); diff != "" {
+		t.Errorf("positions (-want +got)\n%s", diff)
+	}
+}
+
+func TestRareSetPositions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rule, want string
+	}{
+		{"YEARLY;BYMONTH=2;BYDAY=MO;BYSETPOS=6,5,-6", "2044-02-29T09:00:00Z"},
+		{"MONTHLY;BYMONTHDAY=1,31;BYSETPOS=-3,2", "2026-01-31T09:00:00Z"},
+		{"WEEKLY;WKST=SU;BYDAY=SU,MO;BYHOUR=9,10;BYSETPOS=-4,5", "2026-01-04T09:00:00Z"},
+	} {
+		t.Run(tc.rule, func(t *testing.T) {
+			t.Parallel()
+			want := at(tc.want)
+			w := connector.Window{Start: want.Add(-time.Hour), End: want.Add(time.Hour)}
+			data := object("BEGIN:VEVENT", "UID:series", "DTSTART:20260102T090000Z", "DTEND:20260102T100000Z",
+				"RRULE:FREQ="+tc.rule+";COUNT=1", "END:VEVENT")
+			got, err := parseCalendar("/cal/a.ics", data, w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || !got[0].Start.Equal(want) {
+				t.Errorf("got %+v, want one start at %v", got, want)
+			}
+		})
+	}
+}
+
 func TestParseCalendarDistinctSetPositions(t *testing.T) {
 	t.Parallel()
 	want := []time.Time{at("2026-12-22T09:00:00Z"), at("2026-12-22T11:00:00Z"), at("2026-12-23T09:00:00Z")}
