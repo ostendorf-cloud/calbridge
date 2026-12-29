@@ -51,6 +51,8 @@ FROM shares s
 LEFT JOIN organizations o ON o.id = CASE WHEN s.from_organization_id = @organization_id
                                          THEN s.to_organization_id ELSE s.from_organization_id END
 WHERE (s.from_organization_id = @organization_id OR s.to_organization_id = @organization_id)
+  AND (@include_hidden::boolean OR CASE WHEN s.from_organization_id = @organization_id
+       THEN s.hidden_by_from_at IS NULL ELSE s.hidden_by_to_at IS NULL END)
   AND (sqlc.narg('cursor_at')::timestamptz IS NULL OR (s.created_at, s.id) < (sqlc.narg('cursor_at')::timestamptz, sqlc.narg('cursor_id')::uuid))
 ORDER BY s.created_at DESC, s.id DESC
 LIMIT @row_limit;
@@ -113,3 +115,13 @@ WHERE h.id = @id AND h.from_organization_id = @organization_id AND h.source_cale
 
 -- name: ApplyShare :exec
 SELECT apply_share(@id::uuid, @organization_id::uuid);
+
+-- name: HideShares :execrows
+UPDATE shares
+SET hidden_by_from_at = CASE WHEN from_organization_id = @organization_id THEN COALESCE(hidden_by_from_at, @now::timestamptz) ELSE hidden_by_from_at END,
+    hidden_by_to_at = CASE WHEN to_organization_id = @organization_id THEN COALESCE(hidden_by_to_at, @now::timestamptz) ELSE hidden_by_to_at END
+WHERE ((from_organization_id = @organization_id AND hidden_by_from_at IS NULL)
+    OR (to_organization_id = @organization_id AND hidden_by_to_at IS NULL))
+  AND (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id'))
+  AND ((state = 'ended' AND source_calendar_id IS NULL)
+    OR (state = 'proposed' AND expires_at <= @now));

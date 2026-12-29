@@ -619,3 +619,14 @@ func TestSharedSourceUpgrade(t *testing.T) {
 	}
 	checkRefusal("wait for shared connections to finish cleanup", true)
 }
+
+func TestSharePurgePrivileges(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	api := connect(t, dbtest.APIURL(url))
+	_, err := api.Exec(t.Context(), "DELETE FROM shares")
+	wantCode(t, err, "42501", "shares")
+	var public bool
+	if err := api.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM pg_proc p, aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='purge_shares()'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')`).Scan(&public); err != nil || public {
+		t.Fatalf("public execute: %v %v", public, err)
+	}
+}

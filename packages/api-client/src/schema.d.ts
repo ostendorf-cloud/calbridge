@@ -849,8 +849,8 @@ export interface paths {
         };
         /**
          * The shares of the account
-         * @description Lists the shares the account offered and received, the newest first. An ended
-         *     share stays in the list, so the list takes a cursor.
+         * @description Lists the shares the account offered and received, the newest first. Entries
+         *     the caller has hidden are omitted.
          */
         get: operations["listShares"];
         put?: never;
@@ -923,6 +923,50 @@ export interface paths {
          * @description Ends the share for both sides and queues removal of its copies. Repeating the call succeeds.
          */
         post: operations["endShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide an ended share or expired offer
+         * @description Removes the entry from the caller’s list only. The other side keeps its entry.
+         *     Hourly cleanup deletes the row when all sides have hidden it and it is at least
+         *     24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+         */
+        post: operations["hideShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shares/hide-ended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide all ended shares and expired offers
+         * @description Removes all closed entries without remaining copies from the caller’s list only. The other side keeps its entry.
+         *     Hourly cleanup deletes the row when all sides have hidden it and it is at least
+         *     24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+         */
+        post: operations["hideEndedShares"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1371,6 +1415,7 @@ export interface components {
             source_calendar_id?: string;
             /** Format: uuid */
             share_id?: string;
+            /** @description The name of the person who shares */
             share_label?: string;
             trouble?: boolean;
             /** Format: uuid */
@@ -3388,6 +3433,81 @@ export interface operations {
             };
             /** @description The share does not exist for the account. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    hideShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID of the share. */
+                id: components["parameters"]["ShareId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry is hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no valid session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The share does not exist for the account. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The share is open or its copies are still being removed (invalid_state). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    hideEndedShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eligible entries are hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no valid session. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

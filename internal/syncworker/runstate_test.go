@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/connection"
+	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
 type runState struct {
@@ -212,5 +213,12 @@ func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
 	var released bool
 	if err := e.owner.QueryRow(ctx, `SELECT source_calendar_id IS NULL AND state = 'ended' FROM shares WHERE id = $1`, shareID).Scan(&released); err != nil || !released {
 		t.Fatalf("released = %v, error = %v", released, err)
+	}
+	shares := share.Service{Pool: e.api}
+	if err := shares.Hide(ctx, e.account, e.org, shareID); err != nil {
+		t.Fatal(err)
+	}
+	if err := shares.Hide(ctx, sender.account, sender.org, shareID); err != nil {
+		t.Fatal(err)
 	}
 }

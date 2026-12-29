@@ -110,6 +110,10 @@ func shareError(err error) error {
 		return problem.Invalid(problem.Field("level", gen.InvalidFormat))
 	case errors.Is(err, share.ErrBound):
 		return problem.InvalidState("The share already has a source")
+	case errors.Is(err, share.ErrOpen):
+		return problem.InvalidState("End the share or withdraw the offer first")
+	case errors.Is(err, share.ErrEnding):
+		return problem.InvalidState("The copies are still being removed")
 	case errors.Is(err, share.ErrClosed):
 		return problem.InvalidState("The share is ended or the offer expired")
 	}
@@ -216,4 +220,28 @@ func (h *Shares) EndShare(ctx context.Context, request gen.EndShareRequestObject
 		return nil, shareError(err)
 	}
 	return gen.EndShare204Response{}, nil
+}
+
+// HideShare removes one closed entry from the caller’s list.
+func (h *Shares) HideShare(ctx context.Context, request gen.HideShareRequestObject) (gen.HideShareResponseObject, error) {
+	account, org, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.Hide(ctx, account, org, request.Id); err != nil {
+		return nil, shareError(err)
+	}
+	return gen.HideShare204Response{}, nil
+}
+
+// HideEndedShares removes every eligible entry from the caller’s list.
+func (h *Shares) HideEndedShares(ctx context.Context, _ gen.HideEndedSharesRequestObject) (gen.HideEndedSharesResponseObject, error) {
+	account, org, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Service.HideAll(ctx, account, org); err != nil {
+		return nil, shareError(err)
+	}
+	return gen.HideEndedShares204Response{}, nil
 }

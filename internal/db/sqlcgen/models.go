@@ -242,6 +242,8 @@ type Share struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	SourceCalendarID    *uuid.UUID
+	HiddenByFromAt      *time.Time
+	HiddenByToAt        *time.Time
 }
 
 type SigninAttempt struct {

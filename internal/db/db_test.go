@@ -876,3 +876,44 @@ func TestIssuerMigration(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenSharesUpgrade(t *testing.T) {
+	url := dbtest.New(t)
+	ctx := t.Context()
+	p := newProvider(t, url)
+	const previous = 20261228165702
+	if _, err := p.UpTo(ctx, previous); err != nil {
+		t.Fatal(err)
+	}
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	snapshot := func() string {
+		t.Helper()
+		var rows string
+		if err := owner.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(s)-'hidden_by_from_at'-'hidden_by_to_at' ORDER BY id)::text FROM shares s`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := snapshot()
+	for i := range 2 {
+		if _, err := p.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if snapshot() != before {
+			t.Fatal("share data changed on upgrade")
+		}
+		_, err := owner.Exec(ctx, "UPDATE shares SET hidden_by_from_at=now() WHERE id=$1", w.acceptedShare)
+		wantCode(t, err, "23514", "shares_hidden_from")
+		_, err = owner.Exec(ctx, "UPDATE shares SET hidden_by_to_at=now() WHERE id=$1", w.openOffer)
+		wantCode(t, err, "23514", "shares_hidden_to")
+		if i == 0 {
+			if _, err := p.DownTo(ctx, previous); err != nil {
+				t.Fatal(err)
+			}
+			if snapshot() != before {
+				t.Fatal("share data changed on rollback")
+			}
+		}
+	}
+}

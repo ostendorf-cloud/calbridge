@@ -147,6 +147,19 @@ func TestSharesOverHTTP(t *testing.T) {
 		}
 	}
 
+	hide := "/v1/shares/" + id + "/hide"
+	const all = "/v1/shares/hide-ended"
+	for _, path := range []string{hide, all} {
+		if r := e.send(http.MethodPost, path, "", nil); r.Code != http.StatusUnauthorized {
+			t.Errorf("anonymous: %d", r.Code)
+		}
+	}
+	if r := e.send(http.MethodPost, hide, "", carl); r.Code != http.StatusNotFound {
+		t.Errorf("stranger: %d", r.Code)
+	}
+	if r := e.send(http.MethodPost, hide, "", anna); r.Code != http.StatusConflict || decode[gen.Problem](t, r).Code != "invalid_state" {
+		t.Errorf("open: %d", r.Code)
+	}
 	// The receiving side does not change the level. The offering side does, and ends.
 	if rec := e.send(http.MethodPatch, "/v1/shares/"+id, `{"level":"details"}`, ben); rec.Code != http.StatusNotFound {
 		t.Errorf("the receiving side changes the level: %d", rec.Code)
@@ -166,6 +179,13 @@ func TestSharesOverHTTP(t *testing.T) {
 	}
 	if rec := e.send(http.MethodPatch, "/v1/shares/"+id, `{"level":"busy"}`, anna); rec.Code != http.StatusConflict {
 		t.Errorf("change an ended share: %d", rec.Code)
+	}
+	for _, session := range []*http.Cookie{anna, ben} {
+		for _, path := range []string{hide, hide, all} {
+			if r := e.send(http.MethodPost, path, "", session); r.Code != http.StatusNoContent {
+				t.Errorf("hide: %d %s", r.Code, r.Body)
+			}
+		}
 	}
 }
 
