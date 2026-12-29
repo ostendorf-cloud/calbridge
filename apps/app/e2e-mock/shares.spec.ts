@@ -110,3 +110,31 @@ test('shared sources distinguish seconds and ties without IDs', async ({ page })
   expect(labels[1]).toContain(':41')
   expect(labels.join(' ')).not.toMatch(/0000089\d/)
 })
+
+for (const missing of [false, true]) {
+  test(`ending rechecks the share when it ${missing ? 'disappears' : 'connects'} during confirmation`, async ({
+    page,
+  }) => {
+    await page.goto('/en-US/calendars')
+    await page.getByRole('button', { name: 'End share' }).press('Enter')
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('no copies to remove')
+    await page.route('**/v1/shares?*', async (route) => {
+      const response = await route.fetch()
+      const {
+        items: [share],
+      } = await response.json()
+      await route.fulfill({
+        json: { items: missing ? [] : [{ ...share, connected: true, ending: true }], next_cursor: null },
+      })
+    })
+    await dialog.getByRole('button', { name: 'End share' }).press('Enter')
+    if (missing) await expect(page.getByText('Nothing shared yet')).toBeVisible()
+    else await expect(page.getByRole('button', { name: 'Ended', exact: true })).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    if (!missing) {
+      await page.getByRole('button', { name: 'Ended', exact: true }).press('Enter')
+      await expect(page.getByText(/copies are still being removed/)).toBeVisible()
+    }
+  })
+}

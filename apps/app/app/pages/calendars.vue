@@ -206,8 +206,10 @@ async function confirmEnd() {
   if (!share) return
   try {
     await endShare.mutateAsync(share.id)
-    if (share.connected) notify.success(t('end.done'))
-    else askToHide(share, true)
+    const current = items.value.find((item) => item.id === share.id)
+    if (current?.state !== 'ended') return
+    if (current.ending) notify.success(t('end.done'))
+    else askToHide(current, true)
   } catch (error) {
     notify.error(failureText(error))
   }

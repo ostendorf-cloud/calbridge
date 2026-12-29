@@ -62,9 +62,9 @@ export function useMutations() {
       await $api.POST('/v1/shares/{id}/end', { params: { path: { id } } })
     },
     onSettled: () => {
-      void cache.invalidateQueries({ key: ['shares'] })
       void cache.invalidateQueries({ key: ['audit-entries'] })
       void cache.invalidateQueries({ key: [connectionsKey] })
+      return cache.invalidateQueries({ key: ['shares'] })
     },
   })
 
