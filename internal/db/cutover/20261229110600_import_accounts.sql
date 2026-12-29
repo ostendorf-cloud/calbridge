@@ -132,6 +132,12 @@ BEGIN
         SELECT id INTO subject_id FROM public.identities
         WHERE account_id = person AND provider = 'passkey' AND subject = method;
     ELSE
+        -- Binding the original Microsoft subject changes its issuer only.
+        IF TG_OP = 'INSERT' AND NEW.issuer LIKE 'https://login.microsoftonline.com/%'
+            AND EXISTS (SELECT FROM accounts_go.microsoft_identity_imports
+                        WHERE account_id = person AND subject = NEW.subject) THEN
+            RETURN NULL;
+        END IF;
         method := CASE WHEN TG_OP = 'INSERT' THEN json_build_array(NEW.issuer, NEW.subject)::text
                        ELSE json_build_array(OLD.issuer, OLD.subject)::text END;
     END IF;
