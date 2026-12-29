@@ -324,7 +324,7 @@ export interface paths {
          * @description Removes the grant with its calendars and its read state. The token is not revoked
          *     at the provider: the person does that in the account settings of the provider.
          *
-         *     The answer is `409 grant_in_use` while a connection uses a calendar of the grant.
+         *     The answer is `409 grant_in_use` while a connection or share uses a calendar of the grant.
          */
         delete: operations["deleteGrant"];
         options?: never;
@@ -354,7 +354,7 @@ export interface paths {
          * @description Sets `tracked` of one calendar of a grant. Only a tracked calendar is read.
          *
          *     The answer is `409 calendar_in_use` when the request untracks a calendar a
-         *     connection uses.
+         *     connection or share uses.
          */
         patch: operations["updateGrantCalendar"];
         trace?: never;
@@ -483,7 +483,8 @@ export interface paths {
          * Hide an ended share or expired offer
          * @description Removes the entry from the caller’s list only. The other side keeps its entry.
          *     Hourly cleanup deletes the row when all sides have hidden it and it is at least
-         *     24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+         *     24 hours old, or 90 days after it ended or expired. Only the sender needs to hide
+         *     an unaccepted offer. Both paths wait until the connection is gone.
          */
         post: operations["hideShare"];
         delete?: never;
@@ -505,7 +506,8 @@ export interface paths {
          * Hide all ended shares and expired offers
          * @description Removes all closed entries without remaining copies from the caller’s list only. The other side keeps its entry.
          *     Hourly cleanup deletes the row when all sides have hidden it and it is at least
-         *     24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+         *     24 hours old, or 90 days after it ended or expired. Only the sender needs to hide
+         *     an unaccepted offer. Both paths wait until the connection is gone.
          */
         post: operations["hideEndedShares"];
         delete?: never;
@@ -1722,7 +1724,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A connection uses a calendar of the grant. The code is `grant_in_use`. */
+            /** @description A connection or share uses a calendar of the grant. The code is `grant_in_use`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1843,7 +1845,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A connection uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`). */
+            /** @description A connection or share uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`). */
             409: {
                 headers: {
                     [name: string]: unknown;

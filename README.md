@@ -20,7 +20,7 @@
 
 ## ✨ What it is
 
-Calbridge writes copies of events from one calendar into another, across providers. A person draws a connection from a source calendar to a target calendar and sets what the target gets: busy only, the title without details, or all details without attendees. Calbridge owns the copies: it overwrites them when the source changes and, when a connection is deleted, removes them or leaves them, as the person chooses.
+Calbridge copies events from one calendar into another across providers. Each copy shows the start, end and all-day status. Choose Busy for the fixed title “Busy”, Title for the event title or Details to include the location and description too. Private events stay at Busy. Calbridge overwrites edits to copies. When you delete a connection between your own calendars, you can keep or remove the copies. Ending a shared connection always requests removal.
 
 Accounts are by invitation. The data model separates every account's data from the first migration, so the service can open later without a rebuild.
 

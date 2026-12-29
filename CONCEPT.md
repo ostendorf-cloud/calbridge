@@ -20,4 +20,4 @@ Edits to a copy never travel back to the source. Calbridge skips copies when rea
 
 - The [sync model](decisions/0014-sync-model.md) sets the direction of each connection.
 - The [copy writer](decisions/0006-copy-writer.md) marks each copy so Calbridge can recognize it.
-- The [detail level](decisions/0007-detail-levels-and-rules.md) limits what reaches the target. Busy shows the time, the all-day status and the fixed title “Busy”. Title uses the event title instead. Details also includes the location and description.
+- The [detail level](decisions/0007-detail-levels-and-rules.md) limits what reaches the target. Busy shows the time, the all-day status and the fixed title “Busy”. Title uses the event title instead. Details also includes the location and description. A private event can appear only as Busy.

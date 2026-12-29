@@ -37,10 +37,11 @@ info:
     The browser opens `GET /v1/connect/{provider}/start` and ends, after the consent at the
     provider, on the `callback` route, which sends it back to the app with a result in the
     query. The server keeps the `state` and the PKCE verifier for 10 minutes and binds the
-    connect to the browser with the cookie `__Host-calbridge_connect`. `PATCH
+    connect to the browser with the cookie `__Host-calbridge_connect`. For iCloud, send
+    the Apple ID and app-specific password to `POST /v1/grants/icloud` directly. `PATCH
     /v1/grants/{grant_id}/calendars/{calendar_id}` chooses the calendars that are read and
-    `DELETE /v1/grants/{grant_id}` removes an account. A calendar that a connection uses
-    cannot be untracked, and its account cannot be removed, until the connection ends.
+    `DELETE /v1/grants/{grant_id}` removes an account. While a connection or share uses a
+    calendar, you cannot stop tracking it or remove its calendar account.
 
     ## Sharing
 
@@ -51,12 +52,12 @@ info:
 
     ## Connections
 
-    A connection copies one source calendar into one target calendar at a level, with
-    rules for single events (decisions 0001 and 0007). Both calendars belong to the acting
-    organization. The routes under `/v1/connections` list, create, read, change, pause,
-    resume and delete connections. A worker copies the events at its next pass. A delete
-    removes the copies or keeps them (decision 0014), and the connection is `ending` until
-    the worker has finished.
+    A connection copies events from one source to one writable target. For two calendars
+    in the same organization, you can set rules, change the level, pause and resume sync
+    and choose whether to keep copies on deletion. For a shared source, the sender sets
+    the level and the recipient chooses the target (decision 0017). Deleting that
+    connection ends the share and requests removal of the copies. The connection stays
+    `ending` until the worker finishes.
 security:
   - session: []
 servers:
@@ -601,7 +602,7 @@ paths:
         Removes the grant with its calendars and its read state. The token is not revoked
         at the provider: the person does that in the account settings of the provider.
 
-        The answer is `409 grant_in_use` while a connection uses a calendar of the grant.
+        The answer is `409 grant_in_use` while a connection or share uses a calendar of the grant.
       parameters:
         - $ref: "#/components/parameters/GrantId"
       responses:
@@ -618,7 +619,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: A connection uses a calendar of the grant. The code is `grant_in_use`.
+          description: A connection or share uses a calendar of the grant. The code is `grant_in_use`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -631,7 +632,7 @@ paths:
         Sets `tracked` of one calendar of a grant. Only a tracked calendar is read.
 
         The answer is `409 calendar_in_use` when the request untracks a calendar a
-        connection uses.
+        connection or share uses.
       parameters:
         - $ref: "#/components/parameters/GrantId"
         - name: calendar_id
@@ -667,7 +668,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: A connection uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`).
+          description: A connection or share uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -876,7 +877,8 @@ paths:
       description: |
         Removes the entry from the caller’s list only. The other side keeps its entry.
         Hourly cleanup deletes the row when all sides have hidden it and it is at least
-        24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+        24 hours old, or 90 days after it ended or expired. Only the sender needs to hide
+        an unaccepted offer. Both paths wait until the connection is gone.
       parameters:
         - { $ref: "#/components/parameters/ShareId" }
       responses:
@@ -905,7 +907,8 @@ paths:
       description: |
         Removes all closed entries without remaining copies from the caller’s list only. The other side keeps its entry.
         Hourly cleanup deletes the row when all sides have hidden it and it is at least
-        24 hours old, or 90 days after it ended or expired. Cleanup waits for copies to be removed.
+        24 hours old, or 90 days after it ended or expired. Only the sender needs to hide
+        an unaccepted offer. Both paths wait until the connection is gone.
       responses:
         "204":
           description: Eligible entries are hidden.
