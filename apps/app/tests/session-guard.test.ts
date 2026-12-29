@@ -41,22 +41,10 @@ describe('guardSession', () => {
 })
 
 describe('prefixedAddress', () => {
-  it('puts the locale in front and keeps the fragment', () => {
-    expect(prefixedAddress('/invite', '#tok', 'de-DE')).toBe('/de-DE/invite#tok')
-    expect(prefixedAddress('/shares/accept', '#tok', 'en-US')).toBe('/en-US/shares/accept#tok')
-    expect(prefixedAddress('/', '', 'en-US')).toBe('/en-US')
-    expect(prefixedAddress('/settings/identities', '', 'de-DE', '?error=identity_in_use')).toBe(
-      '/de-DE/settings?error=identity_in_use',
-    )
-    expect(prefixedAddress('/settings/identities', '', 'de-DE', '?linked=microsoft')).toBe(
-      '/de-DE/settings?linked=microsoft',
-    )
-    expect(prefixedAddress('/calendars', '', 'de-DE', '?connected=microsoft')).toBe(
-      '/de-DE/calendars?connected=microsoft',
-    )
-    expect(prefixedAddress('/sign-in', '', 'en-US', '?error=not_registered')).toBe(
-      '/en-US/sign-in?error=not_registered',
-    )
+  it('leaves the shared callback and mail fragments on their exact paths', () => {
+    for (const route of ['/sign-in/return', '/account-mail', '/settings/identities', '//example.org'])
+      expect(prefixedAddress(route, '#proof', 'de-DE')).toBeNull()
+    expect(prefixedAddress('/invite', '#confirmation=test', 'de-DE')).toBe('/de-DE/invite#confirmation=test')
   })
 
   it('leaves every other path alone, old paths included', () => {

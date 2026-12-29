@@ -5,9 +5,6 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@calbridge/api-client'
 
-/** Set before the browser leaves for the sign-in, so the app takes the language of the account afterwards. */
-export const signedInMarker = 'calbridge_signed_in'
-
 // Client state of the session. Filled from GET /v1/me.
 export const useSessionStore = defineStore('session', () => {
   const user = ref<Account | null>(null)
@@ -47,9 +44,10 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Ends the session on the server, then forgets it. Throws when the server does not answer. */
   async function signOut() {
-    await accountClient(accountConfig()).DELETE('/v1/sessions/current', {
+    const { response } = await accountClient(accountConfig()).DELETE('/v1/sessions/current', {
       params: { header: { Origin: location.origin } },
     })
+    if (!response.ok && response.status !== 401) throw new Error('Sign out failed')
     clear()
   }
 
