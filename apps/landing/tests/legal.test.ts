@@ -33,6 +33,24 @@ describe('the own text of the privacy page', () => {
     expect(english.map((section) => section.id)).toEqual(german.map((section) => section.id))
   })
 
+  it.each([
+    {
+      locale: 'de-DE',
+      sections: german,
+      missing: 'erstmals fehlte',
+      retained: 'bleiben die Kopien, bis Sie handeln',
+    },
+    {
+      locale: 'en-US',
+      sections: english,
+      missing: 'first went missing',
+      retained: 'copies stay until you act',
+    },
+  ])('explains missing calendars and retained copies in $locale', ({ sections, missing, retained }) => {
+    expect(sections.find((section) => section.id === 'calendars')?.paragraphs.join(' ')).toContain(missing)
+    expect(sections.find((section) => section.id === 'copies')?.paragraphs.join(' ')).toContain(retained)
+  })
+
   it('has the same paragraphs and names in each section', () => {
     for (const [index, section] of german.entries()) {
       expect(english[index]!.paragraphs, section.id).toHaveLength(section.paragraphs.length)

@@ -47,7 +47,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Verbundene Kalenderkonten',
       paragraphs: [
         'Wenn Sie ein Kalenderkonto verbinden, speichern wir den Anbieter, die Kennung und die E-Mail-Adresse des Kalenderkontos, die erteilten Berechtigungen, seinen Zustand und die Zugangsdaten, verschlüsselt mit AES-256-GCM. Bei iCloud sind die Zugangsdaten das app-spezifische Passwort.',
-        `Zu jedem Kalender speichern wir den Namen, die Farbe, Ihre Rolle und ob ${brand.app.name} ihn liest. Zum Abgleich speichern wir außerdem verschlüsselt das Sync-Token des Anbieters, den Zeitpunkt, einen Fehlercode und die Anzahl der Termine.`,
+        `Zu jedem Kalender speichern wir den Namen, die Farbe, Ihre Rolle und ob ${brand.app.name} ihn liest. Wir speichern, wann wir die Kalenderliste zuletzt angefordert haben und wann ein Kalender erstmals fehlte, als nicht mehr verfügbar galt und wieder auftauchte. Fehlt er in zwei vollständigen Listen hintereinander und nutzt ihn keine Verbindung oder Freigabe, löschen wir seinen Eintrag. Zum Abgleich speichern wir außerdem verschlüsselt das Sync-Token des Anbieters, den Zeitpunkt, einen Fehlercode und die Anzahl der Termine.`,
         `${brand.app.name} liest die Termine von 30 Tagen zurück bis 365 Tagen voraus und hält sie nur im Arbeitsspeicher. Wenn Sie ein Kalenderkonto entfernen, löschen wir diese Einträge. Den Zugriff beim Anbieter widerrufen wir dabei nicht. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
@@ -58,7 +58,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'Die folgenden Angaben gelten, wenn für Ihr Konto eine Verbindung besteht. Wir speichern dann den Quellkalender, den Zielkalender, die Stufe, die höchste Stufe, den Zustand, Ihre Regeln samt den Wörtern aus Titeln, die Sie darin eingeben, die Kennung des Termins in der Quelle, die Kennung der Kopie und einen Hash der übertragenen Felder. Außerdem speichern wir, wann die Verbindung zuletzt lief und zuletzt gelang, sowie den Code des letzten Fehlers und die betroffene Seite (Quelle oder Ziel).',
         `Wenn Sie eine Verbindung löschen, wählen Sie, ob ${brand.app.name} die Kopien entfernt oder im Zielkalender stehen lässt. Diese Wahl speichern wir, bis die Verbindung gelöscht ist. Stehen gelassene Kopien ändert ${brand.app.name} nicht mehr.`,
         `In den Zielkalender schreibt ${brand.app.name} je nach Stufe: bei „Beschäftigt“ den festen Titel „Busy“ und die Zeiten, bei „Titel“ zusätzlich den Titel, bei „Details“ außerdem Beschreibung und Ort. Teilnehmer schreibt ${brand.app.name} nie. Die Kopie trägt eine unsichtbare Markierung mit einer Kennung.`,
-        `Die Kopien einer verschwundenen Quelle entfernt ${brand.app.name} nach 14 Tagen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
+        `Kann ${brand.app.name} die Quelle nicht lesen, löschen wir die betroffenen Kopien nach 14 Tagen. Fehlt ein Kalender in der Liste, halten wir die Frist an. Ist er nicht mehr verfügbar, bleiben die Kopien, bis Sie handeln. Sobald er wieder verfügbar ist, beginnt die Frist von vorn. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
@@ -152,7 +152,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Connected calendar accounts',
       paragraphs: [
         'If you connect a calendar account, we store the provider, the ID and the email address of the calendar account, the permissions you granted, its state and the credential, encrypted with AES-256-GCM. For iCloud the credential is the app-specific password.',
-        `For each calendar we store the name, the color, your role and whether ${brand.app.name} reads it. For the sync we also store the sync token of the provider in encrypted form, the time, an error code and the number of events.`,
+        `For each calendar we store the name, the color, your role and whether ${brand.app.name} reads it. We store when we last requested the list and when a calendar first went missing, became unavailable and returned. If two consecutive complete lists omit a calendar and no connection or share uses it, we delete its entry. For the sync we also store the sync token of the provider in encrypted form, the time, an error code and the number of events.`,
         `${brand.app.name} reads the events from 30 days back to 365 days ahead and holds them in memory only. If you remove a calendar account, we delete these entries. We do not revoke the access at the provider when we do so. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
@@ -163,7 +163,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'The following applies if a connection exists for your account. We then store the source calendar, the target calendar, the level, the highest level, the state, your rules with the words of titles you type into them, the ID of the event in the source, the ID of the copy and a hash of the copied fields. We also store when the connection last ran and last worked, the code of the last error and the affected side (source or target).',
         `When you delete a connection, you choose whether ${brand.app.name} removes the copies or leaves them in the target calendar. We store this choice until the connection is deleted. ${brand.app.name} no longer changes copies it left.`,
         `${brand.app.name} writes into the target calendar by level: with "Busy" the fixed title "Busy" and the times, with "Title" also the title, with "Details" also the description and the location. ${brand.app.name} never writes attendees. The copy carries a hidden marker with an ID.`,
-        `${brand.app.name} removes the copies of a vanished source after 14 days. The basis is Art. 6(1)(b) GDPR.`,
+        `If ${brand.app.name} cannot read the source, we remove the affected copies after 14 days. The 14 days stop when a calendar is missing from the list. If it becomes unavailable, copies stay until you act. The 14 days start again when it returns. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
