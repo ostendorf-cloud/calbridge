@@ -351,8 +351,8 @@ func exportOrganization(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID
 // Read the profile and methods from the same snapshot as calendars and shares.
 // An absent shared record is possible before import, when operators can still export.
 func exportProfile(ctx context.Context, tx pgx.Tx, id uuid.UUID, out *Export) error {
-	err := tx.QueryRow(ctx, `SELECT a.email, coalesce(p.display_name,''), p.picture, greatest(a.updated_at,p.updated_at,$2::timestamptz)
- FROM accounts_go.accounts a LEFT JOIN accounts_go.account_profiles p ON p.account_id=a.id WHERE a.id=$1`, id, out.Account.UpdatedAt).Scan(&out.Account.Email, &out.Account.DisplayName, &out.Account.Picture, &out.Account.UpdatedAt)
+	q := sqlcgen.New(tx)
+	profile, err := q.ExportProfile(ctx, sqlcgen.ExportProfileParams{ID: id, Changed: out.Account.UpdatedAt})
 	if db.IsNoRows(err) {
 		idents, err := sqlcgen.New(tx).ListIdentitiesForExport(ctx, id)
 		if err != nil {
@@ -366,33 +366,24 @@ func exportProfile(ctx context.Context, tx pgx.Tx, id uuid.UUID, out *Export) er
 	if err != nil {
 		return fmt.Errorf("read profile: %w", err)
 	}
+	out.Account.Email, out.Account.DisplayName = profile.Email, profile.DisplayName
+	out.Account.Picture, out.Account.UpdatedAt = profile.Picture, profile.UpdatedAt
 	if len(out.Account.Picture) > 0 {
 		out.Account.PictureMediaType = "image/jpeg"
 	}
-	rows, err := tx.Query(ctx, `SELECT CASE WHEN o.issuer='https://accounts.google.com' THEN 'google'
- WHEN o.issuer='https://appleid.apple.com' THEN 'apple'
- WHEN o.issuer LIKE 'https://login.microsoftonline.com/%' THEN 'microsoft' ELSE 'oidc' END,
- coalesce(e.email,''),o.created_at,coalesce(e.updated_at,o.created_at)
- FROM accounts_go.oidc_identities o LEFT JOIN accounts_go.oidc_identity_emails e USING(issuer,subject)
- WHERE o.account_id=$1 UNION ALL SELECT 'microsoft',coalesce(email,''),linked_at,linked_at
- FROM accounts_go.microsoft_identity_imports WHERE account_id=$1
- UNION ALL SELECT 'passkey','',created_at,updated_at FROM accounts_go.passkey_credentials WHERE account_id=$1 ORDER BY 3,1,2`, id)
+	methods, err := q.ExportMethods(ctx, id)
 	if err != nil {
 		return fmt.Errorf("read sign-in methods: %w", err)
 	}
-	out.Identities, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportIdent])
-	if err != nil {
-		return fmt.Errorf("collect sign-in methods: %w", err)
+	for _, m := range methods {
+		out.Identities = append(out.Identities, ExportIdent(m))
 	}
-	rows, err = tx.Query(ctx, `SELECT i.email_key,coalesce(i.payload->>'note',''),i.created_at,i.expires_at,a.created_at
- FROM accounts_go.invitation_acceptances a JOIN accounts_go.invitations i ON i.id=a.invitation_id
- WHERE a.account_id=$1 ORDER BY a.created_at,i.id`, id)
+	invites, err := q.ExportAcceptedInvitations(ctx, id)
 	if err != nil {
 		return fmt.Errorf("read invitations: %w", err)
 	}
-	out.Invitations, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportInvite])
-	if err != nil {
-		return fmt.Errorf("collect invitations: %w", err)
+	for _, i := range invites {
+		out.Invitations = append(out.Invitations, ExportInvite{Email: i.Email, Note: i.Note, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, UsedAt: &i.UsedAt})
 	}
 	return nil
 }

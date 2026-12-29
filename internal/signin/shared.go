@@ -76,15 +76,19 @@ func (s *Service) Accept(ctx context.Context, tx pgx.Tx, a accounts.Acceptance) 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("check invitation account: %w", err)
 	}
+	name, err := q.SharedName(ctx, a.AccountID)
+	if err != nil {
+		return fmt.Errorf("read invited name: %w", err)
+	}
 	now := s.now()
 	org, err := uuid.NewV7()
 	if err != nil {
 		return fmt.Errorf("organization ID: %w", err)
 	}
-	if _, err = q.InsertAccount(ctx, sqlcgen.InsertAccountParams{ID: a.AccountID, Locale: "de", Now: now}); err != nil {
+	if _, err = q.InsertAccount(ctx, sqlcgen.InsertAccountParams{ID: a.AccountID, DisplayName: name, Locale: "de", Now: now}); err != nil {
 		return fmt.Errorf("insert account: %w", err)
 	}
-	if _, err = q.InsertPersonalOrganization(ctx, sqlcgen.InsertPersonalOrganizationParams{ID: org, Name: "calbridge", OwnerAccountID: &a.AccountID, Now: now}); err != nil {
+	if _, err = q.InsertPersonalOrganization(ctx, sqlcgen.InsertPersonalOrganizationParams{ID: org, Name: name, OwnerAccountID: &a.AccountID, Now: now}); err != nil {
 		return fmt.Errorf("insert organization: %w", err)
 	}
 	if err = db.SetOrganization(ctx, tx, org); err != nil {
@@ -103,8 +107,7 @@ func (s *Service) admitted(ctx context.Context, a accounts.Account) bool {
 
 func (s *Service) rejected(ctx context.Context, id uuid.UUID, credential string) {
 	err := db.InPgxTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		var key uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT id FROM public.identities WHERE provider='passkey' AND account_id=$1 AND subject=$2`, id, credential).Scan(&key)
+		key, err := sqlcgen.New(tx).LegacyPasskeyID(ctx, sqlcgen.LegacyPasskeyIDParams{AccountID: id, Subject: credential})
 		if errors.Is(err, pgx.ErrNoRows) {
 			digest := sha256.Sum256([]byte(credential))
 			key = uuid.UUID(digest[:16])
@@ -254,7 +257,6 @@ func (s *Service) CheckWrite(ctx context.Context, token, proof string) bool {
 		return false
 	}
 	h, p := sha256.Sum256([]byte(token)), sha256.Sum256([]byte(proof))
-	var expected []byte
-	err := s.Pool.QueryRow(ctx, `SELECT csrf_hash FROM accounts_go.sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()`, h[:]).Scan(&expected)
+	expected, err := sqlcgen.New(s.Pool).SessionProof(ctx, h[:])
 	return err == nil && subtle.ConstantTimeCompare(expected, p[:]) == 1
 }

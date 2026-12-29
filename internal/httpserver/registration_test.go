@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"context"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,41 @@ func TestOperatorInvitationAndProfileExport(t *testing.T) {
 		}
 	}
 	other := e.personSession(t, "second@example.org", "Second")
+	proof := cookieNamed(registered, "__Host-calbridge_csrf")
+	if proof == nil {
+		t.Fatal("missing proof")
+	}
+	for i, want := range []string{"First", "first"} {
+		address := []string{"second@example.org", "third@example.org"}[i]
+		if i == 1 {
+			if _, err := e.owner(t).Exec(t.Context(), "UPDATE accounts_go.account_profiles SET display_name=NULL WHERE account_id=$1", me.Id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/v1/shares", strings.NewReader(`{"email":"`+address+`","level":"busy"}`))
+		r.Host = apiHost
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", appURL)
+		r.Header.Set("X-CSRF-Token", proof.Value)
+		r.AddCookie(session)
+		r.AddCookie(proof)
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, r)
+		if rec.Code != 201 {
+			t.Fatal(rec.Code)
+		}
+		msg := e.mail.Messages()[i]
+		if !strings.HasPrefix(msg.Subject, want+" ") {
+			t.Fatalf("sender %q", msg.Subject)
+		}
+		if i == 0 {
+			link := linkToken.FindStringSubmatch(msg.Text)[1]
+			accepted := e.send("POST", "/v1/shares/accept", `{"token":"`+link+`"}`, other)
+			if accepted.Code != 200 || decode[gen.Share](t, accepted).OtherName != "first" {
+				t.Fatal("missing organization name")
+			}
+		}
+	}
 	if user := decode[account.Export](t, e.req("GET", "/v1/me/export", nil, other)); user.Account.Picture != nil || user.Account.ID == me.Id {
 		t.Fatal("profile crossed accounts")
 	}

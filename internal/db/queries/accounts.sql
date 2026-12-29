@@ -40,8 +40,7 @@ SELECT id FROM accounts WHERE id = @id FOR UPDATE;
 
 -- name: UpdateAccountProfile :one
 UPDATE accounts
-SET display_name = COALESCE(sqlc.narg('display_name')::text, display_name),
-    locale = COALESCE(sqlc.narg('locale')::text, locale),
+SET locale = COALESCE(sqlc.narg('locale')::text, locale),
     updated_at = @now::timestamptz
 WHERE id = @id
 RETURNING id, display_name, locale, state, created_at, updated_at;

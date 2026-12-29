@@ -34,10 +34,19 @@ func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUI
 		return ErrNotify
 	}
 	account, err := q.GetAccount(ctx, actor)
-	if err != nil && !db.IsNoRows(err) {
+	if err != nil {
 		return fmt.Errorf("read account: %w", err)
 	}
-	return s.Mail.Send(ctx, offerMessage(account.Locale, cleanLine(account.DisplayName), to, Link(s.AppURL, token), level, expiresAt))
+	name, err := q.SharedName(ctx, actor)
+	if db.IsNoRows(err) {
+		// A prepared database may still have pre-import owners.
+		org, orgErr := q.GetPersonalOrganizationOfAccount(ctx, actor)
+		name, err = org.Name, orgErr
+	}
+	if err != nil {
+		return fmt.Errorf("read sender: %w", err)
+	}
+	return s.Mail.Send(ctx, offerMessage(account.Locale, cleanLine(name), to, Link(s.AppURL, token), level, expiresAt))
 }
 
 // cleanLine makes a name safe for the subject of a mail: no control character, no line break.

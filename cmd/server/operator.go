@@ -18,6 +18,7 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
 
@@ -55,31 +56,27 @@ func (o operatorInvitations) Create(ctx context.Context, email, note string, ttl
 
 // Include expired and revoked links as well as open and accepted ones.
 func (o operatorInvitations) List(ctx context.Context) ([]invitation.Invitation, error) {
-	rows, err := o.pool.Query(ctx, `SELECT i.id, i.email_key AS email, coalesce(i.payload->>'note','') AS note, i.created_at,
- i.expires_at, i.revoked_at, a.created_at AS used_at FROM accounts_go.invitations i
- LEFT JOIN accounts_go.invitation_acceptances a ON a.invitation_id=i.id
- WHERE i.issuer_id IS NULL AND i.scope IS NULL
- UNION ALL SELECT id,email,note,created_at,expires_at,revoked_at,used_at FROM public.invitations
- ORDER BY created_at DESC,id`)
+	rows, err := sqlcgen.New(o.pool).OperatorInvitations(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list invitations: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[invitation.Invitation])
+	out := make([]invitation.Invitation, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, invitation.Invitation{ID: r.ID, Email: r.Email, Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, UsedAt: r.UsedAt, RevokedAt: r.RevokedAt})
+	}
+	return out, nil
 }
 
 func (o operatorInvitations) Revoke(ctx context.Context, id uuid.UUID) error {
-	var used, revoked bool
-	err := o.pool.QueryRow(ctx, `SELECT uses>0,revoked_at IS NOT NULL FROM accounts_go.invitations
- WHERE id=$1 AND issuer_id IS NULL AND scope IS NULL
- UNION ALL SELECT used_at IS NOT NULL,true FROM public.invitations WHERE id=$1`, id).Scan(&used, &revoked)
+	state, err := sqlcgen.New(o.pool).OperatorInvitationState(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return invitation.ErrNotFound
 	case err != nil:
 		return fmt.Errorf("read invitation: %w", err)
-	case used:
+	case state.Used:
 		return invitation.ErrUsed
-	case revoked:
+	case state.Revoked:
 		return nil
 	}
 	err = o.service.RevokeServerInvitation(ctx, id)
@@ -105,8 +102,7 @@ func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error
 	if err := o.shared.RunPendingDeletions(ctx); err != nil {
 		return true, fmt.Errorf("process account deletion: %w", err)
 	}
-	var pending bool
-	err := o.Pool.QueryRow(ctx, `SELECT completed_at IS NULL FROM accounts_go.account_deletions WHERE account_id=$1`, id).Scan(&pending)
+	pending, err := sqlcgen.New(o.Pool).PendingDeletion(ctx, id)
 	if err != nil {
 		return true, fmt.Errorf("read deletion state: %w", err)
 	}
@@ -114,8 +110,7 @@ func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error
 }
 
 func checkImport(ctx context.Context, pool *pgxpool.Pool) error {
-	var complete bool
-	if err := pool.QueryRow(ctx, "SELECT complete FROM public.account_import_complete").Scan(&complete); err != nil || !complete {
+	if complete, err := sqlcgen.New(pool).ImportComplete(ctx); err != nil || !complete {
 		return errors.New("account import incomplete: stop writers and run migrate --import-accounts")
 	}
 	return nil

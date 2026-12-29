@@ -19,7 +19,7 @@ func (a *Auth) UpdateMe(ctx context.Context, request gen.UpdateMeRequestObject) 
 		s := string(*l)
 		locale = &s
 	}
-	updated, err := a.SignIn.UpdateProfile(ctx, account.ID, nil, locale)
+	updated, err := a.SignIn.UpdateProfile(ctx, account.ID, locale)
 	if err != nil {
 		return nil, ErrInternal.WithCause(err)
 	}

@@ -78,8 +78,8 @@ func applicationAccount(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, a
 		q := sqlcgen.New(tx)
 		person, err := q.GetAccount(ctx, id)
 		if allowNew && db.IsNoRows(err) {
-			var exists bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM accounts_go.accounts WHERE id=$1)`, id).Scan(&exists); err != nil {
+			exists, err := q.SharedAccountExists(ctx, id)
+			if err != nil {
 				return fmt.Errorf("check shared account: %w", err)
 			}
 			if !exists {
@@ -101,9 +101,7 @@ func applicationAccount(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, a
 			return err
 		}
 		acc.ID, acc.Locale = id, person.Locale
-		if err := tx.QueryRow(ctx, `SELECT coalesce(p.display_name,'') FROM public.organization_members m
- LEFT JOIN accounts_go.account_profiles p ON p.account_id=m.account_id
- WHERE m.organization_id=$1 AND m.account_id=$2 AND m.role='owner'`, org.ID, id).Scan(&acc.DisplayName); err != nil {
+		if acc.DisplayName, err = q.PersonalOwnerName(ctx, sqlcgen.PersonalOwnerNameParams{OrganizationID: org.ID, AccountID: id}); err != nil {
 			return fmt.Errorf("read personal membership: %w", err)
 		}
 		return nil
