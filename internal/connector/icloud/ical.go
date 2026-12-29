@@ -277,7 +277,95 @@ func newRule(o rrule.ROption) (rule *rrule.RRule, err error) {
 			rule, err = nil, errExpansion
 		}
 	}()
+	rule, err = rrule.NewRRule(o)
+	if err != nil || o.Freq > rrule.DAILY || len(o.Bysetpos) == 0 {
+		return rule, err
+	}
+
+	// Validate first so an invalid position cannot disappear during pruning.
+	limit := positionLimit(rule.Options)
+	positions := slices.DeleteFunc(slices.Clone(o.Bysetpos), func(pos int) bool {
+		return pos < -limit || pos > limit
+	})
+	if len(positions) == 0 {
+		return nil, errExpansion
+	}
+	if len(positions) == len(o.Bysetpos) {
+		return rule, nil
+	}
+	o.Bysetpos = positions
 	return rrule.NewRRule(o)
+}
+
+// positionLimit counts matching days without asking rrule-go to rescan
+// each period for every position. Stop once all positions fit. COUNT and
+// UNTIL limit occurrences only after the rule has selected its positions.
+func positionLimit(o rrule.ROption) int {
+	clocks := clockCount(o)
+	bound := periodDays(o) * clocks
+	target := 0
+	for _, pos := range o.Bysetpos {
+		if -bound <= pos && pos <= bound {
+			target = max(target, pos, -pos)
+		}
+	}
+	if target == 0 {
+		return 0
+	}
+
+	// Options already holds the defaults from DTSTART. Monthly and yearly
+	// positions include days before DTSTART in the first period. The first
+	// week, in contrast, starts on DTSTART in rrule-go.
+	o.Dtstart = civilDay(o.Dtstart)
+	if o.Freq != rrule.WEEKLY {
+		o.Dtstart = periodStart(o, o.Dtstart)
+	}
+	// A shift of 400 years preserves weekdays and leap days. Leave at
+	// least INTERVAL cycles plus the partial first period before MAXYEAR
+	// so even a probe with no matching date finishes. Easter does not repeat
+	// on this cycle.
+	if cycles := (rrule.MAXYEAR - 1 - o.Dtstart.Year()) / 400; len(o.Byeaster) == 0 && cycles > o.Interval {
+		o.Dtstart = o.Dtstart.AddDate(400*(cycles-o.Interval), 0, 0)
+	}
+	// Midnight on January 1 of year 1 means an omitted DTSTART to rrule-go.
+	if o.Dtstart.IsZero() {
+		o.Dtstart = o.Dtstart.Add(time.Hour)
+	}
+	o.Byhour, o.Byminute, o.Bysecond, o.Bysetpos = nil, nil, nil, nil
+	o.Count = 0
+	o.Until = time.Date(rrule.MAXYEAR, time.December, 31, 23, 59, 59, 0, time.UTC)
+	probe, err := rrule.NewRRule(o)
+	if err != nil {
+		return 0
+	}
+	next := probe.Iterator()
+	var period time.Time
+	var starts, limit int
+	for day, ok := next(); ok; day, ok = next() {
+		if start := periodStart(o, day); !start.Equal(period) {
+			period, starts = start, 0
+		}
+		starts += clocks
+		limit = max(limit, starts)
+		if limit >= target {
+			break
+		}
+	}
+	return limit
+}
+
+func periodStart(o rrule.ROption, day time.Time) time.Time {
+	switch o.Freq {
+	case rrule.YEARLY:
+		return time.Date(day.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+	case rrule.MONTHLY:
+		return time.Date(day.Year(), day.Month(), 1, 0, 0, 0, 0, time.UTC)
+	case rrule.WEEKLY:
+		return day.AddDate(0, 0, -(int(day.Weekday())+6-o.Wkst.Day())%7)
+	case rrule.DAILY, rrule.HOURLY, rrule.MINUTELY, rrule.SECONDLY:
+		return day
+	}
+	return day
 }
 
 func filteredSubdaily(o rrule.ROption) bool {
@@ -337,6 +425,14 @@ func periodFits(o rrule.ROption) bool {
 		return true
 	}
 
+	return periodDays(o)*clockCount(o) <= maxPeriodStarts
+}
+
+func clockCount(o rrule.ROption) int {
+	return max(1, len(o.Byhour)) * max(1, len(o.Byminute)) * max(1, len(o.Bysecond))
+}
+
+func periodDays(o rrule.ROption) int {
 	// Use the effective date lists, including defaults from DTSTART. Other
 	// filters, UNTIL and the read window do not reduce this conservative bound.
 	bound := func(length, maximum int) int {
@@ -355,10 +451,9 @@ func periodFits(o rrule.ROption) bool {
 	case rrule.WEEKLY:
 		days = bound(len(o.Byweekday), 7)
 	case rrule.DAILY, rrule.HOURLY, rrule.MINUTELY, rrule.SECONDLY:
-		return true
+		return 1
 	}
-	clocks := max(1, len(o.Byhour)) * max(1, len(o.Byminute)) * max(1, len(o.Bysecond))
-	return days*clocks <= maxPeriodStarts
+	return days
 }
 
 // subdailyClock describes the local periods in one civil day.
