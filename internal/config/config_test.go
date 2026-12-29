@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -1414,5 +1415,80 @@ func TestMicrosoftImportUsesOriginalClient(t *testing.T) {
 	delete(env, "CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET")
 	if _, err := config.Load(lookup(env)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDocumentedSettings(t *testing.T) {
+	t.Parallel()
+
+	// Record names only, including the file variants the loader checks.
+	want := map[string]bool{}
+	get := lookup(validEnv())
+	_, err := config.Load(func(name string) (string, bool) {
+		want[name] = true
+		return get(name)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The loader looks up these removed settings only to reject them.
+	for _, name := range []string{
+		"CALBRIDGE_GOOGLE_AUTH_URL",
+		"CALBRIDGE_GOOGLE_TOKEN_URL",
+		"CALBRIDGE_GOOGLE_JWKS_URL",
+		"CALBRIDGE_GOOGLE_ISSUER",
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := validEnv()
+			env[name] = "https://example.org"
+			if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), name+": removed") {
+				t.Errorf("expected removal error for %s, got %v", name, err)
+			}
+		})
+		delete(want, name)
+	}
+
+	const importID = "CALBRIDGE_IMPORT_MICROSOFT_CLIENT_ID"
+	if !want[importID] {
+		t.Fatalf("loader no longer reads %s", importID)
+	}
+	delete(want, importID)
+
+	docs := os.DirFS("../../docs")
+	for _, doc := range []struct{ path, secret, accounts string }{
+		{"04.reference/1.settings.md", "secret", "Shared account settings"},
+		{"de/04.reference/1.settings.md", "Geheimnis", "Kontoeinstellungen"},
+	} {
+		path := doc.path
+		page, err := fs.ReadFile(docs, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The import ID appears in the account settings paragraph outside the tables.
+		_, section, _ := strings.Cut(string(page), "## "+doc.accounts+"\n\n")
+		paragraph, _, _ := strings.Cut(section, "\n\n")
+		if !strings.Contains(paragraph, "`"+importID+"`") {
+			t.Errorf("%s: missing %s in account settings paragraph", path, importID)
+		}
+
+		got := map[string]bool{}
+		for line := range strings.Lines(string(page)) {
+			if !strings.HasPrefix(line, "| `"+config.Prefix) {
+				continue
+			}
+			columns := strings.SplitN(line, "|", 4)
+			if len(columns) < 4 {
+				t.Fatalf("%s: incomplete settings row", path)
+			}
+			name := strings.Trim(columns[1], " `")
+			got[name] = true
+			if strings.Contains(columns[2], doc.secret) {
+				got[name+"_FILE"] = true
+			}
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s settings (-loaded +documented):\n%s", path, diff)
+		}
 	}
 }
