@@ -9,6 +9,7 @@ import {
   connectErrorKey,
   connectResult,
   connectStartUrl,
+  missingReadProvider,
   statusReasonKey,
 } from '../app/utils/connect'
 
@@ -22,6 +23,20 @@ describe('the message of a failed connect', () => {
     expect(connectErrorKey('')).toBe('grants.connectError.unknown')
     expect(connectErrorKey(null)).toBe('grants.connectError.unknown')
   })
+})
+
+describe('missingReadProvider', () => {
+  it('names the provider of the two failures the person can fix there', () => {
+    expect(missingReadProvider('google_calendar_read_required')).toBe('google')
+    expect(missingReadProvider('microsoft_calendar_read_required')).toBe('microsoft')
+  })
+
+  it.each(['connect_failed', 'provider_unavailable', 'constructor', 'calendar_read_required', ''])(
+    'has none for %j',
+    (code) => {
+      expect(missingReadProvider(code)).toBeNull()
+    },
+  )
 })
 
 describe('the message of the reason a grant needs attention', () => {

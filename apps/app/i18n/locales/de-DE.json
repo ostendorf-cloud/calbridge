@@ -105,7 +105,13 @@
     "connectError": {
       "connect_failed": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal.",
       "provider_unavailable": "Die Kalender des Kontos konnten nicht beim Anbieter abgerufen werden. Versuche es später noch einmal.",
+      "google_calendar_read_required": "Das Google-Konto wurde nicht verbunden, weil @:{'app.name'} deine Kalender nicht lesen darf. Verbinde es erneut und erlaube auf der zweiten Seite von Google, alle Kalender anzusehen und herunterzuladen, auf die du Zugriff hast. Setze dafür das Häkchen.",
+      "microsoft_calendar_read_required": "Das Microsoft-365-Konto wurde nicht verbunden, weil @:{'app.name'} deine Kalender nicht lesen darf. Verbinde es erneut und stimme bei Microsoft dem Zugriff auf deine Kalender zu.",
       "unknown": "Das Konto konnte nicht verbunden werden. Versuche es noch einmal."
+    },
+    "googleHint": {
+      "steps": "Google fragt zuerst nach deiner E-Mail-Adresse. Setze auf der nächsten Seite beide Häkchen für den Kalender, damit @:{'app.name'} lesen und schreiben kann.",
+      "warning": "Wenn Google diese App noch nicht überprüft hat, erscheint möglicherweise eine Warnung."
     },
     "calendarsOf": "Kalender von {email}",
     "noCalendars": "Für dieses Konto wurden keine Kalender gefunden.",

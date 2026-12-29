@@ -128,6 +128,8 @@ export const connectProviders = listOf<Schemas['ConnectProvider']>({ google: tru
 export const connectFailures = listOf<Schemas['ConnectError']>({
   connect_failed: true,
   provider_unavailable: true,
+  google_calendar_read_required: true,
+  microsoft_calendar_read_required: true,
 })
 
 /** The providers a grant can have. iCloud is connected through its own route. */

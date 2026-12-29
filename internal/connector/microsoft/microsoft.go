@@ -10,6 +10,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,10 @@ const (
 
 // ReadScopes are the delegated permissions of a grant that cannot write. Such a grant keeps
 // renewing its token with them.
-const ReadScopes = "offline_access User.Read Calendars.Read"
+const ReadScopes = "offline_access User.Read " + readScope
+
+// readScope reads calendars and events and changes nothing.
+const readScope = "Calendars.Read"
 
 // Scopes are the delegated permissions the connect flow asks for. Calendars.ReadWrite includes
 // reading, so Calendars.Read is not asked for as well.
@@ -33,14 +37,19 @@ const Scopes = "offline_access User.Read " + WriteScope
 
 // CanWrite reports whether the granted scopes hold WriteScope, with or without the prefix of
 // Graph and in any case. A grant without it reads and syncs but is never written to.
-func CanWrite(scopes []string) bool {
-	for _, s := range scopes {
-		s = strings.TrimPrefix(strings.ToLower(s), "https://graph.microsoft.com/")
-		if s == strings.ToLower(WriteScope) {
-			return true
-		}
-	}
-	return false
+func CanWrite(scopes []string) bool { return hasScope(scopes, WriteScope) }
+
+// canRead reports whether the granted scopes read calendars. WriteScope includes reading.
+func canRead(scopes []string) bool {
+	return hasScope(scopes, readScope) || hasScope(scopes, WriteScope)
+}
+
+// hasScope reports whether the granted scopes hold the whole name, with or without the prefix of
+// Graph and in any case.
+func hasScope(scopes []string, name string) bool {
+	return slices.ContainsFunc(scopes, func(s string) bool {
+		return strings.TrimPrefix(strings.ToLower(s), "https://graph.microsoft.com/") == strings.ToLower(name)
+	})
 }
 
 // CanWrite reports whether the granted scopes hold WriteScope, like the package function. The

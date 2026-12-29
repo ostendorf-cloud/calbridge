@@ -3,11 +3,15 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +19,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 // The codes and tokens of the fake provider. The tokens are the sentinels of the leak checks.
@@ -26,6 +32,8 @@ import (
 const (
 	msGoodCode    = "ms-good-code"
 	msExchangeBad = "ms-bad-exchange"
+	msNoRead      = "ms-no-read"
+	msReadOnly    = "ms-read-only"
 	msAccessToken = "SENTINEL-ms-access-token-4410"
 	msRefresh     = "SENTINEL-ms-refresh-token-8821"
 )
@@ -37,6 +45,8 @@ type fakeConnect struct {
 	state    string
 	// listFails makes the listing of the calendars fail.
 	listFails bool
+	// listed counts the listings of the calendars.
+	listed int
 }
 
 func (f *fakeConnect) AuthCodeURL(state, verifier string) string {
@@ -52,16 +62,24 @@ func (f *fakeConnect) Exchange(_ context.Context, code, verifier string) (connec
 	if code == msExchangeBad {
 		return connector.Credential{}, connector.Account{}, errors.New("fake: " + msAccessToken + " refused")
 	}
+	if code == msNoRead {
+		return connector.Credential{}, connector.Account{}, &connector.Error{Code: connector.CodeCalendarReadRequired}
+	}
+	scope := "Calendars.ReadWrite"
+	if code == msReadOnly {
+		scope, code = "Calendars.Read", msGoodCode
+	}
 	if code != msGoodCode || verifier != f.verifier {
 		return connector.Credential{}, connector.Account{}, errors.New("fake: exchange refused")
 	}
-	return connector.Credential{AccessToken: config.Secret(msAccessToken), RefreshToken: config.Secret(msRefresh), Scopes: []string{"Calendars.ReadWrite"}},
+	return connector.Credential{AccessToken: config.Secret(msAccessToken), RefreshToken: config.Secret(msRefresh), Scopes: []string{scope}},
 		connector.Account{ID: "ms-account-1", Email: "anna@work.example"}, nil
 }
 
 func (f *fakeConnect) Calendars(_ context.Context, cred connector.Credential) ([]connector.Calendar, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.listed++
 	if f.listFails || cred.AccessToken.Reveal() != msAccessToken {
 		return nil, errors.New("fake: " + msAccessToken + " not authorized")
 	}
@@ -231,6 +249,10 @@ func TestFinishConnectFailures(t *testing.T) {
 			c, st := g.startConnect(t, s)
 			return g.finishConnect("microsoft", url.Values{"code": {msExchangeBad}, "state": {st}}.Encode(), c, s)
 		}, failed},
+		{"the person did not allow reading", func(t *testing.T, g *grantEnv, s *http.Cookie) *httptest.ResponseRecorder {
+			c, st := g.startConnect(t, s)
+			return g.finishConnect("microsoft", url.Values{"code": {msNoRead}, "state": {st}}.Encode(), c, s)
+		}, "/calendars?connect_error=microsoft_calendar_read_required"},
 		{"the calendars cannot be listed", func(t *testing.T, g *grantEnv, s *http.Cookie) *httptest.ResponseRecorder {
 			g.ms.listFails = true
 			c, st := g.startConnect(t, s)
@@ -258,6 +280,143 @@ func TestFinishConnectFailures(t *testing.T) {
 				t.Errorf("a failed connect stored %+v", items)
 			}
 			if strings.Contains(g.logs.String(), msAccessToken) {
+				t.Error("the log holds a token")
+			}
+		})
+	}
+}
+
+// A connect without the read permission leaves the grant of the same account as it was, and a
+// connect that allows reading only is stored with calendars that cannot be written.
+func TestFinishConnectReadPermission(t *testing.T) {
+	g := newGrantEnv(t)
+	session := g.signIn(t, g.invite(t, "anna@example.org"))
+	finish := func(code string) string {
+		t.Helper()
+		cookie, state := g.startConnect(t, session)
+		return g.finishConnect("microsoft", url.Values{"code": {code}, "state": {state}}.Encode(), cookie, session).Header().Get("Location")
+	}
+
+	g.connectMicrosoft(t, session)
+	before := g.list(t, session)
+	if len(before) != 1 || !before[0].Calendars[0].Writable {
+		t.Fatalf("grants = %+v", before)
+	}
+	if got := finish(msNoRead); got != appURL+"/calendars?connect_error=microsoft_calendar_read_required" {
+		t.Errorf("Location = %q", got)
+	}
+	if after := g.list(t, session); !reflect.DeepEqual(after, before) {
+		t.Errorf("the grant changed: %+v, want %+v", after, before)
+	}
+
+	if got := finish(msReadOnly); got != appURL+"/calendars?connected=microsoft" {
+		t.Errorf("Location = %q", got)
+	}
+	items := g.list(t, session)
+	if len(items) != 1 || items[0].Status != gen.GrantStatusOk || items[0].Calendars[0].AccessRole != gen.Owner || items[0].Calendars[0].Writable {
+		t.Errorf("after a read-only connect: %+v", items)
+	}
+}
+
+// memoryConnect stands in for the store, the session and the organization of a connect, so the
+// callback runs without a database.
+type memoryConnect struct {
+	account uuid.UUID
+	stored  int
+}
+
+func (m *memoryConnect) StartConnect(context.Context, string, uuid.UUID) (calendar.Started, error) {
+	return calendar.Started{}, errors.New("fake: not used")
+}
+
+func (m *memoryConnect) TakeConnect(context.Context, string, string, string) (calendar.ConnectAttempt, error) {
+	return calendar.ConnectAttempt{AccountID: m.account}, nil
+}
+
+func (m *memoryConnect) CreateGrantWith(context.Context, uuid.UUID, uuid.UUID, string, connector.Account, connector.Credential, calendar.GrantOptions) (uuid.UUID, error) {
+	m.stored++
+	return uuid.New(), nil
+}
+
+func (m *memoryConnect) SyncCalendars(context.Context, uuid.UUID, uuid.UUID, []connector.Calendar) error {
+	return nil
+}
+
+func (m *memoryConnect) Authenticate(context.Context, string) (signin.Account, error) {
+	return signin.Account{ID: m.account}, nil
+}
+
+func (m *memoryConnect) PersonalOrganizationID(context.Context, uuid.UUID) (uuid.UUID, error) {
+	return uuid.New(), nil
+}
+
+// exchangeAnswer is a provider whose exchange ends with an error, or works when there is none.
+type exchangeAnswer struct {
+	fakeConnect
+	err error
+}
+
+func (e *exchangeAnswer) Exchange(context.Context, string, string) (connector.Credential, connector.Account, error) {
+	return connector.Credential{AccessToken: config.Secret(msAccessToken)}, connector.Account{ID: "1"}, e.err
+}
+
+func TestFinishConnectExchangeCodes(t *testing.T) {
+	t.Parallel()
+	noRead := &connector.Error{Code: connector.CodeCalendarReadRequired}
+	tests := []struct {
+		name, provider string
+		err            error
+		want           string
+	}{
+		{"google without reading", "google", noRead, "connect_error=google_calendar_read_required"},
+		{"microsoft without reading", "microsoft", noRead, "connect_error=microsoft_calendar_read_required"},
+		{"a wrapped code", "google", fmt.Errorf("fake: %w", noRead), "connect_error=google_calendar_read_required"},
+		{"google sent something else", "google", &connector.Error{Code: connector.CodeInvalidResponse}, "connect_error=connect_failed"},
+		{"microsoft refused", "microsoft", &connector.Error{Code: connector.CodeForbidden}, "connect_error=connect_failed"},
+		{"an error without a code", "google", errors.New("fake: " + msAccessToken), "connect_error=connect_failed"},
+		{"google works", "google", nil, "connected=google"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := &memoryConnect{account: uuid.New()}
+			p := &exchangeAnswer{err: tt.err}
+			var logs bytes.Buffer
+			h, err := httpserver.New(httpserver.Options{
+				Logger:         slog.New(slog.NewTextHandler(&logs, nil)),
+				AllowedOrigins: []string{appURL},
+				AllowedHosts:   []string{apiHost},
+				AppURL:         appURL,
+				Connect: &httpserver.Connect{
+					Store: m, Organizations: m, Sessions: m, AppURL: appURL,
+					Providers: map[string]httpserver.ConnectProvider{tt.provider: p},
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/connect/"+tt.provider+"/callback?code=c&state=s", nil)
+			r.Host = apiHost
+			for _, name := range []string{httpserver.ConnectCookie, httpserver.SessionCookie} {
+				r.AddCookie(&http.Cookie{Name: name, Value: "x", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, r)
+
+			if got := rec.Header().Get("Location"); rec.Code != http.StatusFound || got != appURL+"/calendars?"+tt.want {
+				t.Errorf("callback = %d %q, want %q", rec.Code, got, tt.want)
+			}
+			if c := cookieNamed(rec, httpserver.ConnectCookie); c == nil || c.MaxAge >= 0 {
+				t.Errorf("the connect cookie is not cleared: %+v", c)
+			}
+			calls := 0
+			if tt.err == nil {
+				calls = 1
+			}
+			if p.listed != calls || m.stored != calls {
+				t.Errorf("listed %d times and stored %d times, want %d", p.listed, m.stored, calls)
+			}
+			if strings.Contains(logs.String(), msAccessToken) {
 				t.Error("the log holds a token")
 			}
 		})

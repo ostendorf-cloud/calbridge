@@ -43,7 +43,8 @@ type tokenAnswer struct {
 }
 
 // Exchange trades the code of the redirect for tokens and reads the account. An answer without
-// WriteScope succeeds: the grant is a reader, see CanWrite.
+// WriteScope succeeds: the grant is a reader, see CanWrite. An answer that lists scopes without any
+// that reads calendars is CodeCalendarReadRequired. Without a list, Graph decides at the first read.
 func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connector.Credential, connector.Account, error) {
 	cred, err := p.token(ctx, url.Values{
 		"grant_type":    {"authorization_code"},
@@ -54,6 +55,9 @@ func (p *Provider) Exchange(ctx context.Context, code, verifier string) (connect
 	}, connector.Credential{})
 	if err != nil {
 		return connector.Credential{}, connector.Account{}, err
+	}
+	if len(cred.Scopes) > 0 && !canRead(cred.Scopes) {
+		return connector.Credential{}, connector.Account{}, &connector.Error{Code: connector.CodeCalendarReadRequired}
 	}
 	account, err := p.account(ctx, cred)
 	if err != nil {

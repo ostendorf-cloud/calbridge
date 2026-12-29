@@ -105,7 +105,13 @@
     "connectError": {
       "connect_failed": "The account could not be connected. Try again.",
       "provider_unavailable": "The provider did not list the calendars of the account. Try again later.",
+      "google_calendar_read_required": "@:{'app.name'} was not allowed to read your calendars, so the Google account is not connected. Connect again and, on Google’s second page, tick the box for viewing and downloading all calendars you can access.",
+      "microsoft_calendar_read_required": "@:{'app.name'} was not allowed to read your calendars, so the Microsoft 365 account is not connected. Connect again and approve the access to your calendars at Microsoft.",
       "unknown": "The account could not be connected. Try again."
+    },
+    "googleHint": {
+      "steps": "Google asks for your e-mail address first, and on the next page you tick both calendar boxes so that @:{'app.name'} can read and write.",
+      "warning": "Google may show a warning if it has not verified this app yet."
     },
     "calendarsOf": "Calendars of {email}",
     "noCalendars": "No calendars were found for this account.",

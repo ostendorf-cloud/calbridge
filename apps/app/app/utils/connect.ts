@@ -13,6 +13,19 @@ export function connectErrorKey(code: string | null | undefined): string {
   return code && knownFailures.includes(code) ? `grants.connectError.${code}` : 'grants.connectError.unknown'
 }
 
+const missingRead: Partial<Record<string, Schemas['ConnectProvider']>> = {
+  google_calendar_read_required: 'google',
+  microsoft_calendar_read_required: 'microsoft',
+} satisfies Partial<Record<Schemas['ConnectError'], Schemas['ConnectProvider']>>
+
+/**
+ * The provider of a `connect_error` that says the person did not allow reading the calendars, or
+ * `null` for every other code. The page keeps such a failure and links to the connect again.
+ */
+export function missingReadProvider(code: string): Schemas['ConnectProvider'] | null {
+  return Object.hasOwn(missingRead, code) ? (missingRead[code] ?? null) : null
+}
+
 // The reasons that have their own text for a provider, because the way to fix them is another one.
 const providerReasons: Record<string, readonly string[]> = {
   icloud: ['reauthorize', 'credential_unreadable'],

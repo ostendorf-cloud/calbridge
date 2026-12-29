@@ -243,6 +243,9 @@ const (
 	CodeThrottled       Code = "throttled"
 	CodeUnavailable     Code = "unavailable"
 	CodeInvalidResponse Code = "invalid_response"
+	// CodeCalendarReadRequired comes from Exchange only: the person did not allow reading the
+	// calendars. The connect ends with it, so no grant or calendar stores it (decision 0018).
+	CodeCalendarReadRequired Code = "calendar_read_required"
 )
 
 // Error carries one code and never provider text.

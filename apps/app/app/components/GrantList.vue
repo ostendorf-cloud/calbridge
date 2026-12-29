@@ -16,6 +16,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { $settings } = useNuxtApp()
 
+const hintId = useId()
+
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
 
 const intervalOptions = (grant: Schemas['Grant']) =>
@@ -78,8 +80,17 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
           {{ t('grants.replacePassword') }}
         </UiButton>
         <UiButton v-else-if="canConnectAgain(grant, providers)" as-child size="sm">
-          <a :href="connectStartUrl($settings.api_url, grant.provider)">{{ t('grants.connectAgain') }}</a>
+          <a
+            :href="connectStartUrl($settings.api_url, grant.provider)"
+            :aria-describedby="grant.provider === 'google' ? `${hintId}-${grant.id}` : undefined"
+            >{{ t('grants.connectAgain') }}</a
+          >
         </UiButton>
+        <GoogleConnectHint
+          v-if="grant.provider === 'google' && canConnectAgain(grant, providers)"
+          :id="`${hintId}-${grant.id}`"
+          class="basis-full"
+        />
       </div>
 
       <p v-if="grant.calendars.length === 0" class="border-t p-3 text-sm text-muted-foreground">
@@ -102,12 +113,9 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
           />
           <div class="min-w-0 flex-1">
             <p class="truncate">{{ calendar.name }}</p>
-            <p
-              v-if="calendar.access_role === 'reader' || calendar.last_error_code"
-              class="text-sm text-muted-foreground"
-            >
-              <span v-if="calendar.access_role === 'reader'">{{ t('grants.readOnly') }}</span>
-              <span v-if="calendar.access_role === 'reader' && calendar.last_error_code"> · </span>
+            <p v-if="!calendar.writable || calendar.last_error_code" class="text-sm text-muted-foreground">
+              <span v-if="!calendar.writable">{{ t('grants.readOnly') }}</span>
+              <span v-if="!calendar.writable && calendar.last_error_code"> · </span>
               <span v-if="calendar.last_error_code">{{ t('grants.readFailed') }}</span>
             </p>
           </div>
