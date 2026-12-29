@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"slices"
@@ -54,6 +55,7 @@ func tables(t *testing.T, url string) []string {
 
 func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	url := dbtest.New(t)
+	wantApplied := len(newProvider(t, url).ListSources())
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
 
@@ -67,15 +69,15 @@ func TestMigrateAppliesAndIsRepeatable(t *testing.T) {
 	if got := tables(t, url); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tables = %v, want %v", got, want)
 	}
-	if !strings.Contains(logs.String(), "applied=21") {
-		t.Errorf("the first run did not apply the migrations:\n%s", logs.String())
+	if !strings.Contains(logs.String(), fmt.Sprintf("applied=%d\n", wantApplied)) {
+		t.Errorf("the first run did not apply all %d migrations:\n%s", wantApplied, logs.String())
 	}
 
 	logs.Reset()
 	if err := db.Migrate(t.Context(), url, logger); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}
-	if !strings.Contains(logs.String(), "applied=0") {
+	if !strings.Contains(logs.String(), "applied=0\n") {
 		t.Errorf("the second run applied migrations:\n%s", logs.String())
 	}
 }
