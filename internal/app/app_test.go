@@ -15,6 +15,8 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/app"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
 func lazyPool(t *testing.T) *pgxpool.Pool {
@@ -207,5 +209,14 @@ func TestPasskeysNeedAValidRelyingParty(t *testing.T) {
 	_, err := app.New(t.Context(), app.Options{Config: bad, Pool: lazyPool(t)})
 	if err == nil || !strings.Contains(err.Error(), "CALBRIDGE_ALLOWED_ORIGINS") {
 		t.Errorf("New = %v, want an error that names the setting", err)
+	}
+}
+
+func TestAccountCommandsDoNotNeedBrowserSettings(t *testing.T) {
+	pool := lazyPool(t)
+	for _, origin := range []string{"", "https://app.example.org", "http://localhost:3000"} {
+		if _, err := signin.New(t.Context(), pool, pool, config.Config{AppURL: origin}, httpserver.AccountLimits(20)); err != nil {
+			t.Errorf("%q: %v", origin, err)
+		}
 	}
 }

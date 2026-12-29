@@ -156,11 +156,16 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 			return nil, fmt.Errorf("configure email sign-in: %w", err)
 		}
 	}
-	svc, err = svc.WithInvitations(accounts.InvitationConfig{Destination: c.AppURL + "/invite", Apply: s.Accept, Authorize: func(context.Context, accounts.Account, string, *accounts.ManagedInvitation) bool { return false }})
-	if err != nil {
-		return nil, fmt.Errorf("configure invitations: %w", err)
+	// Account export and operator deletion also run with database settings alone.
+	mode := accounts.SignupClosed
+	if c.AppURL != "" {
+		svc, err = svc.WithInvitations(accounts.InvitationConfig{Destination: c.AppURL + "/invite", Apply: s.Accept, Authorize: func(context.Context, accounts.Account, string, *accounts.ManagedInvitation) bool { return false }})
+		if err != nil {
+			return nil, fmt.Errorf("configure invitations: %w", err)
+		}
+		mode = accounts.SignupInvitationOnly
 	}
-	svc, err = svc.WithSignInPolicy(accounts.SignInPolicy{SignupMode: accounts.SignupInvitationOnly})
+	svc, err = svc.WithSignInPolicy(accounts.SignInPolicy{SignupMode: mode})
 	if err != nil {
 		return nil, fmt.Errorf("restrict signup: %w", err)
 	}
@@ -189,6 +194,9 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 		return nil, errors.New("invalid app URL")
 	}
 	if u.Scheme == "https" {
+		if len(c.AllowedOrigins) == 0 {
+			c.AllowedOrigins = []string{c.AppURL}
+		}
 		svc, err = svc.WithPasskeys(accounts.PasskeyConfig{RPID: u.Hostname(), Origins: c.AllowedOrigins, DisplayName: "calbridge", CookieName: "__Host-calbridge_keys", RequireUserVerification: true, CounterRejected: s.rejected})
 		if err != nil {
 			return nil, fmt.Errorf("CALBRIDGE_APP_URL or CALBRIDGE_ALLOWED_ORIGINS: configure passkeys: %w", err)

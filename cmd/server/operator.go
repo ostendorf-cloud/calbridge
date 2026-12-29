@@ -58,7 +58,9 @@ func (o operatorInvitations) List(ctx context.Context) ([]invitation.Invitation,
 	rows, err := o.pool.Query(ctx, `SELECT i.id, i.email_key AS email, coalesce(i.payload->>'note','') AS note, i.created_at,
  i.expires_at, i.revoked_at, a.created_at AS used_at FROM accounts_go.invitations i
  LEFT JOIN accounts_go.invitation_acceptances a ON a.invitation_id=i.id
- WHERE i.issuer_id IS NULL AND i.scope IS NULL ORDER BY i.created_at DESC,i.id`)
+ WHERE i.issuer_id IS NULL AND i.scope IS NULL
+ UNION ALL SELECT id,email,note,created_at,expires_at,revoked_at,used_at FROM public.invitations
+ ORDER BY created_at DESC,id`)
 	if err != nil {
 		return nil, fmt.Errorf("list invitations: %w", err)
 	}
@@ -66,7 +68,21 @@ func (o operatorInvitations) List(ctx context.Context) ([]invitation.Invitation,
 }
 
 func (o operatorInvitations) Revoke(ctx context.Context, id uuid.UUID) error {
-	err := o.service.RevokeServerInvitation(ctx, id)
+	var used, revoked bool
+	err := o.pool.QueryRow(ctx, `SELECT uses>0,revoked_at IS NOT NULL FROM accounts_go.invitations
+ WHERE id=$1 AND issuer_id IS NULL AND scope IS NULL
+ UNION ALL SELECT used_at IS NOT NULL,true FROM public.invitations WHERE id=$1`, id).Scan(&used, &revoked)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return invitation.ErrNotFound
+	case err != nil:
+		return fmt.Errorf("read invitation: %w", err)
+	case used:
+		return invitation.ErrUsed
+	case revoked:
+		return nil
+	}
+	err = o.service.RevokeServerInvitation(ctx, id)
 	if err != nil {
 		return fmt.Errorf("revoke invitation: %w", err)
 	}
