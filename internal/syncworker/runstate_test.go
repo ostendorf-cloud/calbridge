@@ -227,3 +227,47 @@ func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGoneEndpointKeepsCopiesUntilEnd(t *testing.T) {
+	for _, side := range []string{"src", "tgt"} {
+		for _, keep := range []bool{false, true} {
+			e := newEnv(t)
+			ctx := t.Context()
+			id := e.connection(t, "src", "tgt", "active")
+			e.fake.put("src", meeting("e1"))
+			w := e.worker(time.Minute)
+			w.Tick(ctx)
+			exec := func(query string, args ...any) {
+				t.Helper()
+				if _, err := e.owner.Exec(ctx, query, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec(`UPDATE copies SET state='needs_attention', needs_attention_since=now()-interval '16 days'`)
+			exec(`UPDATE calendars SET missing_since=now(),gone_at=now() WHERE provider_calendar_id=$1`, side)
+			reads := e.fake.readsOf("src") + e.fake.readsOf("tgt")
+			w.Tick(ctx)
+			if e.fake.count("tgt") != 1 || e.fake.readsOf("src")+e.fake.readsOf("tgt") != reads || e.runState(t, id) != (runState{Ran: true, Synced: true}) {
+				t.Fatalf("pass or sweep changed copies for %s", side)
+			}
+			exec(`UPDATE calendars SET missing_since=NULL,gone_at=NULL,returned_at=now() WHERE provider_calendar_id=$1`, side)
+			e.needsAttention(t, "src", "needs_attention")
+			w.Tick(ctx)
+			if e.fake.count("tgt") != 1 {
+				t.Fatal("first failure after return removed copies")
+			}
+			e.needsAttention(t, "src", "ok")
+			w.Tick(ctx)
+			var state string
+			if err := e.owner.QueryRow(ctx, `SELECT state FROM copies WHERE connection_id=$1`, id).Scan(&state); err != nil || state != "synced" {
+				t.Fatalf("return: %s %v", state, err)
+			}
+			exec(`UPDATE calendars SET missing_since=now(),gone_at=now() WHERE provider_calendar_id=$1`, side)
+			exec(`UPDATE connections SET state='ending',keep_copies=$1 WHERE id=$2`, keep, id)
+			w.Tick(ctx)
+			if (e.fake.count("tgt") == 1) != keep || e.rows(t, "connections") != 0 {
+				t.Fatalf("end with %s missing, keep=%v", side, keep)
+			}
+		}
+	}
+}

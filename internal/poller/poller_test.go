@@ -570,3 +570,26 @@ func TestMissingCalendars(t *testing.T) {
 		})
 	}
 }
+
+func TestThrottledListWithNoTrackedCalendars(t *testing.T) {
+	e := newEnv(t, ring(t, "a", "a"))
+	ctx := t.Context()
+	grant := e.grant(t, e.Store, "google", "sub", "access")
+	if err := e.Store.SetPollInterval(ctx, e.Org, grant, 3*interval); err != nil {
+		t.Fatal(err)
+	}
+	f := newFake()
+	calls := 0
+	f.calendars = func(connector.Credential) ([]connector.Calendar, error) {
+		calls++
+		return nil, codeErr(connector.CodeThrottled)
+	}
+	p := e.poller(providers(f))
+	for _, want := range []int{1, 1, 1, 2} {
+		p.Tick(ctx)
+		if calls != want {
+			t.Fatalf("list attempts: %d want %d", calls, want)
+		}
+		e.Clock.Advance(interval)
+	}
+}
