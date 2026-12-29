@@ -27,7 +27,7 @@ test('the root and the unprefixed paths go to the language of the person', async
 
 test('the language switch keeps the page and the choice survives a reload', async ({ page }) => {
   await page.goto('/en-US/sign-in')
-  await page.getByRole('button', { name: /Language/ }).click()
+  await page.getByRole('button', { name: 'Language: English', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expect(page).toHaveURL(/\/de-DE\/sign-in$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Anmelden' })).toBeVisible()
@@ -55,7 +55,7 @@ test('the color mode switch changes the theme and both themes pass the contrast 
 test('an address without an invitation cannot sign in', async ({ page }) => {
   await page.goto('/en-US/sign-in')
   await credentials(page, uniqueEmail('stranger'))
-  await expect(page.getByText('Check your sign-in details.')).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Check your sign-in details.')
   await expectAccessible(page)
 })
 
@@ -84,6 +84,7 @@ test('a person downloads their data and ends the session on a phone', async ({ p
   const response = await page.request.get('/v1/me/export')
   expect(response.ok()).toBe(true)
   expect(await response.json()).toMatchObject({ version: 4, account: { email } })
+  await page.getByRole('button', { name: 'Show or hide the sidebar' }).click()
   await page.getByRole('button', { name: /Account menu/ }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/sign-in$/)
@@ -274,15 +275,17 @@ test('the settings keep the name, the language and the color mode, and list the 
   await page.reload()
   await expect(page.getByLabel('Display name')).toHaveValue('Anna Beispiel')
 
-  await expect(page.getByText(email).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Profile', exact: true }).click()
+  await expect(page.getByRole('menu')).toContainText(email)
+  await page.keyboard.press('Escape')
 
-  await page.getByLabel('Color mode').selectOption('dark')
+  await page.getByRole('combobox', { name: 'Color mode' }).selectOption('dark')
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expectAccessible(page)
 
-  await page.getByLabel('Language').selectOption('de-DE')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de-DE')
   await expect(page).toHaveURL(/\/de-DE\/settings$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
   await expectAccessible(page)
