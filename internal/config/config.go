@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 
@@ -175,8 +176,10 @@ type SMTP struct {
 	Port     int
 	Username string
 	Password Secret
-	// From is the sender address, for example calbridge@example.org.
+	// From is the plain sender address, for example calbridge@example.org.
 	From string
+	// FromName is the name in front of the sender address. It is empty when the setting has no name.
+	FromName string
 }
 
 // Enabled reports whether a mail server is configured.
@@ -801,13 +804,30 @@ func (r *reader) smtp() SMTP {
 	}
 	if s.From == "" {
 		r.fail("SMTP_FROM", errors.New("is required when SMTP_HOST is set"))
-	} else if addr, err := netmail.ParseAddress(s.From); err != nil || addr.Name != "" || addr.Address != s.From {
-		r.fail("SMTP_FROM", errors.New("must be an address like calbridge@example.org"))
+	} else if name, address, ok := parseSender(s.From); ok {
+		s.FromName, s.From = name, address
+	} else {
+		r.fail("SMTP_FROM", errors.New("must be one address like calbridge@example.org or Calbridge <calbridge@example.org>"))
 	}
 	if (s.Username == "") != (s.Password == "") {
 		r.fail("SMTP_USERNAME", errors.New("and the password are set together"))
 	}
 	return s
+}
+
+// parseSender splits one address with or without a name, such as Calbridge <calbridge@example.org>.
+// It refuses control characters, also in an encoded name, so no value can add a mail header.
+func parseSender(text string) (name, address string, ok bool) {
+	addr, err := netmail.ParseAddress(text)
+	if err != nil || strings.ContainsFunc(text, unicode.IsControl) || strings.ContainsFunc(addr.Name, unicode.IsControl) {
+		return "", "", false
+	}
+	// ParseAddress drops the quotes of a local part such as "a b", and the address without them
+	// is not valid.
+	if (&netmail.Address{Address: addr.Address}).String() != "<"+addr.Address+">" {
+		return "", "", false
+	}
+	return strings.TrimSpace(addr.Name), addr.Address, true
 }
 
 // publicURL reads an address like https://app.example.com. Empty is allowed: the

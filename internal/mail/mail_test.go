@@ -24,6 +24,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/mail"
@@ -208,7 +209,7 @@ func TestSendWithSTARTTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse message: %v\n%s", err, s.data)
 	}
-	if got := msg.Header.Get("From"); got != "calbridge@example.org" {
+	if got := msg.Header.Get("From"); got != `"Calbridge" <calbridge@example.org>` {
 		t.Errorf("From = %q", got)
 	}
 	if got := msg.Header.Get("To"); got != "anna@example.org" {
@@ -230,6 +231,64 @@ func TestSendWithSTARTTLS(t *testing.T) {
 	}
 	if want := "Hallo Zoë,\r\nder Link: https://app.example.org/x\r\n"; string(body) != want {
 		t.Errorf("body = %q, want %q", body, want)
+	}
+}
+
+func TestSendWithASenderName(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		fromName string
+	}{
+		{"ASCII", "Team Calendar"},
+		{"comma", "Calbridge, Team"},
+		{"outside ASCII", "Zoës Kalender"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newFakeServer(t)
+			snd := s.sender()
+			snd.FromName = tt.fromName
+			if err := snd.Send(t.Context(), mail.Message{To: "anna@example.org", Subject: "s", Text: "t"}); err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if !strings.Contains(s.mailFrom, "<calbridge@example.org>") || strings.Contains(s.mailFrom, tt.fromName) {
+				t.Errorf("envelope from = %q, want the plain address", s.mailFrom)
+			}
+			msg, err := netmail.ReadMessage(strings.NewReader(s.data))
+			if err != nil {
+				t.Fatalf("parse message: %v\n%s", err, s.data)
+			}
+			raw := msg.Header.Get("From")
+			if strings.ContainsFunc(raw, func(r rune) bool { return r > unicode.MaxASCII }) {
+				t.Errorf("From = %q, want ASCII only", raw)
+			}
+			from, err := netmail.ParseAddress(raw)
+			if err != nil {
+				t.Fatalf("parse From %q: %v", raw, err)
+			}
+			if from.Name != tt.fromName || from.Address != "calbridge@example.org" {
+				t.Errorf("From = %q <%s>, want %q <calbridge@example.org>", from.Name, from.Address, tt.fromName)
+			}
+		})
+	}
+}
+
+func TestSendRefusesAHeaderInTheSenderName(t *testing.T) {
+	t.Parallel()
+	s := newFakeServer(t)
+	snd := s.sender()
+	snd.FromName = "Calbridge\r\nBcc: x@example.org"
+	if err := snd.Send(t.Context(), mail.Message{To: "anna@example.org", Subject: "s", Text: "t"}); !errors.Is(err, mail.ErrMessage) {
+		t.Errorf("error = %v, want ErrMessage", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.data != "" {
+		t.Error("the message was sent")
 	}
 }
 
@@ -356,8 +415,8 @@ func TestSendRefusesABadMessage(t *testing.T) {
 
 func TestNewSMTPTakesTheConfiguration(t *testing.T) {
 	t.Parallel()
-	got := mail.NewSMTP(config.SMTP{Host: "localhost", Port: 25, Username: "u", Password: "p", From: "a@example.org"})
-	if got.Host != "localhost" || got.Port != 25 || got.Username != "u" || got.Password != "p" || got.From != "a@example.org" || !got.Local {
+	got := mail.NewSMTP(config.SMTP{Host: "localhost", Port: 25, Username: "u", Password: "p", From: "a@example.org", FromName: "Team"})
+	if got.Host != "localhost" || got.Port != 25 || got.Username != "u" || got.Password != "p" || got.From != "a@example.org" || got.FromName != "Team" || !got.Local {
 		t.Errorf("sender = %+v", got)
 	}
 	if got := mail.NewSMTP(config.SMTP{Host: "smtp.example.org", Port: 587, From: "a@example.org"}); got.Local {

@@ -393,6 +393,37 @@ func TestLoadSMTPLocalHost(t *testing.T) {
 	}
 }
 
+func TestLoadSMTPSender(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		value    string
+		from     string
+		fromName string
+	}{
+		{"name", "Calbridge <no-reply@example.org>", "no-reply@example.org", "Calbridge"},
+		{"quoted name with a comma", `"Calbridge, Team" <a@example.org>`, "a@example.org", "Calbridge, Team"},
+		{"name outside ASCII", "Zoës Kalender <a@example.org>", "a@example.org", "Zoës Kalender"},
+		{"brackets without a name", "<a@example.org>", "a@example.org", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := validEnv()
+			env["CALBRIDGE_SMTP_HOST"] = "smtp.example.org"
+			env["CALBRIDGE_SMTP_FROM"] = tt.value
+			got, err := config.Load(lookup(env))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got.SMTP.From != tt.from || got.SMTP.FromName != tt.fromName {
+				t.Errorf("From = %q, FromName = %q, want %q and %q", got.SMTP.From, got.SMTP.FromName, tt.from, tt.fromName)
+			}
+		})
+	}
+}
+
 func TestLoadSMTPErrors(t *testing.T) {
 	t.Parallel()
 
@@ -403,7 +434,13 @@ func TestLoadSMTPErrors(t *testing.T) {
 	}{
 		{"host without from", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org"}, "SMTP_FROM"},
 		{"from without host", map[string]string{"CALBRIDGE_SMTP_FROM": "a@example.org"}, "SMTP_HOST"},
-		{"bad from", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Name <a@example.org>"}, "SMTP_FROM"},
+		{"bad from", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Name"}, "SMTP_FROM"},
+		{"two addresses", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org, b@example.org"}, "SMTP_FROM"},
+		{"two addresses, the first with a name", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Name <a@example.org>, b@example.org"}, "SMTP_FROM"},
+		{"line break in the name", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Na\r\nme <a@example.org>"}, "SMTP_FROM"},
+		{"header after the address", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "Name <a@example.org>\r\nBcc: x@example.org"}, "SMTP_FROM"},
+		{"encoded line break in the name", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "=?utf-8?q?a=0D=0AB?= <a@example.org>"}, "SMTP_FROM"},
+		{"local part that needs quotes", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": `"a b"@example.org`}, "SMTP_FROM"},
 		{"bad port", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org", "CALBRIDGE_SMTP_PORT": "70000"}, "SMTP_PORT"},
 		{"host with port", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org:587", "CALBRIDGE_SMTP_FROM": "a@example.org"}, "SMTP_HOST"},
 		{"user without password", map[string]string{"CALBRIDGE_SMTP_HOST": "smtp.example.org", "CALBRIDGE_SMTP_FROM": "a@example.org", "CALBRIDGE_SMTP_USERNAME": "u"}, "SMTP_USERNAME"},

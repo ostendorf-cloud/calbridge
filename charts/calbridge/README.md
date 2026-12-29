@@ -124,7 +124,7 @@ Kubernetes: `>=1.30.0-0`
 | api.signinOidcClientSecretKey | string | `"clientSecret"` | Key in the OpenID Connect Secret. |
 | api.signinOidcClientSecretName | string | `""` | Existing Secret holding the OpenID Connect client secret. |
 | api.signinOidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `apiUrl` plus `/v1/auth/oidc/callback`. |
-| api.smtpFrom | string | `""` | Sender address (`CALBRIDGE_SMTP_FROM`), for example `calbridge@example.com`. Required with `api.smtpHost`. |
+| api.smtpFrom | string | `""` | Sender of the mails (`CALBRIDGE_SMTP_FROM`): one address with or without a name, for example `Calbridge <calbridge@example.com>`. Without a name, mails show `Calbridge`. Required with `api.smtpHost`. |
 | api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key in that Secret. |
 | api.smtpPasswordSecretName | string | `""` | Name of the existing Secret with the password of the mail server (`CALBRIDGE_SMTP_PASSWORD`). |
