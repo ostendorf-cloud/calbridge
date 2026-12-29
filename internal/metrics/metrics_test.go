@@ -3,13 +3,21 @@
 package metrics_test
 
 import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/metrics"
 )
 
@@ -126,4 +134,84 @@ calbridge_push_notifications_total{result="rate_limited"} 0
 	var none *metrics.Push
 	none.ObserveNotification(metrics.PushDropped) // does not panic
 	none.ObserveChannelOperation("create", "ok")  // does not panic
+}
+
+func TestDocumentedMetrics(t *testing.T) {
+	t.Parallel()
+
+	m := httpserver.NewMetrics()
+	reg := m.Registry()
+	h, err := httpserver.New(httpserver.Options{
+		Logger: slog.New(slog.DiscardHandler), Metrics: m, AllowedHosts: []string{"api.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /healthz returned %d, want 200", rec.Code)
+	}
+
+	// Collect pool statistics without opening a database connection.
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost/calbridge?pool_min_conns=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := metrics.Register(reg, "dev", "unknown", pool); err != nil {
+		t.Fatal(err)
+	}
+	sync, err := metrics.RegisterSync(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync.ObservePass("google", "ok", time.Second)
+	copies, err := metrics.RegisterCopies(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies.ObserveWrite("google", "create", "ok")
+	copies.ObserveRateLimited("google")
+	push, err := metrics.RegisterPush(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	push.ObserveNotification(metrics.PushAccepted)
+	push.ObserveChannelOperation("create", "ok")
+
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, family := range families {
+		if strings.HasPrefix(family.GetName(), "calbridge_") {
+			want = append(want, family.GetName())
+		}
+	}
+	slices.Sort(want)
+	docs, err := os.OpenRoot("../../docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = docs.Close() }()
+	for _, locale := range []string{"", "de"} {
+		path := filepath.Join(locale, "05.operations", "2.ports-and-endpoints.md")
+		page, err := docs.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for line := range strings.Lines(string(page)) {
+			if row, ok := strings.CutPrefix(line, "| `calbridge_"); ok {
+				name, _, _ := strings.Cut(row, "`")
+				got = append(got, "calbridge_"+name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s documents %v, registered %v", path, got, want)
+		}
+	}
 }

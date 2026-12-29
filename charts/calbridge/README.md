@@ -131,7 +131,7 @@ Kubernetes: `>=1.30.0-0`
 | api.smtpPort | int | `587` | Port of the mail server (`CALBRIDGE_SMTP_PORT`). The server needs STARTTLS. Used with `api.smtpHost`. |
 | api.smtpUsername | string | `""` | User name at the mail server (`CALBRIDGE_SMTP_USERNAME`). Set it together with `api.smtpPasswordSecretName`. |
 | api.syncBurstPerGrant | string | `""` | Requests at once to one connected account, 1 to 100 (`CALBRIDGE_SYNC_BURST_PER_GRANT`), for example `5`. Empty uses the default of the server, 10. |
-| api.syncInterval | string | `""` | Time between two polls of every calendar, `1m` to `24h` (`CALBRIDGE_SYNC_INTERVAL`), for example `10m`. Empty uses the default of the server, 5 minutes. |
+| api.syncInterval | string | `""` | Time between sync passes and checks for calendar accounts due for polling, `1m` to `24h` (`CALBRIDGE_SYNC_INTERVAL`), for example `10m`. Empty uses the default of the server, 5 minutes. |
 | api.syncRatePerGrant | string | `""` | Requests per second to one connected account, 0.1 to 50 (`CALBRIDGE_SYNC_RATE_PER_GRANT`), for example `2`. Empty uses the default of the server, 5. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
 | api.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |

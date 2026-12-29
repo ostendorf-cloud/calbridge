@@ -2,7 +2,7 @@
 
 The skills apply and are not repeated here.
 
-calbridge copies events from one calendar into another across Microsoft 365, Google and iCloud.
+[calbridge](CONCEPT.md) copies events from one calendar into another across Microsoft 365, Google and iCloud.
 
 ## German terms
 

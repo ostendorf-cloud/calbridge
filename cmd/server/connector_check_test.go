@@ -5,18 +5,92 @@ package main
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
 )
+
+func TestDocumentedConnectorFlags(t *testing.T) {
+	t.Parallel()
+
+	// The command builds a local FlagSet and discards its help output.
+	file, err := parser.ParseFile(token.NewFileSet(), "connector_check.go", nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for node := range ast.Preorder(file) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) < 3 {
+			continue
+		}
+		method, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			continue
+		}
+		receiver, ok := method.X.(*ast.Ident)
+		if !ok || receiver.Name != "fs" {
+			continue
+		}
+		// Methods such as IntVar take a destination before the name.
+		index := 0
+		if strings.HasSuffix(method.Sel.Name, "Var") {
+			index = 1
+		}
+		name, ok := call.Args[index].(*ast.BasicLit)
+		if !ok || name.Kind != token.STRING {
+			t.Fatalf("expected a literal flag name for fs.%s", method.Sel.Name)
+		}
+		want = append(want, "--"+strings.Trim(name.Value, "\"`"))
+	}
+	if len(want) == 0 {
+		t.Fatal("no connector flags found")
+	}
+	slices.Sort(want)
+	docs, err := os.OpenRoot("../../docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = docs.Close() })
+	for _, path := range []string{"04.reference/2.commands.md", "de/04.reference/2.commands.md"} {
+		t.Run(path, func(t *testing.T) {
+			page, err := docs.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, section, _ := strings.Cut(string(page), "\n## connector-check\n")
+			section, _, _ = strings.Cut(section, "\n## ")
+			var got []string
+			for line := range strings.Lines(section) {
+				if row, ok := strings.CutPrefix(line, "|"); ok {
+					cell, _, _ := strings.Cut(row, "|")
+					flag := strings.Trim(strings.TrimSpace(cell), "`")
+					if flag != "Flag" && flag != "---" {
+						got = append(got, flag)
+					}
+				}
+			}
+			slices.Sort(got)
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("connector flags (-source +docs):\n%s", diff)
+			}
+		})
+	}
+}
 
 func TestUsageNamesConnectorCheck(t *testing.T) {
 	var stdout, stderr bytes.Buffer

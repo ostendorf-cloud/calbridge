@@ -267,7 +267,7 @@ api:
   smtpPasswordSecretName: ""
   # -- Key in that Secret.
   smtpPasswordSecretKey: "password"
-  # -- Time between two polls of every calendar, `1m` to `24h` (`CALBRIDGE_SYNC_INTERVAL`), for example `10m`. Empty uses the default of the server, 5 minutes.
+  # -- Time between sync passes and checks for calendar accounts due for polling, `1m` to `24h` (`CALBRIDGE_SYNC_INTERVAL`), for example `10m`. Empty uses the default of the server, 5 minutes.
   syncInterval: ""
   # -- Requests per second to one connected account, 0.1 to 50 (`CALBRIDGE_SYNC_RATE_PER_GRANT`), for example `2`. Empty uses the default of the server, 5.
   syncRatePerGrant: ""
