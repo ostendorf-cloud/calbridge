@@ -251,12 +251,18 @@ func accountMail(root context.Context, c config.Config) accounts.MailConfig {
 	}}
 }
 
-// CheckWrite compares the proof to the hash of this session, before touching it.
-func (s *Service) CheckWrite(ctx context.Context, token, proof string) bool {
+// CheckWrite compares the proof to the hash of this session.
+func (s *Service) CheckWrite(ctx context.Context, token, proof string) (bool, error) {
 	if len(token) != 43 || len(proof) != 43 {
-		return false
+		return false, nil
 	}
 	h, p := sha256.Sum256([]byte(token)), sha256.Sum256([]byte(proof))
 	expected, err := sqlcgen.New(s.Pool).SessionProof(ctx, h[:])
-	return err == nil && subtle.ConstantTimeCompare(expected, p[:]) == 1
+	if db.IsNoRows(err) {
+		return false, ErrUnauthenticated
+	}
+	if err != nil {
+		return false, fmt.Errorf("read session proof: %w", err)
+	}
+	return subtle.ConstantTimeCompare(expected, p[:]) == 1, nil
 }

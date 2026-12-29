@@ -83,6 +83,9 @@ func TestSharedLogoutAndExpiry(t *testing.T) {
 	if got := e.req("GET", "/v1/me", nil, s); got.Code != 401 {
 		t.Fatal(got.Code)
 	}
+	if got := e.send("PATCH", "/v1/me", `{"locale":"en"}`, s); got.Code != 401 {
+		t.Fatalf("revoked write = %d", got.Code)
+	}
 	s = e.personSession(t, "other@example.org", "Other")
 	if _, err := e.owner(t).Exec(t.Context(), "UPDATE accounts_go.sessions SET created_at=now()-interval '31 days',expires_at=now()-interval '1 day'"); err != nil {
 		t.Fatal(err)

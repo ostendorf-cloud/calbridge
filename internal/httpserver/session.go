@@ -104,17 +104,6 @@ func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(
 					WriteProblem(w, r, ErrUnauthenticated)
 					return
 				}
-				if r.Method != "GET" && r.Method != "HEAD" {
-					proof := r.Header.Values("X-CSRF-Token")
-					cookies := r.CookiesNamed(csrf)
-					check, ok := auth.(interface {
-						CheckWrite(context.Context, string, string) bool
-					})
-					if !ok || len(proof) != 1 || len(cookies) != 1 || subtle.ConstantTimeCompare([]byte(proof[0]), []byte(cookies[0].Value)) != 1 || !check.CheckWrite(ctx, c.session, proof[0]) {
-						WriteProblem(w, r, ErrForbidden)
-						return
-					}
-				}
 				account, err := auth.Authenticate(ctx, c.session)
 				switch {
 				case errors.Is(err, signin.ErrUnauthenticated):
@@ -123,6 +112,29 @@ func sessionMiddleware(auth Authenticator, public map[string]bool, pattern func(
 				case err != nil:
 					WriteProblem(w, r, ErrInternal.WithCause(err))
 					return
+				}
+				if r.Method != "GET" && r.Method != "HEAD" {
+					proof := r.Header.Values("X-CSRF-Token")
+					cookies := r.CookiesNamed(csrf)
+					check, ok := auth.(interface {
+						CheckWrite(context.Context, string, string) (bool, error)
+					})
+					if !ok || len(proof) != 1 || len(cookies) != 1 || subtle.ConstantTimeCompare([]byte(proof[0]), []byte(cookies[0].Value)) != 1 {
+						WriteProblem(w, r, ErrForbidden)
+						return
+					}
+					valid, err := check.CheckWrite(ctx, c.session, proof[0])
+					switch {
+					case errors.Is(err, signin.ErrUnauthenticated):
+						WriteProblem(w, r, ErrUnauthenticated)
+						return
+					case err != nil:
+						WriteProblem(w, r, ErrInternal.WithCause(err))
+						return
+					case !valid:
+						WriteProblem(w, r, ErrForbidden)
+						return
+					}
 				}
 				ctx = context.WithValue(ctx, accountKey{}, account)
 			}
@@ -253,12 +265,25 @@ func accountRateLimitMiddleware(l *limiter, pattern func(*http.Request) string, 
 	}
 }
 
-// AccountLimits bounds repeated requests for the same credential or purpose.
+type clientKey struct{}
+
+// AccountLimits charges email addresses across clients and other operations per client.
 // Browser requests are also limited by client address at the mount.
 func AccountLimits(limit int) func(context.Context, string) bool {
 	if limit <= 0 {
 		limit = DefaultAuthRateLimit
 	}
 	l := newLimiter(limit, time.Now)
-	return func(_ context.Context, key string) bool { return l.allow(key) }
+	// Start, callback and result each charge the same OIDC key.
+	providers := newLimiter(3*limit, time.Now)
+	return func(ctx context.Context, key string) bool {
+		if strings.Contains(key, "@") {
+			return l.allow(key)
+		}
+		client, _ := ctx.Value(clientKey{}).(string)
+		if key == "oidc" {
+			return providers.allow(client)
+		}
+		return l.allow(key + "|" + client)
+	}
 }
