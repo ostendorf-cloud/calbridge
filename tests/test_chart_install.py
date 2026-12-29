@@ -2,11 +2,15 @@
 """Tests of the chart install check, with every command replaced."""
 
 import base64
+import io
 import json
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -54,7 +58,7 @@ class Recorder:
         self.fed.append(self.written[path])
         return self(command)
 
-    def go(self, engine: str = "docker") -> int:
+    def go(self, engine: str = "docker", compose_path: Path = chart_install.COMPOSE) -> int:
         return chart_install.run_install(
             engine,
             "c1",
@@ -65,6 +69,7 @@ class Recorder:
             self.write,
             self.feed,
             self.pauses.append,
+            compose_path,
         )
 
     def flat(self) -> list[str]:
@@ -112,8 +117,121 @@ class ClusterTest(unittest.TestCase):
 
     def test_the_database_is_the_one_of_compose(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        source = chart_install.POSTGRES_SOURCE.removeprefix("docker.io/library/")
-        self.assertIn(f"image: {source}\n", compose)
+        source = chart_install.postgres_source()
+        self.assertRegex(source, r"^docker\.io/library/postgres:[\w.-]+@sha256:[a-f0-9]{64}$")
+        self.assertIn(f"image: {source.removeprefix('docker.io/library/')}\n", compose)
+
+
+class ComposeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "compose.yaml"
+
+    def test_only_the_database_pull_and_tag_follow_compose(self) -> None:
+        for engine in ("docker", "podman"):
+            plans = []
+            for tag, digit in (("old", "a"), ("new", "b")):
+                pin = f"postgres:{tag}@sha256:{digit * 64}"
+                path = self.path.with_name(f"{tag}.yaml")
+                path.write_text(f"services:\n  postgres:\n    image: {pin}\n", encoding="utf-8")
+                recorder = Recorder()
+                with patch("chart_install.secrets.token_bytes", return_value=bytes(32)):
+                    self.assertEqual(recorder.go(engine, path), 0)
+                source = f"docker.io/library/{pin}"
+                commands = recorder.commands
+                self.assertIn([engine, "pull", source], commands)
+                self.assertIn(
+                    [engine, "tag", source, "localhost/calbridge-ci-postgres:local"], commands
+                )
+                plans.append([[arg.replace(source, "SOURCE") for arg in cmd] for cmd in commands])
+            self.assertEqual(*plans)
+
+    def test_direct_children_and_qualification(self) -> None:
+        for repo, prefix, quote in (
+            ("owner/db", "docker.io/", "'"),
+            ("registry.example/db", "", '"'),
+            ("localhost/db", "", ""),
+            ("host:5000/team/db", "", ""),
+        ):
+            pin = f"{repo}:v1.2-test@sha256:{'0' * 64}"
+            self.path.write_text(
+                f"""image: unrelated
+other:
+  services:
+    postgres:
+      image: unrelated
+services: # services
+    api:
+        image: unrelated
+    postgres:
+        build:
+            image: unrelated
+
+        # Database from Compose
+        image: {quote}{pin}{quote} # pinned
+    worker:
+        image: unrelated
+""",
+                encoding="utf-8",
+            )
+            self.assertEqual(chart_install.postgres_source(self.path), prefix + pin)
+
+    def test_invalid_input_never_starts_diagnosis_or_cleanup(self) -> None:
+        block = "services:\n  postgres:\n"
+        image = "    image: "
+        digest = "a" * 64
+        valid = block + image + f"db:t@sha256:{digest}\n"
+        cases = [
+            ("other:\n", 0),
+            ("services:\n", 1),
+            (block, 2),
+            (valid + "services:\n", 4),
+            (valid + "  postgres:\n", 4),
+            (valid + image + "other", 4),
+            (block + "    build:\n      image: other", 2),
+        ]
+        for ref in (
+            "db",
+            "host:5000/db",
+            "db:",
+            ":tag",
+            "db:-tag",
+            "bad repo:t",
+            "owner//db:t",
+            "db:t:extra",
+            "'db:t",
+            "db:t#bad",
+        ):
+            cases.append((block + image + ref + "@sha256:" + digest, 3))
+        for suffix in (
+            "",
+            "@sha512:" + digest,
+            *("@sha256:" + d for d in (digest[:-1], digest + "a", "A" * 64, "g" * 64)),
+        ):
+            cases.append((block + image + "db:t" + suffix, 3))
+        for text, line in cases:
+            with self.subTest(text=text):
+                self.path.write_text(text, encoding="utf-8")
+                recorder = Recorder()
+                with self.assertRaises(chart_install.ComposeError) as raised:
+                    recorder.go(compose_path=self.path)
+                location = f"{self.path}:{line}:" if line else f"{self.path}:"
+                self.assertIn(location, str(raised.exception))
+                self.assertEqual(recorder.commands, [])
+
+    def test_cli_reports_missing_unreadable_or_invalid_input_once(self) -> None:
+        for data in (None, b"\xff", b"services: {}"):
+            if data is not None:
+                self.path.write_bytes(data)
+            with (
+                redirect_stderr(io.StringIO()) as stderr,
+                patch("chart_install.subprocess.run") as run,
+            ):
+                self.assertEqual(chart_install.main(["chart_install.py", "docker"], self.path), 1)
+            run.assert_not_called()
+            self.assertIn(str(self.path), stderr.getvalue())
+            self.assertEqual(len(stderr.getvalue().splitlines()), 1)
 
 
 def set_values(arguments: list[str]) -> dict[str, str]:

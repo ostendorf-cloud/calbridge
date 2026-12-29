@@ -39,6 +39,7 @@ import base64
 import json
 import os
 import platform
+import re
 import secrets
 import shlex
 import socket
@@ -78,11 +79,8 @@ BUILT_IMAGES = (
 IMAGE, WEB_IMAGE, LANDING_IMAGE, DOCS_IMAGE, GOOGLE_IMAGE, MICROSOFT_IMAGE = (
     f"localhost/{built}" for built in BUILT_IMAGES
 )
-# The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
-POSTGRES_SOURCE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
-)
+# Compose supplies the database pin. The cluster always uses this local tag.
+COMPOSE = ROOT / "compose.yaml"
 POSTGRES_IMAGE = "localhost/calbridge-ci-postgres:local"
 CURL_SOURCE = (
     "docker.io/curlimages/curl:8.24.0@sha256:"
@@ -312,8 +310,8 @@ def install_arguments() -> list[str]:
         "networkPolicyDatabaseTo": backing,
         "networkPolicyExtraEgress": [{"to": backing, "ports": ports}],
     }
-    for key, value in sets.items():
-        arguments += ["--set-json", f"{key}={json.dumps(value, separators=(',', ':'))}"]
+    for key, setting in sets.items():
+        arguments += ["--set-json", f"{key}={json.dumps(setting, separators=(',', ':'))}"]
     return arguments
 
 
@@ -362,8 +360,92 @@ def image_steps(engine: str, name: str, archive_dir: str, image: str) -> list[St
     ]  # fmt: skip
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+class ComposeError(ValueError):
+    """The Compose database image cannot be read or used."""
+
+
+def compose_child(
+    path: Path, lines: list[tuple[int, str]], key: str, parent: int = 0
+) -> tuple[int, str, list[tuple[int, str]]]:
+    """Find one direct child in a block mapping and isolate its indented lines."""
+    indent = len(lines[0][1]) - len(lines[0][1].lstrip()) if parent and lines else 0
+    found = None
+    children: list[tuple[int, str]] = []
+    collecting = False
+    for number, line in lines:
+        if len(line) - len(line.lstrip()) > indent:
+            if collecting:
+                children.append((number, line))
+            continue
+        collecting = False
+        name, separator, value = line.strip().partition(":")
+        if not separator or name.rstrip() not in (key, f'"{key}"', f"'{key}'"):
+            continue
+        if found:
+            raise ComposeError(f"{path}:{number}: duplicate {key}")
+        if value and not value.startswith(" "):
+            raise ComposeError(f"{path}:{number}: expected a space after {key}:")
+        found = (number, value.strip())
+        collecting = True
+    if not found:
+        location = f"{path}:{parent}" if parent else str(path)
+        raise ComposeError(f"{location}: missing {key}")
+    return *found, children
+
+
+def qualify_image(image: str) -> str:
+    """Require a tagged digest and make Docker Hub names explicit for Podman."""
+    component = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+    label = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?"
+    registry = rf"{label}(?:\.{label})*(?::[0-9]+)?"
+    first, slash, _ = image.partition("/")
+    explicit = slash and (first == "localhost" or "." in first or ":" in first)
+    prefix = rf"{registry}/" if explicit else ""
+    if not re.fullmatch(
+        rf"{prefix}{component}(?:/{component})*:\w[\w.-]{{0,127}}@sha256:[a-f0-9]{{64}}",
+        image,
+        re.ASCII,
+    ):
+        raise ValueError("expected repository:tag@sha256: followed by 64 lowercase hex digits")
+    if explicit:
+        return image
+    return ("docker.io/" if slash else "docker.io/library/") + image
+
+
+def postgres_source(path: Path = COMPOSE) -> str:
+    """Read only the services.postgres.image block path in Compose."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ComposeError(f"{path}: cannot read Compose file: {error}") from error
+
+    lines = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = re.sub(r"(?:^|\s)#.*$", "", raw).rstrip()
+        if line:
+            lines.append((number, line))
+
+    parent = 0
+    for key in ("services", "postgres"):
+        parent, value, lines = compose_child(path, lines, key, parent)
+        if value:
+            raise ComposeError(f"{path}:{parent}: expected a block mapping for {key}")
+    number, image, children = compose_child(path, lines, "image", parent)
+    if children:
+        raise ComposeError(f"{path}:{number}: expected a single-line image")
+    if len(image) >= 2 and image[0] in ("'", '"') and image[-1] == image[0]:
+        image = image[1:-1]
+    try:
+        return qualify_image(image)
+    except ValueError as error:
+        raise ComposeError(f"{path}:{number}: invalid postgres image: {error}") from error
+
+
+def setup_steps(
+    engine: str, name: str, archive_dir: str, port: int, compose_path: Path = COMPOSE
+) -> list[Step]:
     """The cluster, the images, the namespaces, the Secrets and the backing services."""
+    source = postgres_source(compose_path)
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
     namespaced = [*kubectl, "--namespace", NAMESPACE]
@@ -373,8 +455,8 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             Step(f"tag localhost/{built}", [engine, "tag", built, f"localhost/{built}"])
             for built in BUILT_IMAGES
         ),
-        Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
-        Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
+        Step("pull the database", [engine, "pull", source]),
+        Step("tag the database", [engine, "tag", source, POSTGRES_IMAGE]),
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
@@ -552,9 +634,11 @@ def helm_steps(kubeconfig: str) -> list[Step]:
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(
+    engine: str, name: str, archive_dir: str, port: int, compose_path: Path = COMPOSE
+) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [*setup_steps(engine, name, archive_dir, port, compose_path), *helm_steps(kubeconfig)]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -642,10 +726,13 @@ def run_install(
     write: Writer,
     feed: Feeder,
     pause: Callable[[float], None] = time.sleep,
+    compose_path: Path = COMPOSE,
 ) -> int:
     """Runs the plan and always deletes the cluster. Returns the exit code."""
+    # Validate Compose before cleanup can remove a cluster we never started.
+    plan = steps(engine, name, archive_dir, port, compose_path)
     try:
-        for step in steps(engine, name, archive_dir, port):
+        for step in plan:
             if not run_step(step, run, capture, write, pause, feed):
                 print(f"chart_install: failed to {step.label}", file=sys.stderr)
                 for diagnose in diagnose_commands(engine, name, archive_dir):
@@ -658,7 +745,7 @@ def run_install(
         run([engine, "rm", "--force", "--volumes", name])
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], compose_path: Path = COMPOSE) -> int:
     if len(argv) != 2:
         print("usage: chart_install.py <compose command>", file=sys.stderr)
         return 2
@@ -685,9 +772,21 @@ def main(argv: list[str]) -> int:
             ).returncode
 
     with tempfile.TemporaryDirectory() as archive_dir:
-        return run_install(
-            engine, cluster_name(os.getpid()), archive_dir, free_port(), run, capture, write, feed
-        )
+        try:
+            return run_install(
+                engine,
+                cluster_name(os.getpid()),
+                archive_dir,
+                free_port(),
+                run,
+                capture,
+                write,
+                feed,
+                compose_path=compose_path,
+            )
+        except ComposeError as error:
+            print(f"chart_install: {error}", file=sys.stderr)
+            return 1
 
 
 if __name__ == "__main__":

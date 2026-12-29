@@ -6,6 +6,7 @@ sql:
     queries: internal/db/queries
     gen:
       go:
+        omit_sqlc_version: true
         package: sqlcgen
         out: internal/db/sqlcgen
         sql_package: pgx/v5
