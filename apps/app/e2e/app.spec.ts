@@ -368,6 +368,29 @@ test('the end of a connect shows its result once and leaves the address clean', 
   await expect(page.getByText('The Microsoft 365 account is connected.')).toHaveCount(0)
 })
 
+test('a connect without the permission to read keeps its message until a reload', async ({ page }) => {
+  const email = uniqueEmail('no-read')
+  await signUp(page, createInvitation(email), email)
+  await page.goto('/calendars?connect_error=microsoft_calendar_read_required')
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await expect(page.getByRole('alert')).toContainText('approve the access to your calendars at Microsoft')
+  await expect(page.getByRole('alert').getByRole('link', { name: 'Connect again' })).toHaveAttribute(
+    'href',
+    /\/v1\/connect\/microsoft\/start$/,
+  )
+  await expectAccessible(page)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // This stack has no Google client, so there is nothing to retry.
+  await page.goto('/de-DE/calendars?connect_error=google_calendar_read_required')
+  await expect(page).toHaveURL(/\/de-DE\/calendars$/)
+  await expect(page.getByRole('alert')).toContainText('Das Google-Konto wurde nicht verbunden')
+  await expect(page.getByRole('link', { name: 'Microsoft 365 verbinden' })).toBeVisible()
+  await expect(page.getByRole('alert').getByRole('link')).toHaveCount(0)
+})
+
 test('a Microsoft 365 account is connected, a calendar is turned on and the account is removed', async ({
   page,
 }) => {

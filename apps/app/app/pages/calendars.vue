@@ -46,15 +46,23 @@ const connectLink = (provider: string) => connectStartUrl($settings.api_url, pro
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
 
 // The API ends a connect here with `?connected=<provider>` or `?connect_error=<code>`. The page says
-// so once and takes the query out of the address, so a reload does not say it again.
+// so once and takes the query out of the address, so a reload does not say it again. A failure the
+// person can fix at the provider stays on the page with its link, every other result is a toast.
+const missingRead = ref<{ provider: Schemas['ConnectProvider']; message: string } | null>(null)
+const errorHintId = useId()
+const connectHintId = useId()
 onMounted(() => {
   const result = connectResult(route.query)
   if (!result) return
-  if (result.kind === 'connected')
+  if (result.kind === 'connected') {
     notify.success(t('grants.connected', { provider: providerName(result.provider) }))
-  else notify.error(t(connectErrorKey(result.code)))
+  } else {
+    const provider = missingReadProvider(result.code)
+    if (provider) missingRead.value = { provider, message: connectErrorKey(result.code) }
+    else notify.error(t(connectErrorKey(result.code)))
+  }
   const { connected: _connected, connect_error: _error, ...rest } = route.query
-  void router.replace({ query: rest })
+  void router.replace({ query: rest, hash: route.hash })
 })
 const offered = computed(() => items.value.filter((s) => s.side === 'offered'))
 const received = computed(() => items.value.filter((s) => s.side === 'received'))
@@ -183,6 +191,23 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
     <section class="flex flex-col gap-3" aria-labelledby="grants-title">
       <h2 id="grants-title" class="font-semibold">{{ t('grants.title') }}</h2>
 
+      <UiAlert v-if="missingRead" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-col items-start gap-3">
+          <p>{{ t(missingRead.message) }}</p>
+          <template v-if="providers.includes(missingRead.provider)">
+            <GoogleConnectHint v-if="missingRead.provider === 'google'" :id="errorHintId" />
+            <UiButton variant="outline" size="sm" as-child>
+              <a
+                :href="connectLink(missingRead.provider)"
+                :aria-describedby="missingRead.provider === 'google' ? errorHintId : undefined"
+                >{{ t('grants.connectAgain') }}</a
+              >
+            </UiButton>
+          </template>
+        </UiAlertDescription>
+      </UiAlert>
+
       <div
         v-if="grantsStatus === 'loading'"
         class="flex flex-col gap-3"
@@ -210,7 +235,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         </p>
         <div class="flex flex-wrap gap-2">
           <UiButton v-for="provider in providers" :key="provider" as-child>
-            <a :href="connectLink(provider)"
+            <a
+              :href="connectLink(provider)"
+              :aria-describedby="provider === 'google' ? connectHintId : undefined"
               ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
             >
           </UiButton>
@@ -218,6 +245,11 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
             <Plus aria-hidden="true" />{{ t('grants.connect', { provider: iCloudName }) }}
           </UiButton>
         </div>
+        <GoogleConnectHint
+          v-if="providers.includes('google')"
+          :id="connectHintId"
+          class="text-muted-foreground"
+        />
       </div>
 
       <template v-else>
@@ -232,7 +264,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         />
         <div class="flex flex-wrap gap-2">
           <UiButton v-for="provider in providers" :key="provider" variant="outline" size="sm" as-child>
-            <a :href="connectLink(provider)"
+            <a
+              :href="connectLink(provider)"
+              :aria-describedby="provider === 'google' ? connectHintId : undefined"
               ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
             >
           </UiButton>
@@ -240,6 +274,11 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
             <Plus aria-hidden="true" />{{ t('grants.connect', { provider: iCloudName }) }}
           </UiButton>
         </div>
+        <GoogleConnectHint
+          v-if="providers.includes('google')"
+          :id="connectHintId"
+          class="text-muted-foreground"
+        />
       </template>
     </section>
 

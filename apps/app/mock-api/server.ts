@@ -16,7 +16,7 @@ import {
 } from './fixtures.ts'
 
 // A small stand-in for the API, so the browser tests need no database and no provider. It answers the
-// routes of the connections, of the iCloud connect, of the replace of its password and of the read
+// routes of the connections, of the list of connect providers, of the iCloud connect, of the replace of its password and of the read
 // interval of a grant. It serves the fixtures with the types of the contract, so the app
 // uses the generated client unchanged and moves to the real API by the address in /config.json.
 // Never ships: it only runs in `task dev:mock` and in the browser tests.
@@ -208,6 +208,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'GET' && path === '/v1/auth/providers') {
     const list: Schemas['IdentityProviderList'] = { items: ['oidc', 'google', 'microsoft', 'apple'] }
+    send(res, 200, list)
+    return
+  }
+  if (req.method === 'GET' && path === '/v1/connect/providers') {
+    const list: Schemas['ConnectProviderList'] = { items: ['google', 'microsoft'] }
     send(res, 200, list)
     return
   }

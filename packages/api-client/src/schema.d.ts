@@ -1306,10 +1306,14 @@ export interface components {
          *       give a credential.
          *     - `provider_unavailable`: the provider did not list the calendars of the account.
          *       Nothing is stored.
+         *     - `google_calendar_read_required`: the access Google gave does not include
+         *       reading the calendars. Nothing is stored.
+         *     - `microsoft_calendar_read_required`: the access Microsoft gave does not include
+         *       reading the calendars. Nothing is stored.
          * @example connect_failed
          * @enum {string}
          */
-        ConnectError: "connect_failed" | "provider_unavailable";
+        ConnectError: "connect_failed" | "provider_unavailable" | "google_calendar_read_required" | "microsoft_calendar_read_required";
         GrantCalendarUpdate: {
             tracked: boolean;
         };

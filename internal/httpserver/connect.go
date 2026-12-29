@@ -23,6 +23,22 @@ const (
 	errConnectProviderGone = string(gen.ConnectErrorProviderUnavailable)
 )
 
+// exchangeError returns the code of a failed exchange. The code of a missing read permission names
+// the provider, because the app gives other instructions for each one (decision 0018).
+func exchangeError(provider string, err error) string {
+	if connector.CodeOf(err) != connector.CodeCalendarReadRequired {
+		return errConnectFailed
+	}
+	switch gen.ConnectProvider(provider) {
+	case gen.ConnectProviderGoogle:
+		return string(gen.ConnectErrorGoogleCalendarReadRequired)
+	case gen.ConnectProviderMicrosoft:
+		return string(gen.ConnectErrorMicrosoftCalendarReadRequired)
+	default:
+		return errConnectFailed
+	}
+}
+
 // The reasons of a failed connect, for the log only.
 const (
 	reasonAttempt   = "attempt"
@@ -172,7 +188,7 @@ func (c *Connect) FinishConnect(ctx context.Context, req gen.FinishConnectReques
 	defer cancel()
 	cred, acc, err := p.Exchange(ctx, *req.Params.Code, attempt.Verifier)
 	if err != nil {
-		return fail(errConnectFailed, reasonExchange)
+		return fail(exchangeError(name, err), reasonExchange)
 	}
 	found, err := p.Calendars(ctx, cred)
 	if err != nil {
