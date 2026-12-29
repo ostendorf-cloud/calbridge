@@ -29,6 +29,7 @@ test('the entries are text, and "Show more" loads the next page', async ({ page 
   await expect(items.nth(7)).toContainText('Something else happened.')
   // No raw code reaches the screen.
   await expect(section).not.toContainText(/\b(share|identity|audit)[._][a-z_]+/)
+  await expect(page.getByLabel('Display name')).toBeVisible()
   await expectAccessible(page)
 
   await section.getByRole('button', { name: 'Show more' }).click()
@@ -43,5 +44,6 @@ test('no entries show the empty state', async ({ page, request }) => {
   const section = page.getByRole('region', { name: 'Activity' })
   await expect(section.getByText('No activity yet.')).toBeVisible()
   await expect(section.getByRole('listitem')).toHaveCount(0)
+  await expect(page.getByLabel('Display name')).toBeVisible()
   await expectAccessible(page)
 })
