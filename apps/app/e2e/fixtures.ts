@@ -16,6 +16,15 @@ export async function expectAccessible(page: Page): Promise<void> {
   expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
 }
 
+// The heading and profile field can appear while the panel still has disabled, fading buttons.
+// Wait for the account request to finish before expectAccessible waits for the transitions.
+export async function expectSettingsAccessible(page: Page, deletionLabel = 'Delete account') {
+  const deletion = page.getByRole('button', { name: deletionLabel, exact: true })
+  await expect(deletion).toBeEnabled()
+  await expect(deletion).toHaveCSS('opacity', '1')
+  await expectAccessible(page)
+}
+
 const testPassword = 'calendar browser fixture'
 export async function credentials(page: Page, email: string, action = 'Sign in') {
   await page.getByRole('button', { name: action, exact: true }).click()

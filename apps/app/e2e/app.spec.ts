@@ -6,6 +6,7 @@ import {
   confirmInvitation,
   approveAtMicrosoft,
   expectAccessible,
+  expectSettingsAccessible,
   signUp,
   uniqueEmail,
 } from './fixtures'
@@ -267,7 +268,7 @@ test('the settings keep the name, the language and the color mode, and list the 
   await page.getByRole('menuitem', { name: 'Settings' }).click()
   await expect(page).toHaveURL(/\/en-US\/settings$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
-  await expectAccessible(page)
+  await expectSettingsAccessible(page)
 
   await page.getByLabel('Display name').fill('Anna Beispiel')
   await page.getByRole('button', { name: 'Save name' }).click()
@@ -283,12 +284,12 @@ test('the settings keep the name, the language and the color mode, and list the 
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await expectAccessible(page)
+  await expectSettingsAccessible(page)
 
   await page.getByRole('combobox', { name: 'Language' }).selectOption('de-DE')
   await expect(page).toHaveURL(/\/de-DE\/settings$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
-  await expectAccessible(page)
+  await expectSettingsAccessible(page, 'Konto löschen')
   // The language is part of the account, so it is still German after a reload.
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
