@@ -220,8 +220,7 @@ func New(opts Options) (http.Handler, error) {
 					WriteProblem(w, r, ErrRateLimited)
 					return
 				}
-				ctx := context.WithValue(r.Context(), clientKey{}, clientAddress(r))
-				mounted.ServeHTTP(w, r.WithContext(ctx))
+				mounted.ServeHTTP(w, r.WithContext(accountRequestContext(r.Context(), r)))
 				return
 			}
 			router.ServeHTTP(w, r)

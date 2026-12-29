@@ -265,19 +265,44 @@ func accountRateLimitMiddleware(l *limiter, pattern func(*http.Request) string, 
 	}
 }
 
-type clientKey struct{}
+type (
+	clientKey      struct{}
+	mailRequestKey struct{}
+)
+
+func accountRequestContext(ctx context.Context, r *http.Request) context.Context {
+	ctx = context.WithValue(ctx, clientKey{}, clientAddress(r))
+	if r.Method == http.MethodPost {
+		switch r.URL.Path {
+		case "/auth/v1/email-sign-ins", "/auth/v1/password-resets",
+			"/auth/v1/accounts/current/email-confirmation", "/auth/v1/invitations/confirmations":
+			return context.WithValue(ctx, mailRequestKey{}, true)
+		}
+	}
+	return ctx
+}
 
 // AccountLimits charges email addresses across clients and other operations per client.
 // Browser requests are also limited by client address at the mount.
 func AccountLimits(limit int) func(context.Context, string) bool {
+	return accountLimits(limit, time.Now)
+}
+
+func accountLimits(limit int, now func() time.Time) func(context.Context, string) bool {
 	if limit <= 0 {
 		limit = DefaultAuthRateLimit
 	}
-	l := newLimiter(limit, time.Now)
+	l := newLimiter(limit, now)
+	// accounts-go supplies the same normalized address for mail and password attempts.
+	mail := newLimiter(3, now)
+	mail.window = 15 * time.Minute
 	// Start, callback and result each charge the same OIDC key.
-	providers := newLimiter(3*limit, time.Now)
+	providers := newLimiter(3*limit, now)
 	return func(ctx context.Context, key string) bool {
 		if strings.Contains(key, "@") {
+			if sending, _ := ctx.Value(mailRequestKey{}).(bool); sending {
+				return mail.allow(key)
+			}
 			return l.allow(key)
 		}
 		client, _ := ctx.Value(clientKey{}).(string)
