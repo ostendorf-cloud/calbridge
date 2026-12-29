@@ -37,6 +37,10 @@ SELECT id, organization_id, @now, @now FROM connection;
 -- name: ListConnectionViews :many
 SELECT c.id, c.share_id, COALESCE((SELECT o.name FROM shares h JOIN organizations o ON o.id = h.from_organization_id
         WHERE h.id = c.share_id AND h.to_organization_id = c.organization_id), '')::text AS share_label,
+       (CASE WHEN c.share_id IS NOT NULL THEN share_source_gone(c.share_id)
+             ELSE EXISTS (SELECT 1 FROM calendars a WHERE a.id = c.source_calendar_id AND a.gone_at IS NOT NULL)
+        END)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM calendars b WHERE b.id = c.target_calendar_id AND b.gone_at IS NOT NULL)::boolean AS target_gone,
        c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.keep_copies,
        c.created_at, c.updated_at,
        s.last_run_at, s.last_synced_at, s.last_error_code, s.last_error_side,
@@ -148,3 +152,6 @@ SELECT forget_outgoing(@organization_id::uuid, @now::timestamptz)::bigint AS rem
 UPDATE shares SET source_calendar_id = NULL WHERE state = 'ended'
   AND (from_organization_id = @organization_id OR to_organization_id = @organization_id)
   AND source_calendar_id IS NOT NULL;
+
+-- name: ShareSourceGone :one
+SELECT share_source_gone(@id::uuid)::boolean AS gone;

@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -232,6 +234,13 @@ func (s *Service) Create(ctx context.Context, actor, orgID uuid.UUID, in Create)
 			}
 			if h.State != "accepted" || h.SourceCalendarID == nil {
 				return ErrUnavailable
+			}
+			gone, err := q.ShareSourceGone(ctx, h.ID)
+			if err != nil {
+				return err
+			}
+			if gone {
+				return calendar.ErrGone
 			}
 			owner = h.FromOrganizationID
 			source.ID = *h.SourceCalendarID
@@ -550,6 +559,15 @@ func (s *Service) project(r sqlcgen.ListConnectionViewsRow, now time.Time) Conne
 			c.ErrorSide = ""
 		}
 	}
+	if c.State != StateEnding && (r.SourceGone || r.TargetGone) {
+		c.ErrorCode = "calendar_gone"
+		c.ErrorSide = "target"
+		if r.SourceGone {
+			c.ErrorSide = "source"
+		}
+		c.Trouble = c.ShareID != nil
+		return c
+	}
 	if c.State != StatePaused {
 		last := r.CreatedAt
 		if r.LastRunAt != nil {
@@ -571,6 +589,9 @@ func calendarOf(ctx context.Context, q *sqlcgen.Queries, orgID, id uuid.UUID, fi
 	}
 	if err != nil {
 		return row, fmt.Errorf("read calendar: %w", err)
+	}
+	if row.GoneAt != nil {
+		return row, calendar.ErrGone
 	}
 	return row, nil
 }

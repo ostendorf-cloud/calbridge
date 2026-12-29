@@ -102,6 +102,7 @@ export type GraphCalendar = {
   groupId: string
   name: string
   color: string
+  gone: boolean
   accessRole: Schemas['GrantCalendar']['access_role']
   health: CalendarHealth
   column: number
@@ -150,7 +151,9 @@ function compareGrants(a: Grant, b: Grant): number {
 }
 
 function calendarHealth(grant: Grant, calendar: Grant['calendars'][number]): CalendarHealth {
-  return grant.status === 'needs_attention' || calendar.last_error_code !== null ? 'needs_attention' : 'ok'
+  return calendar.gone || grant.status === 'needs_attention' || calendar.last_error_code !== null
+    ? 'needs_attention'
+    : 'ok'
 }
 
 type ErrorCode = Schemas['ConnectionErrorCode']
@@ -167,6 +170,7 @@ const needsAPerson: readonly ErrorCode[] = [
 /** The health of a connection, from its state, its last run, its copies and its two accounts. */
 export function connectionStatus(connection: Connection, grants: readonly Grant[]): ConnectionHealth {
   if (connection.state === 'ending') return 'ending'
+  if (connection.status.error?.code === 'calendar_gone') return 'needs_attention'
   if (connection.state === 'paused') return 'paused'
   if (connection.trouble) return 'needs_attention'
   if (connection.status.copies_needs_attention > 0) return 'needs_attention'
@@ -237,6 +241,7 @@ export function buildGraph(
           groupId,
           name: calendar.name,
           color: calendar.color,
+          gone: calendar.gone,
           accessRole: calendar.access_role,
           health: calendarHealth(grant, calendar),
           column: columnIndex,
@@ -275,6 +280,7 @@ export function buildGraph(
         groupId,
         name: c.share_label ?? '',
         color: 'transparent',
+        gone: c.status.error?.code === 'calendar_gone' && c.status.error.calendar === 'source',
         accessRole: 'reader',
         health: c.trouble ? 'needs_attention' : 'ok',
         column,

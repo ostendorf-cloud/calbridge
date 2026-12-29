@@ -200,8 +200,13 @@ func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
 	if got := e.runState(t, id); got != (runState{Ran: true, Synced: true}) || e.fake.count("tgt") != 1 {
 		t.Fatalf("shared pass = %+v, target events = %d", got, e.fake.count("tgt"))
 	}
-	e.needsAttention(t, "src", "needs_attention")
+	exec(`UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1`, source)
 	reads := e.fake.readsOf("src")
+	w.Tick(ctx)
+	if e.fake.readsOf("src") != reads || e.fake.count("tgt") != 1 || e.runState(t, id) != (runState{Ran: true, Synced: true}) {
+		t.Fatal("gone source changed pass state or copies")
+	}
+	e.needsAttention(t, "src", "needs_attention")
 	svc := &connection.Service{Pool: e.api, Interval: time.Minute}
 	if err := svc.Delete(ctx, e.account, e.org, id, false); err != nil {
 		t.Fatal(err)

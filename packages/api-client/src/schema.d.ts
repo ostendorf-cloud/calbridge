@@ -1070,7 +1070,7 @@ export interface paths {
         /**
          * Pause a connection
          * @description No more runs until the connection is resumed. The copies stay, also those that need
-         *     attention: they are not removed while the connection is paused. Pausing a paused
+         *     attention: they are not removed while the connection is paused or a calendar is gone. Pausing a paused
          *     connection changes nothing.
          *
          *     - `invalid_state`: the connection is `ending`.
@@ -1143,6 +1143,8 @@ export interface components {
              * @example 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61
              */
             id: string;
+            /** @description Both sides see whether the provider stopped listing the source. */
+            source_gone: boolean;
             bound: boolean;
             connected: boolean;
             ending: boolean;
@@ -1329,6 +1331,8 @@ export interface components {
             /** @enum {string} */
             access_role: "owner" | "writer" | "reader";
             tracked: boolean;
+            /** @description The provider no longer lists this calendar. A connection or share still uses it. A gone calendar is never writable. */
+            gone: boolean;
             /** @description Whether Calbridge can write copies into this calendar, so it can be the target of a connection. */
             writable: boolean;
             /**
@@ -1369,12 +1373,12 @@ export interface components {
         /** @enum {string} */
         ConnectionState: "active" | "paused" | "ending";
         /**
-         * @description Why the last run of a connection failed. `unfinished` is a run that reached its time
+         * @description A missing calendar (`calendar_gone`) or the reason the last run failed. `unfinished` is a run that reached its time
          *     limit and goes on at the next one.
          * @example reauthorize
          * @enum {string}
          */
-        ConnectionErrorCode: "reauthorize" | "forbidden" | "not_found" | "target_not_owned" | "write_not_granted" | "rate_limited" | "unavailable" | "invalid_response" | "unfinished" | "internal";
+        ConnectionErrorCode: "reauthorize" | "forbidden" | "not_found" | "calendar_gone" | "target_not_owned" | "write_not_granted" | "rate_limited" | "unavailable" | "invalid_response" | "unfinished" | "internal";
         /**
          * @description The calendar an error is about. `null` when it is about neither.
          * @example target
@@ -1403,7 +1407,7 @@ export interface components {
             last_synced_at: string | null;
             /**
              * Format: date-time
-             * @description An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused.
+             * @description An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused or a calendar is gone.
              */
             next_run_at: string | null;
             error: components["schemas"]["ConnectionError"];
@@ -1585,7 +1589,7 @@ export interface components {
          * @example validation_failed
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "identity_in_use" | "signin_failed" | "passkey_invalid" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "connection_exists" | "connection_limit_reached" | "target_not_writable" | "not_implemented" | "internal";
+        ErrorCode: "unauthenticated" | "origin_not_allowed" | "forbidden" | "not_found" | "last_identity" | "identity_in_use" | "signin_failed" | "passkey_invalid" | "validation_failed" | "conflict" | "invalid_state" | "payload_too_large" | "rate_limited" | "icloud_credential_rejected" | "icloud_account_mismatch" | "provider_unavailable" | "grant_in_use" | "calendar_gone" | "calendar_in_use" | "share_token_invalid" | "share_limit_reached" | "connection_exists" | "connection_limit_reached" | "target_not_writable" | "not_implemented" | "internal";
         FieldError: {
             /** @example email */
             field: string;
@@ -3129,7 +3133,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A connection uses the calendar. The code is `calendar_in_use`. */
+            /** @description A connection uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3276,6 +3280,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The provider no longer lists the source (`calendar_gone`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description A limit of sharing is reached. */
             429: {
                 headers: {
@@ -3392,7 +3405,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The share is ended, the offer expired or the source was already set. */
+            /** @description The share is ended, the offer expired or the source was already set. A source the provider no longer lists gives `calendar_gone`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3610,7 +3623,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The target cannot be written, the share is unavailable or the direction is taken. */
+            /** @description The target cannot be written, the share is unavailable or the direction is taken. A calendar the provider no longer lists gives `calendar_gone`. */
             409: {
                 headers: {
                     [name: string]: unknown;

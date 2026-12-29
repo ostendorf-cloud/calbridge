@@ -370,6 +370,10 @@ func (q *Queries) ListConnectionRulesOfOrganization(ctx context.Context, organiz
 const listConnectionViews = `-- name: ListConnectionViews :many
 SELECT c.id, c.share_id, COALESCE((SELECT o.name FROM shares h JOIN organizations o ON o.id = h.from_organization_id
         WHERE h.id = c.share_id AND h.to_organization_id = c.organization_id), '')::text AS share_label,
+       (CASE WHEN c.share_id IS NOT NULL THEN share_source_gone(c.share_id)
+             ELSE EXISTS (SELECT 1 FROM calendars a WHERE a.id = c.source_calendar_id AND a.gone_at IS NOT NULL)
+        END)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM calendars b WHERE b.id = c.target_calendar_id AND b.gone_at IS NOT NULL)::boolean AS target_gone,
        c.source_calendar_id, c.target_calendar_id, c.level, c.max_level, c.state, c.keep_copies,
        c.created_at, c.updated_at,
        s.last_run_at, s.last_synced_at, s.last_error_code, s.last_error_side,
@@ -401,6 +405,8 @@ type ListConnectionViewsRow struct {
 	ID                   uuid.UUID
 	ShareID              *uuid.UUID
 	ShareLabel           string
+	SourceGone           bool
+	TargetGone           bool
 	SourceCalendarID     uuid.UUID
 	TargetCalendarID     uuid.UUID
 	Level                string
@@ -439,6 +445,8 @@ func (q *Queries) ListConnectionViews(ctx context.Context, arg ListConnectionVie
 			&i.ID,
 			&i.ShareID,
 			&i.ShareLabel,
+			&i.SourceGone,
+			&i.TargetGone,
 			&i.SourceCalendarID,
 			&i.TargetCalendarID,
 			&i.Level,
@@ -602,6 +610,17 @@ func (q *Queries) SaveConnectionRunState(ctx context.Context, arg SaveConnection
 		arg.OrganizationID,
 	)
 	return err
+}
+
+const shareSourceGone = `-- name: ShareSourceGone :one
+SELECT share_source_gone($1::uuid)::boolean AS gone
+`
+
+func (q *Queries) ShareSourceGone(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, shareSourceGone, id)
+	var gone bool
+	err := row.Scan(&gone)
+	return gone, err
 }
 
 const sharedCalendarMatches = `-- name: SharedCalendarMatches :one

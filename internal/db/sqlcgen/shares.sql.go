@@ -48,7 +48,7 @@ UPDATE shares h SET source_calendar_id = $1, updated_at = $2
 WHERE h.id = $3 AND h.from_organization_id = $4 AND h.source_calendar_id IS NULL
   AND (h.state = 'accepted' OR (h.state = 'proposed' AND h.expires_at > $2))
   AND EXISTS (SELECT 1 FROM calendars c WHERE c.organization_id = h.from_organization_id
-              AND c.tracked AND c.id = $1)
+              AND c.tracked AND c.gone_at IS NULL AND c.id = $1)
 `
 
 type BindShareParams struct {
@@ -146,6 +146,9 @@ func (q *Queries) EndShare(ctx context.Context, arg EndShareParams) (int64, erro
 
 const getShareForOrganization = `-- name: GetShareForOrganization :one
 SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       share_source_gone(s.id)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM connections x JOIN calendars t ON t.id = x.target_calendar_id
+               WHERE x.share_id = s.id AND x.organization_id = $1 AND t.gone_at IS NOT NULL)::boolean AS target_gone,
        COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = $1), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = $1)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = $1 THEN s.to_email ELSE '' END::text AS to_email,
@@ -165,6 +168,8 @@ type GetShareForOrganizationRow struct {
 	ID               uuid.UUID
 	SourceCalendarID *uuid.UUID
 	SyncStatus       string
+	SourceGone       bool
+	TargetGone       bool
 	LinkedID         string
 	Level            string
 	State            string
@@ -184,6 +189,8 @@ func (q *Queries) GetShareForOrganization(ctx context.Context, arg GetShareForOr
 		&i.ID,
 		&i.SourceCalendarID,
 		&i.SyncStatus,
+		&i.SourceGone,
+		&i.TargetGone,
 		&i.LinkedID,
 		&i.Level,
 		&i.State,
@@ -291,6 +298,9 @@ func (q *Queries) IsActiveMember(ctx context.Context, arg IsActiveMemberParams) 
 
 const listSharesForOrganizationPage = `-- name: ListSharesForOrganizationPage :many
 SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       share_source_gone(s.id)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM connections x JOIN calendars t ON t.id = x.target_calendar_id
+               WHERE x.share_id = s.id AND x.organization_id = $1 AND t.gone_at IS NOT NULL)::boolean AS target_gone,
        COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = $1), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = $1)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = $1 THEN s.to_email ELSE '' END::text AS to_email,
@@ -318,6 +328,8 @@ type ListSharesForOrganizationPageRow struct {
 	ID               uuid.UUID
 	SourceCalendarID *uuid.UUID
 	SyncStatus       string
+	SourceGone       bool
+	TargetGone       bool
 	LinkedID         string
 	Level            string
 	State            string
@@ -351,6 +363,8 @@ func (q *Queries) ListSharesForOrganizationPage(ctx context.Context, arg ListSha
 			&i.ID,
 			&i.SourceCalendarID,
 			&i.SyncStatus,
+			&i.SourceGone,
+			&i.TargetGone,
 			&i.LinkedID,
 			&i.Level,
 			&i.State,

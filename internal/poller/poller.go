@@ -116,17 +116,20 @@ func (p *Poller) Tick(ctx context.Context) {
 // passOne claims one grant and passes it. It returns the grant ID when there was one.
 func (p *Poller) passOne(ctx context.Context, opts calendar.ClaimOptions) (id uuid.UUID, ok bool, err error) {
 	var (
+		org      uuid.UUID
+		complete bool
 		provider = "unknown"
 		result   = resultError
 		read     int
 		started  = time.Now()
 	)
 	gid, claimed, err := p.Store.Claim(ctx, opts, func(ctx context.Context, w *calendar.Work) error {
+		org = w.Grant().OrganizationID
 		provider = w.Grant().Provider
 		pctx, cancel := context.WithTimeout(ctx, p.passTimeout())
 		defer cancel()
 		var err error
-		read, result, err = p.pass(pctx, w)
+		read, result, err = p.pass(pctx, w, &complete)
 		return err
 	})
 	elapsed := time.Since(started)
@@ -138,6 +141,14 @@ func (p *Poller) passOne(ctx context.Context, opts calendar.ClaimOptions) (id uu
 		// The error holds no provider text: provider errors are codes, the rest is ours.
 		p.logger().ErrorContext(ctx, "sync pass failed", "grant", gid, "provider", provider, "error", err)
 	case claimed:
+		if complete {
+			n, cleanupErr := p.Store.RemoveGoneCalendars(ctx, org, gid)
+			if cleanupErr != nil {
+				p.logger().ErrorContext(ctx, "remove gone calendars", "grant", gid, "error", cleanupErr)
+			} else if n > 0 {
+				p.logger().InfoContext(ctx, "removed gone calendars", "grant", gid, "count", n)
+			}
+		}
 		p.Metrics.ObservePass(provider, result, elapsed)
 		p.logger().InfoContext(ctx, "sync pass", "grant", gid, "provider", provider,
 			"calendars", read, "result", result, "duration_ms", elapsed.Milliseconds())
@@ -187,7 +198,7 @@ func call[T any](ctx context.Context, s *session, f func(connector.Credential) (
 
 // pass reads one grant. The result is ok or a code. An error is one the poller cannot put in a
 // code, such as the database, and rolls the transaction back.
-func (p *Poller) pass(ctx context.Context, w *calendar.Work) (read int, result string, err error) {
+func (p *Poller) pass(ctx context.Context, w *calendar.Work, complete *bool) (read int, result string, err error) {
 	prov, ok := p.Providers[w.Grant().Provider]
 	if !ok {
 		return 0, resultError, fmt.Errorf("no provider %q", w.Grant().Provider)
@@ -224,7 +235,7 @@ func (p *Poller) pass(ctx context.Context, w *calendar.Work) (read int, result s
 	calendars, err := call(ctx, s, func(c connector.Credential) ([]connector.Calendar, error) { return prov.Calendars(ctx, c) })
 	switch code := connector.CodeOf(err); {
 	case err == nil:
-		if err := w.SyncCalendars(ctx, calendars); err != nil {
+		if err := w.SyncCalendars(ctx, calendars, p.now().Add(-p.Interval/2)); err != nil {
 			return 0, resultError, err
 		}
 	case code == connector.CodeReauthorize:
@@ -236,6 +247,10 @@ func (p *Poller) pass(ctx context.Context, w *calendar.Work) (read int, result s
 		return 0, resultError, err
 	}
 
+	*complete = err == nil
+	if err := w.CalendarsPolled(ctx); err != nil {
+		return 0, resultError, err
+	}
 	tracked, err := w.TrackedCalendars(ctx)
 	if err != nil {
 		return 0, resultError, err

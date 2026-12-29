@@ -11,6 +11,12 @@ const { formatDate } = useFormat()
 const status = computed(() => props.connection.status)
 const error = computed(() => {
   if (!status.value.error) return null
+  if (
+    props.connection.share_id &&
+    status.value.error.code === 'calendar_gone' &&
+    status.value.error.calendar === 'source'
+  )
+    return { key: 'shares.goneConnected', params: {} }
   const row = props.row
   return errorText(
     status.value.error,

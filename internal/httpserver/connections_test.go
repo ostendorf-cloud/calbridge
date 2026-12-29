@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -184,6 +185,41 @@ func TestConnectionsOverHTTP(t *testing.T) {
 		rec := e.send(http.MethodPost, path+verb, "", anna)
 		if rec.Code != http.StatusConflict || readProblem(t, rec).Code != gen.ErrorCodeInvalidState {
 			t.Errorf("%s while ending: %d %s", verb, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestGoneCalendarsOverHTTP(t *testing.T) {
+	e := newConnectionEnv(t)
+	session := e.person(t, "sub", "a@example.org", "A")
+	c := e.calendars(t, session)
+	rec := e.send(http.MethodPost, "/v1/connections", body(c["one"], c["two"], ""), session)
+	if rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body)
+	}
+	path := "/v1/connections/" + decode[gen.ConnectionDetail](t, rec).Id.String()
+	var grant uuid.UUID
+	if err := e.owner(t).QueryRow(t.Context(), `UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1 RETURNING grant_id`, c["one"]).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*httptest.ResponseRecorder{
+		e.send(http.MethodPost, "/v1/connections", body(c["one"], c["three"], ""), session),
+		e.send(http.MethodPost, "/v1/connections", body(c["three"], c["one"], ""), session),
+		e.send(http.MethodPatch, "/v1/grants/"+grant.String()+"/calendars/"+c["one"].String(), `{"tracked":true}`, session),
+	} {
+		if r.Code != 409 || readProblem(t, r).Code != gen.ErrorCodeCalendarGone {
+			t.Fatalf("%d: %s", r.Code, r.Body)
+		}
+	}
+	for _, state := range []string{"active", "paused"} {
+		if state == "paused" {
+			if r := e.send(http.MethodPost, path+"/pause", "", session); r.Code != 200 {
+				t.Fatal(r.Body)
+			}
+		}
+		view := decode[gen.ConnectionDetail](t, e.send(http.MethodGet, path, "", session))
+		if string(view.State) != state || view.Status.NextRunAt != nil || view.Status.Error == nil || view.Status.Error.Code != "calendar_gone" {
+			t.Fatalf("view: %+v", view)
 		}
 	}
 }

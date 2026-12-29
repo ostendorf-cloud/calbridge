@@ -124,7 +124,8 @@
     "removeText": "@:{'app.name'} stops reading its calendars and forgets the access. Nothing changes at {provider}. To revoke the access there, use the account settings of {provider}.",
     "removeConfirm": "Remove account",
     "removed": "The account is removed.",
-    "replacePassword": "Replace password"
+    "replacePassword": "Replace password",
+    "gone": "Deleted at {provider} or no longer accessible. It disappears here once no connection or share uses it."
   },
   "shares": {
     "unnamed": "Waiting for an answer",
@@ -144,7 +145,10 @@
     "trouble": "Sync is interrupted. @:{'app.name'} will retry.",
     "choose": "Choose the calendar you want to share.",
     "waiting": "{name} has not chosen a calendar yet.",
-    "target": "Copied to {calendar}"
+    "target": "Copied to {calendar}",
+    "goneConnected": "The shared calendar is no longer available. Delete the connection to remove the copies.",
+    "gone": "The shared calendar is no longer available.",
+    "goneOffered": "The calendar {calendar} was deleted at the provider or is no longer accessible. End the share if you no longer need it."
   },
   "share": {
     "level": {
@@ -251,7 +255,8 @@
       "passkey_invalid": "The passkey could not be added. Try again.",
       "connection_exists": "A connection between these two calendars in this direction exists already.",
       "connection_limit_reached": "You have reached the highest number of connections.",
-      "target_not_writable": "@:{'app.name'} cannot write into this target calendar."
+      "target_not_writable": "@:{'app.name'} cannot write into this target calendar.",
+      "calendar_gone": "This calendar is no longer available at the provider. Choose another one."
     },
     "field": {
       "required": "This is required.",
@@ -446,7 +451,8 @@
       "unavailable": "The provider did not answer",
       "invalid_response": "Unexpected answer of the provider",
       "unfinished": "The copy is not finished yet",
-      "internal": "@:{'app.name'} failed"
+      "internal": "@:{'app.name'} failed",
+      "calendar_gone": "No longer available"
     },
     "errorText": {
       "reauthorize": "@:{'app.name'} can no longer sign in to {account}. Connect {account} again on the calendars page.",
@@ -461,7 +467,8 @@
       "unavailable": "The provider did not answer. You do not have to do anything: the next run tries again.",
       "invalid_response": "The provider sent an answer @:{'app.name'} cannot read. You do not have to do anything: the next run tries again.",
       "unfinished": "The last run did not finish in time. You do not have to do anything: the next run goes on.",
-      "internal": "@:{'app.name'} failed during the last run. You do not have to do anything: the next run tries again."
+      "internal": "@:{'app.name'} failed during the last run. You do not have to do anything: the next run tries again.",
+      "calendar_gone": "The calendar {calendar} of {account} was deleted at the provider or is no longer accessible. This connection no longer syncs. When you delete it, choose what happens to the copies."
     }
   },
   "icloud": {

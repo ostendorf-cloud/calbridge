@@ -9,6 +9,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
@@ -68,7 +70,7 @@ func decodeCursor(text *string) (*share.Cursor, error) {
 
 func shareOf(s share.Share) gen.Share {
 	out := gen.Share{
-		Bound: s.Bound, Connected: s.Connected, Ending: s.Ending, Trouble: s.Trouble, SourceCalendarId: s.SourceCalendarID, ConnectionId: s.ConnectionID, Id: s.ID, Side: gen.Received, OtherName: s.OtherName, Level: gen.ShareLevel(s.Level),
+		SourceGone: s.SourceGone, Bound: s.Bound, Connected: s.Connected, Ending: s.Ending, Trouble: s.Trouble, SourceCalendarId: s.SourceCalendarID, ConnectionId: s.ConnectionID, Id: s.ID, Side: gen.Received, OtherName: s.OtherName, Level: gen.ShareLevel(s.Level),
 		State: gen.ShareState(s.State), ExpiresAt: s.ExpiresAt, CreatedAt: s.CreatedAt,
 		AcceptedAt: s.AcceptedAt, EndedAt: s.EndedAt,
 	}
@@ -100,6 +102,8 @@ func shareError(err error) error {
 		e := *problem.ErrShareLimit
 		e.Limit = gen.ShareLimit(limit.Limit)
 		return &e
+	case errors.Is(err, calendar.ErrGone):
+		return ErrCalendarGone
 	case errors.Is(err, share.ErrNotFound), errors.Is(err, share.ErrForbidden):
 		return problem.ErrNotFound
 	case errors.Is(err, share.ErrInvalid), errors.Is(err, share.ErrOwnShare):

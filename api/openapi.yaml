@@ -1427,7 +1427,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: A connection uses the calendar. The code is `calendar_in_use`.
+          description: A connection uses the calendar (`calendar_in_use`) or the provider no longer lists it (`calendar_gone`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1521,6 +1521,11 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The provider no longer lists the source (`calendar_gone`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "429":
           description: A limit of sharing is reached.
           content:
@@ -1598,7 +1603,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: The share is ended, the offer expired or the source was already set.
+          description: The share is ended, the offer expired or the source was already set. A source the provider no longer lists gives `calendar_gone`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1758,7 +1763,7 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
-          description: The target cannot be written, the share is unavailable or the direction is taken.
+          description: The target cannot be written, the share is unavailable or the direction is taken. A calendar the provider no longer lists gives `calendar_gone`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1894,7 +1899,7 @@ paths:
       summary: Pause a connection
       description: |
         No more runs until the connection is resumed. The copies stay, also those that need
-        attention: they are not removed while the connection is paused. Pausing a paused
+        attention: they are not removed while the connection is paused or a calendar is gone. Pausing a paused
         connection changes nothing.
 
         - `invalid_state`: the connection is `ending`.
@@ -2053,9 +2058,10 @@ components:
       example: proposed
     Share:
       type: object
-      required: [id, bound, connected, ending, trouble, side, other_name, level, state, expires_at, created_at, accepted_at, ended_at]
+      required: [id, source_gone, bound, connected, ending, trouble, side, other_name, level, state, expires_at, created_at, accepted_at, ended_at]
       properties:
         id: { type: string, format: uuid, example: 0193a5e0-7c1a-7b3e-9d3a-2f1c8e4b5a61 }
+        source_gone: { type: boolean, description: Both sides see whether the provider stopped listing the source. }
         bound: { type: boolean }
         connected: { type: boolean }
         ending: { type: boolean }
@@ -2228,7 +2234,7 @@ components:
           items: { $ref: "#/components/schemas/GrantCalendar" }
     GrantCalendar:
       type: object
-      required: [id, name, color, access_role, tracked, writable, last_error_code]
+      required: [id, name, color, access_role, tracked, gone, writable, last_error_code]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, example: Home }
@@ -2237,6 +2243,9 @@ components:
           type: string
           enum: [owner, writer, reader]
         tracked: { type: boolean }
+        gone:
+          type: boolean
+          description: The provider no longer lists this calendar. A connection or share still uses it. A gone calendar is never writable.
         writable:
           type: boolean
           description: Whether Calbridge can write copies into this calendar, so it can be the target of a connection.
@@ -2291,12 +2300,13 @@ components:
     ConnectionErrorCode:
       type: string
       description: |
-        Why the last run of a connection failed. `unfinished` is a run that reached its time
+        A missing calendar (`calendar_gone`) or the reason the last run failed. `unfinished` is a run that reached its time
         limit and goes on at the next one.
       enum:
         - reauthorize
         - forbidden
         - not_found
+        - calendar_gone
         - target_not_owned
         - write_not_granted
         - rate_limited
@@ -2331,7 +2341,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused.
+          description: An estimate of the next run, the last one plus the sync interval. `null` while the connection is paused or a calendar is gone.
         error: { $ref: "#/components/schemas/ConnectionError" }
     Connection:
       type: object
@@ -2571,6 +2581,7 @@ components:
         - icloud_account_mismatch
         - provider_unavailable
         - grant_in_use
+        - calendar_gone
         - calendar_in_use
         - share_token_invalid
         - share_limit_reached

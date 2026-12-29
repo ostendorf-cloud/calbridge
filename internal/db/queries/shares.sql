@@ -43,6 +43,9 @@ RETURNING id;
 -- other side's name, never its data. The address of the offer is shown to the offering side only.
 -- name: ListSharesForOrganizationPage :many
 SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       share_source_gone(s.id)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM connections x JOIN calendars t ON t.id = x.target_calendar_id
+               WHERE x.share_id = s.id AND x.organization_id = @organization_id AND t.gone_at IS NOT NULL)::boolean AS target_gone,
        COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = @organization_id), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = @organization_id)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = @organization_id THEN s.to_email ELSE '' END::text AS to_email,
@@ -59,6 +62,9 @@ LIMIT @row_limit;
 
 -- name: GetShareForOrganization :one
 SELECT s.id, s.source_calendar_id, COALESCE(share_status(s.id), '')::text AS sync_status,
+       share_source_gone(s.id)::boolean AS source_gone,
+       EXISTS (SELECT 1 FROM connections x JOIN calendars t ON t.id = x.target_calendar_id
+               WHERE x.share_id = s.id AND x.organization_id = @organization_id AND t.gone_at IS NOT NULL)::boolean AS target_gone,
        COALESCE((SELECT c.id::text FROM connections c WHERE c.share_id = s.id AND c.organization_id = @organization_id), '')::text AS linked_id, s.level, s.state, s.expires_at, s.created_at, s.accepted_at, s.ended_at,
        (s.from_organization_id = @organization_id)::boolean AS is_offering_side,
        CASE WHEN s.from_organization_id = @organization_id THEN s.to_email ELSE '' END::text AS to_email,
@@ -111,7 +117,7 @@ UPDATE shares h SET source_calendar_id = @source_calendar_id, updated_at = @now
 WHERE h.id = @id AND h.from_organization_id = @organization_id AND h.source_calendar_id IS NULL
   AND (h.state = 'accepted' OR (h.state = 'proposed' AND h.expires_at > @now))
   AND EXISTS (SELECT 1 FROM calendars c WHERE c.organization_id = h.from_organization_id
-              AND c.tracked AND c.id = @source_calendar_id);
+              AND c.tracked AND c.gone_at IS NULL AND c.id = @source_calendar_id);
 
 -- name: ApplyShare :exec
 SELECT apply_share(@id::uuid, @organization_id::uuid);

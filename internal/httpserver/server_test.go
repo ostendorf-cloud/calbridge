@@ -295,15 +295,15 @@ func TestStatusTableCoversEveryCode(t *testing.T) {
 		gen.ErrorCodeUnauthenticated, gen.ErrorCodeOriginNotAllowed, gen.ErrorCodeForbidden, gen.ErrorCodeNotFound, gen.ErrorCodeValidationFailed,
 		gen.ErrorCodeConflict, gen.ErrorCodeInvalidState, gen.ErrorCodeLastIdentity, gen.ErrorCodePayloadTooLarge, gen.ErrorCodeRateLimited, gen.ErrorCodeInternal,
 		gen.ErrorCodeIcloudCredentialRejected, gen.ErrorCodeIcloudAccountMismatch, gen.ErrorCodeProviderUnavailable,
-		gen.ErrorCodeShareTokenInvalid, gen.ErrorCodeShareLimitReached, gen.ErrorCodeConnectionExists, gen.ErrorCodeConnectionLimitReached, gen.ErrorCodeTargetNotWritable, gen.ErrorCodeGrantInUse, gen.ErrorCodeCalendarInUse, gen.ErrorCodeNotImplemented,
+		gen.ErrorCodeShareTokenInvalid, gen.ErrorCodeShareLimitReached, gen.ErrorCodeConnectionExists, gen.ErrorCodeConnectionLimitReached, gen.ErrorCodeTargetNotWritable, gen.ErrorCodeGrantInUse, gen.ErrorCodeCalendarGone, gen.ErrorCodeCalendarInUse, gen.ErrorCodeNotImplemented,
 		gen.ErrorCodeIdentityInUse, gen.ErrorCodeSigninFailed, gen.ErrorCodePasskeyInvalid,
 	} {
 		if httpserver.StatusByCode[code] == 0 {
 			t.Errorf("no status for the code %q", code)
 		}
 	}
-	if len(httpserver.StatusByCode) != 25 {
-		t.Errorf("the table has %d codes, the contract has 25", len(httpserver.StatusByCode))
+	if len(httpserver.StatusByCode) != 26 {
+		t.Errorf("the table has %d codes, the contract has 26", len(httpserver.StatusByCode))
 	}
 }
 

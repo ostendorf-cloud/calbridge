@@ -63,7 +63,7 @@ func (q *Queries) CalendarsOfGrantInUse(ctx context.Context, arg CalendarsOfGran
 }
 
 const claimDueGrant = `-- name: ClaimDueGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz, $4::timestamptz, $5::integer)
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds, calendars_polled_at FROM claim_due_grant($1::text[], $2::uuid[], $3::timestamptz, $4::timestamptz, $5::integer)
 `
 
 type ClaimDueGrantParams struct {
@@ -74,7 +74,7 @@ type ClaimDueGrantParams struct {
 	SlackSeconds int32
 }
 
-// The next grant that is ok, of a provider that is on, not in the skip list, with no calendar yet
+// The next grant that is ok, of a provider that is on, not in the skip list, with a due calendar list
 // or with a tracked calendar that was never read or is due. A calendar is due when it was last read
 // before @due_before, or, for a grant with its own interval, that interval before @now plus the
 // slack. The function runs as the owner of the tables and locks the grant until the transaction
@@ -104,6 +104,7 @@ func (q *Queries) ClaimDueGrant(ctx context.Context, arg ClaimDueGrantParams) (C
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PollIntervalSeconds,
+		&i.CalendarsPolledAt,
 	)
 	return i, err
 }
@@ -118,6 +119,28 @@ func (q *Queries) CountGrantsOfOrganization(ctx context.Context, organizationID 
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteGoneCalendars = `-- name: DeleteGoneCalendars :execrows
+DELETE FROM calendars c
+WHERE c.organization_id = $1 AND c.grant_id = $2 AND c.gone_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM connections x WHERE x.organization_id = c.organization_id
+                  AND c.id IN (x.source_calendar_id, x.target_calendar_id))
+  AND NOT EXISTS (SELECT 1 FROM shares h WHERE h.from_organization_id = c.organization_id
+                  AND h.source_calendar_id = c.id)
+`
+
+type DeleteGoneCalendarsParams struct {
+	OrganizationID uuid.UUID
+	GrantID        uuid.UUID
+}
+
+func (q *Queries) DeleteGoneCalendars(ctx context.Context, arg DeleteGoneCalendarsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGoneCalendars, arg.OrganizationID, arg.GrantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteGrant = `-- name: DeleteGrant :execrows
@@ -162,7 +185,7 @@ func (q *Queries) FindGrantByAccount(ctx context.Context, arg FindGrantByAccount
 }
 
 const getCalendarForConnection = `-- name: GetCalendarForConnection :one
-SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes
+SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes, c.gone_at
 FROM calendars c
 JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
 WHERE c.id = $1 AND c.organization_id = $2
@@ -180,6 +203,7 @@ type GetCalendarForConnectionRow struct {
 	GrantID            uuid.UUID
 	Provider           string
 	Scopes             []string
+	GoneAt             *time.Time
 }
 
 // One calendar with what decides whether it can be a source or a target of a connection.
@@ -193,12 +217,13 @@ func (q *Queries) GetCalendarForConnection(ctx context.Context, arg GetCalendarF
 		&i.GrantID,
 		&i.Provider,
 		&i.Scopes,
+		&i.GoneAt,
 	)
 	return i, err
 }
 
 const getGrant = `-- name: GetGrant :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants WHERE id = $1 AND organization_id = $2
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds, calendars_polled_at FROM calendar_grants WHERE id = $1 AND organization_id = $2
 `
 
 type GetGrantParams struct {
@@ -225,12 +250,13 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (CalendarGra
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PollIntervalSeconds,
+		&i.CalendarsPolledAt,
 	)
 	return i, err
 }
 
 const getGrantForUpdate = `-- name: GetGrantForUpdate :one
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants WHERE id = $1 AND organization_id = $2 FOR UPDATE
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds, calendars_polled_at FROM calendar_grants WHERE id = $1 AND organization_id = $2 FOR UPDATE
 `
 
 type GetGrantForUpdateParams struct {
@@ -258,6 +284,7 @@ func (q *Queries) GetGrantForUpdate(ctx context.Context, arg GetGrantForUpdatePa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PollIntervalSeconds,
+		&i.CalendarsPolledAt,
 	)
 	return i, err
 }
@@ -289,11 +316,14 @@ func (q *Queries) GetSyncState(ctx context.Context, arg GetSyncStateParams) (Cal
 
 const grantIsDue = `-- name: GrantIsDue :one
 SELECT (g.status = 'ok' AND (
-    NOT EXISTS (SELECT 1 FROM calendars c WHERE c.grant_id = g.id)
+    g.calendars_polled_at IS NULL OR g.calendars_polled_at <= CASE
+                WHEN g.poll_interval_seconds IS NULL THEN $1::timestamptz
+                ELSE $2::timestamptz + $3::integer * interval '1 second' - g.poll_interval_seconds * interval '1 second'
+            END
     OR EXISTS (
         SELECT 1 FROM calendars c
         LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id
-        WHERE c.grant_id = g.id AND c.tracked AND (
+        WHERE c.grant_id = g.id AND c.tracked AND c.gone_at IS NULL AND (
             s.last_synced_at IS NULL
             OR s.last_synced_at <= CASE
                 WHEN g.poll_interval_seconds IS NULL THEN $1::timestamptz
@@ -377,7 +407,7 @@ func (q *Queries) InsertGrant(ctx context.Context, arg InsertGrantParams) error 
 
 const listCalendarViews = `-- name: ListCalendarViews :many
 SELECT c.grant_id, c.id, c.provider_calendar_id, c.display_name, c.color, c.access_role, c.tracked,
-       s.last_error_code, s.last_synced_at
+       c.gone_at, s.last_error_code, s.last_synced_at
 FROM calendars c
 LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
 WHERE c.organization_id = $1
@@ -398,6 +428,7 @@ type ListCalendarViewsRow struct {
 	Color              string
 	AccessRole         string
 	Tracked            bool
+	GoneAt             *time.Time
 	LastErrorCode      *string
 	LastSyncedAt       *time.Time
 }
@@ -420,6 +451,7 @@ func (q *Queries) ListCalendarViews(ctx context.Context, arg ListCalendarViewsPa
 			&i.Color,
 			&i.AccessRole,
 			&i.Tracked,
+			&i.GoneAt,
 			&i.LastErrorCode,
 			&i.LastSyncedAt,
 		); err != nil {
@@ -434,7 +466,7 @@ func (q *Queries) ListCalendarViews(ctx context.Context, arg ListCalendarViewsPa
 }
 
 const listCalendarsForExport = `-- name: ListCalendarsForExport :many
-SELECT id, grant_id, display_name, color, access_role, tracked, created_at
+SELECT id, grant_id, display_name, color, access_role, tracked, created_at, gone_at
 FROM calendars
 WHERE organization_id = $1
 ORDER BY created_at, id
@@ -448,6 +480,7 @@ type ListCalendarsForExportRow struct {
 	AccessRole  string
 	Tracked     bool
 	CreatedAt   time.Time
+	GoneAt      *time.Time
 }
 
 // The calendars of the organization for the export.
@@ -468,6 +501,7 @@ func (q *Queries) ListCalendarsForExport(ctx context.Context, organizationID uui
 			&i.AccessRole,
 			&i.Tracked,
 			&i.CreatedAt,
+			&i.GoneAt,
 		); err != nil {
 			return nil, err
 		}
@@ -528,7 +562,7 @@ func (q *Queries) ListCalendarsOfGrant(ctx context.Context, arg ListCalendarsOfG
 }
 
 const listGrants = `-- name: ListGrants :many
-SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds FROM calendar_grants
+SELECT id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes, credential_ciphertext, credential_nonce, credential_key_id, status, status_reason, created_at, updated_at, poll_interval_seconds, calendars_polled_at FROM calendar_grants
 WHERE organization_id = $1
 ORDER BY created_at, id
 `
@@ -558,6 +592,7 @@ func (q *Queries) ListGrants(ctx context.Context, organizationID uuid.UUID) ([]C
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PollIntervalSeconds,
+			&i.CalendarsPolledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -622,7 +657,7 @@ SELECT c.id, c.provider_calendar_id, c.display_name,
        s.sync_token_ciphertext, s.sync_token_nonce, s.sync_token_key_id
 FROM calendars c
 LEFT JOIN calendar_sync_state s ON s.calendar_id = c.id AND s.organization_id = c.organization_id
-WHERE c.grant_id = $1 AND c.organization_id = $2 AND c.tracked
+WHERE c.grant_id = $1 AND c.organization_id = $2 AND c.tracked AND c.gone_at IS NULL
 ORDER BY c.created_at, c.id
 `
 
@@ -665,6 +700,33 @@ func (q *Queries) ListTrackedCalendars(ctx context.Context, arg ListTrackedCalen
 		return nil, err
 	}
 	return items, nil
+}
+
+const markMissingCalendars = `-- name: MarkMissingCalendars :exec
+UPDATE calendars
+SET missing_since = COALESCE(missing_since, $1::timestamptz),
+    gone_at = CASE WHEN missing_since <= $2::timestamptz THEN $1::timestamptz END
+WHERE organization_id = $3 AND grant_id = $4 AND gone_at IS NULL
+  AND provider_calendar_id <> ALL($5::text[])
+`
+
+type MarkMissingCalendarsParams struct {
+	Now            time.Time
+	MissedBefore   time.Time
+	OrganizationID uuid.UUID
+	GrantID        uuid.UUID
+	Listed         []string
+}
+
+func (q *Queries) MarkMissingCalendars(ctx context.Context, arg MarkMissingCalendarsParams) error {
+	_, err := q.db.Exec(ctx, markMissingCalendars,
+		arg.Now,
+		arg.MissedBefore,
+		arg.OrganizationID,
+		arg.GrantID,
+		arg.Listed,
+	)
+	return err
 }
 
 const reconnectGrant = `-- name: ReconnectGrant :exec
@@ -807,6 +869,22 @@ func (q *Queries) SetCalendarTracked(ctx context.Context, arg SetCalendarTracked
 	return result.RowsAffected(), nil
 }
 
+const setGrantCalendarsPolled = `-- name: SetGrantCalendarsPolled :exec
+UPDATE calendar_grants SET calendars_polled_at = $1::timestamptz
+WHERE organization_id = $2 AND id = $3
+`
+
+type SetGrantCalendarsPolledParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) SetGrantCalendarsPolled(ctx context.Context, arg SetGrantCalendarsPolledParams) error {
+	_, err := q.db.Exec(ctx, setGrantCalendarsPolled, arg.Now, arg.OrganizationID, arg.ID)
+	return err
+}
+
 const setGrantPollInterval = `-- name: SetGrantPollInterval :execrows
 UPDATE calendar_grants
 SET poll_interval_seconds = $1::integer, updated_at = $2
@@ -892,7 +970,9 @@ const upsertCalendar = `-- name: UpsertCalendar :exec
 INSERT INTO calendars (id, organization_id, grant_id, provider_calendar_id, display_name, color, access_role, tracked, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (grant_id, provider_calendar_id) DO UPDATE
-SET display_name = EXCLUDED.display_name, color = EXCLUDED.color, access_role = EXCLUDED.access_role
+SET display_name = EXCLUDED.display_name, color = EXCLUDED.color, access_role = EXCLUDED.access_role,
+    missing_since = NULL, gone_at = NULL,
+    returned_at = CASE WHEN calendars.gone_at IS NOT NULL THEN EXCLUDED.created_at ELSE calendars.returned_at END
 WHERE calendars.organization_id = EXCLUDED.organization_id
 `
 

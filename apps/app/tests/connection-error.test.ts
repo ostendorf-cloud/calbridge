@@ -24,6 +24,7 @@ describe('the texts of an error', () => {
 
   it('names the calendar of the side', () => {
     expect(errorText({ code: 'not_found', calendar: 'source' }, source, target).params).toEqual(source)
+    expect(errorText({ code: 'calendar_gone', calendar: 'target' }, source, target).params).toEqual(target)
     expect(errorText({ code: 'not_found', calendar: 'target' }, source, target).params).toEqual(target)
     expect(errorText({ code: 'target_not_owned', calendar: null }, source, target).params).toEqual(target)
     expect(errorText({ code: 'unfinished', calendar: null }, source, target).params).toEqual({})
@@ -31,7 +32,14 @@ describe('the texts of an error', () => {
 })
 
 describe('the health after a failed run', () => {
-  const needsAPerson = ['reauthorize', 'write_not_granted', 'target_not_owned', 'forbidden', 'not_found']
+  const needsAPerson = [
+    'reauthorize',
+    'write_not_granted',
+    'target_not_owned',
+    'forbidden',
+    'not_found',
+    'calendar_gone',
+  ]
 
   it.each(connectionErrorCodes)('follows the code %s', (code) => {
     const connection = makeConnections()[0]

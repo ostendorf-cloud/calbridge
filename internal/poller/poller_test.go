@@ -12,6 +12,7 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/poller"
 )
 
 func TestFirstPass(t *testing.T) {
@@ -514,5 +515,58 @@ func TestRunNeedsAnIntervalAndProviders(t *testing.T) {
 	p = e.poller(nil)
 	if err := p.Run(t.Context()); err == nil {
 		t.Error("Run without a provider succeeded")
+	}
+}
+
+func TestMissingCalendars(t *testing.T) {
+	for _, provider := range []string{"google", "microsoft", "icloud"} {
+		t.Run(provider, func(t *testing.T) {
+			e := newEnv(t, ring(t, "a", "a"))
+			f := newFake()
+			ctx := t.Context()
+			grant := e.grant(t, e.Store, provider, "sub", "access")
+			p := e.poller(map[string]poller.Provider{provider: f})
+			tick := func() { e.Clock.Advance(interval); p.Tick(ctx) }
+			p.Tick(ctx)
+			original := f.calendars
+			var failure error
+			list := []connector.Calendar{{ID: "new", Name: "New", Role: connector.RoleOwner}, {ID: "team", Name: "Team", Role: connector.RoleOwner, Hidden: true}, {ID: "unknown", Hidden: true}}
+			f.calendars = func(connector.Credential) ([]connector.Calendar, error) { return list, failure }
+			tick()
+			if rows := e.states(t, grant); len(rows) != 4 || !rows["primary"].Tracked || rows["new"].Tracked {
+				t.Fatalf("first miss: %v", rows)
+			}
+			if err := e.Store.SyncCalendars(ctx, e.Org, grant, nil); err != nil {
+				t.Fatal(err)
+			}
+			failure = codeErr(connector.CodeUnavailable)
+			tick()
+			if len(e.states(t, grant)) != 4 {
+				t.Fatal("failed list counted")
+			}
+			failure = nil
+			tick()
+			if rows := e.states(t, grant); len(rows) != 2 || rows["team"].Calendar == "" || rows["new"].Tracked || f.calls("primary") != 3 {
+				t.Fatalf("second miss: %v, reads %d", rows, f.calls("primary"))
+			}
+			list = nil
+			tick()
+			if len(e.states(t, grant)) != 2 {
+				t.Fatal("first empty list removed calendars")
+			}
+			tick()
+			if len(e.states(t, grant)) != 0 {
+				t.Fatal("second empty list kept calendars")
+			}
+			f.calendars = original
+			p.Tick(ctx)
+			if len(e.states(t, grant)) != 0 {
+				t.Fatal("polled early")
+			}
+			tick()
+			if !e.states(t, grant)["primary"].Tracked {
+				t.Fatal("empty grant not polled")
+			}
+		})
 	}
 }

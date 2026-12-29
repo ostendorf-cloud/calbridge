@@ -298,6 +298,9 @@ func (e *Engine) pass(ctx context.Context, conn Connection) (Result, error) {
 		return res, targetFailure(err)
 	}
 
+	if conn.Source.Gone || conn.Target.Gone {
+		return Result{Skipped: true}, nil
+	}
 	srcProv, tgtProv, err := e.providers(ctx, conn)
 	if err != nil {
 		return res, err

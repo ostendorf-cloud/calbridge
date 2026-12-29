@@ -45,6 +45,7 @@ const cal = (
   color,
   access_role,
   tracked: true,
+  gone: false,
   writable,
   last_error_code,
 })

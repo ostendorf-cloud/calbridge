@@ -62,6 +62,7 @@ var (
 	ErrInterval = errors.New("calendar: the interval is out of range")
 	// ErrGrantNeedsAttention means the person has to connect the grant again.
 	ErrGrantNeedsAttention = errors.New("calendar: the grant needs attention")
+	ErrGone                = errors.New("calendar: no longer available")
 	// ErrInUse means a connection uses the calendar, or a calendar of the grant.
 	ErrInUse = errors.New("calendar: a connection uses it")
 )
@@ -570,26 +571,66 @@ func (w *Work) NeedsAttention(ctx context.Context, reason string) error {
 	return nil
 }
 
-// SyncCalendars stores the calendar list of the provider. The first calendar of the list, the
-// default one, is tracked when it is new. Any other new calendar is not. A known calendar keeps
-// its tracked flag and takes the name, the color and the role. A calendar that left the list
-// stays.
-func (w *Work) SyncCalendars(ctx context.Context, calendars []connector.Calendar) error {
-	return syncCalendars(ctx, w.q, w.row.OrganizationID, w.row.ID, calendars, w.store.now())
+// SyncCalendars records a complete poll. Only polls can confirm a missing calendar.
+func (w *Work) SyncCalendars(ctx context.Context, calendars []connector.Calendar, missedBefore time.Time) error {
+	now := w.store.now()
+	if err := syncCalendars(ctx, w.q, w.row.OrganizationID, w.row.ID, calendars, now); err != nil {
+		return err
+	}
+	listed := make([]string, len(calendars))
+	for i, c := range calendars {
+		listed[i] = c.ID
+	}
+	return w.q.MarkMissingCalendars(ctx, sqlcgen.MarkMissingCalendarsParams{OrganizationID: w.row.OrganizationID, GrantID: w.row.ID, Now: now, MissedBefore: missedBefore, Listed: listed})
+}
+
+// CalendarsPolled records the attempt even when the provider could not list calendars.
+func (w *Work) CalendarsPolled(ctx context.Context) error {
+	return w.q.SetGrantCalendarsPolled(ctx, sqlcgen.SetGrantCalendarsPolledParams{OrganizationID: w.row.OrganizationID, ID: w.row.ID, Now: w.store.now()})
+}
+
+// RemoveGoneCalendars locks the organization after the poller releases the grant.
+func (s *Store) RemoveGoneCalendars(ctx context.Context, org, grant uuid.UUID) (int, error) {
+	var n int64
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockOrganization(ctx, org); err != nil {
+			return err
+		}
+		if err := q.ReleaseExpiredSources(ctx, sqlcgen.ReleaseExpiredSourcesParams{OrganizationID: org, Now: s.now()}); err != nil {
+			return err
+		}
+		var err error
+		n, err = q.DeleteGoneCalendars(ctx, sqlcgen.DeleteGoneCalendarsParams{OrganizationID: org, GrantID: grant})
+		return err
+	})
+	return int(n), err
 }
 
 func syncCalendars(ctx context.Context, q *sqlcgen.Queries, org, grant uuid.UUID, calendars []connector.Calendar, now time.Time) error {
-	for i, c := range calendars {
+	rows, err := q.ListCalendarsOfGrant(ctx, sqlcgen.ListCalendarsOfGrantParams{OrganizationID: org, GrantID: grant})
+	if err != nil {
+		return fmt.Errorf("list known calendars: %w", err)
+	}
+	known := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		known[row.ProviderCalendarID] = true
+	}
+	track := len(rows) == 0
+	for _, c := range calendars {
+		if c.Hidden && !known[c.ID] {
+			continue
+		}
 		id, err := uuid.NewV7()
 		if err != nil {
 			return fmt.Errorf("make a calendar ID: %w", err)
 		}
 		if err := q.UpsertCalendar(ctx, sqlcgen.UpsertCalendarParams{
 			ID: id, OrganizationID: org, GrantID: grant, ProviderCalendarID: c.ID,
-			DisplayName: c.Name, Color: c.Color, AccessRole: string(c.Role), Tracked: i == 0, Now: now,
+			DisplayName: c.Name, Color: c.Color, AccessRole: string(c.Role), Tracked: track, Now: now,
 		}); err != nil {
 			return fmt.Errorf("store a calendar: %w", err)
 		}
+		track = false
 	}
 	return nil
 }
@@ -599,7 +640,7 @@ func syncCalendars(ctx context.Context, q *sqlcgen.Queries, org, grant uuid.UUID
 // when the organization has no such grant.
 func (s *Store) SyncCalendars(ctx context.Context, org, grant uuid.UUID, calendars []connector.Calendar) error {
 	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
-		if _, err := q.GetGrant(ctx, sqlcgen.GetGrantParams{ID: grant, OrganizationID: org}); err != nil {
+		if _, err := q.GetGrantForUpdate(ctx, sqlcgen.GetGrantForUpdateParams{ID: grant, OrganizationID: org}); err != nil {
 			return err
 		}
 		return syncCalendars(ctx, q, org, grant, calendars, s.now())
@@ -729,6 +770,7 @@ func (s *Store) SetPollInterval(ctx context.Context, org, grant uuid.UUID, d tim
 
 // ListedCalendar is a calendar of a grant with the state of its last pass.
 type ListedCalendar struct {
+	Gone               bool
 	ID                 uuid.UUID
 	ProviderCalendarID string
 	Name               string
@@ -791,7 +833,7 @@ func (s *Store) views(ctx context.Context, org uuid.UUID, only *uuid.UUID) ([]Gr
 		for _, c := range cals {
 			v := ListedCalendar{
 				ID: c.ID, ProviderCalendarID: c.ProviderCalendarID, Name: c.DisplayName, Color: c.Color,
-				AccessRole: c.AccessRole, Tracked: c.Tracked, LastSyncedAt: c.LastSyncedAt,
+				AccessRole: c.AccessRole, Gone: c.GoneAt != nil, Tracked: c.Tracked, LastSyncedAt: c.LastSyncedAt,
 			}
 			if c.LastErrorCode != nil {
 				v.LastErrorCode = *c.LastErrorCode
@@ -823,7 +865,21 @@ func (s *Store) SetTracked(ctx context.Context, org, grant, calendar uuid.UUID, 
 			}
 			return err
 		}
-		if !tracked {
+		if tracked {
+			row, err := q.GetCalendarForConnection(ctx, sqlcgen.GetCalendarForConnectionParams{ID: calendar, OrganizationID: org})
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if row.GrantID != grant {
+				return ErrNotFound
+			}
+			if row.GoneAt != nil {
+				return ErrGone
+			}
+		} else {
 			if err := q.ReleaseExpiredSources(ctx, sqlcgen.ReleaseExpiredSourcesParams{OrganizationID: org, Now: s.now()}); err != nil {
 				return err
 			}

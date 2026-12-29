@@ -124,7 +124,8 @@
     "removeText": "@:{'app.name'} liest die Kalender dann nicht mehr und löscht den gespeicherten Zugriff. Bei {provider} ändert sich dadurch nichts. Wenn du den Zugriff auch dort widerrufen willst, geht das in den Kontoeinstellungen von {provider}.",
     "removeConfirm": "Konto entfernen",
     "removed": "Das Konto wurde entfernt.",
-    "replacePassword": "Passwort ersetzen"
+    "replacePassword": "Passwort ersetzen",
+    "gone": "Bei {provider} gelöscht oder nicht mehr zugänglich. Er verschwindet hier, sobald ihn keine Verbindung und keine Freigabe mehr nutzt."
   },
   "shares": {
     "unnamed": "Wartet auf eine Antwort",
@@ -144,7 +145,10 @@
     "trouble": "Der Abgleich ist unterbrochen. @:{'app.name'} versucht es erneut.",
     "choose": "Wähle den Kalender, den du teilen möchtest.",
     "waiting": "{name} hat noch keinen Kalender ausgewählt.",
-    "target": "Wird in {calendar} kopiert"
+    "target": "Wird in {calendar} kopiert",
+    "goneConnected": "Der freigegebene Kalender ist nicht mehr verfügbar. Lösche die Verbindung, um die Kopien zu entfernen.",
+    "gone": "Der freigegebene Kalender ist nicht mehr verfügbar.",
+    "goneOffered": "Der Kalender {calendar} wurde beim Anbieter gelöscht oder ist nicht mehr zugänglich. Beende die Freigabe, wenn du sie nicht mehr brauchst."
   },
   "share": {
     "level": {
@@ -251,7 +255,8 @@
       "passkey_invalid": "Der Passkey konnte nicht hinzugefügt werden. Versuche es erneut.",
       "connection_exists": "Eine Verbindung zwischen diesen Kalendern in dieser Richtung gibt es schon.",
       "connection_limit_reached": "Du hast die höchste Zahl an Verbindungen erreicht.",
-      "target_not_writable": "@:{'app.name'} kann in diesen Zielkalender nicht schreiben."
+      "target_not_writable": "@:{'app.name'} kann in diesen Zielkalender nicht schreiben.",
+      "calendar_gone": "Dieser Kalender ist beim Anbieter nicht mehr verfügbar. Wähle einen anderen."
     },
     "field": {
       "required": "Diese Angabe ist erforderlich.",
@@ -446,7 +451,8 @@
       "unavailable": "Der Anbieter hat nicht geantwortet",
       "invalid_response": "Unerwartete Antwort des Anbieters",
       "unfinished": "Die Kopie ist noch nicht fertig",
-      "internal": "Fehler in @:{'app.name'}"
+      "internal": "Fehler in @:{'app.name'}",
+      "calendar_gone": "Nicht mehr verfügbar"
     },
     "errorText": {
       "reauthorize": "@:{'app.name'} kann sich bei {account} nicht mehr anmelden. Verbinde {account} auf der Seite „Kalender“ erneut.",
@@ -461,7 +467,8 @@
       "unavailable": "Der Anbieter hat nicht geantwortet. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
       "invalid_response": "Die Antwort des Anbieters kann @:{'app.name'} nicht lesen. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
       "unfinished": "Der letzte Abgleich wurde nicht rechtzeitig fertig. Du musst nichts tun, der nächste Abgleich macht weiter.",
-      "internal": "Beim letzten Abgleich ist in @:{'app.name'} ein Fehler aufgetreten. Du musst nichts tun, der nächste Abgleich versucht es erneut."
+      "internal": "Beim letzten Abgleich ist in @:{'app.name'} ein Fehler aufgetreten. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
+      "calendar_gone": "Der Kalender {calendar} von {account} wurde beim Anbieter gelöscht oder ist nicht mehr zugänglich. Diese Verbindung wird nicht mehr abgeglichen. Lösche sie und wähle dabei, was mit den Kopien geschieht."
     }
   },
   "icloud": {

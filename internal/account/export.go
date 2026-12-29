@@ -57,13 +57,14 @@ type ExportCalendarAccount struct {
 // ExportCalendar is a calendar of a connected calendar account. It holds no event and no sync
 // token.
 type ExportCalendar struct {
-	ID                uuid.UUID `json:"id"`
-	CalendarAccountID uuid.UUID `json:"calendar_account_id"`
-	Name              string    `json:"name"`
-	Color             string    `json:"color"`
-	AccessRole        string    `json:"access_role"`
-	Tracked           bool      `json:"tracked"`
-	CreatedAt         time.Time `json:"created_at"`
+	GoneAt            *time.Time `json:"gone_at"`
+	ID                uuid.UUID  `json:"id"`
+	CalendarAccountID uuid.UUID  `json:"calendar_account_id"`
+	Name              string     `json:"name"`
+	Color             string     `json:"color"`
+	AccessRole        string     `json:"access_role"`
+	Tracked           bool       `json:"tracked"`
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 // ExportConnection is a connection: one source calendar copied into one target calendar. The
@@ -249,7 +250,7 @@ func exportCalendars(ctx context.Context, q *sqlcgen.Queries, orgID uuid.UUID, o
 	for _, c := range calendars {
 		out.Calendars = append(out.Calendars, ExportCalendar{
 			ID: c.ID, CalendarAccountID: c.GrantID, Name: c.DisplayName, Color: c.Color,
-			AccessRole: c.AccessRole, Tracked: c.Tracked, CreatedAt: c.CreatedAt,
+			AccessRole: c.AccessRole, Tracked: c.Tracked, GoneAt: c.GoneAt, CreatedAt: c.CreatedAt,
 		})
 	}
 	rules, err := q.ListConnectionRulesOfOrganization(ctx, orgID)

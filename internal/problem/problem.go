@@ -22,6 +22,7 @@ var StatusByCode = map[gen.ErrorCode]int{
 	gen.ErrorCodeConflict:          http.StatusConflict,
 	gen.ErrorCodeInvalidState:      http.StatusConflict,
 	gen.ErrorCodeGrantInUse:        http.StatusConflict,
+	gen.ErrorCodeCalendarGone:      http.StatusConflict,
 	gen.ErrorCodeCalendarInUse:     http.StatusConflict,
 	gen.ErrorCodeLastIdentity:      http.StatusConflict,
 	gen.ErrorCodeIdentityInUse:     http.StatusConflict,

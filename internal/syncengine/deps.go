@@ -47,6 +47,7 @@ const (
 
 // Calendar names a calendar at its provider and the grant that reaches it.
 type Calendar struct {
+	Gone    bool
 	GrantID uuid.UUID
 	// Provider is the name of the provider, for example google. It labels metrics only.
 	Provider string

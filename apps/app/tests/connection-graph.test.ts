@@ -34,6 +34,24 @@ function connectionWith(change: (connection: Connection) => void, index = 0): Co
 }
 
 describe('buildGraph', () => {
+  it('marks a gone calendar and a paused connection but preserves ending', () => {
+    const data = grantsWith((g) => {
+      const c = g[0]?.calendars[0]
+      if (c) c.gone = true
+    })
+    const row = connectionWith((c) => {
+      c.state = 'paused'
+      c.status.error = { code: 'calendar_gone', calendar: 'source' }
+    })
+    expect(connectionStatus(row, data)).toBe('needs_attention')
+    expect(buildGraph(data, [row]).calendars.find((cal) => cal.id === row.source_calendar_id)).toMatchObject({
+      gone: true,
+      health: 'needs_attention',
+    })
+    row.state = 'ending'
+    expect(connectionStatus(row, data)).toBe('ending')
+  })
+
   const graph = buildGraph(grants, connections)
 
   it('makes one group for each account and one box for each calendar', () => {

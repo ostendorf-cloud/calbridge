@@ -10,6 +10,7 @@ const props = defineProps<{
   offered: boolean
   targets?: Map<string, string>
   busy?: boolean
+  trackedSources?: { value: string; label: string }[]
   sources?: { value: string; label: string }[]
 }>()
 const emit = defineEmits<{
@@ -21,7 +22,7 @@ const { t } = useI18n()
 
 const selected = ref<Record<string, string>>({})
 const localePath = useLocalePath()
-const { who, remedy } = useShareText(() => props.sources)
+const { who, remedy } = useShareText(() => props.trackedSources)
 const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: t(`share.level.${value}`) })))
 </script>
 
@@ -45,13 +46,16 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
           <template v-else>{{ t('shares.bound') }}</template>
         </p>
         <p v-if="share.source_calendar_id">
-          {{ sources?.find((c) => c.value === share.source_calendar_id)?.label }}
+          {{ trackedSources?.find((c) => c.value === share.source_calendar_id)?.label }}
         </p>
         <p v-if="share.trouble" role="status">
           {{ remedy(share) }}
         </p>
         <NuxtLink
-          v-if="!offered && (share.connection_id || (share.state === 'accepted' && share.bound))"
+          v-if="
+            !offered &&
+            (share.connection_id || (share.state === 'accepted' && share.bound && !share.source_gone))
+          "
           class="underline"
           :to="localePath({ path: '/connections', query: { connection: share.connection_id } })"
           >{{ t('connections.title') }}</NuxtLink

@@ -113,13 +113,20 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
           />
           <div class="min-w-0 flex-1">
             <p class="truncate">{{ calendar.name }}</p>
-            <p v-if="!calendar.writable || calendar.last_error_code" class="text-sm text-muted-foreground">
+            <p v-if="calendar.gone" class="text-sm text-muted-foreground">
+              {{ t('grants.gone', { provider: providerName(grant.provider) }) }}
+            </p>
+            <p
+              v-else-if="!calendar.writable || calendar.last_error_code"
+              class="text-sm text-muted-foreground"
+            >
               <span v-if="!calendar.writable">{{ t('grants.readOnly') }}</span>
               <span v-if="!calendar.writable && calendar.last_error_code"> · </span>
               <span v-if="calendar.last_error_code">{{ t('grants.readFailed') }}</span>
             </p>
           </div>
           <UiSwitch
+            v-if="!calendar.gone"
             :model-value="calendar.tracked"
             :disabled="busy"
             :aria-label="t('grants.track', { name: calendar.name })"

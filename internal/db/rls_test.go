@@ -278,6 +278,65 @@ func TestExpiredAttentionLeavesOutPausedConnections(t *testing.T) {
 			t.Errorf("connections = %v, want only the active one %v", got, w.connA)
 		}
 	})
+	for _, name := range []string{"A1", "A2"} {
+		for _, tc := range []struct {
+			missing, gone bool
+			age           time.Duration
+			want          int
+		}{
+			{true, false, 0, 0}, {true, true, 0, 0}, {false, false, 14*24*time.Hour - time.Minute, 0}, {false, false, 14*24*time.Hour + time.Minute, 1},
+		} {
+			if _, err := owner.Exec(t.Context(), `UPDATE calendars SET missing_since=CASE WHEN $1 THEN now() END,gone_at=CASE WHEN $2 THEN now() END,returned_at=$3 WHERE display_name=$4`, tc.missing, tc.gone, now.Add(14*24*time.Hour-tc.age), name); err != nil {
+				t.Fatal(err)
+			}
+			var n int
+			if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM expired_attention_connections($1,10)`, now).Scan(&n); err != nil || n != tc.want {
+				t.Fatalf("%s %+v: %d %v", name, tc, n, err)
+			}
+		}
+	}
+}
+
+func TestGoneCalendarMigration(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	ctx := t.Context()
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	p := newProvider(t, url)
+	for range 2 {
+		if _, err := p.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Up(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := owner.QueryRow(ctx, `SELECT count(*) FROM calendars WHERE gone_at IS NULL AND missing_since IS NULL AND returned_at IS NULL AND tracked=(provider_calendar_id='one')`).Scan(&n); err != nil || n != 4 {
+			t.Fatalf("calendars: %d %v", n, err)
+		}
+	}
+	_, err := owner.Exec(ctx, `UPDATE calendars SET gone_at=now()`)
+	wantCode(t, err, "23514", "calendars_gone_after_missing")
+	if _, err := owner.Exec(ctx, `UPDATE shares SET source_calendar_id=(SELECT source_calendar_id FROM connections WHERE id=$1) WHERE id=$2`, w.connA, w.acceptedShare); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, `UPDATE calendars SET missing_since=now(),gone_at=now()`); err != nil {
+		t.Fatal(err)
+	}
+	api := connect(t, dbtest.APIURL(url))
+	stranger := uuid.New()
+	for _, org := range []uuid.UUID{w.orgA, w.orgB, stranger} {
+		inTx(t, api, &org, func(tx pgx.Tx) {
+			var gone bool
+			if err := tx.QueryRow(ctx, `SELECT share_source_gone($1)`, w.acceptedShare).Scan(&gone); err != nil || gone != (org != stranger) {
+				t.Fatalf("gone: %v, %v", gone, err)
+			}
+		})
+	}
+	var public bool
+	if err := owner.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_proc p, aclexplode(p.proacl) a WHERE proname='share_source_gone' AND a.grantee=0 AND privilege_type='EXECUTE')`).Scan(&public); err != nil || public {
+		t.Fatalf("public access: %v %v", public, err)
+	}
 }
 
 func TestRowLevelSecurityIsolatesTwoOrganizations(t *testing.T) {

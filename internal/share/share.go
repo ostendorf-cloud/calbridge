@@ -20,6 +20,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -106,6 +108,7 @@ const (
 // organization, the level, the state and the times. The address of the offer is set for the
 // offering side only.
 type Share struct {
+	SourceGone                 bool
 	Connected, Ending, Trouble bool
 	ConnectionID               *uuid.UUID
 	ErrorCode                  string
@@ -275,7 +278,7 @@ func project(r sqlcgen.GetShareForOrganizationRow, now time.Time) Share {
 	if code == "ok" || code == "trouble" {
 		code = ""
 	}
-	return Share{
+	out := Share{
 		Connected: r.SyncStatus != "", Ending: r.SyncStatus != "" && State(r.State) == StateEnded, Trouble: r.SyncStatus != "" && r.SyncStatus != "ok",
 		ConnectionID: connection, ErrorCode: code,
 		Bound: r.SourceCalendarID != nil, SourceCalendarID: source,
@@ -283,6 +286,14 @@ func project(r sqlcgen.GetShareForOrganizationRow, now time.Time) Share {
 		Level: Level(r.Level), State: stateOf(r.State, r.ExpiresAt, now), ExpiresAt: r.ExpiresAt,
 		CreatedAt: r.CreatedAt, AcceptedAt: r.AcceptedAt, EndedAt: r.EndedAt,
 	}
+	if out.State == StateProposed || out.State == StateAccepted {
+		out.SourceGone = r.SourceGone
+		if r.SourceGone || r.TargetGone {
+			out.Trouble = true
+			out.ErrorCode = "calendar_gone"
+		}
+	}
+	return out
 }
 
 func (s *Service) view(ctx context.Context, q *sqlcgen.Queries, orgID, shareID uuid.UUID, now time.Time) (Share, error) {
@@ -475,6 +486,16 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 }
 
 func bind(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, org, id uuid.UUID, source, to *uuid.UUID) error {
+	row, err := q.GetCalendarForConnection(ctx, sqlcgen.GetCalendarForConnectionParams{ID: *source, OrganizationID: org})
+	if db.IsNoRows(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if row.GoneAt != nil {
+		return calendar.ErrGone
+	}
 	n, err := q.BindShare(ctx, sqlcgen.BindShareParams{ID: id, OrganizationID: org, SourceCalendarID: source, Now: now})
 	if err != nil {
 		return fmt.Errorf("bind source: %w", err)

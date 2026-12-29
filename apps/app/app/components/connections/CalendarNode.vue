@@ -21,7 +21,9 @@ const calendar = computed(() => props.data)
     </div>
     <div class="flex items-center justify-between gap-2">
       <span class="truncate text-xs text-muted-foreground">{{
-        t(`connections.role.${calendar.accessRole}`)
+        calendar.gone
+          ? t('connections.errorShort.calendar_gone')
+          : t(`connections.role.${calendar.accessRole}`)
       }}</span>
       <ConnectionsHealthMark :kind="calendar.health" :label="t(`connections.health.${calendar.health}`)" />
     </div>
