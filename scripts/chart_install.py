@@ -17,7 +17,7 @@ The check then proves:
 - Ingress: a pod of the own namespace reaches the API and a pod of another namespace does not.
 - Egress: a pod with the labels of the API cannot reach the web app, a pod without them can.
 - The policy of the database: it admits the own namespace only.
-- Real use: it makes an invitation with the command of the image, signs in through the Google stub,
+- Real use: it makes an invitation with the command of the image, uses a test mailbox proof,
   connects a calendar account at the Microsoft stub and finds one of its calendars.
 
 It runs `helm test`, loads the probes of the API, the settings of the web app, the imprint of the
@@ -103,7 +103,7 @@ API_LABELS = (
     "app.kubernetes.io/component=api"
 )
 
-# Reads the link of an invitation from standard input, signs in through the Google stub, connects a
+# Reads the link of an invitation from standard input, uses a test mailbox proof, connects a
 # calendar account at the Microsoft stub and looks for one of its calendars. The link is never
 # printed: its token signs a person up.
 REAL_USE = f"""
@@ -113,7 +113,8 @@ token=${{link#*#}}
 api=http://{PUBLIC_HOST}
 req() {{
   curl --silent --show-error --connect-timeout 5 --max-time 30 \
-    --connect-to {PUBLIC_HOST}:{API}:8080 --cookie /tmp/jar --cookie-jar /tmp/jar "$@"
+    --connect-to {PUBLIC_HOST}:{API}:8080 --connect-to localhost:3000:{API}:8080 \
+    --cookie /tmp/jar --cookie-jar /tmp/jar "$@"
 }}
 # A new pod and a new Service need a moment, so the calls try again after a fixed pause.
 redirect() {{
@@ -124,14 +125,16 @@ redirect() {{
 approve() {{
   redirect --data "${{1#*\\?}}" --data-urlencode "email={EMAIL}" "${{1%%\\?*}}"
 }}
-authorize=$(redirect "$api/v1/auth/google/start?invitation=$token")
-callback=$(approve "$authorize")
-req --output /dev/null "$callback"
+req --fail --output /dev/null -H 'Origin: {APP_URL}' -H 'Content-Type: application/json' \
+  --data '{{"email":"{EMAIL}","password":"calendar test signup",'\
+'"invited_signup":{{"token":"'"$token"'","confirmation":"{"A" * 43}"}}}}' \
+  "$api/auth/v1/accounts"
 req --fail --output /dev/null "$api/v1/me"
 echo "signed in"
 authorize=$(redirect "$api/v1/connect/microsoft/start")
 callback=$(approve "$authorize")
 result=$(redirect "$callback")
+result=$(redirect "$result")
 echo "connected: $result"
 req --fail --output /tmp/grants "$api/v1/grants"
 cat /tmp/grants
@@ -282,8 +285,6 @@ def install_arguments() -> list[str]:
         "api.databaseUrlSecretName": "calbridge-database",
         "api.encryptionKeysSecretName": "calbridge-keys",
         "api.encryptionKeyId": "install",
-        "api.googleClientId": "calbridge-local",
-        "api.googleClientSecretName": "calbridge-google",
         "api.microsoftClientId": "calbridge-local-microsoft",
         "api.microsoftClientSecretName": "calbridge-microsoft",
         "migrate.databaseUrlSecretName": "calbridge-database-owner",
@@ -293,10 +294,6 @@ def install_arguments() -> list[str]:
         arguments += ["--set", f"{key}={value}"]
     # The addresses that replace a provider are no values of the chart: they are for stand-ins.
     stubs = {
-        "CALBRIDGE_GOOGLE_AUTH_URL": f"{GOOGLE_URL}/authorize",
-        "CALBRIDGE_GOOGLE_TOKEN_URL": f"{GOOGLE_URL}/token",
-        "CALBRIDGE_GOOGLE_JWKS_URL": f"{GOOGLE_URL}/jwks",
-        "CALBRIDGE_GOOGLE_ISSUER": GOOGLE_URL,
         "CALBRIDGE_MICROSOFT_AUTH_URL": f"{MICROSOFT_URL}/common/oauth2/v2.0/authorize",
         "CALBRIDGE_MICROSOFT_LOGIN_URL": MICROSOFT_URL,
         "CALBRIDGE_MICROSOFT_GRAPH_URL": f"{MICROSOFT_URL}/v1.0",
@@ -515,6 +512,16 @@ def real_use_steps(kubeconfig: str) -> list[Step]:
             [*exec_api, f"deployment/{API}", "--", "/calbridge-server", "invite", "create",
              "--email", EMAIL],
             write_to=link,
+        ),
+        # Only the disposable cluster uses a fixed confirmation instead of a mail server.
+        Step(
+            "provide the mailbox confirmation in the fixture",
+            ["kubectl", "--kubeconfig", kubeconfig, "--namespace", BACKING, "exec", "postgres",
+             "--", "psql", "-U", "calbridge", "-d", "calbridge", "-v", "ON_ERROR_STOP=1",
+             "-c", "UPDATE accounts_go.invitations SET confirmation_hash="
+             "sha256(convert_to(repeat('A',43),'UTF8')),"
+             "confirmation_expires_at=now()+interval '10 minutes' "
+             f"WHERE email_key='{EMAIL}' AND uses=0"],
         ),
         Step(
             "sign in, connect a calendar account and find its calendar",

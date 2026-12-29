@@ -13,6 +13,7 @@ const props = defineProps<{ mode: 'settings' | 'login' | 'invitation' | 'return'
 const { locale, t } = useI18n()
 const { languages, language } = useAppearance()
 const session = useSessionStore()
+const { $api } = useNuxtApp()
 const localePath = useLocalePath()
 const router = useRouter()
 const config = accountConfig()
@@ -162,7 +163,11 @@ async function changed(person?: ProfileAccount) {
   }
   const me = await session.load()
   if (!me || props.mode === 'settings' || props.mode === 'return') return
-  await navigateTo('/' + fromApiLocale(me.locale), { replace: true })
+  if (props.mode === 'invitation' && me.locale !== toApiLocale(locale.value)) {
+    const { data } = await $api.PATCH('/v1/me', { body: { locale: toApiLocale(locale.value) } })
+    if (data) session.user = data
+  }
+  await navigateTo('/' + fromApiLocale(session.user?.locale ?? me.locale), { replace: true })
 }
 </script>
 <template>

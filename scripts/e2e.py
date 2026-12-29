@@ -36,6 +36,7 @@ PORT_NAMES = (
     "MICROSOFT_STUB_PORT",
     "METRICS_PORT",
     "POSTGRES_PORT",
+    "MAIL_PORT",
 )
 
 

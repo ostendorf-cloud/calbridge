@@ -280,13 +280,13 @@ class InstallArgumentsTest(unittest.TestCase):
     def test_the_stubs_replace_the_providers_with_the_addresses_of_the_fixture(self) -> None:
         values = set_values(chart_install.install_arguments())
         env = {e["name"]: e["value"] for e in json.loads(values["api.extraEnv"])}
-        self.assertEqual(env["CALBRIDGE_GOOGLE_ISSUER"], chart_install.GOOGLE_URL)
+        self.assertNotIn("CALBRIDGE_GOOGLE_ISSUER", env)
         self.assertEqual(env["CALBRIDGE_MICROSOFT_LOGIN_URL"], chart_install.MICROSOFT_URL)
         fixture = (chart_install.CHART / "ci" / "backing-fixture.yaml").read_text(encoding="utf-8")
         self.assertIn(f"value: {chart_install.GOOGLE_URL}\n", fixture)
         self.assertIn(f"value: {env['CALBRIDGE_MICROSOFT_GRAPH_URL']}\n", fixture)
-        for provider, path in (("google", "auth"), ("microsoft", "connect")):
-            self.assertIn(f"value: {values['apiUrl']}/v1/{path}/{provider}/callback\n", fixture)
+        self.assertIn(f"value: {values['apiUrl']}/v1/connect/microsoft/callback\n", fixture)
+        self.assertIn("/auth/v1/accounts", chart_install.REAL_USE)
 
 
 class SecretsTest(unittest.TestCase):
