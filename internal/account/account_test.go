@@ -84,10 +84,22 @@ func (e *env) signIn(t *testing.T, p person) {
 }
 
 func TestDeleteLeavesNoRowOfTheAccount(t *testing.T) {
+	for _, path := range []string{"confirmation", "operator"} {
+		t.Run(path, func(t *testing.T) {
+			t.Run("with grants", func(t *testing.T) { checkErasure(t, path, true) })
+			t.Run("without grants", func(t *testing.T) { checkErasure(t, path, false) })
+		})
+	}
+}
+
+func checkErasure(t *testing.T, path string, grants bool) {
+	t.Helper()
 	e := newEnv(t)
 	w := newWorld(t, e)
 	e.signIn(t, w.A)
-	e.connect(t, w.A)
+	if grants {
+		e.connect(t, w.A)
+	}
 	if got := e.rowsOf(t, w.A); len(got) < 10 {
 		t.Fatalf("before the deletion only %v hold the account, so the walk reads too little", got)
 	}
@@ -98,7 +110,7 @@ func TestDeleteLeavesNoRowOfTheAccount(t *testing.T) {
 		t.Fatal("the name of A is in no table before the deletion, so the search reads too little")
 	}
 
-	e.deleteAndFinish(t, w.A)
+	e.deleteShared(t, w.A, path)
 
 	if got := e.rowsOf(t, w.A); len(got) != 0 {
 		t.Errorf("rows that still hold the account or its organization: %v", got)
@@ -130,11 +142,26 @@ func TestDeleteLeavesNoRowOfTheAccount(t *testing.T) {
 }
 
 func TestDeleteDoesNotTouchAnotherAccount(t *testing.T) {
+	for _, path := range []string{"confirmation", "operator"} {
+		t.Run(path, func(t *testing.T) { checkIsolation(t, path) })
+	}
+}
+
+func checkIsolation(t *testing.T, path string) {
+	t.Helper()
 	e := newEnv(t)
 	w := newWorld(t, e)
+	e.sharedSession(t, w.B)
+	e.sharedSession(t, w.C)
+	e.connect(t, w.C)
+	ids := []uuid.UUID{w.B.Account, w.C.Account}
 	// Everything of B and C that does not involve A.
 	snapshot := func() string {
-		return dump(t, e.Pool, `SELECT 'grant', g.id, g.organization_id, g.provider_email FROM calendar_grants g WHERE organization_id = $1`, w.B.Org) +
+		return dump(t, e.Pool, `SELECT a.* FROM accounts_go.accounts a WHERE id=ANY($1)`, ids) +
+			dump(t, e.Pool, `SELECT s.* FROM accounts_go.sessions s WHERE account_id=ANY($1)`, ids) +
+			dump(t, e.Pool, `SELECT i.* FROM accounts_go.oidc_identities i WHERE account_id=ANY($1)`, ids) +
+			dump(t, e.Pool, `SELECT p.* FROM accounts_go.account_profiles p WHERE account_id=ANY($1)`, ids) +
+			dump(t, e.Pool, `SELECT g.* FROM calendar_grants g WHERE organization_id=ANY($1)`, []uuid.UUID{w.B.Org, w.C.Org}) +
 			dump(t, e.Pool, `SELECT 'calendar', c.* FROM calendars c WHERE organization_id = $1`, w.B.Org) +
 			dump(t, e.Pool, `SELECT 'connection', c.* FROM connections c WHERE organization_id = $1`, w.B.Org) +
 			dump(t, e.Pool, `SELECT 'copy', c.* FROM copies c WHERE organization_id = $1`, w.B.Org) +
@@ -158,10 +185,10 @@ func TestDeleteDoesNotTouchAnotherAccount(t *testing.T) {
 	}
 
 	e.connect(t, w.A)
-	e.deleteAndFinish(t, w.A)
+	e.deleteShared(t, w.A, path)
 
 	if got := snapshot(); got != beforeSnapshot {
-		t.Errorf("the rows of B and C changed:\nbefore:\n%s\nafter:\n%s", beforeSnapshot, got)
+		t.Error("unrelated rows of B or C changed")
 	}
 	if got := e.audit(t, w.C); len(got) != len(beforeC) {
 		t.Errorf("C has %d audit entries, had %d", len(got), len(beforeC))
@@ -654,7 +681,14 @@ func TestGoogleGrantUsedElsewhere(t *testing.T) {
 				}
 				e.workerRemovesCopies(t, w.B)
 			}
-			e.deleteAndFinish(t, w.A)
+			otherGrant := func() string {
+				return dump(t, e.Pool, `SELECT g.* FROM calendar_grants g WHERE id=$1`, b.Grant)
+			}
+			before := otherGrant()
+			e.deleteShared(t, w.A, "confirmation")
+			if tc.name != "both deleting" && (before == "" || otherGrant() != before) {
+				t.Error("the other Google grant changed")
+			}
 			if n := len(e.Google.Revoked()); n != tc.revoked {
 				t.Errorf("revocations = %d, want %d", n, tc.revoked)
 			}
