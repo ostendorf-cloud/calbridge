@@ -5,7 +5,7 @@
 export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp()
   // The settings failed to load. The error page of the app is already showing.
-  if (!nuxtApp.$api || to.path === '/sign-in/return' || to.path === '/account-mail') return
+  if (!nuxtApp.$api || isAccountLanding(to.path)) return
   // A path without a locale is the business of the locale middleware.
   if (prefixedAddress(to.path, to.hash, 'x')) return
   const { $i18n } = nuxtApp

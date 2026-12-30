@@ -27,7 +27,9 @@ for (const invited of [true, false]) {
         return route.fulfill({ json: person })
       })
       await page.addInitScript((tag) => localStorage.setItem('ui-locale', tag), browserLocale)
-      await page.goto('/account-mail?action=mailLogin&locale=en-US#' + 'A'.repeat(43))
+      await page.goto(
+        '/account-mail' + (invited ? '/' : '') + '?action=mailLogin&locale=en-US#' + 'A'.repeat(43),
+      )
       await page.getByRole('button', { name: /Sign in with this link|Mit diesem Link anmelden/ }).click()
       const tag = invited ? 'en-US' : 'de-DE'
       await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
@@ -57,7 +59,7 @@ test('the invitation page sends its language with the email request', async ({ p
   await page.goto('/en-US/invite#' + token)
   const button = { name: 'Send a sign-in link' }
   await page.getByRole('button', button).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.locator('form')
   await dialog.getByRole('textbox').fill('first@example.org')
   const request = page.waitForRequest('**/auth/v1/email-sign-ins')
   await dialog.getByRole('button', button).click()

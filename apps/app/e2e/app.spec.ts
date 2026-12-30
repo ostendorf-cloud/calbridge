@@ -56,7 +56,9 @@ test('the color mode switch changes the theme and both themes pass the contrast 
 test('an address without an invitation cannot sign in', async ({ page }) => {
   await page.goto('/en-US/sign-in')
   await credentials(page, uniqueEmail('stranger'))
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Check your sign-in details.')
+  await expect(page.getByRole('status').filter({ hasText: 'Check your sign-in details.' })).toHaveText(
+    'Check your sign-in details.',
+  )
   await expectAccessible(page)
 })
 

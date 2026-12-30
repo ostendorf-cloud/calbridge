@@ -27,8 +27,8 @@ export async function expectSettingsAccessible(page: Page, deletionLabel = 'Dele
 
 const testPassword = 'calendar browser fixture'
 export async function credentials(page: Page, email: string, action = 'Sign in') {
-  await page.getByRole('button', { name: action, exact: true }).click()
-  const form = page.getByRole('dialog')
+  if (action !== 'Sign in') await page.getByRole('button', { name: action, exact: true }).click()
+  const form = page.locator('form').filter({ has: page.locator('input[type=password]') })
   await form.getByLabel('Email address').fill(email)
   await form.locator('input[type=password]').fill(testPassword)
   await form.getByRole('button', { name: action, exact: true }).click()

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Elastic-2.0
-import type { AccountConfig } from '#ui/accounts'
+import { matchesProviderReturnPath, type AccountConfig } from '#ui/accounts'
+
+const returnPaths = ['/account/return', '/sign-in/return'] as const
+export function providerLanding(path: string) {
+  return returnPaths.find((candidate) => matchesProviderReturnPath(path, candidate))
+}
+
+export function isAccountLanding(path: string) {
+  return !!providerLanding(path) || path === '/account-mail' || path === '/account-mail/'
+}
 
 export function accountConfig(): AccountConfig {
   return {
     mount: '/auth',
     csrfCookie: location.protocol === 'https:' ? '__Host-calbridge_csrf' : 'calbridge_csrf',
-    providerReturnPath: '/sign-in/return',
+    providerReturnPath: returnPaths[0],
   }
 }
 

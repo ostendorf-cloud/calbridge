@@ -20,6 +20,12 @@ const { $api } = useNuxtApp()
 const localePath = useLocalePath()
 const router = useRouter()
 const config = accountConfig()
+if (props.mode === 'return') config.providerReturnPath = providerLanding(router.currentRoute.value.path)
+const signIn = computed(() => ({
+  primary: props.mode === 'login' || props.mode === 'return',
+  heading: t('signIn.title'),
+  divider: t('signIn.divider'),
+}))
 if (props.mode === 'login') config.returnTo = localePath('/')
 if (props.mode === 'invitation') config.returnTo = localePath('/invite')
 const labels = computed(() => {
@@ -164,16 +170,27 @@ if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
 }
 const incoming = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
 // The shared panel calls finish only after the provider and any second factor succeed.
-const handoff: ProviderReturn | undefined = incoming && {
-  consume(current) {
-    const result = incoming.consume(current)
-    const intent = result.intent
-    if (intent?.flow !== 'login') return result
-    const path = intent.destination ?? ''
-    const tag = localeOfPath(path)
-    return { ...result, finish: () => enter(tag && path === '/' + tag + '/invite' ? tag : undefined) }
-  },
-}
+const handoff: ProviderReturn | undefined =
+  props.mode !== 'return'
+    ? undefined
+    : {
+        consume(current) {
+          const result = incoming?.consume(current) ?? {}
+          const intent = result.intent
+          if (!intent && !result.finish) {
+            return {
+              ...result,
+              finish: async () => {
+                await router.replace(localePath('/sign-in'))
+              },
+            }
+          }
+          if (intent?.flow !== 'login') return result
+          const path = intent.destination ?? ''
+          const tag = localeOfPath(path)
+          return { ...result, finish: () => enter(tag && path === '/' + tag + '/invite' ? tag : undefined) }
+        },
+      }
 async function changed(person?: ProfileAccount) {
   if (props.mode === 'return') return
   session.clear()
@@ -213,6 +230,7 @@ async function enter(invitedLocale?: string) {
     v-else
     :config="config"
     :labels="labels"
+    :sign-in="signIn"
     :locale="locale"
     :locales="languages"
     :actions="{ apiKeys: true, deletion: true, totpSetup: true, confirmationMail: true }"
@@ -223,6 +241,9 @@ async function enter(invitedLocale?: string) {
     @account="changed"
     @profile="changed"
   >
+    <template #logo
+      ><span class="flex items-center gap-2 font-semibold"><BrandMark />{{ t('app.name') }}</span></template
+    >
     <template #deletion-export
       ><a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a></template
     >

@@ -32,7 +32,7 @@ test('a second factor completes sign-in in the original tab', async ({ page, req
   })
   await page.goto('/en-US/sign-in')
   await credentials(page, 'demo@example.org')
-  const dialog = page.getByRole('dialog')
+  const dialog = page.locator('form')
   await dialog.getByLabel('Authenticator code').first().pressSequentially('123456')
   expect(page.url()).not.toContain(challenge)
   await dialog.getByRole('button', { name: 'Verify code' }).click()

@@ -97,7 +97,7 @@ func TestProviderReturnNeedsIndependentProof(t *testing.T) {
 			t.Fatal("no browser binding")
 		}
 		result := e.req("GET", callback+"?code="+code+"&state="+url.QueryEscape(q.Get("state")), nil, cookie)
-		if result.Code != 303 || result.Header().Get("Location") != "/sign-in/return" {
+		if result.Code != 303 || result.Header().Get("Location") != "/account/return" {
 			t.Fatalf("return %d", result.Code)
 		}
 		body := []byte(`{"attempt_id":"` + start.Attempt + `"}`)

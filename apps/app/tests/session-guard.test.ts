@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
+import { isAccountLanding } from '../app/utils/account-config'
 import { guardSession, prefixedAddress, type Account } from '../app/utils/session-guard'
 
 const account: Account = { id: '1', display_name: 'Anna', locale: 'en', personal_organization_id: '2' }
@@ -53,4 +54,31 @@ describe('prefixedAddress', () => {
     expect(prefixedAddress('/calendars/old', '', 'en-US')).toBeNull()
     expect(prefixedAddress('/settings', '', 'en-US')).toBeNull()
   })
+})
+
+it('preserves the query and fragment of either form of a public link', async () => {
+  for (const path of ['/invite', '/shares/accept']) {
+    for (const suffix of ['', '/']) {
+      expect(prefixedAddress(path + suffix, '#proof', 'de-DE', '?locale=en-US')).toBe(
+        '/de-DE' + path + '?locale=en-US#proof',
+      )
+      expect(
+        await guardSession({ path: '/de-DE' + path + suffix }, { ...deps(null), locale: 'de-DE' }),
+      ).toBeNull()
+    }
+    expect(prefixedAddress(path + '//', '#proof', 'de-DE')).toBeNull()
+  }
+})
+
+it('only exempts exact account landings with at most one final slash', async () => {
+  for (const path of ['/account/return', '/sign-in/return', '/account-mail']) {
+    for (const suffix of ['', '/']) {
+      expect(isAccountLanding(path + suffix)).toBe(true)
+      expect(prefixedAddress(path + suffix, '#proof', 'en-US', '?action=reset')).toBeNull()
+    }
+    for (const suffix of ['//', 's', '/other']) {
+      expect(isAccountLanding(path + suffix)).toBe(false)
+      expect(await guardSession({ path: path + suffix }, deps(null))).toEqual({ redirect: '/en-US/sign-in' })
+    }
+  }
 })

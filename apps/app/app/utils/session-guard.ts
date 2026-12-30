@@ -26,7 +26,7 @@ export function signInPath(locale: string): string {
 
 /** Whether the path (without its locale) needs no session. */
 export function isPublicPath(path: string, locale: string): boolean {
-  const lower = path.toLowerCase().replace(/\/+$/, '')
+  const lower = path.toLowerCase().replace(/\/$/, '')
   return publicPaths.some((p) => lower === `/${locale}${p}`.toLowerCase())
 }
 
@@ -43,7 +43,7 @@ export async function guardSession(to: { path: string }, deps: GuardDeps): Promi
   } catch {
     return { unavailable: true }
   }
-  if (to.path.toLowerCase().replace(/\/+$/, '') === signInPath(deps.locale).toLowerCase()) {
+  if (to.path.toLowerCase().replace(/\/$/, '') === signInPath(deps.locale).toLowerCase()) {
     return account ? { redirect: `/${deps.locale}/calendars` } : null
   }
   if (account || isPublicPath(to.path, deps.locale)) return null
@@ -55,7 +55,7 @@ export async function guardSession(to: { path: string }, deps: GuardDeps): Promi
  * Keep the query and fragment while choosing a language. Provider returns bypass this redirect.
  */
 export function prefixedAddress(path: string, hash: string, locale: string, search = ''): string | null {
-  const clean = path.replace(/\/+$/, '') || '/'
+  const clean = path.replace(/\/$/, '') || '/'
   if (!(unprefixedPaths as readonly string[]).includes(clean)) return null
   const page = clean === '/' ? '' : clean
   return `/${locale}${page}${search}${hash}`

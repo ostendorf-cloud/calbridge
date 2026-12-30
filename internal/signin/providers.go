@@ -54,7 +54,7 @@ func (s *Service) Providers(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return fmt.Errorf("discover sign-in providers (clients must use RS256): %w", err)
 	}
-	svc, err = svc.WithOIDCReturn("/sign-in/return")
+	svc, err = svc.WithOIDCReturn("/account/return")
 	if err != nil {
 		return fmt.Errorf("configure provider return: %w", err)
 	}
