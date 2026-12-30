@@ -1,5 +1,32 @@
 # Changelog
 
+## [v0.7.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.6.0...v0.7.0) (2026-12-30)
+
+### Breaking Changes
+
+- **accounts:** use shared sign-in and account management ([#81](https://github.com/ostendorf-cloud/calbridge/pull/81))
+
+### Features
+
+- **app:** unify settings and add self-service account deletion ([#88](https://github.com/ostendorf-cloud/calbridge/pull/88))
+- **app:** adopt shared sign-in and page frames ([#89](https://github.com/ostendorf-cloud/calbridge/pull/89))
+- **calendars:** remove calendars deleted at the provider ([#71](https://github.com/ostendorf-cloud/calbridge/pull/71))
+- **sharing:** let people clear ended shares from Calendars ([#69](https://github.com/ostendorf-cloud/calbridge/pull/69))
+- guide people through the calendar permissions ([#68](https://github.com/ostendorf-cloud/calbridge/pull/68))
+- **mail:** show a sender name in every mail ([#67](https://github.com/ostendorf-cloud/calbridge/pull/67))
+
+### Bug Fixes
+
+- **app:** keep calendar reconnects in the app and wrap long names ([#91](https://github.com/ostendorf-cloud/calbridge/pull/91))
+- **deps:** update vue-router to v5.7.7 ([#83](https://github.com/ostendorf-cloud/calbridge/pull/83))
+- **deps:** update @pinia/colada to v2.0.4 ([#82](https://github.com/ostendorf-cloud/calbridge/pull/82))
+- **deps:** update minor and patch updates ([#76](https://github.com/ostendorf-cloud/calbridge/pull/76))
+- **deps:** update emersion/go-ical to a50ced6 ([#75](https://github.com/ostendorf-cloud/calbridge/pull/75))
+- read Compose Postgres, omit sqlc version, use Renovate preset ([#77](https://github.com/ostendorf-cloud/calbridge/pull/77))
+- **icloud:** reject unreachable recurrence positions ([#70](https://github.com/ostendorf-cloud/calbridge/pull/70))
+- **docs:** keep navigation in the selected language after switching ([#66](https://github.com/ostendorf-cloud/calbridge/pull/66))
+- standardize the Calbridge display name and guard landing copy ([#64](https://github.com/ostendorf-cloud/calbridge/pull/64))
+
 ## [v0.6.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.5.0...v0.6.0) (2026-12-28)
 
 ### Breaking Changes
