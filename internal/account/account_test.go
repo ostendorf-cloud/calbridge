@@ -115,7 +115,14 @@ func checkErasure(t *testing.T, path string, grants bool) {
 	if got := e.rowsOf(t, w.A); len(got) != 0 {
 		t.Errorf("rows that still hold the account or its organization: %v", got)
 	}
-	for _, needle := range []string{w.A.Name, w.A.Email, w.A.Account.String(), w.A.Org.String(), "acct-" + w.A.Name} {
+	// accounts-go keeps the account ID to record that cleanup finished.
+	if found := e.tablesHolding(t, w.A.Account.String()); !slices.Equal(found, []string{"accounts_go.account_deletions"}) {
+		t.Errorf("the account ID is in %v, want only the shared deletion record", found)
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM accounts_go.account_deletions WHERE account_id = $1 AND completed_at IS NOT NULL`, w.A.Account); n != 1 {
+		t.Errorf("got %d completed deletion records, want 1", n)
+	}
+	for _, needle := range []string{w.A.Name, w.A.Email, w.A.Org.String(), "acct-" + w.A.Name} {
 		found := e.tablesHolding(t, needle)
 		// The audit rows of the other side name the organization by its ID, and the tombstone
 		// holds it. Nothing else may.
