@@ -74,6 +74,9 @@ test('a connection from the graph changes its level and a rule, and the arrow sh
     dialog.getByText('A change you make to a copy in the target calendar is overwritten'),
   ).toBeVisible()
 
+  await expect(dialog.getByLabel('Level', { exact: true })).toHaveAccessibleDescription(
+    'The copy shows the time with the fixed title “Busy”.',
+  )
   await dialog.getByLabel('Level', { exact: true }).selectOption('title')
   await dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('doctor')
   await dialog.getByRole('group', { name: 'Rule 2' }).getByLabel('Then').selectOption('busy')

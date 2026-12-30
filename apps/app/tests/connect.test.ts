@@ -97,13 +97,9 @@ describe('connectResult', () => {
 })
 
 describe('connectStartUrl', () => {
-  it('points at the start route of the provider at the API', () => {
-    expect(connectStartUrl('https://api.example.com', 'microsoft')).toBe(
-      'https://api.example.com/v1/connect/microsoft/start',
-    )
-    expect(connectStartUrl('https://api.example.com//', 'google')).toBe(
-      'https://api.example.com/v1/connect/google/start',
-    )
+  it('starts on the app origin for either provider', () => {
+    expect(connectStartUrl('microsoft')).toBe('/v1/connect/microsoft/start')
+    expect(connectStartUrl('google')).toBe('/v1/connect/google/start')
   })
 })
 

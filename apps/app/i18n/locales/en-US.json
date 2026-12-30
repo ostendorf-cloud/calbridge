@@ -275,7 +275,7 @@
       "details": "Details"
     },
     "levelHelp": {
-      "busy": "Shows only that you are busy. The copy has no title.",
+      "busy": "The copy shows the time with the fixed title “Busy”.",
       "title": "Shows the title of the event and the time.",
       "details": "Shows the title, the description and the place."
     },

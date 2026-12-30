@@ -31,11 +31,11 @@ function editName(row: ConnectionRow): string {
       </UiTableHeader>
       <UiTableBody>
         <UiTableRow v-for="row in rows" :key="row.id" :data-connection="row.id">
-          <UiTableCell>
+          <UiTableCell class="wrap-anywhere whitespace-normal">
             <div class="font-medium">{{ row.sourceName }}</div>
             <div class="text-xs text-muted-foreground">{{ row.sourceAccount }}</div>
           </UiTableCell>
-          <UiTableCell>
+          <UiTableCell class="wrap-anywhere whitespace-normal">
             <div class="font-medium">{{ row.targetName }}</div>
             <div class="text-xs text-muted-foreground">{{ row.targetAccount }}</div>
           </UiTableCell>
@@ -84,7 +84,7 @@ function editName(row: ConnectionRow): string {
       <li
         v-for="row in rows"
         :key="row.id"
-        class="flex flex-col gap-3 rounded-md border p-3"
+        class="flex flex-col gap-3 rounded-md border p-3 wrap-anywhere"
         :data-connection="row.id"
       >
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
