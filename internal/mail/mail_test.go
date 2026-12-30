@@ -17,6 +17,7 @@ import (
 	"io"
 	"math/big"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
@@ -113,6 +114,9 @@ func (s *fakeServer) serve(conn net.Conn, tlsCfg *tls.Config) {
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
+			return
+		}
+		if inData && !strings.HasSuffix(line, "\r\n") {
 			return
 		}
 		line = strings.TrimRight(line, "\r\n")
@@ -399,7 +403,7 @@ func TestSendRefusesABadMessage(t *testing.T) {
 		{"no address", mail.Message{To: "", Subject: "s", Text: "t"}},
 		{"a name in front", mail.Message{To: "Anna <anna@example.org>", Subject: "s", Text: "t"}},
 		{"a header in the address", mail.Message{To: "anna@example.org\r\nBcc: x@example.org", Subject: "s", Text: "t"}},
-		{"a line break in the subject", mail.Message{To: "anna@example.org", Subject: "s\r\nBcc: x@example.org", Text: "t"}},
+		{"a line break in the subject", mail.Message{To: "anna@example.org", Subject: "s\r\nBcc: x@example.org", Text: "t", HTML: "<p>t</p>"}},
 	}
 	for _, tt := range tests {
 		if err := s.sender().Send(t.Context(), tt.msg); !errors.Is(err, mail.ErrMessage) {
@@ -421,5 +425,48 @@ func TestNewSMTPTakesTheConfiguration(t *testing.T) {
 	}
 	if got := mail.NewSMTP(config.SMTP{Host: "smtp.example.org", Port: 587, From: "a@example.org"}); got.Local {
 		t.Error("a remote host is local")
+	}
+}
+
+func TestSendAlternatives(t *testing.T) {
+	t.Parallel()
+	s := newFakeServer(t)
+	sent := mail.Message{To: "alex@example.com", Subject: "Für Zoë", Text: "Grüße\n.Link", HTML: "<p>Grüße</p>\n"}
+	if err := s.sender().Send(t.Context(), sent); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.Contains(s.mailFrom, "<calbridge@example.org>") || !strings.Contains(s.rcpt, "<alex@example.com>") {
+		t.Fatal("unexpected envelope")
+	}
+	msg, err := netmail.ReadMessage(strings.NewReader(s.data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+	if err != nil || subject != sent.Subject || msg.Header.Get("From") != `"Calbridge" <calbridge@example.org>` {
+		t.Fatal("unexpected headers")
+	}
+	kind, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/alternative" || !strings.HasSuffix(s.data, "--"+params["boundary"]+"--\r\n") {
+		t.Fatal("invalid multipart message")
+	}
+	reader := multipart.NewReader(msg.Body, params["boundary"])
+	for _, want := range []struct{ kind, body string }{{"text/plain", sent.Text}, {"text/html", sent.HTML}} {
+		part, err := reader.NextRawPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if part.Header.Get("Content-Type") != want.kind+"; charset=utf-8" || part.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+			t.Fatal("invalid part headers")
+		}
+		body, err := io.ReadAll(quotedprintable.NewReader(part))
+		if err != nil || string(body) != strings.ReplaceAll(want.body, "\n", "\r\n") {
+			t.Errorf("unexpected %s body %q, %v", want.kind, body, err)
+		}
+	}
+	if _, err := reader.NextRawPart(); !errors.Is(err, io.EOF) {
+		t.Fatalf("expected end of message, got %v", err)
 	}
 }

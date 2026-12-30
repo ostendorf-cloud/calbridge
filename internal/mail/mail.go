@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package mail sends plain text e-mail. The Sender interface lets the code that sends mail
-// run against a fake in tests.
+// Package mail sends email.
 //
 // Neither an error nor a log line of this package holds a recipient address, a password or the
 // text of a message.
@@ -15,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
@@ -37,6 +37,7 @@ type Message struct {
 	Subject string
 	// Text is the body, as UTF-8 plain text.
 	Text string
+	HTML string
 }
 
 // Sender sends a message. An error means the message may not have been sent.
@@ -205,25 +206,40 @@ func (s *SMTP) compose(from, to string, msg Message) ([]byte, error) {
 	b.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", msg.Subject) + "\r\n")
 	b.WriteString("Date: " + now().UTC().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
-	w := quotedprintable.NewWriter(crlf{&b})
-	if _, err := io.WriteString(w, msg.Text); err != nil {
-		return nil, err
-	}
-	if err := w.Close(); err != nil {
+	if msg.HTML == "" {
+		b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+		b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n\r\n")
+		if err := writeBody(&b, msg.Text); err != nil {
+			return nil, err
+		}
+	} else if err := writeAlternatives(&b, msg); err != nil {
 		return nil, err
 	}
 	return []byte(b.String()), nil
 }
 
-// crlf writes text with its line breaks as CRLF.
-type crlf struct{ w io.StringWriter }
-
-func (c crlf) Write(p []byte) (int, error) {
-	text := strings.ReplaceAll(strings.ReplaceAll(string(p), "\r\n", "\n"), "\n", "\r\n")
-	if _, err := c.w.WriteString(text); err != nil {
-		return 0, err
+func writeAlternatives(dst *strings.Builder, msg Message) error {
+	parts := multipart.NewWriter(dst)
+	dst.WriteString("Content-Type: " + mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": parts.Boundary()}) + "\r\n\r\n")
+	for _, body := range []struct{ kind, content string }{{"text/plain", msg.Text}, {"text/html", msg.HTML}} {
+		header := make(textproto.MIMEHeader)
+		header.Set("Content-Type", body.kind+"; charset=utf-8")
+		header.Set("Content-Transfer-Encoding", "quoted-printable")
+		part, err := parts.CreatePart(header)
+		if err != nil {
+			return err
+		}
+		if err = writeBody(part, body.content); err != nil {
+			return err
+		}
 	}
-	return len(p), nil
+	return parts.Close()
+}
+
+func writeBody(dst io.Writer, body string) error {
+	w := quotedprintable.NewWriter(dst)
+	if _, err := io.WriteString(w, body); err != nil {
+		return err
+	}
+	return w.Close()
 }
