@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
@@ -211,5 +213,21 @@ func TestInviteRevoke(t *testing.T) {
 	err := runInvite(t.Context(), svc, "", []string{"revoke", id.String()}, &out)
 	if err == nil || !strings.Contains(err.Error(), "no invitation") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestDeprecatedWarnings(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&out, nil))
+	warnDeprecated(t.Context(), logger, nil)
+	if out.Len() != 0 {
+		t.Fatal("unexpected warning")
+	}
+	warnDeprecated(t.Context(), logger, []config.Replacement{{Old: "CALBRIDGE_SIGNIN_OIDC_ISSUER", New: "CALBRIDGE_OIDC_ISSUER"}})
+	for _, want := range []string{"WARN", "CALBRIDGE_SIGNIN_OIDC_ISSUER", "CALBRIDGE_OIDC_ISSUER", "1.0.0"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %s", want)
+		}
 	}
 }

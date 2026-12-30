@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import googleLogo from '#ui/assets/providers/google-Light.png'
+import microsoftLogo from '#ui/assets/providers/microsoft.svg'
 import { CircleAlert, Plus, Share2 } from '@lucide/vue'
 import type { Schemas } from '@calbridge/api-client'
 
@@ -287,7 +289,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
               <a
                 :href="connectLink(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
-                ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
               >
             </UiButton>
             <UiButton :variant="providers.length > 0 ? 'outline' : 'default'" @click="askToConnectICloud">
@@ -316,7 +318,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
               <a
                 :href="connectLink(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
-                ><Plus aria-hidden="true" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
               >
             </UiButton>
             <UiButton variant="outline" size="sm" @click="askToConnectICloud">

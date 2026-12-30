@@ -128,6 +128,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 	if command != "invite" && command != "account" {
 		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 		logger.InfoContext(ctx, "starting", "command", command, "version", version, "revision", revision)
+		warnDeprecated(ctx, logger, cfg.DeprecatedOIDC)
 	}
 	wait := db.WithWait(dbwait.Default(cfg.DatabaseWait, logger))
 
@@ -305,5 +306,11 @@ func purgeLoop(ctx context.Context, logger *slog.Logger, jobs []purgeJob, interv
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+func warnDeprecated(ctx context.Context, logger *slog.Logger, names []config.Replacement) {
+	for _, name := range names {
+		logger.WarnContext(ctx, "deprecated setting", "old", name.Old, "replacement", name.New, "removal", "1.0.0")
 	}
 }

@@ -98,6 +98,12 @@ Kubernetes: `>=1.30.0-0`
 | api.microsoftPush | bool | `false` | Change notifications of Microsoft Graph on top of polling (`CALBRIDGE_MICROSOFT_PUSH`). Needs the Microsoft 365 connector and an `https` `apiUrl` that Microsoft reaches from the internet. |
 | api.microsoftTenant | string | `""` | Tenant of the Microsoft 365 connector: `common`, `organizations`, `consumers`, a tenant ID or a domain such as `example.com` (`CALBRIDGE_MICROSOFT_TENANT`). Empty uses the default of the server, `common`. |
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
+| api.oidcClientId | string | `""` | ID of the confidential OpenID Connect client. |
+| api.oidcClientSecretKey | string | `"clientSecret"` | Key in the OpenID Connect Secret. |
+| api.oidcClientSecretName | string | `""` | Existing Secret holding the OpenID Connect client secret. |
+| api.oidcIcon | string | `""` | Set to keycloak for the Keycloak logo. |
+| api.oidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `appUrl` plus `/auth/v1/oidc/oidc/callback`. |
+| api.oidcName | string | `""` | Optional provider name on the sign-in and link buttons. Defaults to the issuer host. |
 | api.podAnnotations | object | `{}` | Annotations of the pod. |
 | api.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | api.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
@@ -119,11 +125,11 @@ Kubernetes: `>=1.30.0-0`
 | api.signinMicrosoftClientId | string | `""` | Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `appUrl` plus `/auth/v1/oidc/microsoft/callback`. |
 | api.signinMicrosoftClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.signinMicrosoftClientSecretName | string | `""` | Name of the existing Secret with its client secret (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_SECRET`). |
-| api.signinOidcButtonName | string | `""` | Optional provider name on the sign-in and link buttons. |
-| api.signinOidcClientId | string | `""` | ID of the confidential OpenID Connect client. |
-| api.signinOidcClientSecretKey | string | `"clientSecret"` | Key in the OpenID Connect Secret. |
-| api.signinOidcClientSecretName | string | `""` | Existing Secret holding the OpenID Connect client secret. |
-| api.signinOidcIssuer | string | `""` | Exact HTTPS issuer for OpenID Connect. Register `appUrl` plus `/auth/v1/oidc/oidc/callback`. |
+| api.signinOidcButtonName | string | `""` | Deprecated. Use api.oidcName instead. Removed in 1.0.0. |
+| api.signinOidcClientId | string | `""` | Deprecated. Use api.oidcClientId instead. Removed in 1.0.0. |
+| api.signinOidcClientSecretKey | string | `""` | Deprecated. Use api.oidcClientSecretKey instead. Removed in 1.0.0. |
+| api.signinOidcClientSecretName | string | `""` | Deprecated. Use api.oidcClientSecretName instead. Removed in 1.0.0. |
+| api.signinOidcIssuer | string | `""` | Deprecated. Use api.oidcIssuer instead. Removed in 1.0.0. |
 | api.smtpFrom | string | `""` | Sender of the mails (`CALBRIDGE_SMTP_FROM`): one address with or without a name, for example `Calbridge <calbridge@example.com>`. Without a name, mails show `Calbridge`. Required with `api.smtpHost`. |
 | api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key in that Secret. |

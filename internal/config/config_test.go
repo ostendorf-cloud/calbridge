@@ -1492,3 +1492,52 @@ func TestDocumentedSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestOIDCSettings(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, icon             string
+		old, override, invalid bool
+	}{
+		{"new", "keycloak", false, false, false}, {"legacy", "", true, false, false}, {"mixed", "", true, true, false}, {"invalid", "other", false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := validEnv()
+			env["CALBRIDGE_OIDC_ICON"] = tc.icon
+			if tc.invalid {
+				if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "OIDC_ICON") {
+					t.Fatal("expected icon error")
+				}
+				return
+			}
+			prefix := "CALBRIDGE_OIDC_"
+			if tc.old {
+				prefix = "CALBRIDGE_SIGNIN_OIDC_"
+			}
+			env[prefix+"ISSUER"] = "https://example.org:8443/path"
+			env[prefix+"CLIENT_ID"] = "client"
+			env[prefix+"CLIENT_SECRET"] = "fixture"
+			if tc.override {
+				env[prefix+"CLIENT_SECRET_FILE"] = "/missing"
+				env["CALBRIDGE_OIDC_CLIENT_SECRET"] = "replacement"
+				env["CALBRIDGE_OIDC_CLIENT_ID"] = "new"
+			}
+			cfg, err := config.Load(lookup(env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := cfg.SigninOIDC
+			if o.Name != "example.org" || o.Icon != tc.icon || tc.old != (len(cfg.DeprecatedOIDC) > 0) {
+				t.Error("wrong provider metadata")
+			}
+			if tc.override && (o.ClientID != "new" || o.ClientSecret.Reveal() != "replacement" || len(cfg.DeprecatedOIDC) != 4) {
+				t.Error("wrong precedence")
+			}
+			env["CALBRIDGE_OIDC_CLIENT_SECRET"] = "fixture"
+			env["CALBRIDGE_OIDC_CLIENT_SECRET_FILE"] = "/missing"
+			if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "not both") {
+				t.Error("expected conflicting forms")
+			}
+		})
+	}
+}

@@ -529,7 +529,7 @@
     "login": "Anmelden",
     "signup": "Konto erstellen",
     "logout": "Abmelden",
-    "provider": "Anmelden mit {provider}",
+    "provider": "Mit {provider} anmelden",
     "passkey": "Mit Passkey anmelden",
     "complete": "Code prüfen",
     "confirmTotp": "Einrichtung bestätigen",

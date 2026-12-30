@@ -121,6 +121,7 @@ type Config struct {
 	// the sign-in is off.
 	SigninMicrosoft SigninMicrosoft
 	SigninOIDC      SigninOIDC
+	DeprecatedOIDC  []Replacement
 	// GoogleCalendar holds the settings of the Google calendar connector. The zero value means
 	// the connector is off. It is a client of its own, apart from the sign-in, so a server that
 	// only signs in needs no encryption keys.
@@ -347,6 +348,12 @@ func Load(lookup Lookup) (Config, error) {
 	cfg.Microsoft = r.microsoft()
 	cfg.Google = r.google()
 	cfg.SigninOIDC = r.signinOIDC()
+	for _, pair := range []Replacement{{"ISSUER", "ISSUER"}, {"CLIENT_ID", "CLIENT_ID"}, {"CLIENT_SECRET", "CLIENT_SECRET"}, {"CLIENT_SECRET_FILE", "CLIENT_SECRET_FILE"}, {"BUTTON_NAME", "NAME"}} {
+		old := "SIGNIN_OIDC_" + pair.Old
+		if r.value(old, "") != "" {
+			cfg.DeprecatedOIDC = append(cfg.DeprecatedOIDC, Replacement{Prefix + old, Prefix + "OIDC_" + pair.New})
+		}
+	}
 	cfg.SigninMicrosoft = r.signinMicrosoft()
 	cfg.ImportMicrosoftClientID = r.value("IMPORT_MICROSOFT_CLIENT_ID", cfg.SigninMicrosoft.ClientID)
 	if cfg.SigninMicrosoft.Enabled() && cfg.ImportMicrosoftClientID != "" && cfg.ImportMicrosoftClientID != cfg.SigninMicrosoft.ClientID {
@@ -585,7 +592,7 @@ func (r *reader) google() Google {
 	}
 	for _, key := range []string{"GOOGLE_AUTH_URL", "GOOGLE_TOKEN_URL", "GOOGLE_JWKS_URL", "GOOGLE_ISSUER"} {
 		if r.value(key, "") != "" {
-			r.fail(key, errors.New("removed: use SIGNIN_OIDC_ISSUER and its client for a test provider"))
+			r.fail(key, errors.New("removed: use OIDC_ISSUER and its client for a test provider"))
 		}
 	}
 	return g
@@ -944,9 +951,12 @@ func validPort(p string) bool {
 	return err == nil && n >= 1 && n <= 65535 && p == strconv.Itoa(n)
 }
 
+// Replacement names a deprecated variable and its successor.
+type Replacement struct{ Old, New string }
+
 // SigninOIDC holds the operator's OpenID Connect registration.
 type SigninOIDC struct {
-	Issuer, ClientID, ButtonName string
+	Issuer, ClientID, Name, Icon string
 	ClientSecret                 Secret
 }
 
@@ -954,16 +964,31 @@ type SigninOIDC struct {
 func (s SigninOIDC) Enabled() bool { return s.Issuer != "" }
 
 func (r *reader) signinOIDC() SigninOIDC {
-	s := SigninOIDC{Issuer: r.value("SIGNIN_OIDC_ISSUER", ""), ClientID: r.value("SIGNIN_OIDC_CLIENT_ID", ""), ClientSecret: Secret(r.secret("SIGNIN_OIDC_CLIENT_SECRET")), ButtonName: r.value("SIGNIN_OIDC_BUTTON_NAME", "")}
+	secret := "OIDC_CLIENT_SECRET"
+	if r.value(secret, "") == "" && r.value(secret+"_FILE", "") == "" {
+		secret = "SIGNIN_OIDC_CLIENT_SECRET"
+	}
+	s := SigninOIDC{
+		Issuer:       r.value("OIDC_ISSUER", r.value("SIGNIN_OIDC_ISSUER", "")),
+		ClientID:     r.value("OIDC_CLIENT_ID", r.value("SIGNIN_OIDC_CLIENT_ID", "")),
+		ClientSecret: Secret(r.secret(secret)),
+		Name:         r.value("OIDC_NAME", r.value("SIGNIN_OIDC_BUTTON_NAME", "")),
+		Icon:         r.value("OIDC_ICON", ""),
+	}
+	if s.Icon != "" && s.Icon != "keycloak" {
+		r.fail("OIDC_ICON", errors.New("use keycloak or leave empty"))
+	}
 	if s.Issuer == "" && s.ClientID == "" && s.ClientSecret == "" {
 		return SigninOIDC{}
 	}
 	if s.Issuer == "" || s.ClientID == "" || s.ClientSecret == "" {
-		r.fail("SIGNIN_OIDC_ISSUER", errors.New("set issuer, client ID and client secret together"))
+		r.fail("OIDC_ISSUER", errors.New("set issuer, client ID and client secret together"))
 	}
 	u, err := url.Parse(s.Issuer)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(s.Issuer, "?# ") {
-		r.fail("SIGNIN_OIDC_ISSUER", errors.New("use an HTTPS issuer without credentials, query or fragment"))
+		r.fail("OIDC_ISSUER", errors.New("use an HTTPS issuer without credentials, query or fragment"))
+	} else if s.Name == "" {
+		s.Name = u.Hostname()
 	}
 	return s
 }

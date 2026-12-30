@@ -1,3 +1,4 @@
+{{- $oidc := include "calbridge.oidc" . | fromYaml -}}
 {{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
 {{- include "calbridge.validate" . }}
 {{- $ctx := dict "root" . "component" "api" "values" .Values.api }}
@@ -106,24 +107,28 @@ spec:
                   name: {{ . | quote }}
                   key: {{ $.Values.api.googleClientSecretKey | quote }}
             {{- end }}
-            {{- with .Values.api.signinOidcIssuer }}
-            - name: CALBRIDGE_SIGNIN_OIDC_ISSUER
+            {{- with $oidc.oidcIssuer }}
+            - name: CALBRIDGE_OIDC_ISSUER
               value: {{ . | quote }}
-            {{- with $.Values.api.signinOidcButtonName }}
-            - name: CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME
+            {{- with $oidc.oidcIcon }}
+            - name: CALBRIDGE_OIDC_ICON
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $oidc.oidcName }}
+            - name: CALBRIDGE_OIDC_NAME
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
-            {{- with .Values.api.signinOidcClientId }}
-            - name: CALBRIDGE_SIGNIN_OIDC_CLIENT_ID
+            {{- with $oidc.oidcClientId }}
+            - name: CALBRIDGE_OIDC_CLIENT_ID
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.api.signinOidcClientSecretName }}
-            - name: CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET
+            {{- with $oidc.oidcClientSecretName }}
+            - name: CALBRIDGE_OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ . | quote }}
-                  key: {{ $.Values.api.signinOidcClientSecretKey | quote }}
+                  key: {{ $oidc.oidcClientSecretKey | quote }}
             {{- end }}
             {{- with .Values.api.signinMicrosoftClientId }}
             - name: CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID

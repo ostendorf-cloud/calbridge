@@ -77,11 +77,11 @@ tests:
     asserts:
       - failedTemplate: { errorMessage: "set api.googleClientId and api.googleClientSecretName together" }
 
-  - it: fails with api.signinOidcClientId alone
+  - it: fails with api.oidcClientId alone
     templates: [templates/deployment-api.yaml]
-    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.signinOidcClientId: "x" }
+    set: { apiUrl: "https://api.example.com", appUrl: "https://app.example.com", imprintUrl: "https://example.com/imprint", privacyUrl: "https://example.com/privacy", api.databaseUrlSecretName: "database", migrate.databaseUrlSecretName: "owner", api.oidcClientId: "x" }
     asserts:
-      - failedTemplate: { errorMessage: "set api.signinOidcIssuer and api.signinOidcClientId together" }
+      - failedTemplate: { errorMessage: "set api.oidcIssuer and api.oidcClientId together" }
 
   - it: fails with api.signinMicrosoftClientId alone
     templates: [templates/deployment-api.yaml]

@@ -133,7 +133,7 @@ The flags `--port` and `--calendar` are in the [reference of the commands](docs/
 
 ### Sign in with Keycloak
 
-Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://app.example.org/auth/v1/oidc/oidc/callback` on the app origin and use RS256. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_SIGNIN_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_SIGNIN_OIDC_CLIENT_ID` and `CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Optionally set `CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME`.
+Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://app.example.org/auth/v1/oidc/oidc/callback` on the app origin and use RS256. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_OIDC_CLIENT_ID` and `CALBRIDGE_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Set `CALBRIDGE_OIDC_ICON=keycloak` for the logo. The button shows `CALBRIDGE_OIDC_NAME` or the issuer host without the port.
 
 The API needs HTTPS access to discovery, the token endpoint and signing keys at their final addresses. The browser needs the authorization endpoint. Use the exact issuer, including any trailing slash. The ID token must include the invited address and `email_verified` set to the boolean `true`. Run `calbridge-server invite create --email user@example.org` and open the link. Connect Microsoft 365 and iCloud separately on the calendars page.
 

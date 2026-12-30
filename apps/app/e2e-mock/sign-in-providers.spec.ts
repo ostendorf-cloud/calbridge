@@ -30,6 +30,12 @@ for (const locale of ['en-US', 'de-DE']) {
     await page.route('https://login.example.org/authorize', (route) => route.fulfill({ body: 'Provider' }))
     await page.goto('/' + locale + '/sign-in')
     const button = page.getByRole('button', { name: /Microsoft/ })
+    const label = (name: string) => (locale === 'de-DE' ? `Mit ${name} anmelden` : `Sign in with ${name}`)
+    for (const name of ['Google', 'Microsoft', 'Keycloak', 'Apple']) {
+      const provider = page.getByRole('button', { name: label(name), exact: true })
+      await expect(provider.locator(name === 'Apple' ? 'svg' : 'img:visible')).toHaveCount(1)
+      expect((await provider.boundingBox())?.height).toEqual((await button.boundingBox())?.height)
+    }
     await expect(button).toBeVisible()
     await expect(page.locator('input[type=email]')).toBeVisible()
     await expect(page.locator('input[type=password]')).toBeVisible()
