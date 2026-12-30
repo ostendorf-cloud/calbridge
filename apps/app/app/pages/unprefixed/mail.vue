@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 definePageMeta({ path: '/account-mail', name: 'account-mail', i18n: false, layout: 'blank' })
-const { t } = useI18n()
+const { t, setLocale } = useI18n()
+const { query } = useRoute()
+if (query.action === 'mailLogin') await setLocale(mailLoginLocale(query.locale))
 useHead({ title: () => t('signIn.title') })
 </script>
 <template>
