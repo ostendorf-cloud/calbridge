@@ -267,7 +267,7 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_APP_URL, value: "http://localhost:8000" } }
 
-  - it: new values win for enables only OpenID Connect with the selected Secret key
+  - it: prefers the new OpenID Connect Secret name and key over the deprecated values
     set: { api.oidcIcon: keycloak, api.signinOidcClientSecretKey: old, api.signinOidcClientSecretName: old, api.oidcIssuer: "https://login.example.org", api.oidcClientId: app, api.oidcClientSecretName: login, api.oidcClientSecretKey: other, api.oidcName: Work }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_OIDC_ICON, value: keycloak } }
