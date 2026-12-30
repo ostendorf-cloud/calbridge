@@ -84,11 +84,11 @@ spec:
             {{- $legal := include "calbridge.legalAddresses" . | fromYaml }}
             {{- with $legal.imprint }}
             - name: CALBRIDGE_IMPRINT_URL
-              value: {{ . | quote }}
+              value: {{ . | replace "$" "$$" | quote }}
             {{- end }}
             {{- with $legal.privacy }}
             - name: CALBRIDGE_PRIVACY_URL
-              value: {{ . | quote }}
+              value: {{ . | replace "$" "$$" | quote }}
             {{- end }}
             - name: CALBRIDGE_ALLOWED_ORIGINS
               value: {{ concat (list (include "calbridge.appUrl" .)) .Values.api.allowedOrigins | join "," | quote }}
