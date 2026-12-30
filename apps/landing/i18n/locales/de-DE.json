@@ -24,7 +24,7 @@
   "hero": {
     "eyebrow": "Kalenderabgleich zwischen Anbietern",
     "title": "Termine von einem Kalender in einen anderen kopieren, auch zwischen Anbietern",
-    "lead": "Verbinde einen Quellkalender mit einem Zielkalender und lege fest, was in den Kopien steht. Danach hält @:{'app.name'} die Kopien aktuell.",
+    "lead": "@:{'app.name'} hält die Kopien im Zielkalender aktuell und übernimmt dabei die Angaben, die du für die Verbindung auswählst.",
     "docs": "Dokumentation",
     "source": "Repository",
     "note": "@:{'app.name'} ist noch in Entwicklung. Du gibst einen Quellkalender und die Stufe vor. Nach Annahme der Freigabe wählt die andere Person ihren Zielkalender. Beide können die Freigabe beenden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",

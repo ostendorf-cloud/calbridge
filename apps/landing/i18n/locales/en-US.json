@@ -24,7 +24,7 @@
   "hero": {
     "eyebrow": "Calendar sync across providers",
     "title": "Copy events from one calendar into another, across providers",
-    "lead": "Connect a source calendar to a target calendar and choose what each copy shows. @:{'app.name'} keeps the copies current.",
+    "lead": "@:{'app.name'} keeps event copies up to date in the target calendar with the details you choose.",
     "docs": "Documentation",
     "source": "Repository",
     "note": "In development. You choose a source calendar and level. Once the other person accepts, they choose their target calendar. Either of you can end sharing. Access will be by invitation. The operator can offer sign-in through an OpenID Connect provider such as Keycloak.",
