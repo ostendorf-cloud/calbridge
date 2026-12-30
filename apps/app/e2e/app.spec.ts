@@ -557,5 +557,7 @@ test('confirming deletion ends the session and prevents another login', async ({
   await expect.poll(async () => (await page.request.get('/v1/me')).status()).toBe(401)
   await page.goto('/en-US/sign-in')
   await credentials(page, email)
-  await expect(page.getByRole('form').getByRole('status')).toHaveText('Check your sign-in details.')
+  await expect(page.getByRole('status').filter({ hasText: 'Check your sign-in details.' })).toHaveText(
+    'Check your sign-in details.',
+  )
 })
