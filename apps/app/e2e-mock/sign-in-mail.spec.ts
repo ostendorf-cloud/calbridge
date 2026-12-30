@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Elastic-2.0
 import { expect, test } from '@playwright/test'
 
-for (const invited of [true, false]) {
-  test.describe('email link uses the ' + (invited ? 'invitation' : 'account') + ' language', () => {
-    const browserLocale = invited ? 'de-DE' : 'en-US'
+const english = { linkLocale: 'en-US', heading: 'Sign in', button: 'Sign in with this link' }
+const german = { linkLocale: 'de-DE', heading: 'Anmelden', button: 'Mit diesem Link anmelden' }
+
+for (const { invited, browserLocale, linkLocale, heading, button } of [
+  { invited: true, browserLocale: 'de-DE', ...english },
+  { invited: false, browserLocale: 'en-US', ...english },
+  { invited: false, browserLocale: 'de-DE', ...german },
+]) {
+  test.describe(`${linkLocale} email link for an ${invited ? 'invitation' : 'account'}`, () => {
     test.use({ locale: browserLocale })
-    test('overrides the browser preference', async ({ page, request }) => {
+    test('shows the link language before switching to the account language', async ({ page, request }) => {
       await request.post('/__mock/reset')
       const me = await (await request.get('/v1/me')).json()
       const person = await (await request.get('/auth/v1/sessions/current')).json()
@@ -27,13 +33,18 @@ for (const invited of [true, false]) {
         return route.fulfill({ json: person })
       })
       await page.addInitScript((tag) => localStorage.setItem('ui-locale', tag), browserLocale)
-      await page.goto(
-        '/account-mail' + (invited ? '/' : '') + '?action=mailLogin&locale=en-US#' + 'A'.repeat(43),
-      )
-      await page.getByRole('button', { name: /Sign in with this link|Mit diesem Link anmelden/ }).click()
+      const path = `/account-mail${invited ? '/' : ''}?action=mailLogin&locale=${linkLocale}`
+      await page.goto(path + '#' + 'A'.repeat(43))
+      await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible()
+      const confirm = page.getByRole('button', { name: button, exact: true })
+      await expect(confirm).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('lang', linkLocale)
+      await expect(page).toHaveURL(path)
+      expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(browserLocale)
+      await confirm.click()
       const tag = invited ? 'en-US' : 'de-DE'
       await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
-      expect(language).toBe('en-US')
+      expect(language).toBe(linkLocale)
       expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(tag)
       expect(changes).toEqual([])
     })

@@ -18,6 +18,10 @@ export function accountConfig(): AccountConfig {
   }
 }
 
+export function mailLoginLocale(value: unknown) {
+  return value === 'en-US' ? 'en-US' : 'de-DE'
+}
+
 // Read the invitation language at send time. The link can open in another browser.
 export function mailLinkFetch(
   language: () => string,
@@ -27,7 +31,7 @@ export function mailLinkFetch(
     const path = new URL(request.url).pathname
     if (path === '/auth/v1/email-sign-ins') request.headers.set('Accept-Language', language())
     if (path === '/auth/v1/email-sign-ins/confirm')
-      request.headers.set('Accept-Language', linkLocale === 'en-US' ? 'en-US' : 'de-DE')
+      request.headers.set('Accept-Language', mailLoginLocale(linkLocale))
     return fetch(request)
   }
 }
