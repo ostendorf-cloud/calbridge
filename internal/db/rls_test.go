@@ -729,18 +729,29 @@ func TestGrantUsedElsewhereMigration(t *testing.T) {
 	if _, err := owner.Exec(ctx, `UPDATE calendar_grants SET provider_account_id='same'`); err != nil {
 		t.Fatal(err)
 	}
-	api := connect(t, dbtest.APIURL(url))
-	if _, err := api.Exec(ctx, `SELECT set_config('app.organization_id',$1,false)`, w.orgA.String()); err != nil {
+	if _, err := owner.Exec(ctx, `UPDATE organizations o SET kind='personal', owner_account_id=m.account_id
+ FROM organization_members m WHERE m.organization_id=o.id AND m.role='owner'`); err != nil {
 		t.Fatal(err)
 	}
-	for _, org := range []uuid.UUID{w.orgA, w.orgB} {
-		var grant uuid.UUID
-		if err := owner.QueryRow(ctx, `SELECT id FROM calendar_grants WHERE organization_id=$1`, org).Scan(&grant); err != nil {
+	var grant uuid.UUID
+	if err := owner.QueryRow(ctx, `SELECT id FROM calendar_grants WHERE organization_id=$1`, w.orgA).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	api := connect(t, dbtest.APIURL(url))
+	check := func(org uuid.UUID, want bool) {
+		t.Helper()
+		if _, err := api.Exec(ctx, `SELECT set_config('app.organization_id',$1,false)`, org.String()); err != nil {
 			t.Fatal(err)
 		}
 		var used bool
-		if err := api.QueryRow(ctx, `SELECT grant_used_elsewhere($1)`, grant).Scan(&used); err != nil || used {
-			t.Fatalf("unexpected disclosure: %v, %v", used, err)
+		if err := api.QueryRow(ctx, `SELECT grant_used_elsewhere($1)`, grant).Scan(&used); err != nil || used != want {
+			t.Fatalf("grant of A from %v = %v, %v, want %v", org, used, err, want)
 		}
 	}
+	check(w.orgA, false)
+	if _, err := owner.Exec(ctx, `UPDATE accounts SET state='deleting', deletion_requested_at=now() WHERE id=$1`, w.accountA); err != nil {
+		t.Fatal(err)
+	}
+	check(w.orgA, true)
+	check(w.orgB, false)
 }
