@@ -168,8 +168,8 @@ func TestAChangeDoesNotWaitForARunningPass(t *testing.T) {
 	}
 }
 
-func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
-	e := newEnv(t)
+func sharedSource(t *testing.T, e *env) (*env, uuid.UUID, uuid.UUID, uuid.UUID) {
+	t.Helper()
 	ctx := t.Context()
 	sender := &env{owner: e.owner, store: e.store, org: uuid.New(), account: uuid.New()}
 	exec := func(query string, args ...any) {
@@ -194,13 +194,22 @@ func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
 		VALUES ($1, $2, $3, $4, 'busy', 'active', now(), now(), $5)`, id, e.org, source, target, shareID)
 	exec(`INSERT INTO connection_sync_state (connection_id, organization_id, created_at, updated_at)
 		VALUES ($1, $2, now(), now())`, id, e.org)
+	return sender, shareID, id, source
+}
+
+func TestSharedPassAndRemovalWithoutSource(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	sender, shareID, id, source := sharedSource(t, e)
 	e.fake.put("src", meeting("e1"))
 	w := e.worker(time.Minute)
 	w.Tick(ctx)
 	if got := e.runState(t, id); got != (runState{Ran: true, Synced: true}) || e.fake.count("tgt") != 1 {
 		t.Fatalf("shared pass = %+v, target events = %d", got, e.fake.count("tgt"))
 	}
-	exec(`UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1`, source)
+	if _, err := e.owner.Exec(ctx, `UPDATE calendars SET missing_since=now(),gone_at=now() WHERE id=$1`, source); err != nil {
+		t.Fatal(err)
+	}
 	reads := e.fake.readsOf("src")
 	w.Tick(ctx)
 	if e.fake.readsOf("src") != reads || e.fake.count("tgt") != 1 || e.runState(t, id) != (runState{Ran: true, Synced: true}) {
