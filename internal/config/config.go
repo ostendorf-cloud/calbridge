@@ -1015,11 +1015,8 @@ func (r *reader) legalURL(name string) string {
 	}
 	u, err := url.Parse(raw)
 	decoded, decodeErr := url.PathUnescape(raw)
-	if err == nil && u.Port() != "" {
-		_, err = strconv.ParseUint(u.Port(), 10, 16)
-	}
-	if err != nil || decodeErr != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil ||
-		strings.HasSuffix(u.Host, ":") || strings.Contains(raw, "\\") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 ||
+	if err != nil || decodeErr != nil || (u.Scheme != "https" && u.Scheme != "http") || !validHost(strings.ToLower(u.Host)) || u.User != nil ||
+		strings.Contains(raw, "\\") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 ||
 		!utf8.ValidString(decoded) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
 		r.fail(name, errors.New("must be an absolute HTTP or HTTPS address without credentials or control characters"))
 		return ""
