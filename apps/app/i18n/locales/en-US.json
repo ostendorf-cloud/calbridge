@@ -171,7 +171,8 @@
   },
   "settings": {
     "title": "Settings",
-    "appearance": "Appearance",
+    "linked": "Sign-in method added.",
+    "linkError": "Could not add this sign-in method.",
     "activity": "Activity",
     "activityText": "What happened with your shares and sign-in methods, the newest first.",
     "activityEmpty": "No activity yet."

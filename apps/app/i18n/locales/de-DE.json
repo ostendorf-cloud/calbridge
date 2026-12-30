@@ -171,7 +171,8 @@
   },
   "settings": {
     "title": "Einstellungen",
-    "appearance": "Darstellung",
+    "linked": "Anmeldeart hinzugefügt.",
+    "linkError": "Die Anmeldeart konnte nicht hinzugefügt werden.",
     "activity": "Aktivität",
     "activityText": "Hier siehst du, was mit deinen Freigaben und Anmeldearten passiert ist. Das Neueste steht oben.",
     "activityEmpty": "Noch keine Aktivität."

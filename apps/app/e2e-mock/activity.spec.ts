@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { expect, test } from '@playwright/test'
-import { expectSettingsAccessible } from '../e2e/fixtures'
+import { expectAccessible, expectSettingsAccessible } from '../e2e/fixtures'
 
 // The Activity section of the settings page against the mock API. The entries are fixtures: 60 entries make two
 // pages of 50 and 10.
@@ -14,8 +14,8 @@ test.beforeEach(async ({ request }) => {
 })
 
 test('the entries are text, and "Show more" loads the next page', async ({ page }) => {
-  await page.goto(page_)
-  const section = page.getByRole('region', { name: 'Activity' })
+  await page.goto(page_ + '?tab=activity')
+  const section = page.locator('#activity-log')
   await expect(page.getByRole('heading', { name: 'Activity', level: 2 })).toBeVisible()
   const items = section.getByRole('listitem')
   await expect(items).toHaveCount(50)
@@ -29,8 +29,7 @@ test('the entries are text, and "Show more" loads the next page', async ({ page 
   await expect(items.nth(7)).toContainText('Something else happened.')
   // No raw code reaches the screen.
   await expect(section).not.toContainText(/\b(share|identity|audit)[._][a-z_]+/)
-  await expect(page.getByLabel('Display name')).toBeVisible()
-  await expectSettingsAccessible(page)
+  await expectAccessible(page)
 
   await section.getByRole('button', { name: 'Show more' }).click()
   await expect(items).toHaveCount(60)
@@ -40,18 +39,20 @@ test('the entries are text, and "Show more" loads the next page', async ({ page 
 test('no entries show the empty state', async ({ page, request }) => {
   const response = await request.put('/__mock/audit-entries', { data: [] })
   expect(response.ok()).toBe(true)
-  await page.goto(page_)
-  const section = page.getByRole('region', { name: 'Activity' })
+  await page.goto(page_ + '?tab=activity')
+  const section = page.locator('#activity-log')
   await expect(section.getByText('No activity yet.')).toBeVisible()
   await expect(section.getByRole('listitem')).toHaveCount(0)
-  await expect(page.getByLabel('Display name')).toBeVisible()
-  await expectSettingsAccessible(page)
+  await expectAccessible(page)
 })
 
 test('the account controls remain accessible after a language switch in dark mode', async ({ page }) => {
   await page.goto(page_)
-  await page.getByRole('combobox', { name: 'Color mode' }).selectOption('dark')
+  await page.getByRole('button', { name: /Color mode/ }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: /Color mode/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
-  await page.getByRole('combobox', { name: 'Language' }).selectOption('de-DE')
+  await page.getByRole('button', { name: /Language.*English/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expectSettingsAccessible(page, 'Konto löschen')
 })

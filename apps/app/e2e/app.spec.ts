@@ -286,13 +286,16 @@ test('the settings keep the name, the language and the color mode, and list the 
   await expect(page.getByRole('menu')).toContainText(email)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('combobox', { name: 'Color mode' }).selectOption('dark')
+  await page.getByRole('button', { name: /Color mode/ }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: /Color mode/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expectSettingsAccessible(page)
 
-  await page.getByRole('combobox', { name: 'Language' }).selectOption('de-DE')
+  await page.getByRole('button', { name: /Language.*English/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expect(page).toHaveURL(/\/de-DE\/settings$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
   await expectSettingsAccessible(page, 'Konto löschen')

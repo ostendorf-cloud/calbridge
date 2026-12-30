@@ -14,6 +14,7 @@ export function useFocusMainHeading() {
     () => route.path,
     async () => {
       await nextTick()
+      if (route.hash) return
       focusHeading()
     },
   )
