@@ -10,10 +10,10 @@ import {
   type AccountLabels,
 } from '#ui/accounts'
 
-import { storeLocale } from '#ui/locale'
+import { preferredLocale, storeLocale } from '#ui/locale'
 
 const props = defineProps<{ mode: 'settings' | 'login' | 'invitation' | 'return' | 'mail' }>()
-const { locale, t } = useI18n()
+const { locale, setLocale, t } = useI18n()
 const { languages, language } = useAppearance()
 const session = useSessionStore()
 const { $api } = useNuxtApp()
@@ -163,6 +163,7 @@ if (props.mode === 'mail') {
   const action = router.currentRoute.value.query.action
   if (action === 'mailLogin' || action === 'reset' || action === 'confirmEmail' || action === 'deletion')
     mail = await takeMailLink(router, action)
+  if (action === 'deletion') await setLocale(preferredLocale(appLocales, defaultLocale))
 }
 if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
   const linkLocale = router.currentRoute.value.query.locale
@@ -219,7 +220,7 @@ async function enter(invitedLocale?: string) {
 </script>
 <template>
   <CustomAccountDeletionPage
-    v-if="mail?.action === 'deletion'"
+    v-if="mode === 'mail' && $route.query.action === 'deletion'"
     :link="mail"
     :config="config"
     :labels="labels"
