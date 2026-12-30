@@ -17,6 +17,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import release  # noqa: E402
 
 DIGEST = "sha256:" + "a" * 64
+AMD64_DIGEST = "sha256:" + "b" * 64
+ARM64_DIGEST = "sha256:" + "c" * 64
+INDEX = json.dumps(
+    {
+        "manifests": [
+            {"platform": {"os": "linux", "architecture": "amd64"}},
+            {"platform": {"os": "linux", "architecture": "arm64", "variant": "v8"}},
+            {"platform": {"os": "unknown", "architecture": "unknown"}},
+        ]
+    }
+)
+IMAGE_REF = "ghcr.io/o/calbridge-api"
 NOW = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
 CHART = 'apiVersion: v2\nversion: 1.2.3\nappVersion: "1.2.3"\n'
 REPO = "o/calbridge"
@@ -114,30 +126,41 @@ class WorkflowGuardTest(unittest.TestCase):
 
 class BuildCommandTest(unittest.TestCase):
     def test_a_build_without_publish_pushes_nothing(self) -> None:
-        command = release.build_command("api", "1.2.3", "r" * 40, "o", "2026", "", False)
+        command = release.build_command("api", "1.2.3", "r" * 40, "o", "2026")
         self.assertNotIn("--push", command)
         self.assertNotIn("--sbom", " ".join(command))
         self.assertIn("build/api/Containerfile", command)
         self.assertIn("VERSION=1.2.3", command)
-        self.assertEqual(command[command.index("--platform") + 1], "linux/amd64")
+        self.assertEqual(command[command.index("--platform") + 1], "linux/amd64,linux/arm64")
         self.assertEqual(command[-1], ".")
 
     def test_the_sites_build_from_their_own_containerfile_into_their_own_package(self) -> None:
         self.assertEqual(release.IMAGES, ("api", "app", "landing", "docs"))
         for name in ("app", "landing", "docs"):
-            command = release.build_command(name, "1.2.3", "r" * 40, "O", "2026", "", False)
+            command = release.build_command(name, "1.2.3", "r" * 40, "O", "2026")
             self.assertIn(f"build/{name}/Containerfile", command)
             self.assertIn(f"ghcr.io/o/calbridge-{name}:1.2.3", command)
 
-    def test_a_published_build_pushes_with_an_sbom_and_both_tags(self) -> None:
-        command = release.build_command("api", "1.2.3", "r" * 40, "O", "2026", "/tmp/m.json", True)
-        self.assertIn("--push", command)
-        self.assertIn("--metadata-file", command)
-        self.assertTrue(
-            any(c.startswith("generator=docker/buildkit-syft-scanner") for c in command)
+    def test_a_platform_build_pushes_only_by_digest_with_attestations(self) -> None:
+        command = release.build_command(
+            "api", "1.2.3", "r" * 40, "O", "2026", "linux/arm64", Path("/tmp/m.json")
         )
-        self.assertIn("ghcr.io/o/calbridge-api:1.2.3", command)
-        self.assertIn("ghcr.io/o/calbridge-api:latest", command)
+        self.assertIn("--metadata-file", command)
+        self.assertIn("--sbom", command)
+        self.assertIn("--provenance", command)
+        self.assertIn(
+            f"type=image,name={IMAGE_REF},push-by-digest=true,name-canonical=true,push=true",
+            command,
+        )
+        self.assertNotIn("--tag", command)
+        self.assertEqual(command[command.index("--platform") + 1], "linux/arm64")
+
+    def test_a_trial_exports_locally_with_attestations(self) -> None:
+        command = release.build_command("api", "1.2.3", "r" * 40, "O", "2026", "linux/arm64")
+        self.assertIn("type=oci,dest=/dev/null", command)
+        self.assertIn("--sbom", command)
+        self.assertIn("--provenance", command)
+        self.assertNotIn("push=true", " ".join(command))
 
     def test_digest_from_metadata(self) -> None:
         self.assertEqual(
@@ -148,75 +171,129 @@ class BuildCommandTest(unittest.TestCase):
 
 
 class ReleaseImageTest(unittest.TestCase):
-    def call(self, run: Recorder, publish: bool) -> None:
-        release.release_image(run, "api", "v1.2.3", "o", "o/calbridge", "r" * 40, publish, NOW)
-
     def test_without_publish_it_only_builds(self) -> None:
         run = Recorder()
-        self.call(run, False)
+        release.release_image(run, "api", "v1.2.3", "o", "r" * 40, False, NOW)
         self.assertEqual(len(run.commands), 1)
         self.assertEqual(run.commands[0][:3], ["docker", "buildx", "build"])
 
-    def test_an_image_in_the_registry_is_signed_when_it_has_no_signature_and_never_rebuilt(
-        self,
-    ) -> None:
+    def test_missing_platform_build_writes_its_digest(self) -> None:
+        class Builder(Recorder):
+            def __call__(
+                self,
+                command: Sequence[str],
+                env: Mapping[str, str] | None = None,
+                stdin: str | None = None,
+            ) -> str:
+                if command[:3] == ["docker", "buildx", "build"]:
+                    metadata = Path(command[command.index("--metadata-file") + 1])
+                    metadata.write_text(json.dumps({"containerimage.digest": ARM64_DIGEST}))
+                return super().__call__(command, env, stdin)
+
+        run = Builder({"docker buildx imagetools inspect": failure("manifest unknown")})
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            release.release_image(
+                run, "api", "v1.2.3", "o", "r" * 40, True, NOW, "linux/arm64", directory
+            )
+            self.assertEqual((directory / "api-arm64").read_text(), ARM64_DIGEST)
+        self.assertEqual(len(run.starting("docker buildx build")), 1)
+        self.assertEqual(run.starting("cosign"), [])
+
+    def test_an_existing_version_is_not_rebuilt(self) -> None:
+        run = Recorder({"docker buildx imagetools inspect": DIGEST})
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            release.release_image(
+                run, "api", "v1.2.3", "o", "r" * 40, True, NOW, "linux/arm64", directory
+            )
+            self.assertEqual((directory / "api-arm64").read_text(), "")
+        self.assertEqual(run.starting("docker buildx build"), [])
+
+
+class ReleaseImageManifestTest(unittest.TestCase):
+    def test_missing_platform_artifact_stops_before_creating_the_index(self) -> None:
+        run = Recorder({"docker buildx imagetools inspect": failure("manifest unknown")})
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "api-amd64").write_text(AMD64_DIGEST)
+            with self.assertRaisesRegex(ValueError, "api-arm64 holds no image digest"):
+                release.release_image_manifest(run, "api", "v1.2.3", "o", REPO, directory)
+        self.assertEqual(run.starting("docker buildx imagetools create"), [])
+        self.assertEqual(run.starting("cosign"), [])
+
+    def test_existing_index_with_only_amd64_stops_before_signing(self) -> None:
+        only_amd64 = '{"manifests":[{"platform":{"os":"linux","architecture":"amd64"}}]}'
         run = Recorder(
             {
+                "docker buildx imagetools inspect --raw": only_amd64,
                 "docker buildx imagetools inspect": DIGEST,
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "missing release platforms: linux/arm64"):
+            release.release_image_manifest(run, "api", "v1.2.3", "o", REPO)
+        self.assertEqual(run.starting("docker buildx imagetools create"), [])
+        self.assertEqual(run.starting("cosign"), [])
+
+    def test_an_existing_index_is_verified_and_signed_only_if_missing(self) -> None:
+        for signed in (True, False):
+            with self.subTest(signed=signed):
+                run = Recorder(
+                    {
+                        "docker buildx imagetools inspect --raw": INDEX,
+                        "docker buildx imagetools inspect": DIGEST,
+                        "cosign verify": "" if signed else failure("no signatures found"),
+                    }
+                )
+                release.release_image_manifest(run, "api", "v1.2.3", "o", REPO)
+                self.assertEqual(run.starting("docker buildx imagetools create"), [])
+                self.assertEqual(
+                    run.starting("cosign sign"),
+                    [] if signed else [["cosign", "sign", "--yes", f"{IMAGE_REF}@{DIGEST}"]],
+                )
+
+    def test_the_index_joins_both_digests_and_keeps_stable_tags(self) -> None:
+        class Registry(Recorder):
+            def __call__(
+                self,
+                command: Sequence[str],
+                env: Mapping[str, str] | None = None,
+                stdin: str | None = None,
+            ) -> str:
+                result = super().__call__(command, env, stdin)
+                if command[:4] == ["docker", "buildx", "imagetools", "inspect"]:
+                    if "--raw" in command:
+                        return INDEX
+                    if not self.starting("docker buildx imagetools create --tag"):
+                        raise failure("manifest unknown")
+                    return DIGEST
+                return result
+
+        run = Registry(
+            {
+                "docker buildx imagetools create --dry-run": INDEX,
                 "cosign verify": failure("no signatures found"),
             }
         )
-        self.call(run, True)
-        self.assertEqual(run.starting("docker buildx build"), [])
-        signed = run.starting("cosign sign")
-        self.assertEqual(len(signed), 1)
-        self.assertEqual(signed[0][-1], f"ghcr.io/o/calbridge-api@{DIGEST}")
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "api-amd64").write_text(AMD64_DIGEST)
+            (directory / "api-arm64").write_text(ARM64_DIGEST)
+            release.release_image_manifest(run, "api", "v1.2.3", "o", REPO, directory)
 
-    def test_an_image_that_is_signed_already_is_left_alone(self) -> None:
-        run = Recorder({"docker buildx imagetools inspect": DIGEST})
-        self.call(run, True)
-        self.assertEqual(run.starting("docker buildx build"), [])
-        self.assertEqual(run.starting("cosign sign"), [])
-
-    def test_an_unknown_error_of_the_signature_lookup_stops_the_run(self) -> None:
-        run = Recorder(
-            {"docker buildx imagetools inspect": DIGEST, "cosign verify": failure("network down")}
+        create = run.starting("docker buildx imagetools create --tag")[0]
+        self.assertEqual(
+            create[4:],
+            [
+                "--tag",
+                f"{IMAGE_REF}:1.2.3",
+                "--tag",
+                f"{IMAGE_REF}:latest",
+                f"{IMAGE_REF}@{AMD64_DIGEST}",
+                f"{IMAGE_REF}@{ARM64_DIGEST}",
+            ],
         )
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.call(run, True)
-        self.assertEqual(run.starting("cosign sign"), [])
-
-    def test_an_image_that_is_not_there_is_built_and_signed(self) -> None:
-        class Builder(Recorder):
-            def __call__(self, command, env=None, stdin=None):  # type: ignore[no-untyped-def]
-                text = " ".join(command)
-                if text.startswith("docker buildx imagetools inspect"):
-                    raise failure("manifest unknown")
-                if text.startswith("docker buildx build"):
-                    metadata = command[command.index("--metadata-file") + 1]
-                    Path(metadata).write_text(json.dumps({"containerimage.digest": DIGEST}))
-                if text.startswith("cosign verify"):
-                    raise failure("no signatures found")
-                return super().__call__(command, env, stdin)
-
-        run = Builder()
-        self.call(run, True)
-        self.assertEqual(len(run.starting("docker buildx build")), 1)
-        self.assertEqual(run.starting("cosign sign")[0][-1], f"ghcr.io/o/calbridge-api@{DIGEST}")
-
-    def test_a_lookup_without_exactly_one_digest_builds_and_signs_nothing(self) -> None:
-        for output in (
-            "",
-            "WARNING: no digest here\n",
-            f"{DIGEST}\n{DIGEST}\n",
-            DIGEST[:-1] + "\n",
-            DIGEST + "a\n",
-        ):
-            run = Recorder({"docker buildx imagetools inspect": output})
-            with self.subTest(output=output):
-                with self.assertRaises(ValueError):
-                    self.call(run, True)
-                self.assertEqual(len(run.commands), 1)
+        self.assertEqual(run.starting("cosign sign")[0][-1], f"{IMAGE_REF}@{DIGEST}")
 
 
 class VerifyTagTest(unittest.TestCase):
@@ -381,20 +458,41 @@ class ChartTest(unittest.TestCase):
 
 
 class WorkflowTest(unittest.TestCase):
-    def test_the_matrix_is_every_image(self) -> None:
-        found = re.search(r"image: \[([^\]]+)\]", job("images"))
-        assert found
-        self.assertEqual(tuple(found.group(1).split(", ")), release.IMAGES)
+    def test_the_matrices_cover_every_image_and_build_on_native_runners(self) -> None:
+        for name in ("image-platform", "image-manifest"):
+            found = re.search(r"image: \[([^\]]+)\]", job(name))
+            assert found
+            self.assertEqual(tuple(found.group(1).split(", ")), release.IMAGES)
+        runners = re.findall(
+            r"arch: (\w+), platform: (\S+), runner: (\S+) }", job("image-platform")
+        )
+        self.assertEqual(
+            runners,
+            [
+                ("amd64", "linux/amd64", "ubuntu-latest"),
+                ("arm64", "linux/arm64", "ubuntu-24.04-arm"),
+            ],
+        )
+        self.assertEqual(tuple(platform for _, platform, _ in runners), release.IMAGE_PLATFORMS)
 
-    def test_the_chart_comes_after_the_images(self) -> None:
-        self.assertIn("needs: [release, images]\n", job("chart"))
-        self.assertIn("needs.images.result == 'success'", job("chart"))
-        self.assertIn("install_args: python task helm cosign gh\n", job("chart"))
+    def test_trial_reuses_the_matrix_and_cannot_reach_the_publish_jobs(self) -> None:
+        self.assertIn("strategy: *image-strategy", job("image-trial"))
+        self.assertNotIn("PUBLISH=true", job("image-trial"))
+        for name in ("preflight", "release-exists"):
+            self.assertIn("!inputs.trial", job(name))
+        self.assertIn("needs.preflight.result == 'success'", job("image-platform"))
 
-    def test_publish_needs_the_images_and_the_chart(self) -> None:
-        self.assertIn("needs: [release, images, chart]\n", job("publish"))
+    def test_the_chart_comes_after_the_verified_index(self) -> None:
+        self.assertIn("needs: [release, image-platform]", job("image-manifest"))
+        self.assertIn("needs.image-platform.result == 'success'", job("image-manifest"))
+        self.assertIn("needs: [release, image-manifest]", job("chart"))
+        self.assertIn("needs.image-manifest.result == 'success'", job("chart"))
+
+    def test_publish_needs_the_indexes_and_the_chart(self) -> None:
+        self.assertIn("needs: [release, image-manifest, chart]", job("publish"))
         self.assertIn(
-            "needs.images.result == 'success' && needs.chart.result == 'success'", job("publish")
+            "needs.image-manifest.result == 'success' && needs.chart.result == 'success'",
+            job("publish"),
         )
 
 
