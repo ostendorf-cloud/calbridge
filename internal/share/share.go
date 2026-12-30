@@ -187,6 +187,7 @@ type Service struct {
 	Mail mail.Sender
 	// AppURL is the address of the web app, for the link of an offer.
 	AppURL string
+	Footer config.OfferFooter
 	// Logger gets the log lines. The default is slog.Default. A line never holds an address
 	// or a token.
 	Logger *slog.Logger
@@ -370,8 +371,8 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 		return Share{}, err
 	}
 
-	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, level, expiresAt); err != nil {
-		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id, "error", err)
+	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, level, created.ExpiresAt); err != nil {
+		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id)
 		return created, ErrNotify
 	}
 	return created, nil

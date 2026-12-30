@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go/mailrender"
 
 	"github.com/ostendorf-cloud/calbridge/internal/brand"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
@@ -26,9 +27,7 @@ func Link(appURL, token string) string {
 	return strings.TrimRight(appURL, "/") + AcceptPath + "#" + token
 }
 
-// notify sends the mail of an offer. The recipient's language is unknown, so the language of the
-// offering account picks the text. The mail holds the name of the sender, the level in words,
-// the link and the day the offer ends. It holds no event data.
+// The recipient’s locale is unknown, so the sender’s locale determines the language.
 func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUID, to, token string, level Level, expiresAt time.Time) error {
 	if s.Mail == nil {
 		return ErrNotify
@@ -46,7 +45,11 @@ func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUI
 	if err != nil {
 		return fmt.Errorf("read sender: %w", err)
 	}
-	return s.Mail.Send(ctx, offerMessage(account.Locale, cleanLine(name), to, Link(s.AppURL, token), level, expiresAt))
+	msg, err := s.offerMessage(account.Locale, cleanLine(name), to, token, level, expiresAt)
+	if err != nil {
+		return ErrNotify
+	}
+	return s.Mail.Send(ctx, msg)
 }
 
 // cleanLine makes a name safe for the subject of a mail: no control character, no line break.
@@ -59,54 +62,85 @@ func cleanLine(name string) string {
 	}, name))
 }
 
-func offerMessage(locale, sender, to, link string, level Level, expiresAt time.Time) mail.Message {
-	day := expiresAt.UTC().Format("2006-01-02")
+func (s *Service) offerMessage(locale, sender, to, token string, level Level, expiresAt time.Time) (mail.Message, error) {
+	link := Link(s.AppURL, token)
+	subject, content := offerCopy(locale, sender, level, expiresAt.UTC())
+	content.Action.URL = link
+	msg := mail.Message{To: to, Subject: subject}
+	b := mailrender.Brand{Name: brand.Name, Operator: s.Footer.OperatorName, Accent: "#536400"}
+	imprint, privacy := "Impressum", "Datenschutz"
 	if locale == "en" {
-		return mail.Message{
-			To:      to,
-			Subject: sender + " offers to share a calendar with you",
-			Text: fmt.Sprintf(`%s offers to share a calendar with you on %s.
+		imprint, privacy = "Imprint", "Privacy policy"
+	}
+	if s.Footer.ImprintURL != "" {
+		b.LegalLinks = append(b.LegalLinks, mailrender.Link{Label: imprint, URL: s.Footer.ImprintURL})
+	}
+	if s.Footer.PrivacyURL != "" {
+		b.LegalLinks = append(b.LegalLinks, mailrender.Link{Label: privacy, URL: s.Footer.PrivacyURL})
+	}
 
-You would see %s.
+	// The renderer requires an HTTPS logo even on local HTTP installations.
+	if strings.HasPrefix(strings.ToLower(s.AppURL), "http://") {
+		blocks := append([]string{b.Name, content.Heading}, content.Paragraphs...)
+		blocks = append(blocks, content.Action.Label+"\n"+link)
+		blocks = append(blocks, content.Notes...)
+		if b.Operator != "" {
+			blocks = append(blocks, b.Operator)
+		}
+		for _, legal := range b.LegalLinks {
+			blocks = append(blocks, legal.Label+"\n"+legal.URL)
+		}
+		msg.Text = strings.Join(blocks, "\n\n") + "\n"
+		return msg, nil
+	}
+	b.LogoURL = strings.TrimRight(s.AppURL, "/") + "/apple-touch-icon.png"
+	html, text, err := mailrender.Render(b, content)
+	if err != nil {
+		return mail.Message{}, ErrNotify
+	}
+	msg.HTML, msg.Text = html, text
+	return msg, nil
+}
 
-To accept the offer, sign in and open this link:
-%s
-
-The offer is valid until %s (UTC). If you do not know the sender, ignore this mail.
-`, sender, brand.Name, levelWords("en", level), link, day),
+func offerCopy(locale, sender string, level Level, deadline time.Time) (string, mailrender.Message) {
+	if locale == "en" {
+		subject := sender + " offers to share a calendar with you"
+		return subject, mailrender.Message{
+			Language: "en", Heading: "Calendar share offer",
+			Paragraphs: []string{subject + ".", levelWords("en", level), "Sign in to " + brand.Name + " and open the offer to accept it."},
+			Action:     mailrender.Link{Label: "Open offer"},
+			Fallback:   "You can also copy this link into your browser.",
+			Notes:      []string{"The offer expires on " + deadline.Format("January 2, 2006 at 15:04:05 UTC") + ".", "If you don’t know the sender, ignore this email."},
 		}
 	}
-	return mail.Message{
-		To:      to,
-		Subject: sender + " möchte einen Kalender mit dir teilen",
-		Text: fmt.Sprintf(`%s möchte auf %s einen Kalender mit dir teilen.
-
-Du siehst dann %s.
-
-Wenn du das Angebot annehmen willst, melde dich an und öffne diesen Link:
-%s
-
-Das Angebot gilt bis zum %s (UTC). Falls du den Absender nicht kennst, kannst du diese Mail ignorieren.
-`, sender, brand.Name, levelWords("de", level), link, day),
+	months := [...]string{"", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
+	subject := sender + " möchte einen Kalender mit dir teilen"
+	return subject, mailrender.Message{
+		Language: "de", Heading: "Angebot für eine Kalenderfreigabe",
+		Paragraphs: []string{subject + ".", levelWords("de", level), "Melde dich bei " + brand.Name + " an und öffne das Angebot, um die Freigabe anzunehmen."},
+		Action:     mailrender.Link{Label: "Angebot öffnen"},
+		Fallback:   "Du kannst diesen Link auch in deinen Browser kopieren.",
+		Notes:      []string{fmt.Sprintf("Das Angebot gilt bis zum %d. %s %s.", deadline.Day(), months[deadline.Month()], deadline.Format("2006 um 15:04:05 UTC")), "Wenn du den Absender nicht kennst, ignoriere diese E-Mail."},
 	}
 }
 
-// levelWords says a level in words. An unknown level reads as the narrowest one.
 func levelWords(locale string, level Level) string {
-	words := map[Level]string{
-		LevelBusy:    "nur die Zeiten, zu denen die Person beschäftigt ist",
-		LevelTitle:   "die Termine mit Zeit und Titel",
-		LevelDetails: "die Termine mit allen Angaben",
-	}
 	if locale == "en" {
-		words = map[Level]string{
-			LevelBusy:    "only the times when the other person is busy",
-			LevelTitle:   "the times and titles of the events",
-			LevelDetails: "all details of the events",
+		switch level {
+		case LevelTitle:
+			return "The Title level shows at most the times and titles of events."
+		case LevelDetails:
+			return "The Details level shows at most the times, titles, descriptions and locations of events."
+		default:
+			return "The Busy level shows only when the sender is busy."
 		}
 	}
-	if w, ok := words[level]; ok {
-		return w
+	switch level {
+	case LevelTitle:
+		return "Mit der Stufe „Titel“ siehst du höchstens die Zeiten und Titel der Termine."
+	case LevelDetails:
+		return "Mit der Stufe „Details“ siehst du höchstens die Zeiten, Titel, Beschreibungen und Orte der Termine."
+	default:
+		return "Mit der Stufe „Beschäftigt“ siehst du nur, wann der Absender beschäftigt ist."
 	}
-	return words[LevelBusy]
 }
