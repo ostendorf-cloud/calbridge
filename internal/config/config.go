@@ -163,6 +163,7 @@ const (
 	MaxShareLimit = 100000
 )
 
+// OfferFooter contains only the public operator information used in share offers.
 type OfferFooter struct{ OperatorName, ImprintURL, PrivacyURL string }
 
 // ShareLimits are the limits of sharing between accounts, counted for each organization.

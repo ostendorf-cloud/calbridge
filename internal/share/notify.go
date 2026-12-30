@@ -125,22 +125,17 @@ func offerCopy(locale, sender string, level Level, deadline time.Time) (string, 
 }
 
 func levelWords(locale string, level Level) string {
+	words := map[Level]struct{ en, de string }{
+		LevelTitle:   {"The Title level shows at most the times and titles of events.", "Mit der Stufe „Titel“ siehst du höchstens die Zeiten und Titel der Termine."},
+		LevelDetails: {"The Details level shows at most the times, titles, descriptions and locations of events.", "Mit der Stufe „Details“ siehst du höchstens die Zeiten, Titel, Beschreibungen und Orte der Termine."},
+		LevelBusy:    {"The Busy level shows only when the sender is busy.", "Mit der Stufe „Beschäftigt“ siehst du nur, wann der Absender beschäftigt ist."},
+	}
+	line, ok := words[level]
+	if !ok {
+		line = words[LevelBusy]
+	}
 	if locale == "en" {
-		switch level {
-		case LevelTitle:
-			return "The Title level shows at most the times and titles of events."
-		case LevelDetails:
-			return "The Details level shows at most the times, titles, descriptions and locations of events."
-		default:
-			return "The Busy level shows only when the sender is busy."
-		}
+		return line.en
 	}
-	switch level {
-	case LevelTitle:
-		return "Mit der Stufe „Titel“ siehst du höchstens die Zeiten und Titel der Termine."
-	case LevelDetails:
-		return "Mit der Stufe „Details“ siehst du höchstens die Zeiten, Titel, Beschreibungen und Orte der Termine."
-	default:
-		return "Mit der Stufe „Beschäftigt“ siehst du nur, wann der Absender beschäftigt ist."
-	}
+	return line.de
 }

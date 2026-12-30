@@ -175,7 +175,7 @@ func TestRenderFailureLeavesOffer(t *testing.T) {
 	e.Svc.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	e.Svc.Footer.ImprintURL = "invalid-private-input"
 	s, err := e.Svc.Offer(t.Context(), a.Account, a.Org, "recipient@example.com", share.LevelBusy)
-	if err != share.ErrNotify || len(e.Mail.Messages()) != 0 || strings.Contains(logs.String(), "invalid-private-input") || strings.Contains(logs.String(), "recipient@example.com") {
+	if !errors.Is(err, share.ErrNotify) || err.Error() != share.ErrNotify.Error() || len(e.Mail.Messages()) != 0 || strings.Contains(logs.String(), "invalid-private-input") || strings.Contains(logs.String(), "recipient@example.com") {
 		t.Fatal("unexpected delivery or unsafe failure")
 	}
 	list, _ := listAll(t, e.Svc, a.Account, a.Org)
