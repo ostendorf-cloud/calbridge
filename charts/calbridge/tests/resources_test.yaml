@@ -195,3 +195,15 @@ tests:
     asserts:
       - matchRegexRaw: { pattern: "No sign-in is configured" }
       - matchRegexRaw: { pattern: "invite create --email user@example.com" }
+
+  - it: warns about deprecated OpenID names even when a new value wins
+    templates: [templates/NOTES.txt]
+    set: { api.signinOidcButtonName: Legacy, api.oidcName: Work }
+    asserts:
+      - matchRegexRaw: { pattern: "api.signinOidcButtonName is deprecated. Use api.oidcName before 1.0.0" }
+
+  - it: has no migration warning for the new OpenID settings
+    templates: [templates/NOTES.txt]
+    set: { api.oidcIcon: keycloak, api.oidcName: Work }
+    asserts:
+      - notMatchRegexRaw: { pattern: "signinOidc" }

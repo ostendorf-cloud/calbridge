@@ -730,8 +730,13 @@ func (r *reader) value(name, fallback string) string {
 // secret reads NAME or, when it is not set, the file named in NAME_FILE.
 // Setting both is an error.
 func (r *reader) secret(name string) string {
-	direct := r.value(name, "")
-	path := r.value(name+"_FILE", "")
+	return r.secretFrom(name, name)
+}
+
+// Read both forms from the same source, but report errors under the current name.
+func (r *reader) secretFrom(name, source string) string {
+	direct := r.value(source, "")
+	path := r.value(source+"_FILE", "")
 	switch {
 	case direct != "" && path != "":
 		r.fail(name, fmt.Errorf("set either %s%s or %s%s_FILE, not both", Prefix, name, Prefix, name))
@@ -971,7 +976,7 @@ func (r *reader) signinOIDC() SigninOIDC {
 	s := SigninOIDC{
 		Issuer:       r.value("OIDC_ISSUER", r.value("SIGNIN_OIDC_ISSUER", "")),
 		ClientID:     r.value("OIDC_CLIENT_ID", r.value("SIGNIN_OIDC_CLIENT_ID", "")),
-		ClientSecret: Secret(r.secret(variable)),
+		ClientSecret: Secret(r.secretFrom("OIDC_CLIENT_SECRET", variable)),
 		Name:         r.value("OIDC_NAME", r.value("SIGNIN_OIDC_BUTTON_NAME", "")),
 		Icon:         r.value("OIDC_ICON", ""),
 	}

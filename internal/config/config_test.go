@@ -1384,7 +1384,7 @@ func TestSigninOIDC(t *testing.T) {
 	}
 	env["CALBRIDGE_SIGNIN_OIDC_ISSUER"] = issuer
 	cfg, err = config.Load(lookup(env))
-	if err != nil || cfg.SigninOIDC.Issuer != issuer || cfg.SigninOIDC.ClientSecret.Reveal() != "example-value" {
+	if err != nil || len(cfg.DeprecatedOIDC) != 4 || cfg.SigninOIDC.Name != "Example" || cfg.SigninOIDC.Issuer != issuer || cfg.SigninOIDC.ClientSecret.Reveal() != "example-value" {
 		t.Fatalf("file configuration: %v", err)
 	}
 	if err := cfg.ValidateServe(); err == nil || !strings.Contains(err.Error(), "APP_URL") {
@@ -1539,5 +1539,27 @@ func TestOIDCSettings(t *testing.T) {
 				t.Error("expected conflicting forms")
 			}
 		})
+	}
+}
+
+func TestOIDCFileAndDeprecation(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["CALBRIDGE_OIDC_ISSUER"] = "https://example.org"
+	env["CALBRIDGE_OIDC_CLIENT_ID"] = "client"
+	env["CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE"] = t.TempDir() + "/missing"
+	if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "CALBRIDGE_OIDC_CLIENT_SECRET_FILE") {
+		t.Fatal("expected current setting name")
+	}
+	path := t.TempDir() + "/client"
+	if err := os.WriteFile(path, []byte("example-value"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env["CALBRIDGE_OIDC_CLIENT_SECRET_FILE"] = path
+	env["CALBRIDGE_OIDC_NAME"] = "Office"
+	env["CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME"] = "Old"
+	cfg, err := config.Load(lookup(env))
+	if err != nil || cfg.SigninOIDC.Name != "Office" || cfg.SigninOIDC.ClientSecret.Reveal() != "example-value" || len(cfg.DeprecatedOIDC) != 2 {
+		t.Fatalf("file configuration: %v", err)
 	}
 }
