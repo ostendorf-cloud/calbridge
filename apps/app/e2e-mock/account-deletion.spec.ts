@@ -4,6 +4,7 @@ import { expectAccessible } from '../e2e/fixtures'
 
 for (const locale of ['en-US', 'de-DE']) {
   const de = locale === 'de-DE'
+
   const remove = de ? 'Konto löschen' : 'Delete account'
   test('request and withdraw deletion in ' + locale, async ({ page, request }) => {
     await request.post('/__mock/reset')
@@ -22,6 +23,8 @@ for (const locale of ['en-US', 'de-DE']) {
   })
   test('confirmation is explicit and preserves another session in ' + locale, async ({ page, request }) => {
     await request.post('/__mock/reset')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.emulateMedia({ colorScheme: de ? 'dark' : 'light' })
     let confirmations = 0
     page.on('request', (req) => {
       if (req.url().endsWith('/account-deletions/confirm')) confirmations++

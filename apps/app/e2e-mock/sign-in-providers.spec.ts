@@ -18,6 +18,16 @@ async function signedOut(page: Page) {
 for (const locale of ['en-US', 'de-DE']) {
   test('full-page provider sign-in and cancellation in ' + locale, async ({ page }) => {
     await signedOut(page)
+    await page.emulateMedia({ colorScheme: locale === 'de-DE' ? 'dark' : 'light' })
+    const external: string[] = []
+    page.on('request', (req) => {
+      if (
+        req.resourceType() === 'image' &&
+        new URL(req.url()).protocol.startsWith('http') &&
+        new URL(req.url()).origin !== new URL(page.url()).origin
+      )
+        external.push(req.url())
+    })
     await page.setViewportSize({ width: 360, height: 740 })
     await page.route('**/auth/v1/sessions/oidc/start', (route) =>
       route.fulfill({
@@ -46,6 +56,7 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(page.getByRole('button', { name: /Language:|Sprache:/ })).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await expectAccessible(page)
+    expect(external).toEqual([])
     const request = page.waitForRequest('**/auth/v1/sessions/oidc/start')
     await button.click()
     expect((await request).postDataJSON()).toMatchObject({ provider: 'microsoft', redirect: true })

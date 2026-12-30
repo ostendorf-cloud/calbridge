@@ -12,7 +12,8 @@ const session = useSessionStore()
 const notify = useNotify()
 
 const name = computed(() => session.user?.display_name || email.value || t('accounts.account'))
-// Include the visible avatar initials in the accessible name of the trigger.
+// The avatar and name are adjacent spans. Separate their text with a space so the
+// accessible label includes the initials and the name exactly once.
 const menuLabel = computed(() => {
   const words = name.value.trim().split(/\s+/u)
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -20,7 +21,7 @@ const menuLabel = computed(() => {
     .map((word) => segmenter.segment(word ?? '').containing(0)?.segment ?? '')
     .join('')
     .toUpperCase()
-  return t('userMenu.label') + ' ' + initials + name.value
+  return t('userMenu.label') + ' ' + initials
 })
 const picture = ref<string>()
 const email = ref('')
@@ -103,7 +104,7 @@ function active(path: string): boolean {
         v-if="session.user"
         v-model="language"
         :account-id="session.user.id"
-        :name="name"
+        :name="' ' + name"
         :picture-url="picture"
         :locales="languages"
         :settings-to="localePath('/settings')"
