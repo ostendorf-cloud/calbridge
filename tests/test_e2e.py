@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the end to end runner, with the container engine and the browser replaced."""
 
+import ssl
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -75,17 +77,27 @@ class RunTest(unittest.TestCase):
 
 class EnvironmentTest(unittest.TestCase):
     def test_names_the_addresses_of_the_run(self) -> None:
-        env = e2e.environment({"PATH": "/bin"}, [1, 2, 3, 4, 5, 6, 7], "p", "docker compose")
+        env = e2e.environment({"PATH": "/bin"}, list(range(1, 10)), "p", "docker compose")
         self.assertEqual(env["VERSION"], "1.2.3")
         self.assertEqual(env["E2E_RELEASE_TAG"], "v1.2.3")
         self.assertEqual(env["API_PORT"], "1")
         self.assertEqual(env["APP_PORT"], "2")
         self.assertEqual(env["MICROSOFT_STUB_PORT"], "4")
         self.assertEqual(env["E2E_API_URL"], "http://localhost:1")
-        self.assertEqual(env["E2E_APP_URL"], "http://localhost:2")
+        self.assertEqual(env["E2E_APP_URL"], "https://localhost:8")
+        self.assertEqual(env["OIDC_STUB_ISSUER"], "https://issuer.test:8443")
+        self.assertEqual(env["ISSUER_TLS_PORT"], "9")
         self.assertEqual(env["E2E_COMPOSE"], "docker compose")
         self.assertEqual(env["E2E_PROJECT"], "p")
         self.assertEqual(env["PATH"], "/bin")
+
+    def test_temporary_trust_ends_with_the_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            env = e2e.tls_environment(Path(directory))
+            cert = Path(env["NODE_EXTRA_CA_CERTS"])
+            ssl.create_default_context(cafile=str(cert))
+            self.assertEqual(len(env["E2E_SPKI"]), 44)
+        self.assertFalse(cert.exists())
 
     def test_free_ports_are_distinct(self) -> None:
         ports = e2e.free_ports(5)

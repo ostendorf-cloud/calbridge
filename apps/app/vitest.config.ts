@@ -11,6 +11,12 @@ export default defineConfig({
       {
         test: {
           name: 'unit',
+          alias: {
+            '#ui/accounts': new URL(
+              './node_modules/@ostendorf-cloud/ui/app/accounts/index.ts',
+              import.meta.url,
+            ).pathname,
+          },
           environment: 'node',
           include: ['tests/**/*.test.ts'],
           exclude: ['tests/components/**'],

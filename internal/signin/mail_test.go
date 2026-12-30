@@ -106,3 +106,19 @@ func TestSignInLink(t *testing.T) {
 		})
 	}
 }
+
+func TestAccountMailLinks(t *testing.T) {
+	t.Parallel()
+	for purpose, action := range map[accounts.MailPurpose]string{
+		accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset", accounts.DeletionConfirmation: "deletion",
+	} {
+		inbox := &mailtest.Recorder{}
+		d := delivery{inbox, "https://app.example.org"}
+		if err := d.Send(t.Context(), accounts.Message{Purpose: purpose, Token: "fixture"}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(inbox.Messages()[0].Text, "https://app.example.org/account-mail?action="+action+"#fixture") {
+			t.Errorf("missing %s link", action)
+		}
+	}
+}

@@ -25,7 +25,6 @@ test('the invitation goes to the shared handler only in the POST body', async ({
   expect(page.url()).not.toContain(token)
   const request = page.waitForRequest('**/auth/v1/sessions/oidc/start')
   await button.click()
-  await page.getByRole('dialog').getByRole('button').nth(1).click()
   const r = await request
   expect(r.url()).not.toContain(token)
   expect(r.postDataJSON()).toMatchObject({ provider: 'apple', redirect: true, invited_signup: { token } })

@@ -27,7 +27,9 @@ for (const invited of [true, false]) {
         return route.fulfill({ json: person })
       })
       await page.addInitScript((tag) => localStorage.setItem('ui-locale', tag), browserLocale)
-      await page.goto('/account-mail?action=mailLogin&locale=en-US#' + 'A'.repeat(43))
+      await page.goto(
+        '/account-mail' + (invited ? '/' : '') + '?action=mailLogin&locale=en-US#' + 'A'.repeat(43),
+      )
       await page.getByRole('button', { name: /Sign in with this link|Mit diesem Link anmelden/ }).click()
       const tag = invited ? 'en-US' : 'de-DE'
       await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
@@ -57,7 +59,7 @@ test('the invitation page sends its language with the email request', async ({ p
   await page.goto('/en-US/invite#' + token)
   const button = { name: 'Send a sign-in link' }
   await page.getByRole('button', button).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.locator('form')
   await dialog.getByRole('textbox').fill('first@example.org')
   const request = page.waitForRequest('**/auth/v1/email-sign-ins')
   await dialog.getByRole('button', button).click()
@@ -65,3 +67,41 @@ test('the invitation page sends its language with the email request', async ({ p
   expect(sent.headers()['accept-language']).toBe('en-US')
   expect(sent.postDataJSON()).toMatchObject({ invited_signup: { token } })
 })
+
+for (const slash of ['', '/']) {
+  test('invalid deletion links and reload at /account-mail' + slash, async ({ page }) => {
+    const path = '/account-mail' + slash + '?action=deletion'
+    const requests: string[] = []
+    await page.route('**/auth/v1/sessions/current', (route) =>
+      route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+    )
+    await page.route('**/auth/v1/account-deletions/*', (route) => {
+      requests.push(new URL(route.request().url()).pathname)
+      return route.fulfill({ json: { email: 'first@example.org' } })
+    })
+    await page.addInitScript((tag) => localStorage.setItem('ui-locale', tag), slash ? 'de-DE' : 'en-US')
+    const heading = page.locator('h1')
+    async function expectInvalidLink() {
+      await expect(heading).toHaveCount(1)
+      await expect(heading).toBeFocused()
+      await expect(page.locator('main [role="status"]')).toContainText(
+        slash ? 'Dieser Link funktioniert nicht mehr' : 'This link no longer works',
+      )
+      await expect(page.locator('main button')).toHaveCount(0)
+    }
+    for (const fragment of ['', '#bad']) {
+      await page.goto('about:blank')
+      await page.goto(path + fragment)
+      await expectInvalidLink()
+      await expect(page).toHaveURL(path)
+    }
+    expect(requests).toEqual([])
+    await page.goto('about:blank')
+    await page.goto(path + '#' + 'A'.repeat(43))
+    await expect(page.getByText('first@example.org')).toBeVisible()
+    await expect(page).toHaveURL(path)
+    await page.reload()
+    await expectInvalidLink()
+    expect(requests).toEqual(['/auth/v1/account-deletions/preview'])
+  })
+}

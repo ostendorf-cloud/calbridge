@@ -41,6 +41,7 @@
     "more": "Show more"
   },
   "signIn": {
+    "divider": "or",
     "title": "Sign in"
   },
   "invite": {
@@ -550,7 +551,7 @@
     "recovery": "Recovery code",
     "register_passkey": "Add a passkey",
     "remove_passkey": "Remove passkey",
-    "resetRequest": "Forgot your password?",
+    "resetRequest": "Forgot password?",
     "reset": "Reset password",
     "confirmEmail": "Confirm email address",
     "sendMail": "Send confirmation",

@@ -31,16 +31,23 @@ for (const locale of ['en-US', 'de-DE']) {
     await page.goto('/' + locale + '/sign-in')
     const button = page.getByRole('button', { name: /Microsoft/ })
     await expect(button).toBeVisible()
+    await expect(page.locator('input[type=email]')).toBeVisible()
+    await expect(page.locator('input[type=password]')).toBeVisible()
+    await expect(
+      page.getByText(locale === 'en-US' ? 'Forgot password?' : 'Passwort vergessen?', { exact: true }),
+    ).toBeVisible()
+    await expect(page.locator('h1')).toBeFocused()
+    await expect(page.getByRole('button', { name: /Language:|Sprache:/ })).toHaveCount(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await expectAccessible(page)
     const request = page.waitForRequest('**/auth/v1/sessions/oidc/start')
     await button.click()
-    await page.getByRole('dialog').getByRole('button').nth(1).click()
     expect((await request).postDataJSON()).toMatchObject({ provider: 'microsoft', redirect: true })
     await page.waitForURL('https://login.example.org/authorize')
     await page.route('**/auth/v1/oidc/results', (route) =>
       route.fulfill({ status: 403, json: { code: 'oidc_refused' } }),
     )
-    await page.goto('/sign-in/return')
+    await page.goto('/account/return/')
     await expect(page.getByText(/canceled|abgebrochen/i).first()).toBeVisible()
   })
   test('provider links use the shared account panel in ' + locale, async ({ page, request }) => {
@@ -49,6 +56,10 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(page.getByRole('button', { name: /Keycloak/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Microsoft/ })).toBeVisible()
+    await page.getByRole('button', { name: /Keycloak/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL('/' + locale + '/settings')
   })
 }
 test('only configured providers appear', async ({ page }) => {
@@ -79,7 +90,26 @@ for (const invited of [true, false]) {
         if (route.request().method() === 'PATCH') changes.push(route.request().postDataJSON().locale)
         return route.fulfill({ json: { ...me, locale: changes[0] ?? 'de' } })
       })
-      await page.route('**/auth/v1/oidc/results', (route) => route.fulfill({ json: person }))
+      let verified = invited
+      const challenge = 'C'.repeat(43)
+      await page.route('**/auth/v1/sessions/current', (route) =>
+        verified ? route.continue() : route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+      )
+      await page.route('**/auth/v1/sessions/complete', (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({ challenge, recovery_code: 'demo-recovery' })
+        verified = true
+        return route.fulfill({ json: person })
+      })
+      let redeemed = 0
+      await page.route('**/auth/v1/oidc/results', (route) => {
+        redeemed++
+        if (!invited)
+          return route.fulfill({
+            status: 202,
+            json: { kind: 'login', challenge, expires_at: new Date(Date.now() + 60000).toISOString() },
+          })
+        return route.fulfill({ json: person })
+      })
       await page.addInitScript(
         (destination) => {
           sessionStorage.setItem(
@@ -97,9 +127,26 @@ for (const invited of [true, false]) {
         },
         invited ? '/en-US/invite' : '/en-US',
       )
-      await page.goto('/sign-in/return')
+      await page.goto(invited ? '/sign-in/return/' : '/sign-in/return')
+      if (!invited) {
+        await page.getByRole('button', { name: 'Recovery code' }).click()
+        await page.getByLabel('Recovery code').fill('demo-recovery')
+        expect(changes).toEqual([])
+        await page.getByRole('button', { name: 'Verify code' }).click()
+      }
       await expect(page).toHaveURL(new RegExp('/' + (invited ? 'en-US' : 'de-DE') + '/calendars'))
+      expect(redeemed).toBe(1)
       expect(changes).toEqual(invited ? ['en'] : [])
     },
   )
 }
+
+test('retry a stale return without redeeming it', async ({ page }) => {
+  await signedOut(page)
+  await page.goto('/account/return?old=1#expired')
+  await expect(page.getByText('Start sign-in again.')).toBeVisible()
+  await expect(page).toHaveURL(/\/account\/return$/)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  await expect(page.locator('input[type=password]')).toBeVisible()
+})

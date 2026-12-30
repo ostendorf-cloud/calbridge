@@ -6,9 +6,11 @@ const valid = Boolean(useRoute().hash)
 useHead({ title: () => t('invite.title') })
 </script>
 <template>
-  <div class="grid gap-6">
-    <h1 tabindex="-1" class="text-xl font-semibold">{{ t('invite.title') }}</h1>
-    <AccountPanel v-if="valid" mode="invitation" />
-    <p v-else role="alert">{{ t('accounts.invitations.invalid') }}</p>
-  </div>
+  <CustomPageFrame kind="reading">
+    <div class="grid gap-6">
+      <h1 tabindex="-1" class="text-xl font-semibold">{{ t('invite.title') }}</h1>
+      <AccountPanel v-if="valid" mode="invitation" />
+      <p v-else role="alert">{{ t('accounts.invitations.invalid') }}</p>
+    </div>
+  </CustomPageFrame>
 </template>

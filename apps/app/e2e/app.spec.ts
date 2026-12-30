@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { randomBytes } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import {
   credentials,
@@ -10,7 +11,7 @@ import {
   signUp,
   uniqueEmail,
 } from './fixtures'
-import { createInvitation, putStubEvent, stubSubjects, setShareToken } from './stack'
+import { authorizeProvider, createInvitation, putStubEvent, stubSubjects, setShareToken } from './stack'
 
 test('the root and the unprefixed paths go to the language of the person', async ({ page }) => {
   await page.goto('/')
@@ -56,7 +57,9 @@ test('the color mode switch changes the theme and both themes pass the contrast 
 test('an address without an invitation cannot sign in', async ({ page }) => {
   await page.goto('/en-US/sign-in')
   await credentials(page, uniqueEmail('stranger'))
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Check your sign-in details.')
+  await expect(page.getByRole('status').filter({ hasText: 'Check your sign-in details.' })).toHaveText(
+    'Check your sign-in details.',
+  )
   await expectAccessible(page)
 })
 
@@ -140,7 +143,7 @@ test('a second person accepts the share with its link', async ({ browser }) => {
   const guest = await (await browser.newContext()).newPage()
   const invitation = createInvitation(guestMail)
   await signUp(guest, invitation, guestMail)
-  await guest.goto(`/en-US/shares/accept#${token}`)
+  await guest.goto(`/shares/accept/#${token}`)
   await expect(guest.getByRole('heading', { level: 1, name: 'Accept a share' })).toBeVisible()
   await expectAccessible(guest)
   await guest.getByRole('button', { name: 'Accept' }).click()
@@ -156,7 +159,7 @@ test('a second person accepts the share with its link', async ({ browser }) => {
   await expect(owner.getByText(guestMail, { exact: true })).toBeVisible()
 
   // The token is used. A second try says the link does not work.
-  await guest.goto(`/en-US/shares/accept#${token}`)
+  await guest.goto(`/shares/accept#${token}`)
   await guest.getByRole('button', { name: 'Accept' }).click()
   await expect(guest.getByRole('alert')).toContainText('share link does not work')
 })
@@ -180,7 +183,7 @@ test('a signed-out person keeps the share link through the sign-in', async ({ br
   await expect(guest).toHaveURL(/\/en-US\/sign-in$/)
 
   // The link, opened without a session: the token leaves the address bar, the person signs in, and the page of the link is back with the token.
-  await guest.goto(`/en-US/shares/accept#${token}`)
+  await guest.goto(`/shares/accept#${token}`)
   await expect(guest).toHaveURL(/\/en-US\/shares\/accept$/)
   await guest.getByRole('button', { name: 'Sign in', exact: true }).click()
   await credentials(guest, guestMail)
@@ -207,12 +210,15 @@ test('every page links the imprint and the privacy policy, and the browser holds
   await expectLegalLinks(page)
 
   const cookies = await page.context().cookies()
-  expect(cookies.map((cookie) => cookie.name).sort()).toEqual(['calbridge_csrf', 'calbridge_session'])
+  expect(cookies.map((cookie) => cookie.name).sort()).toEqual([
+    '__Host-calbridge_csrf',
+    '__Host-calbridge_session',
+  ])
   // The app, the API and the stub are the only hosts the browser talked to.
   const allowed = [
     process.env.E2E_APP_URL ?? 'http://localhost:3000',
     process.env.E2E_API_URL ?? 'http://localhost:8080',
-    `http://localhost:${process.env.GOOGLE_STUB_PORT ?? '8090'}`,
+    process.env.OIDC_STUB_ISSUER ?? '',
   ]
   expect([...origins].filter((origin) => !allowed.includes(origin))).toEqual([])
 })
@@ -307,11 +313,72 @@ test('a person signs out and signs in again without an invitation', async ({ pag
   await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
 })
 
-test('a return without browser state cannot create a session', async ({ page }) => {
-  await page.goto('/sign-in/return')
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  expect((await page.request.get('/v1/me')).status()).toBe(401)
+test('a provider return crosses the static redirect once and keeps the session', async ({ page }) => {
+  const email = uniqueEmail('provider')
+  await signUp(page, createInvitation(email), email)
+  const me = await (await page.request.get('/v1/me')).json()
+  authorizeProvider(email, me.id)
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  const returns: number[] = []
+  let starts = 0
+  let redemptions = 0
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname
+    if (path === '/account/return' || path === '/account/return/') returns.push(response.status())
+    if (path === '/auth/v1/sessions/oidc/start') starts++
+    if (path === '/auth/v1/oidc/results') redemptions++
+  })
+  await page.getByRole('button', { name: /Test provider/ }).click()
+  await page.waitForURL(/\/authorize\?/)
+  expect(new URL(page.url()).searchParams.get('redirect_uri')).toBe(
+    process.env.E2E_APP_URL + '/auth/v1/oidc/oidc/callback',
+  )
+  await page.getByLabel('E-mail address').fill(email)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Calendars', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  expect((await (await page.request.get('/v1/me')).json()).id).toBe(me.id)
+  expect(returns).toEqual([301, 200])
+  expect(starts).toBe(1)
+  expect(redemptions).toBe(1)
 })
+
+for (const suffix of ['', '/']) {
+  for (const path of ['/account/return', '/sign-in/return']) {
+    test('missing browser state at ' + path + suffix, async ({ page }) => {
+      await page.goto(path + suffix)
+      await expect(page.getByText('Start sign-in again.')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+      expect((await page.request.get('/v1/me')).status()).toBe(401)
+    })
+  }
+  test('invitation at /invite' + suffix, async ({ page }) => {
+    const invite = createInvitation(uniqueEmail('links'))
+    await page.goto(invite.path + suffix + invite.hash)
+    await expect(page.getByRole('button', { name: 'Request confirmation' })).toBeVisible()
+    await expect(page).toHaveURL(/\/en-US\/invite$/)
+  })
+  for (const [action, label] of Object.entries({
+    mailLogin: 'Sign in with this link',
+    reset: 'Reset password',
+    confirmEmail: 'Confirm email address',
+    deletion: 'Delete this account?',
+  })) {
+    test('mail link at /account-mail' + suffix + ' for ' + action, async ({ page }) => {
+      const proof = randomBytes(32).toString('base64url')
+      await page.goto('/account-mail' + suffix + '?action=' + action + '&locale=en-US#' + proof)
+      await expect(
+        page.getByRole(action === 'deletion' ? 'heading' : 'button', { name: label, exact: true }),
+      ).toBeVisible()
+      expect(new URL(page.url()).hash).toBe('')
+      expect(new URL(page.url()).searchParams.get('action')).toBe(action)
+    })
+  }
+}
 
 test('a new account sees the empty state of the connected calendars, with a connect link and a button for iCloud', async ({
   page,

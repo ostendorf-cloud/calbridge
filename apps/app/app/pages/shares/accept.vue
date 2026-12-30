@@ -48,24 +48,26 @@ async function accept() {
 </script>
 
 <template>
-  <section class="flex flex-col gap-6">
-    <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('accept.title') }}</h1>
-    <UiAlert v-if="!token" variant="destructive" role="alert">
-      <CircleAlert />
-      <UiAlertDescription>{{ t('errors.code.share_token_invalid') }}</UiAlertDescription>
-    </UiAlert>
-    <template v-else>
-      <p class="text-muted-foreground">{{ t(introKey) }}</p>
-      <UiAlert v-if="problem" variant="destructive" role="alert">
+  <CustomPageFrame kind="reading">
+    <section class="flex flex-col gap-6">
+      <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('accept.title') }}</h1>
+      <UiAlert v-if="!token" variant="destructive" role="alert">
         <CircleAlert />
-        <UiAlertDescription>{{ problem }}</UiAlertDescription>
+        <UiAlertDescription>{{ t('errors.code.share_token_invalid') }}</UiAlertDescription>
       </UiAlert>
-      <div class="flex flex-wrap gap-3">
-        <UiButton v-if="session.user" :disabled="acceptShare.isLoading.value" @click="accept">
-          {{ t('accept.button') }}
-        </UiButton>
-        <UiButton v-else @click="signInFirst">{{ t('signIn.title') }}</UiButton>
-      </div>
-    </template>
-  </section>
+      <template v-else>
+        <p class="text-muted-foreground">{{ t(introKey) }}</p>
+        <UiAlert v-if="problem" variant="destructive" role="alert">
+          <CircleAlert />
+          <UiAlertDescription>{{ problem }}</UiAlertDescription>
+        </UiAlert>
+        <div class="flex flex-wrap gap-3">
+          <UiButton v-if="session.user" :disabled="acceptShare.isLoading.value" @click="accept">
+            {{ t('accept.button') }}
+          </UiButton>
+          <UiButton v-else @click="signInFirst">{{ t('signIn.title') }}</UiButton>
+        </div>
+      </template>
+    </section>
+  </CustomPageFrame>
 </template>

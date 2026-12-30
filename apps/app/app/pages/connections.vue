@@ -93,87 +93,93 @@ function retry() {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-2">
-        <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
-        <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
-      </div>
-      <UiButton v-if="status === 'content'" @click="creating = true">
-        <Plus />{{ t('connections.create.open') }}
-      </UiButton>
-    </header>
+  <CustomPageFrame kind="full">
+    <div class="flex w-full min-w-0 flex-col gap-6">
+      <header class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex flex-col gap-2">
+          <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
+          <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
+        </div>
+        <UiButton v-if="status === 'content'" @click="creating = true">
+          <Plus />{{ t('connections.create.open') }}
+        </UiButton>
+      </header>
 
-    <div
-      v-if="status === 'loading'"
-      class="flex flex-col gap-3"
-      role="status"
-      :aria-label="t('states.loading')"
-    >
-      <UiSkeleton class="h-14 w-full" />
-      <UiSkeleton class="h-64 w-full" />
-    </div>
-
-    <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
-      <CircleAlert />
-      <UiAlertDescription class="flex flex-wrap items-center gap-3">
-        {{ t('states.error') }}
-        <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
-      </UiAlertDescription>
-    </UiAlert>
-
-    <section
-      v-else-if="status === 'empty-accounts'"
-      class="flex flex-col items-start gap-3 rounded-md border p-6"
-    >
-      <h2 class="font-semibold">{{ t('connections.empty.noAccountsTitle') }}</h2>
-      <p class="text-muted-foreground">{{ t('connections.empty.noAccountsText') }}</p>
-      <UiButton as-child variant="outline"
-        ><NuxtLink :to="localePath('/calendars')">{{ t('nav.calendars') }}</NuxtLink></UiButton
+      <div
+        v-if="status === 'loading'"
+        class="flex flex-col gap-3"
+        role="status"
+        :aria-label="t('states.loading')"
       >
-    </section>
+        <UiSkeleton class="h-14 w-full" />
+        <UiSkeleton class="h-64 w-full" />
+      </div>
 
-    <section
-      v-else-if="status === 'empty-connections'"
-      class="flex flex-col items-start gap-3 rounded-md border p-6"
-    >
-      <h2 class="font-semibold">{{ t('connections.empty.noConnectionsTitle') }}</h2>
-      <p class="text-muted-foreground">{{ t('connections.empty.noConnectionsText') }}</p>
-      <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
-    </section>
-
-    <template v-else>
-      <UiAlert v-if="refreshFailed" variant="destructive" role="alert">
+      <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
         <CircleAlert />
         <UiAlertDescription class="flex flex-wrap items-center gap-3">
-          {{ t('connections.refreshFailed') }}
+          {{ t('states.error') }}
           <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
         </UiAlertDescription>
       </UiAlert>
-      <div>
-        <UiButton v-if="view === 'graph'" variant="outline" @click="viewParam = 'list'">
-          <LayoutList />{{ t('connections.view.showList') }}
-        </UiButton>
-        <UiButton v-else variant="outline" @click="viewParam = 'graph'">
-          <Workflow />{{ t('connections.view.showGraph') }}
-        </UiButton>
-      </div>
-      <ConnectionsConnectionGraph v-if="view === 'graph'" :graph="graph" @select="selected = $event" />
-      <ConnectionsConnectionList v-else :rows="rows" @remove="askDelete" @select="selected = $event" />
-    </template>
 
-    <ConnectionsDeleteConnectionDialog v-model:open="deleteOpen" :shared="shared" @confirm="confirmDelete" />
-    <ConnectionsConnectionPanel
-      :connection-id="selected"
-      :row="chosen"
-      :live="live"
-      @close="selected = null"
-    />
-    <ConnectionsNewConnectionSheet
-      v-if="canCreate"
-      v-model:open="creating"
-      :grants="grantItems"
-      @created="selected = $event"
-    />
-  </div>
+      <section
+        v-else-if="status === 'empty-accounts'"
+        class="flex flex-col items-start gap-3 rounded-md border p-6"
+      >
+        <h2 class="font-semibold">{{ t('connections.empty.noAccountsTitle') }}</h2>
+        <p class="text-muted-foreground">{{ t('connections.empty.noAccountsText') }}</p>
+        <UiButton as-child variant="outline"
+          ><NuxtLink :to="localePath('/calendars')">{{ t('nav.calendars') }}</NuxtLink></UiButton
+        >
+      </section>
+
+      <section
+        v-else-if="status === 'empty-connections'"
+        class="flex flex-col items-start gap-3 rounded-md border p-6"
+      >
+        <h2 class="font-semibold">{{ t('connections.empty.noConnectionsTitle') }}</h2>
+        <p class="text-muted-foreground">{{ t('connections.empty.noConnectionsText') }}</p>
+        <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
+      </section>
+
+      <template v-else>
+        <UiAlert v-if="refreshFailed" variant="destructive" role="alert">
+          <CircleAlert />
+          <UiAlertDescription class="flex flex-wrap items-center gap-3">
+            {{ t('connections.refreshFailed') }}
+            <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
+          </UiAlertDescription>
+        </UiAlert>
+        <div>
+          <UiButton v-if="view === 'graph'" variant="outline" @click="viewParam = 'list'">
+            <LayoutList />{{ t('connections.view.showList') }}
+          </UiButton>
+          <UiButton v-else variant="outline" @click="viewParam = 'graph'">
+            <Workflow />{{ t('connections.view.showGraph') }}
+          </UiButton>
+        </div>
+        <ConnectionsConnectionGraph v-if="view === 'graph'" :graph="graph" @select="selected = $event" />
+        <ConnectionsConnectionList v-else :rows="rows" @remove="askDelete" @select="selected = $event" />
+      </template>
+
+      <ConnectionsDeleteConnectionDialog
+        v-model:open="deleteOpen"
+        :shared="shared"
+        @confirm="confirmDelete"
+      />
+      <ConnectionsConnectionPanel
+        :connection-id="selected"
+        :row="chosen"
+        :live="live"
+        @close="selected = null"
+      />
+      <ConnectionsNewConnectionSheet
+        v-if="canCreate"
+        v-model:open="creating"
+        :grants="grantItems"
+        @created="selected = $event"
+      />
+    </div>
+  </CustomPageFrame>
 </template>

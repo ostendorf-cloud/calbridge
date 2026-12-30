@@ -34,6 +34,9 @@ export default defineNuxtConfig({
   // next to its text files, and the server serves them to a client that accepts them.
   nitro: {
     compressPublicAssets: true,
+    prerender: {
+      routes: ['/account/return', '/sign-in/return', '/account-mail', '/invite', '/shares/accept'],
+    },
     devProxy: {
       '/auth': { target: 'http://localhost:8080/auth' },
       '/v1': { target: 'http://localhost:8080/v1' },

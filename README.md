@@ -147,7 +147,7 @@ For local tests the Google stub also serves discovery and accepts the OpenID Con
 2. Register `<CALBRIDGE_APP_URL>/auth/v1/oidc/google/callback`.
 3. Use the scopes `openid email profile`.
 4. Set `CALBRIDGE_GOOGLE_CLIENT_ID` and `CALBRIDGE_GOOGLE_CLIENT_SECRET`. Set both the app and API URLs.
-5. Open an invitation and confirm the address by email. Complete the provider flow in the same tab. The browser returns to `/sign-in/return`.
+5. Open an invitation and confirm the address by email. Enter your email and password directly or choose a provider. The provider sends you back through `/auth/v1/oidc/{provider}/callback`. The app continues automatically at `/account/return` in the same tab. Complete a second factor if asked.
 
 Serve `/auth` and `/v1` on the app origin for the host-only session and CSRF cookies. Follow the [account upgrade procedure](docs/05.operations/3.database-and-migrations.md#move-existing-accounts) before replacing an older installation.
 

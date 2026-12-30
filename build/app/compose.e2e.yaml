@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Elastic-2.0
+services:
+  api:
+    environment:
+      SSL_CERT_FILE: /issuer.pem
+      CALBRIDGE_APP_URL: ${E2E_APP_URL}
+      CALBRIDGE_ALLOWED_ORIGINS: ${E2E_APP_URL}
+      CALBRIDGE_SIGNIN_OIDC_ISSUER: ${OIDC_STUB_ISSUER}
+      CALBRIDGE_SIGNIN_OIDC_CLIENT_ID: calbridge-local
+      CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET: calbridge-local-secret
+      CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME: Test provider
+    volumes:
+      - ${E2E_TLS_DIR}/cert.pem:/issuer.pem:ro
+    depends_on:
+      e2e-tls:
+        condition: service_healthy
+  app:
+    environment:
+      STATIC_SERVER_VAR_API_URL: ${E2E_APP_URL}
+  google-stub:
+    environment:
+      STUB_REDIRECT_URIS: ${E2E_APP_URL}/auth/v1/oidc/oidc/callback

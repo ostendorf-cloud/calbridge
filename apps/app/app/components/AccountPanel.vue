@@ -10,16 +10,22 @@ import {
   type AccountLabels,
 } from '#ui/accounts'
 
-import { storeLocale } from '#ui/locale'
+import { preferredLocale, storeLocale } from '#ui/locale'
 
 const props = defineProps<{ mode: 'settings' | 'login' | 'invitation' | 'return' | 'mail' }>()
-const { locale, t } = useI18n()
+const { locale, setLocale, t } = useI18n()
 const { languages, language } = useAppearance()
 const session = useSessionStore()
 const { $api } = useNuxtApp()
 const localePath = useLocalePath()
 const router = useRouter()
 const config = accountConfig()
+if (props.mode === 'return') config.providerReturnPath = providerLanding(router.currentRoute.value.path)
+const signIn = computed(() => ({
+  primary: props.mode === 'login' || props.mode === 'return',
+  heading: t('signIn.title'),
+  divider: t('signIn.divider'),
+}))
 if (props.mode === 'login') config.returnTo = localePath('/')
 if (props.mode === 'invitation') config.returnTo = localePath('/invite')
 const labels = computed(() => {
@@ -157,6 +163,7 @@ if (props.mode === 'mail') {
   const action = router.currentRoute.value.query.action
   if (action === 'mailLogin' || action === 'reset' || action === 'confirmEmail' || action === 'deletion')
     mail = await takeMailLink(router, action)
+  if (action === 'deletion') await setLocale(preferredLocale(appLocales, defaultLocale))
 }
 if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
   const linkLocale = router.currentRoute.value.query.locale
@@ -164,16 +171,27 @@ if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
 }
 const incoming = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
 // The shared panel calls finish only after the provider and any second factor succeed.
-const handoff: ProviderReturn | undefined = incoming && {
-  consume(current) {
-    const result = incoming.consume(current)
-    const intent = result.intent
-    if (intent?.flow !== 'login') return result
-    const path = intent.destination ?? ''
-    const tag = localeOfPath(path)
-    return { ...result, finish: () => enter(tag && path === '/' + tag + '/invite' ? tag : undefined) }
-  },
-}
+const handoff: ProviderReturn | undefined =
+  props.mode !== 'return'
+    ? undefined
+    : {
+        consume(current) {
+          const result = incoming?.consume(current) ?? {}
+          const intent = result.intent
+          if (!intent && !result.finish) {
+            return {
+              ...result,
+              finish: async () => {
+                await router.replace(localePath('/sign-in'))
+              },
+            }
+          }
+          if (intent?.flow !== 'login') return result
+          const path = intent.destination ?? ''
+          const tag = localeOfPath(path)
+          return { ...result, finish: () => enter(tag && path === '/' + tag + '/invite' ? tag : undefined) }
+        },
+      }
 async function changed(person?: ProfileAccount) {
   if (props.mode === 'return') return
   session.clear()
@@ -202,7 +220,7 @@ async function enter(invitedLocale?: string) {
 </script>
 <template>
   <CustomAccountDeletionPage
-    v-if="mail?.action === 'deletion'"
+    v-if="mode === 'mail' && $route.query.action === 'deletion'"
     :link="mail"
     :config="config"
     :labels="labels"
@@ -213,6 +231,7 @@ async function enter(invitedLocale?: string) {
     v-else
     :config="config"
     :labels="labels"
+    :sign-in="signIn"
     :locale="locale"
     :locales="languages"
     :actions="{ apiKeys: true, deletion: true, totpSetup: true, confirmationMail: true }"
@@ -223,6 +242,9 @@ async function enter(invitedLocale?: string) {
     @account="changed"
     @profile="changed"
   >
+    <template #logo
+      ><span class="flex items-center gap-2 font-semibold"><BrandMark />{{ t('app.name') }}</span></template
+    >
     <template #deletion-export
       ><a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a></template
     >
