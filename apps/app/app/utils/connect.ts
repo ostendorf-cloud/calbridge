@@ -63,11 +63,9 @@ export function canConnectAgain(
   )
 }
 
-/** The address that starts the connect. The browser opens it, because the answer is a redirect. */
-export function connectStartUrl(apiUrl: string, provider: string): string {
-  let end = apiUrl.length
-  while (end > 0 && apiUrl[end - 1] === '/') end -= 1
-  return `${apiUrl.slice(0, end)}/v1/connect/${encodeURIComponent(provider)}/start`
+/** The browser starts a calendar connection through the authenticated proxy on the app origin. */
+export function connectStartUrl(provider: string): string {
+  return `/v1/connect/${encodeURIComponent(provider)}/start`
 }
 
 export type ConnectResult = { kind: 'connected'; provider: string } | { kind: 'failed'; code: string }

@@ -173,3 +173,23 @@ test('an owned calendar that cannot be written is a source and no target', async
   await expect(sheet.getByLabel('Target calendar').locator('option', { hasText: home })).toHaveCount(0)
   await sheet.getByLabel('Source calendar').selectOption({ label: home })
 })
+
+test('reconnecting from a calendar account uses the app origin', async ({ page, baseURL }) => {
+  await page.route('**/config.json', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), api_url: 'https://api.example.org' },
+    })
+  })
+  const start = `${baseURL}/v1/connect/microsoft/start`
+  await page.route(start, (route) =>
+    route.fulfill({ status: 302, headers: { location: '/en-US/calendars?connected=microsoft' } }),
+  )
+
+  await page.goto('/en-US/calendars')
+  const reconnect = page.getByRole('link', { name: 'Connect again' })
+  await expect(reconnect).toHaveJSProperty('href', start)
+  await reconnect.press('Enter')
+  await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
+})

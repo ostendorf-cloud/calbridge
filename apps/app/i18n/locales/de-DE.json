@@ -275,7 +275,7 @@
       "details": "Details"
     },
     "levelHelp": {
-      "busy": "Die Kopie hat keinen Titel und zeigt nur, dass du beschäftigt bist.",
+      "busy": "Die Kopie zeigt die Zeit und trägt den festen Titel „Busy“.",
       "title": "Die Kopie zeigt den Titel und die Zeit des Termins.",
       "details": "Die Kopie zeigt den Titel, die Beschreibung und den Ort."
     },

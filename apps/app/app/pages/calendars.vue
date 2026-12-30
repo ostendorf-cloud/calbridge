@@ -48,7 +48,6 @@ async function bind(id: string, source: string) {
 const grantsStatus = useViewState(grantsQuery, () => grants.value.length)
 const providers = computed(() => providersQuery.data.value ?? [])
 const iCloudName = computed(() => providerName('icloud'))
-const connectLink = (provider: string) => connectStartUrl(location.origin, provider)
 const providerName = (provider: string) => t(`grants.provider.${provider}`)
 
 // The API ends a connect here with `?connected=<provider>` or `?connect_error=<code>`. The page says
@@ -247,7 +246,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
               <GoogleConnectHint v-if="missingRead.provider === 'google'" :id="errorHintId" />
               <UiButton variant="outline" size="sm" as-child>
                 <a
-                  :href="connectLink(missingRead.provider)"
+                  :href="connectStartUrl(missingRead.provider)"
                   :aria-describedby="missingRead.provider === 'google' ? errorHintId : undefined"
                   >{{ t('grants.connectAgain') }}</a
                 >
@@ -287,7 +286,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           <div class="flex flex-wrap gap-2">
             <UiButton v-for="provider in providers" :key="provider" as-child>
               <a
-                :href="connectLink(provider)"
+                :href="connectStartUrl(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
                 ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{
                   t('grants.connect', { provider: providerName(provider) })
@@ -318,7 +317,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           <div class="flex flex-wrap gap-2">
             <UiButton v-for="provider in providers" :key="provider" variant="outline" size="sm" as-child>
               <a
-                :href="connectLink(provider)"
+                :href="connectStartUrl(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
                 ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{
                   t('grants.connect', { provider: providerName(provider) })

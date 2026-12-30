@@ -24,7 +24,7 @@
   "hero": {
     "eyebrow": "Kalenderabgleich zwischen Anbietern",
     "title": "Termine von einem Kalender in einen anderen kopieren, auch zwischen Anbietern",
-    "lead": "Du ziehst eine Verbindung vom Quellkalender zum Zielkalender und legst fest, wie viel im Ziel ankommt: nur „Beschäftigt“, der Titel ohne Details oder alle Details ohne Teilnehmer. Danach hält @:{'app.name'} die Kopien aktuell.",
+    "lead": "@:{'app.name'} hält die Kopien im Zielkalender aktuell und übernimmt dabei die Angaben, die du für die Verbindung auswählst.",
     "docs": "Dokumentation",
     "source": "Repository",
     "note": "@:{'app.name'} ist noch in Entwicklung. Du gibst einen Quellkalender und die Stufe vor. Nach Annahme der Freigabe wählt die andere Person ihren Zielkalender. Beide können die Freigabe beenden. Zugang bekommst du später auf Einladung. Der Betreiber kann die Anmeldung über einen Anbieter wie Keycloak mit OpenID Connect einrichten.",
@@ -45,7 +45,7 @@
     },
     "levels": {
       "title": "Drei Detailstufen",
-      "text": "Die Kopie zeigt entweder nur „Beschäftigt“, den Titel ohne Details oder alle Details ohne Teilnehmer."
+      "text": "Jede Kopie zeigt die Zeit. Du hast die Wahl zwischen „Beschäftigt“, „Titel“ und „Details“. Mit „Details“ kommen Ort und Beschreibung dazu. Private Termine erscheinen als „Beschäftigt“."
     },
     "content": {
       "title": "Termininhalte werden nicht gespeichert",
@@ -53,7 +53,7 @@
     },
     "copies": {
       "title": "Um die Kopien kümmert sich @:{'app.name'}",
-      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung löschst, legst du fest, ob @:{'app.name'} ihre Kopien entfernt oder stehen lässt."
+      "text": "Ändert sich die Quelle, wird die Kopie überschrieben. Wenn du eine Verbindung zwischen eigenen Kalendern löschst, legst du fest, ob @:{'app.name'} ihre Kopien entfernt oder stehen lässt."
     },
     "vanished": {
       "title": "14 Tage Frist bei Lesefehlern",
@@ -73,11 +73,11 @@
     },
     "level": {
       "title": "Stufe wählen",
-      "text": "Lege fest, ob im Ziel nur „Beschäftigt“, der Titel oder alle Details ohne Teilnehmer stehen."
+      "text": "Wähle „Beschäftigt“ für einen Zeitblock, „Titel“ für den Namen des Termins oder „Details“, wenn du auch Ort und Beschreibung kopieren möchtest."
     },
     "sync": {
       "title": "Die Kopien bleiben aktuell",
-      "text": "Wenn sich die Quelle ändert, überschreibt @:{'app.name'} die Kopie. Löschst du die Verbindung, legst du fest, ob die Kopie bleibt."
+      "text": "Wenn sich die Quelle ändert, überschreibt @:{'app.name'} die Kopie. Löschst du die Verbindung zu einem freigegebenen Quellkalender, entfernt Calbridge die Kopien."
     }
   },
   "source": {

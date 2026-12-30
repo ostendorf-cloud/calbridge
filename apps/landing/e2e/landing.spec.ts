@@ -203,10 +203,14 @@ for (const { locale, heading } of pages) {
         [1440, 900],
         [360, 780],
       ] as const) {
-        test(`shows one hero screenshot in ${scheme} at ${width} pixels`, async ({ page }) => {
+        test(`shows one hero sentence and screenshot in ${scheme} at ${width} pixels`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
           await page.setViewportSize({ width, height })
           await page.goto(`/${locale}`)
+          const lead = page.locator('.hero h1 + p')
+          await expect(lead).toBeVisible()
+          const sentences = new Intl.Segmenter(locale, { granularity: 'sentence' })
+          expect([...sentences.segment((await lead.innerText()).trim())]).toHaveLength(1)
           const image = page.locator('img')
           await expect(image).toHaveCount(2)
           const shown = image.locator('visible=true')

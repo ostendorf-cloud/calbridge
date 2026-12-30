@@ -14,7 +14,6 @@ const emit = defineEmits<{
   interval: [grant: Schemas['Grant'], seconds: number]
 }>()
 const { t } = useI18n()
-const { $settings } = useNuxtApp()
 
 const hintId = useId()
 
@@ -38,7 +37,7 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
     <li v-for="grant in grants" :key="grant.id" class="rounded-md border">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
         <div class="min-w-0 flex-1">
-          <p class="truncate font-medium">{{ grant.email }}</p>
+          <p class="font-medium wrap-anywhere">{{ grant.email }}</p>
           <p class="text-sm text-muted-foreground">{{ providerName(grant.provider) }}</p>
         </div>
         <SelectField
@@ -81,7 +80,7 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
         </UiButton>
         <UiButton v-else-if="canConnectAgain(grant, providers)" as-child size="sm">
           <a
-            :href="connectStartUrl($settings.api_url, grant.provider)"
+            :href="connectStartUrl(grant.provider)"
             :aria-describedby="grant.provider === 'google' ? `${hintId}-${grant.id}` : undefined"
             >{{ t('grants.connectAgain') }}</a
           >
@@ -112,7 +111,7 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
             aria-hidden="true"
           />
           <div class="min-w-0 flex-1">
-            <p class="truncate">{{ calendar.name }}</p>
+            <p class="wrap-anywhere">{{ calendar.name }}</p>
             <p v-if="calendar.gone" class="text-sm text-muted-foreground">
               {{ t('grants.gone', { provider: providerName(grant.provider) }) }}
             </p>

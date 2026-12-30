@@ -133,7 +133,7 @@ function remove(copies: 'remove' | 'keep') {
     >
       <UiSheetHeader>
         <UiSheetTitle>{{ t('connections.panel.title') }}</UiSheetTitle>
-        <UiSheetDescription>
+        <UiSheetDescription class="wrap-anywhere">
           {{
             t('connections.panel.description', {
               source: row?.sourceName ?? '',

@@ -24,7 +24,7 @@
   "hero": {
     "eyebrow": "Calendar sync across providers",
     "title": "Copy events from one calendar into another, across providers",
-    "lead": "You draw a connection from a source calendar to a target calendar and choose what the target gets: busy only, the title without details, or all details without attendees. @:{'app.name'} keeps the copies current.",
+    "lead": "@:{'app.name'} keeps event copies up to date in the target calendar with the details you choose.",
     "docs": "Documentation",
     "source": "Repository",
     "note": "In development. You choose a source calendar and level. Once the other person accepts, they choose their target calendar. Either of you can end sharing. Access will be by invitation. The operator can offer sign-in through an OpenID Connect provider such as Keycloak.",
@@ -45,7 +45,7 @@
     },
     "levels": {
       "title": "Three levels of detail",
-      "text": "Busy only, the title without details, or all details without attendees."
+      "text": "Each copy shows the time. Choose Busy, Title, or Details. Details also includes the event location and description. Private events use Busy."
     },
     "content": {
       "title": "No event content stored",
@@ -53,7 +53,7 @@
     },
     "copies": {
       "title": "@:{'app.name'} owns the copies",
-      "text": "A copy is overwritten when the source changes. When you delete a connection, you choose whether @:{'app.name'} removes its copies or leaves them."
+      "text": "A copy is overwritten when the source changes. When you delete a connection between your own calendars, you choose whether @:{'app.name'} removes its copies or leaves them."
     },
     "vanished": {
       "title": "14 days to resolve read errors",
@@ -73,11 +73,11 @@
     },
     "level": {
       "title": "Choose the level",
-      "text": "Decide whether the target gets busy only, the title, or all details without attendees."
+      "text": "Choose Busy for a time block, Title for the event name, or Details to include the location and description."
     },
     "sync": {
       "title": "@:{'app.name'} keeps the copies current",
-      "text": "It overwrites a copy when the source changes. When you delete the connection, you choose whether the copy goes."
+      "text": "It overwrites a copy when the source changes. If you delete a connection from a shared source, Calbridge removes its copies."
     }
   },
   "source": {
