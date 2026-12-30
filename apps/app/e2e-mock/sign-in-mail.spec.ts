@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 import { expect, test } from '@playwright/test'
+import { expectAccessible } from '../e2e/fixtures'
 
 const english = { linkLocale: 'en-US', heading: 'Sign in', button: 'Sign in with this link' }
 const german = { linkLocale: 'de-DE', heading: 'Anmelden', button: 'Mit diesem Link anmelden' }
@@ -41,7 +42,17 @@ for (const { invited, browserLocale, linkLocale, heading, button } of [
       await expect(page.locator('html')).toHaveAttribute('lang', linkLocale)
       await expect(page).toHaveURL(path)
       expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(browserLocale)
-      await confirm.click()
+      await expectAccessible(page)
+      if (linkLocale === 'de-DE') {
+        for (let presses = 0; presses < 15; presses += 1) {
+          await page.keyboard.press('Tab')
+          if (await confirm.evaluate((element) => element === document.activeElement)) break
+        }
+        await expect(confirm).toBeFocused()
+        await page.keyboard.press('Enter')
+      } else {
+        await confirm.click()
+      }
       const tag = invited ? 'en-US' : 'de-DE'
       await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
       expect(language).toBe(linkLocale)
