@@ -12,16 +12,21 @@ Usage:
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import os
 import shlex
 import socket
+import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from release import version_from_tag
 
@@ -37,6 +42,8 @@ PORT_NAMES = (
     "METRICS_PORT",
     "POSTGRES_PORT",
     "MAIL_PORT",
+    "APP_TLS_PORT",
+    "ISSUER_TLS_PORT",
 )
 
 
@@ -62,7 +69,12 @@ def environment(
         **values,
         "VERSION": version_from_tag(RELEASE_TAG),
         "E2E_RELEASE_TAG": RELEASE_TAG,
-        "E2E_APP_URL": f"http://localhost:{values['APP_PORT']}",
+        "E2E_APP_URL": f"https://localhost:{values['APP_TLS_PORT']}",
+        "OIDC_STUB_ISSUER": "https://issuer.test:8443",
+        "COMPOSE_PROFILES": "app,e2e",
+        "COMPOSE_FILE": os.pathsep.join(
+            str(Path(p).resolve()) for p in ("compose.yaml", "build/app/compose.e2e.yaml")
+        ),
         "E2E_API_URL": f"http://localhost:{values['API_PORT']}",
         "E2E_MICROSOFT_STUB_URL": f"http://localhost:{values['MICROSOFT_STUB_PORT']}",
         # The shortest interval, so a test sees a copy soon.
@@ -125,15 +137,62 @@ def run_e2e(
         steps.down()
 
 
-def real_steps(compose: str) -> Steps:
+def tls_environment(directory: Path) -> dict[str, str]:
+    """Trust this run's certificate for the app and issuer only."""
+    cert = directory / "cert.pem"
+    key = directory / "key.pem"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=localhost",
+            "-addext",
+            "subjectAltName=DNS:localhost,DNS:issuer.test",
+            "-keyout",
+            key,
+            "-out",
+            cert,
+        ],
+        check=True,
+        stderr=subprocess.PIPE,
+    )
+    public = subprocess.check_output(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"])
+    return {
+        "E2E_TLS_DIR": str(directory),
+        "NODE_EXTRA_CA_CERTS": str(cert),
+        "E2E_SPKI": base64.b64encode(hashlib.sha256(public).digest()).decode(),
+    }
+
+
+def real_steps(compose: str, directory: Path) -> Steps:
     """The steps against a real container engine, on free ports."""
     project = f"calbridge-e2e-{os.getpid()}"
-    base = [*shlex.split(compose), "--project-name", project, "--profile", "app"]
+    base = [
+        *shlex.split(compose),
+        "--project-name",
+        project,
+        "--profile",
+        "app",
+        "--profile",
+        "e2e",
+    ]
     env = environment(dict(os.environ), free_ports(len(PORT_NAMES)), project, compose)
+
+    env.update(tls_environment(directory))
+    trust = ssl.create_default_context(cafile=env["NODE_EXTRA_CA_CERTS"])
 
     def answers(url: str) -> bool:
         try:
-            with urllib.request.urlopen(url, timeout=3) as response:  # noqa: S310
+            with urllib.request.urlopen(url, timeout=3, context=trust) as response:  # noqa: S310
                 return bool(response.status == 200)
         except urllib.error.URLError, OSError:
             return False
@@ -161,7 +220,8 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: e2e.py <compose command>", file=sys.stderr)
         return 2
-    return run_e2e(real_steps(argv[1]))
+    with tempfile.TemporaryDirectory() as directory:
+        return run_e2e(real_steps(argv[1], Path(directory)))
 
 
 if __name__ == "__main__":

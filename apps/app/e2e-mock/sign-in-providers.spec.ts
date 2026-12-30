@@ -56,6 +56,10 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(page.getByRole('button', { name: /Keycloak/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Microsoft/ })).toBeVisible()
+    await page.getByRole('button', { name: /Keycloak/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL('/' + locale + '/settings')
   })
 }
 test('only configured providers appear', async ({ page }) => {
@@ -86,9 +90,24 @@ for (const invited of [true, false]) {
         if (route.request().method() === 'PATCH') changes.push(route.request().postDataJSON().locale)
         return route.fulfill({ json: { ...me, locale: changes[0] ?? 'de' } })
       })
+      let verified = invited
+      const challenge = 'C'.repeat(43)
+      await page.route('**/auth/v1/sessions/current', (route) =>
+        verified ? route.continue() : route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+      )
+      await page.route('**/auth/v1/sessions/complete', (route) => {
+        expect(route.request().postDataJSON()).toMatchObject({ challenge, recovery_code: 'demo-recovery' })
+        verified = true
+        return route.fulfill({ json: person })
+      })
       let redeemed = 0
       await page.route('**/auth/v1/oidc/results', (route) => {
         redeemed++
+        if (!invited)
+          return route.fulfill({
+            status: 202,
+            json: { kind: 'login', challenge, expires_at: new Date(Date.now() + 60000).toISOString() },
+          })
         return route.fulfill({ json: person })
       })
       await page.addInitScript(
@@ -109,6 +128,12 @@ for (const invited of [true, false]) {
         invited ? '/en-US/invite' : '/en-US',
       )
       await page.goto(invited ? '/sign-in/return/' : '/sign-in/return')
+      if (!invited) {
+        await page.getByRole('button', { name: 'Recovery code' }).click()
+        await page.getByLabel('Recovery code').fill('demo-recovery')
+        expect(changes).toEqual([])
+        await page.getByRole('button', { name: 'Verify code' }).click()
+      }
       await expect(page).toHaveURL(new RegExp('/' + (invited ? 'en-US' : 'de-DE') + '/calendars'))
       expect(redeemed).toBe(1)
       expect(changes).toEqual(invited ? ['en'] : [])

@@ -157,7 +157,7 @@ services:
 
   local-proxy:
     profiles: [app]
-    image: node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+    image: &proxy-image node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     command: ["node", "/local-proxy.mjs"]
     volumes:
       - ./build/app/local-proxy.mjs:/local-proxy.mjs:ro
@@ -169,6 +169,29 @@ services:
         condition: service_healthy
       mail:
         condition: service_started
+
+  e2e-tls:
+    profiles: [e2e]
+    image: *proxy-image
+    command: ["node", "/e2e-tls.mjs"]
+    volumes:
+      - ./build/app/e2e-tls.mjs:/e2e-tls.mjs:ro
+      - ${E2E_TLS_DIR:-./build/app}:/tls:ro
+    ports:
+      - "127.0.0.1:${APP_TLS_PORT:-3443}:3443"
+      - "127.0.0.1:${ISSUER_TLS_PORT:-8443}:8443"
+    networks:
+      default:
+        aliases: [issuer.test]
+    read_only: true
+    depends_on:
+      google-stub:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:https').get('https://issuer.test:8443/healthz',{ca:require('node:fs').readFileSync('/tls/cert.pem')},r=>process.exit(r.statusCode===200?0:1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
 
   app:
     profiles: [app]

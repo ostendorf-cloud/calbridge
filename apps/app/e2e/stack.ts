@@ -12,7 +12,7 @@ function composeArguments(): string[] {
   if (!compose || !project)
     throw new Error('E2E_COMPOSE and E2E_PROJECT are not set. Run task check:app-e2e.')
   const [command, ...rest] = compose.split(' ')
-  return [command ?? '', ...rest, '--project-name', project, '--profile', 'app']
+  return [command ?? '', ...rest, '--project-name', project, '--profile', 'app', '--profile', 'e2e']
 }
 
 function compose(args: string[], input?: string): string {
@@ -68,4 +68,16 @@ export function setShareToken(email: string): string {
     sql,
   )
   return token
+}
+
+/** The stub uses the SHA-256 of the normalized email as its stable subject. */
+export function authorizeProvider(email: string, account: string) {
+  const issuer = process.env.OIDC_STUB_ISSUER
+  if (issuer !== 'https://issuer.test:8443' || !/^[0-9a-f-]{36}$/.test(account))
+    throw new Error('Invalid provider fixture')
+  const subject = createHash('sha256').update(email.toLowerCase()).digest('hex')
+  compose(
+    ['exec', '-T', 'postgres', 'psql', '-U', 'calbridge', '-d', 'calbridge', '-v', 'ON_ERROR_STOP=1'],
+    `INSERT INTO accounts_go.oidc_identities (issuer,subject,account_id,created_at) VALUES ('${issuer}','${subject}','${account}',now());`,
+  )
 }

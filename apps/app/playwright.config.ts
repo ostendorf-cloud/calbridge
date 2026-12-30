@@ -15,6 +15,17 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list']],
-  use: { baseURL: appUrl, trace: 'off' },
+  use: {
+    baseURL: appUrl,
+    trace: 'off',
+    launchOptions: {
+      args: process.env.E2E_SPKI
+        ? [
+            '--host-resolver-rules=MAP issuer.test:8443 127.0.0.1:' + process.env.ISSUER_TLS_PORT,
+            '--ignore-certificate-errors-spki-list=' + process.env.E2E_SPKI,
+          ]
+        : [],
+    },
+  },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 })
