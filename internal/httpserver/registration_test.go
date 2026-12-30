@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"context"
 	"net/http/httptest"
 	"strings"
@@ -14,12 +15,20 @@ import (
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
+	"github.com/ostendorf-cloud/calbridge/internal/calendar"
+	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/connector"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
+	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
+	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
-type testInbox struct{ confirmation string }
+type testInbox struct{ confirmation, deletion string }
 
 func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
+	if m.Purpose == accounts.DeletionConfirmation {
+		in.deletion = m.Token
+	}
 	if m.Purpose == accounts.InvitationConfirmation {
 		in.confirmation = m.Token
 	}
@@ -28,7 +37,11 @@ func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
 
 func confirmedInvitation(t *testing.T) (*authEnv, string, string, string) {
 	t.Helper()
-	in := &testInbox{}
+	return invitationWithInbox(t, &testInbox{})
+}
+
+func invitationWithInbox(t *testing.T, in *testInbox) (*authEnv, string, string, string) {
+	t.Helper()
 	e := newAuthEnv(t, func(o *httpserver.Options) {
 		svc, err := o.SignIn.Shared.WithMail(accounts.MailConfig{Mail: in, Submit: func(work func(context.Context)) bool { work(t.Context()); return true }})
 		if err != nil {
@@ -189,4 +202,142 @@ func TestConcurrentSignup(t *testing.T) {
 		t.Fatalf("signups returned %d and %d", a, b)
 	}
 	e.checkSignup(t, 1)
+}
+
+func TestDeletionConfirmationIsSingleUse(t *testing.T) {
+	in := &testInbox{}
+	e, token, confirmation, _ := invitationWithInbox(t, in)
+	registered := e.sharedWrite(t, "POST", "accounts", []byte(signupBody(token, confirmation)), nil, nil, 201)
+	session := cookieNamed(registered, httpserver.SessionCookie)
+	csrf := cookieNamed(registered, "__Host-calbridge_csrf")
+	if session == nil || csrf == nil {
+		t.Fatal("missing session or CSRF cookie")
+	}
+	other := e.personSession(t, "second@example.org", "Second")
+	ctx := t.Context()
+	owner := e.owner(t)
+	me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, session))
+	login := e.sharedWrite(t, "POST", "sessions", []byte(`{"email":"first@example.org","password":"example password"}`), nil, nil, 200)
+	second := cookieNamed(login, httpserver.SessionCookie)
+	if second == nil || second.Value == session.Value {
+		t.Fatal("missing second session")
+	}
+	keys, err := secretbox.New("a", map[string][]byte{"a": bytes.Repeat([]byte{7}, secretbox.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &calendar.Store{Pool: e.pool, Keys: keys}
+	grant, err := store.CreateGrant(ctx, me.PersonalOrganizationId, me.Id, "microsoft", connector.Account{ID: "first"}, connector.Credential{AccessToken: config.Secret("fixture"), RefreshToken: "fixture", Expiry: time.Now().Add(time.Hour), Scopes: []string{"calendar"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "accounts/current/deletion"
+	request := func() string {
+		t.Helper()
+		in.deletion = ""
+		if w := e.providerPost(path, `{"current_password":"example password"}`, session, csrf); w.Code != 202 || in.deletion == "" {
+			t.Fatalf("request: %d", w.Code)
+		}
+		return `{"token":"` + in.deletion + `"}`
+	}
+	first := request()
+	r := httptest.NewRequestWithContext(t.Context(), "DELETE", "/auth/v1/"+path, nil)
+	r.Host = apiHost
+	r.Header.Set("Origin", appURL)
+	r.Header.Set("X-CSRF-Token", csrf.Value)
+	r.AddCookie(session)
+	r.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, r)
+	if rec.Code != 204 || e.providerPost("account-deletions/preview", first).Code != 400 {
+		t.Fatalf("withdrawal: %d", rec.Code)
+	}
+	expired := request()
+	if _, err := owner.Exec(ctx, `UPDATE accounts_go.account_mail_tokens SET created_at=now()-interval '31 minutes',expires_at=now()-interval '1 minute' WHERE account_id=$1 AND purpose='deletion'`, me.Id); err != nil {
+		t.Fatal(err)
+	}
+	if e.providerPost("account-deletions/confirm", expired).Code != 400 {
+		t.Fatal("expired link accepted")
+	}
+	link := request()
+	if _, err := owner.Exec(ctx, `UPDATE accounts_go.account_mail_tokens SET created_at=now()-interval '29 minutes',expires_at=now()+interval '1 minute' WHERE account_id=$1 AND purpose='deletion'`, me.Id); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if e.providerPost("account-deletions/preview", link).Code != 200 || e.req("GET", "/v1/me", nil, session).Code != 200 {
+			t.Fatal("preview changed account access")
+		}
+	}
+	if err := e.service.Shared.RunPendingDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Credential(ctx, me.PersonalOrganizationId, grant); err != nil {
+		t.Fatal(err)
+	}
+	var active bool
+	if err := owner.QueryRow(ctx, `SELECT state='active' AND deletion_requested_at IS NULL FROM accounts WHERE id=$1`, me.Id).Scan(&active); err != nil || !active {
+		t.Fatalf("premature deletion: %v", err)
+	}
+	before := time.Now().Add(-time.Second)
+	for _, want := range []int{202, 400} {
+		if got := e.providerPost("account-deletions/confirm", link).Code; got != want {
+			t.Fatalf("confirm = %d, want %d", got, want)
+		}
+	}
+	if e.req("GET", "/v1/me", nil, session).Code != 401 || e.req("GET", "/v1/me", nil, second).Code != 401 || e.req("GET", "/v1/me", nil, other).Code != 200 {
+		t.Fatal("wrong session after deletion")
+	}
+	if err := e.service.Shared.RunPendingDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var started time.Time
+	if err := owner.QueryRow(ctx, `SELECT deletion_requested_at FROM accounts WHERE id=$1 AND state='deleting'`, me.Id).Scan(&started); err != nil || started.Before(before) {
+		t.Fatalf("wrong cleanup start: %v, %v", started, err)
+	}
+	cleanup := account.Service{Pool: e.pool, Credentials: store, Connectors: map[string]any{"microsoft": struct{}{}}}
+	if err := cleanup.FinishDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.service.Shared.RunPendingDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var erased bool
+	if err := owner.QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM accounts WHERE id=$1) AND NOT EXISTS(SELECT FROM accounts_go.accounts WHERE id=$1) AND NOT EXISTS(SELECT FROM calendar_grants WHERE id=$2)`, me.Id, grant).Scan(&erased); err != nil || !erased {
+		t.Fatalf("incomplete cleanup: %v", err)
+	}
+	if strings.Contains(e.logs.String(), in.deletion) || strings.Contains(e.logs.String(), "first@example.org") {
+		t.Error("private data in log")
+	}
+}
+
+func TestDeletionWithoutMail(t *testing.T) {
+	e, token, confirmation, _ := confirmedInvitation(t)
+	registered := e.sharedWrite(t, "POST", "accounts", []byte(signupBody(token, confirmation)), nil, nil, 201)
+	session := cookieNamed(registered, httpserver.SessionCookie)
+	csrf := cookieNamed(registered, "__Host-calbridge_csrf")
+	if session == nil || csrf == nil {
+		t.Fatal("missing session or CSRF cookie")
+	}
+	ctx := t.Context()
+	me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, session))
+	// Keep the verified account and restart the handler without SMTP.
+	origins := []string{appURL}
+	svc, err := signin.New(ctx, e.pool, nil, config.Config{AppURL: appURL, AllowedOrigins: origins}, httpserver.AccountLimits(100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h, err = httpserver.New(httpserver.Options{Database: e.pool, SignIn: svc, AppURL: appURL, AllowedOrigins: origins, AllowedHosts: []string{apiHost}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := e.providerPost("accounts/current/deletion", `{"current_password":"example password"}`, session, csrf); w.Code != 202 || e.req("GET", "/v1/me", nil, session).Code != 401 {
+		t.Fatalf("expected immediate acceptance, got %d", w.Code)
+	}
+	if err := svc.Shared.RunPendingDeletions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var erased bool
+	if err := e.owner(t).QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM accounts WHERE id=$1) AND NOT EXISTS(SELECT FROM accounts_go.accounts WHERE id=$1)`, me.Id).Scan(&erased); err != nil || !erased {
+		t.Fatalf("incomplete cleanup: %v", err)
+	}
 }

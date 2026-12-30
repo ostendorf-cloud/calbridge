@@ -38,7 +38,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'Bei einer Anmeldung über einen Anbieter speichern wir Aussteller, Kennung, E-Mail-Adresse und den Zeitpunkt der Verknüpfung. Der Anbieter kann einen Namen für das Profil liefern. Je nach Anmeldeart speichern wir den Passwort-Hash, ein verschlüsseltes Geheimnis für den zweiten Faktor und Prüfwerte für Wiederherstellungscodes und API-Schlüssel. Für die Anmeldung per E-Mail und die Wiederherstellung senden wir zeitlich begrenzte Links.',
         'Zu einem Passkey speichern wir seine Kennung, den öffentlichen Schlüssel, seinen Zähler, die Übertragungswege, die Modellkennung des Geräts (AAGUID) und die Angaben, ob er gesichert werden kann und gesichert ist. Den privaten Schlüssel und biometrische Daten erhalten wir nie.',
         'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens und ihren Zeitpunkten. Die Sitzung endet nach 30 Tagen, nach 7 Tagen ohne Nutzung oder wenn Sie sich abmelden. Ihr Eintrag bleibt gespeichert, bis das Konto gelöscht wird.',
-        'Für die Anmeldung und die Verbindung eines Kalenderkontos speichern wir vorübergehend Prüfwerte und Einmalwerte. Ein Passkey-Vorgang gilt fünf Minuten. Wir speichern Prüfwerte der Einladungen und Bestätigungscodes.',
+        'Für die Anmeldung und die Verbindung eines Kalenderkontos speichern wir vorübergehend Prüfwerte und Einmalwerte. Ein Passkey-Vorgang gilt fünf Minuten. Wir speichern Prüfwerte der Einladungen und Bestätigungscodes. Für den Link zum Löschen Ihres Kontos speichern wir einen Hash.',
         'Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für den Schutz Ihres Kontos vor fremdem Zugriff Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -96,8 +96,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Löschen und Export',
       paragraphs: [
-        `Sie können Ihre Daten exportieren und die Löschung Ihres Kontos in den Einstellungen oder beim Betreiber beantragen. Die Löschung dauert höchstens 7 Tage. Dabei entfernt ${brand.app.name} zuerst die Kopien und widerruft den Zugriff bei Google. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.`,
-        'Nach 7 Tagen werden die Daten auch dann gelöscht, wenn sich Kopien nicht entfernen ließen. Diese Kopien bleiben in Ihrem Zielkalender.',
+        `Sie können Ihre Daten in den Einstellungen exportieren und Ihr Konto dort löschen oder den Betreiber darum bitten. Nach der erneuten Anmeldung bestätigen Sie die Löschung über einen Link per E-Mail. Ohne Mailversand oder bestätigte Adresse entfällt dieser Schritt. Ab der Bestätigung löscht ${brand.app.name} Ihre Daten innerhalb von höchstens 7 Tagen und widerruft den Zugriff bei Google, sofern kein anderes Konto dasselbe Google-Konto nutzt. Bei Microsoft und iCloud entfernen Sie den Zugriff selbst.`,
+        'Kopien bleiben in Ihren Kalendern und denen anderer Personen, wenn Sie die Kopien behalten wollten oder der Kalender das Entfernen 7 Tage lang ablehnt. Andere Personen behalten Angebote an Sie, die Sie nicht angenommen haben.',
       ],
     },
     {
@@ -143,7 +143,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'When you sign in through a provider we store the issuer, identifier, email address and link time. The provider may supply a name for your profile. Depending on your choices we store a password hash, an encrypted secret for the second factor and hashes for recovery codes and API keys. We send short-lived links for email sign-in and recovery.',
         'For a passkey we store its ID, the public key, its counter, the transports, the model ID of the device (AAGUID) and whether it can be backed up and is backed up. We never receive the private key or biometric data.',
         'For each sign-in we store a session with a hash of its token and its times. The session ends after 30 days, after 7 days without use or when you sign out. Its entry stays stored until the account is deleted.',
-        'We temporarily store validation data and one-time values for sign-in and for connecting a calendar account. A passkey request lasts five minutes. We store hashes of invitations and confirmation codes.',
+        'We temporarily store validation data and one-time values for sign-in and for connecting a calendar account. A passkey request lasts five minutes. We store hashes of invitations and confirmation codes. We store a hash of the account deletion link.',
         'The basis is Art. 6(1)(b) GDPR, for the protection of your account against access by others Art. 6(1)(f) GDPR.',
       ],
     },
@@ -201,8 +201,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'deletion',
       title: 'Deletion and export',
       paragraphs: [
-        `You can export your data and request deletion in Settings or through the operator. The deletion takes at most 7 days. ${brand.app.name} first removes the copies and revokes the access at Google. For Microsoft and iCloud you remove the access yourself.`,
-        'After 7 days the data is deleted even if copies could not be removed. These copies stay in your target calendar.',
+        `You can export your data in Settings and delete your account there or ask the operator to delete it. After signing in again, confirm deletion through a link by email. Without mail or a verified address, this step is skipped. Within 7 days of confirmation, ${brand.app.name} deletes your data and revokes Google access unless another account uses the same Google account. Remove access at Microsoft and iCloud yourself.`,
+        'Copies stay in your calendars and those of others if you chose to keep them or a calendar refuses removal for 7 days. Other people keep offers you did not accept.',
       ],
     },
     {

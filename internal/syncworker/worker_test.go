@@ -528,3 +528,67 @@ func TestTickRemovesCopiesAndThenFinishesTheDeletion(t *testing.T) {
 		t.Errorf("no line for the deletion:\n%s", e.logs.String())
 	}
 }
+
+func TestDeletionRespectsCopiesAlreadyKept(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	e.fake.put("src", meeting("e1"))
+	id := e.connection(t, "src", "tgt", "active")
+	w := e.worker(time.Minute)
+	svc := &account.Service{Pool: e.api, Credentials: e.store, Connectors: map[string]any{"google": e.fake}, Logger: slog.New(slog.NewJSONHandler(e.logs, nil))}
+	w.Deletions = svc
+	w.Tick(ctx)
+	if e.fake.count("tgt") != 1 {
+		t.Fatal("missing copy")
+	}
+	if _, err := e.owner.Exec(ctx, `UPDATE connections SET state='ending',keep_copies=true WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := svc.Delete(ctx, e.account); err != nil || !pending {
+		t.Fatalf("delete: %v, %v", pending, err)
+	}
+	w.Tick(ctx)
+	if e.fake.count("tgt") != 1 || e.fake.count("src") != 1 || e.rows(t, "accounts") != 0 {
+		t.Fatal("deletion changed kept events or stalled")
+	}
+}
+
+func TestWorkersDeleteOnlySharedCopies(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	sender, _, shared, _ := sharedSource(t, e)
+	own := uuid.New()
+	if _, err := e.owner.Exec(ctx, `INSERT INTO connections(id,organization_id,source_calendar_id,target_calendar_id,level,state,created_at,updated_at)
+ SELECT $1,organization_id,$2,target_calendar_id,'busy','active',now(),now() FROM connections WHERE id=$3`, own, e.calendar(t, "private"), shared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.owner.Exec(ctx, `INSERT INTO connection_sync_state(connection_id,organization_id,created_at,updated_at) VALUES($1,$2,now(),now())`, own, e.org); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.put("src", meeting("shared"))
+	e.fake.put("private", meeting("private"))
+	e.fake.put("tgt", meeting("original"))
+	e.worker(time.Minute).Tick(ctx)
+	if e.fake.count("tgt") != 3 || e.rows(t, "copies") != 2 {
+		t.Fatal("expected an original and two copies")
+	}
+	svc := &account.Service{Pool: e.api, Credentials: e.store, Connectors: map[string]any{"google": e.fake}, Logger: slog.New(slog.NewJSONHandler(e.logs, nil))}
+	if pending, err := svc.Delete(ctx, sender.account); err != nil || !pending {
+		t.Fatalf("delete: %v, %v", pending, err)
+	}
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Go(func() {
+			w := e.worker(time.Minute)
+			w.Deletions = svc
+			w.Tick(ctx)
+		})
+	}
+	workers.Wait()
+	if strings.Count(e.logs.String(), `"msg":"account deleted"`) != 1 || e.rows(t, "accounts") != 1 {
+		t.Fatal("expected one completed deletion")
+	}
+	if e.fake.count("tgt") != 2 || e.fake.events["tgt"]["original"].ID != "original" || e.rows(t, "copies") != 1 || !e.runState(t, own).Synced {
+		t.Fatal("deletion changed an unrelated event or copy")
+	}
+}

@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import {
   credentials,
+  testPassword,
   confirmInvitation,
   approveAtMicrosoft,
   expectAccessible,
@@ -286,13 +287,16 @@ test('the settings keep the name, the language and the color mode, and list the 
   await expect(page.getByRole('menu')).toContainText(email)
   await page.keyboard.press('Escape')
 
-  await page.getByRole('combobox', { name: 'Color mode' }).selectOption('dark')
+  await page.getByRole('button', { name: /Color mode/ }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: /Color mode/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await expectSettingsAccessible(page)
 
-  await page.getByRole('combobox', { name: 'Language' }).selectOption('de-DE')
+  await page.getByRole('button', { name: /Language.*English/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expect(page).toHaveURL(/\/de-DE\/settings$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
   await expectSettingsAccessible(page, 'Konto löschen')
@@ -520,4 +524,40 @@ test('an old path says the page does not exist for a signed-in person', async ({
   await expectAccessible(page)
   await page.getByRole('link', { name: 'Go to the start' }).click()
   await expect(page).toHaveURL(/\/en-US\/calendars$/)
+})
+
+test('confirming deletion ends the session and prevents another login', async ({ page }) => {
+  const email = uniqueEmail('deletion')
+  await signUp(page, createInvitation(email), email)
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Delete account', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('input[type=password]').fill(testPassword)
+  await dialog.getByRole('button', { name: 'Send link' }).click()
+  await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible()
+  const mailbox = 'http://127.0.0.1:' + process.env.MAIL_PORT + '/api/v1'
+  let fragment = ''
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(mailbox + '/messages')
+      const { messages } = (await response.json()) as {
+        messages: { ID: string; To: { Address: string }[] }[]
+      }
+      for (const message of messages.filter((m) => m.To.some((to) => to.Address === email))) {
+        const body = await page.request.get(mailbox + '/message/' + message.ID)
+        const { Text } = (await body.json()) as { Text: string }
+        fragment = Text.match(/account-deletion#([A-Za-z0-9_-]{43})/)?.[1] ?? ''
+        if (fragment) return true
+      }
+      return false
+    })
+    .toBe(true)
+  await page.goto('/account-deletion#' + fragment)
+  await page.getByRole('button', { name: 'Delete account for good' }).click()
+  await expect.poll(async () => (await page.request.get('/v1/me')).status()).toBe(401)
+  await page.goto('/en-US/sign-in')
+  await credentials(page, email)
+  await expect(page.getByRole('status').filter({ hasText: 'Check your sign-in details.' })).toHaveText(
+    'Check your sign-in details.',
+  )
 })

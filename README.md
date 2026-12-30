@@ -31,7 +31,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
 - the invitation model and the operator command that creates, lists and revokes invitations,
-- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, which creates, changes, pauses and deletes connections, and settings. It speaks English and German and has a light, a dark and a system color mode.
+- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, which creates, changes, pauses and deletes connections, and settings with account export and deletion. It speaks English and German and has a light, a dark and a system color mode.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
@@ -108,14 +108,14 @@ The flags of `invite create` are in the [reference of the commands](docs/04.refe
 
 ### Delete or export an account
 
-The operator deletes an account or exports what is stored about it. There is no endpoint yet.
+In Settings, open General to export your data before deleting your account. After fresh proof, confirm on the page linked by email within 30 minutes. Without mail or a verified address, deletion starts immediately. Operators use the same cleanup without email confirmation.
 
 ```sh
 docker compose exec api /calbridge-server account export <id> > account.json
 docker compose exec api /calbridge-server account delete <id> --yes
 ```
 
-`export` writes JSON (`version` 3): the account, its organizations, its identities, the invitations it redeemed, its shares and its audit entries, and its calendar accounts, calendars and connections. It identifies a shared source by its share ID and holds no credential. `delete` removes the account with everything that belongs to it and cannot be undone. Without `--yes` it does nothing. An account without a calendar account is deleted at once and the command prints `deleted`. For an account with calendar accounts the command prints `deletion started`: it signs the person out and ends the connections, and the running server then removes the copies from the target calendars, revokes the Google tokens and deletes the rows. That needs `serve` to run with the connectors configured, and it finishes within 7 days at most: after that the rows go even when a copy or a token is left. Microsoft and iCloud access the person removes at the provider. Deleting the account also removes its shares from the other person’s list. Its audit rows about the deleted account are purged 90 days after the deletion.
+`export` writes JSON (`version` 4): the account, its organizations, its identities, the invitations it redeemed, its shares and its audit entries, and its calendar accounts, calendars and connections. It identifies a shared source by its share ID and holds no credential. `delete` removes the account with everything that belongs to it and cannot be undone. Without `--yes` it does nothing. An account without a calendar account is deleted at once and the command prints `deleted`. For an account with calendar accounts the command prints `deletion started`: it signs the person out and ends the connections, and the running server then removes the copies from the target calendars, revokes Google access unless another account uses the same Google account and deletes the rows. That needs `serve` to run with the connectors configured, and it finishes within 7 days at most: after that the rows go even when a copy or a token is left. Microsoft and iCloud access the person removes at the provider. Deleting the account also removes its shares from the other person’s list. Its audit rows about the deleted account are purged 90 days after the deletion.
 
 ### Register the Microsoft app and check the connector
 
@@ -133,7 +133,7 @@ The flags `--port` and `--calendar` are in the [reference of the commands](docs/
 
 ### Sign in with Keycloak
 
-Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://app.example.org/auth/v1/oidc/oidc/callback` on the app origin and use RS256. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_SIGNIN_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_SIGNIN_OIDC_CLIENT_ID` and `CALBRIDGE_SIGNIN_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Optionally set `CALBRIDGE_SIGNIN_OIDC_BUTTON_NAME`.
+Create a confidential OpenID Connect client with the authorization code flow and PKCE (S256). Register `https://app.example.org/auth/v1/oidc/oidc/callback` on the app origin and use RS256. Set `CALBRIDGE_APP_URL`, `CALBRIDGE_API_URL`, `CALBRIDGE_OIDC_ISSUER` (for example `https://login.example.org/realms/team`), `CALBRIDGE_OIDC_CLIENT_ID` and `CALBRIDGE_OIDC_CLIENT_SECRET_FILE`. The file holds the client secret. Set `CALBRIDGE_OIDC_ICON=keycloak` for the logo. The button shows `CALBRIDGE_OIDC_NAME` or the issuer host without the port.
 
 The API needs HTTPS access to discovery, the token endpoint and signing keys at their final addresses. The browser needs the authorization endpoint. Use the exact issuer, including any trailing slash. The ID token must include the invited address and `email_verified` set to the boolean `true`. Run `calbridge-server invite create --email user@example.org` and open the link. Connect Microsoft 365 and iCloud separately on the calendars page.
 

@@ -18,6 +18,16 @@ async function signedOut(page: Page) {
 for (const locale of ['en-US', 'de-DE']) {
   test('full-page provider sign-in and cancellation in ' + locale, async ({ page }) => {
     await signedOut(page)
+    await page.emulateMedia({ colorScheme: locale === 'de-DE' ? 'dark' : 'light' })
+    const external: string[] = []
+    page.on('request', (req) => {
+      if (
+        req.resourceType() === 'image' &&
+        new URL(req.url()).protocol.startsWith('http') &&
+        new URL(req.url()).origin !== new URL(page.url()).origin
+      )
+        external.push(req.url())
+    })
     await page.setViewportSize({ width: 360, height: 740 })
     await page.route('**/auth/v1/sessions/oidc/start', (route) =>
       route.fulfill({
@@ -30,6 +40,12 @@ for (const locale of ['en-US', 'de-DE']) {
     await page.route('https://login.example.org/authorize', (route) => route.fulfill({ body: 'Provider' }))
     await page.goto('/' + locale + '/sign-in')
     const button = page.getByRole('button', { name: /Microsoft/ })
+    const label = (name: string) => (locale === 'de-DE' ? `Mit ${name} anmelden` : `Sign in with ${name}`)
+    for (const name of ['Google', 'Microsoft', 'Keycloak', 'Apple']) {
+      const provider = page.getByRole('button', { name: label(name), exact: true })
+      await expect(provider.locator(name === 'Apple' ? 'svg' : 'img:visible')).toHaveCount(1)
+      expect((await provider.boundingBox())?.height).toEqual((await button.boundingBox())?.height)
+    }
     await expect(button).toBeVisible()
     await expect(page.locator('input[type=email]')).toBeVisible()
     await expect(page.locator('input[type=password]')).toBeVisible()
@@ -40,6 +56,7 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(page.getByRole('button', { name: /Language:|Sprache:/ })).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await expectAccessible(page)
+    expect(external).toEqual([])
     const request = page.waitForRequest('**/auth/v1/sessions/oidc/start')
     await button.click()
     expect((await request).postDataJSON()).toMatchObject({ provider: 'microsoft', redirect: true })

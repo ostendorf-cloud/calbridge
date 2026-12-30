@@ -212,14 +212,26 @@ api:
   # -- Key in that Secret.
   googleClientSecretKey: "clientSecret"
   # -- Exact HTTPS issuer for OpenID Connect. Register `appUrl` plus `/auth/v1/oidc/oidc/callback`.
-  signinOidcIssuer: ""
+  oidcIssuer: ""
   # -- ID of the confidential OpenID Connect client.
-  signinOidcClientId: ""
+  oidcClientId: ""
   # -- Existing Secret holding the OpenID Connect client secret.
-  signinOidcClientSecretName: ""
+  oidcClientSecretName: ""
   # -- Key in the OpenID Connect Secret.
-  signinOidcClientSecretKey: "clientSecret"
-  # -- Optional provider name on the sign-in and link buttons.
+  oidcClientSecretKey: "clientSecret"
+  # -- Optional provider name on the sign-in and link buttons. Defaults to the issuer host.
+  oidcName: ""
+  # -- Set to keycloak for the Keycloak logo.
+  oidcIcon: ""
+  # -- Deprecated. Use api.oidcIssuer instead. Removed in 1.0.0.
+  signinOidcIssuer: ""
+  # -- Deprecated. Use api.oidcClientId instead. Removed in 1.0.0.
+  signinOidcClientId: ""
+  # -- Deprecated. Use api.oidcClientSecretName instead. Removed in 1.0.0.
+  signinOidcClientSecretName: ""
+  # -- Deprecated. Use api.oidcClientSecretKey instead. Removed in 1.0.0.
+  signinOidcClientSecretKey: ""
+  # -- Deprecated. Use api.oidcName instead. Removed in 1.0.0.
   signinOidcButtonName: ""
   # -- Client ID of the sign-in with Microsoft (`CALBRIDGE_SIGNIN_MICROSOFT_CLIENT_ID`). It is an app registration of its own, not the one of `api.microsoftClientId`. Its redirect address is `appUrl` plus `/auth/v1/oidc/microsoft/callback`.
   signinMicrosoftClientId: ""

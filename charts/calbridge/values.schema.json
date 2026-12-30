@@ -394,6 +394,26 @@
           "type": "string",
           "minLength": 1
         },
+        "oidcIssuer": {
+          "type": "string"
+        },
+        "oidcName": {
+          "type": "string"
+        },
+        "oidcClientId": {
+          "type": "string"
+        },
+        "oidcClientSecretName": {
+          "type": "string"
+        },
+        "oidcClientSecretKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oidcIcon": {
+          "type": "string",
+          "enum": ["", "keycloak"]
+        },
         "signinOidcIssuer": {
           "type": "string"
         },
@@ -407,8 +427,7 @@
           "type": "string"
         },
         "signinOidcClientSecretKey": {
-          "type": "string",
-          "minLength": 1
+          "type": "string"
         },
         "signinMicrosoftClientId": {
           "type": "string"

@@ -5,10 +5,19 @@ import type { Schemas } from '@calbridge/api-client'
 export type Account = Schemas['Me']
 
 /** The pages a person sees without a session. A path is `/{locale}` plus one of these. */
-export const publicPaths = ['/sign-in', '/invite', '/shares/accept'] as const
+export const publicPaths = ['/account-deletion', '/sign-in', '/invite', '/shares/accept'] as const
 
 /** The pages that exist without a locale. The app takes them to the same page under a locale. */
-export const unprefixedPaths = ['/', '/sign-in', '/invite', '/shares/accept', '/calendars'] as const
+export const unprefixedPaths = [
+  '/account-deletion',
+  '/',
+  '/sign-in',
+  '/invite',
+  '/shares/accept',
+  '/calendars',
+  '/settings',
+  '/settings/identities',
+] as const
 
 export interface GuardDeps {
   /** The active locale code, for example `en-US`. */
@@ -57,6 +66,6 @@ export async function guardSession(to: { path: string }, deps: GuardDeps): Promi
 export function prefixedAddress(path: string, hash: string, locale: string, search = ''): string | null {
   const clean = path.replace(/\/$/, '') || '/'
   if (!(unprefixedPaths as readonly string[]).includes(clean)) return null
-  const page = clean === '/' ? '' : clean
+  const page = clean === '/' ? '' : clean === '/settings/identities' ? '/settings' : clean
   return `/${locale}${page}${search}${hash}`
 }

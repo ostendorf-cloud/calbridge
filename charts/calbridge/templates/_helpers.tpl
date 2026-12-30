@@ -262,11 +262,11 @@ variable either.
 Fails the rendering where the server would refuse to start, with the names of the values.
 */}}
 {{- define "calbridge.validate" -}}
-{{- $api := .Values.api -}}
+{{- $api := mergeOverwrite (deepCopy .Values.api) (include "calbridge.oidc" . | fromYaml) -}}
 {{- range $pair := list
   (list "googleClientId" "googleClientSecretName")
-  (list "signinOidcIssuer" "signinOidcClientId")
-  (list "signinOidcClientId" "signinOidcClientSecretName")
+  (list "oidcIssuer" "oidcClientId")
+  (list "oidcClientId" "oidcClientSecretName")
   (list "signinMicrosoftClientId" "signinMicrosoftClientSecretName")
   (list "googleCalendarClientId" "googleCalendarClientSecretName")
   (list "microsoftClientId" "microsoftClientSecretName")
@@ -303,3 +303,22 @@ Fails the rendering where the server would refuse to start, with the names of th
 {{- fail "set api.smtpFrom, api.smtpHost is set" -}}
 {{- end -}}
 {{- end }}
+
+{{/* Resolve deprecated OpenID Connect values until 1.0.0. */}}
+{{- define "calbridge.oidc" -}}
+{{- $api := .Values.api -}}
+{{- $warnings := list -}}
+{{- $resolved := dict "oidcIcon" $api.oidcIcon -}}
+{{- range $old, $key := dict "signinOidcIssuer" "oidcIssuer" "signinOidcClientId" "oidcClientId" "signinOidcClientSecretName" "oidcClientSecretName" "signinOidcClientSecretKey" "oidcClientSecretKey" "signinOidcButtonName" "oidcName" -}}
+  {{- $legacy := index $api $old -}}
+  {{- if $legacy -}}
+    {{- $warnings = append $warnings (printf "api.%s is deprecated. Use api.%s before 1.0.0." $old $key) -}}
+  {{- end -}}
+  {{- $_ := set $resolved $key (default $legacy (index $api $key)) -}}
+{{- end -}}
+{{- if not $api.oidcClientSecretName -}}
+  {{- $_ := set $resolved "oidcClientSecretKey" (default $api.oidcClientSecretKey $api.signinOidcClientSecretKey) -}}
+{{- end -}}
+{{- $_ := set $resolved "warnings" $warnings -}}
+{{- toYaml $resolved -}}
+{{- end -}}

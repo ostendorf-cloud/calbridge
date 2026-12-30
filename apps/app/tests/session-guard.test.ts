@@ -43,7 +43,7 @@ describe('guardSession', () => {
 
 describe('prefixedAddress', () => {
   it('leaves the shared callback and mail fragments on their exact paths', () => {
-    for (const route of ['/sign-in/return', '/account-mail', '/settings/identities', '//example.org'])
+    for (const route of ['/sign-in/return', '/account-mail', '//example.org'])
       expect(prefixedAddress(route, '#proof', 'de-DE')).toBeNull()
     expect(prefixedAddress('/invite', '#confirmation=test', 'de-DE')).toBe('/de-DE/invite#confirmation=test')
   })
@@ -52,7 +52,7 @@ describe('prefixedAddress', () => {
     expect(prefixedAddress('/invite/abc', '', 'en-US')).toBeNull()
     expect(prefixedAddress('/en-US/invite', '', 'en-US')).toBeNull()
     expect(prefixedAddress('/calendars/old', '', 'en-US')).toBeNull()
-    expect(prefixedAddress('/settings', '', 'en-US')).toBeNull()
+    expect(prefixedAddress('/settings', '', 'en-US')).toBe('/en-US/settings')
   })
 })
 
@@ -81,4 +81,11 @@ it('only exempts exact account landings with at most one final slash', async () 
       expect(await guardSession({ path: path + suffix }, deps(null))).toEqual({ redirect: '/en-US/sign-in' })
     }
   }
+})
+
+it('keeps the deletion fragment and permits confirmation without a session', async () => {
+  expect(prefixedAddress('/account-deletion', '#proof', 'de-DE')).toBe('/de-DE/account-deletion#proof')
+  expect(
+    await guardSession({ path: '/de-DE/account-deletion' }, { ...deps(null), locale: 'de-DE' }),
+  ).toBeNull()
 })

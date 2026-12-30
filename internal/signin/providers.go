@@ -27,10 +27,8 @@ func (s *Service) Providers(ctx context.Context, c config.Config) error {
 		add("microsoft", "Microsoft", "https://login.microsoftonline.com/common/v2.0", m.ClientID, m.ClientSecret.Reveal(), "client_secret_post")
 	}
 	if o := c.SigninOIDC; o.Enabled() {
-		if o.ButtonName == "" {
-			o.ButtonName = "OpenID Connect"
-		}
-		add("oidc", o.ButtonName, o.Issuer, o.ClientID, o.ClientSecret.Reveal(), "client_secret_basic")
+		add("oidc", o.Name, o.Issuer, o.ClientID, o.ClientSecret.Reveal(), "client_secret_basic")
+		providers[len(providers)-1].Kind = o.Icon
 	}
 	if a := c.Apple; a.Enabled() {
 		const issuer = "https://appleid.apple.com"

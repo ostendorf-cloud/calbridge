@@ -64,10 +64,19 @@ func TestProviderReturnNeedsIndependentProof(t *testing.T) {
 	defer server.Close()
 	issuer = server.URL
 	e := newAuthEnv(t, func(o *httpserver.Options) {
-		if err := o.SignIn.Providers(context.WithValue(t.Context(), oauth2.HTTPClient, server.Client()), config.Config{AppURL: appURL, SigninOIDC: config.SigninOIDC{Issuer: issuer, ClientID: "client", ClientSecret: "local"}}); err != nil {
+		if err := o.SignIn.Providers(context.WithValue(t.Context(), oauth2.HTTPClient, server.Client()), config.Config{AppURL: appURL, SigninOIDC: config.SigninOIDC{Issuer: issuer, Name: "Office", Icon: "keycloak", ClientID: "client", ClientSecret: "local"}}); err != nil {
 			t.Fatal(err)
 		}
 	})
+	methods := decode[struct {
+		Providers []struct {
+			Name string `json:"display_name"`
+			Kind string `json:"kind"`
+		} `json:"providers"`
+	}](t, e.req("GET", "/auth/v1/sign-in-methods", nil))
+	if len(methods.Providers) != 1 || methods.Providers[0].Name != "Office" || methods.Providers[0].Kind != "keycloak" {
+		t.Fatal("missing OpenID provider metadata")
+	}
 	id, org := e.legacyOwner(t)
 	if _, err = e.owner(t).Exec(t.Context(), `INSERT INTO public.identities(id,provider,issuer,subject,email,account_id,created_at,last_used_at)
  VALUES(uuidv7(),'oidc',$1,'same','original@example.org',$2,now(),now())`, issuer, id); err != nil {

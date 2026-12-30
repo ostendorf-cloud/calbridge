@@ -178,6 +178,23 @@ func (s *Service) revokeGrants(ctx context.Context, org uuid.UUID, grants []sqlc
 		if !ok {
 			continue
 		}
+		if grant.Provider == "google" {
+			var shared bool
+			err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+				var err error
+				shared, err = q.GrantUsedElsewhere(ctx, grant.ID)
+				return err
+			})
+			if err != nil {
+				s.logger().WarnContext(ctx, "grant not revoked", "grant_id", grant.ID, "code", codeOf(err))
+				failed++
+				continue
+			}
+			if shared {
+				s.logger().InfoContext(ctx, "grant not revoked", "grant_id", grant.ID, "code", "used_elsewhere")
+				continue
+			}
+		}
 		cred, ok, err := s.usable(ctx, org, grant, nil)
 		if err == nil && ok {
 			err = r.Revoke(ctx, cred)

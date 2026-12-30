@@ -147,19 +147,3 @@ func (e *env) workerRemovesCopies(t *testing.T, p person) {
 		t.Fatal(err)
 	}
 }
-
-// deleteAndFinish runs both phases with the work of the worker between them.
-func (e *env) deleteAndFinish(t *testing.T, p person) {
-	t.Helper()
-	pending, err := e.Accounts.Delete(t.Context(), p.Account)
-	if err != nil {
-		t.Fatalf("Delete: %v", err)
-	}
-	if !pending {
-		return
-	}
-	e.workerRemovesCopies(t, p)
-	if err := e.Accounts.FinishDeletions(t.Context()); err != nil {
-		t.Fatalf("FinishDeletions: %v", err)
-	}
-}

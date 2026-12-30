@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { useInfiniteQuery, useQuery } from '@pinia/colada'
+import { useInfiniteQuery, useQuery, useQueryCache } from '@pinia/colada'
 import type { EntryKey } from '@pinia/colada'
 import type { Schemas } from '@calbridge/api-client'
 
@@ -131,4 +131,11 @@ export function useConnectionQuery(id: MaybeRefOrGetter<string | null>) {
       )
     },
   })
+}
+
+export function useClearAccountQueries() {
+  const cache = useQueryCache()
+  return () => {
+    for (const entry of cache.getEntries()) cache.remove(entry)
+  }
 }

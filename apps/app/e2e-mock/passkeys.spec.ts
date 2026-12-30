@@ -51,3 +51,39 @@ test('removes a passkey through the shared panel', async ({ page }) => {
   await page.getByRole('dialog').locator('button[type=submit]').click()
   await expect(keys).toHaveCount(0)
 })
+
+test('sidebar sign-out clears calendars before the next account loads', async ({ page }) => {
+  await addAuthenticator(page)
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Add a passkey' }).click()
+  await page.getByRole('dialog').locator('button[type=submit]').click()
+  await expect(page.getByRole('button', { name: /^Remove passkey/ })).toHaveCount(2)
+  await page.getByRole('link', { name: 'Calendars' }).click()
+  const previous = page.getByText('anna@work.example')
+  await expect(previous).toBeVisible()
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/sign-in$/)
+  await page.route('**/v1/me', (route) =>
+    route.fulfill({
+      json: {
+        id: '0197f2a0-0000-7000-8000-000000000003',
+        display_name: 'Second Account',
+        locale: 'en',
+        personal_organization_id: '0197f2a0-0000-7000-8000-000000000004',
+      },
+    }),
+  )
+  const grants = Promise.withResolvers<{ items: never[] }>()
+  await page.route('**/v1/grants', async (route) => {
+    await route.fulfill({ json: await grants.promise })
+  })
+  await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+  await expect(page).toHaveURL(/calendars$/)
+  await expect(page.getByRole('button', { name: /Second Account/ })).toBeVisible()
+  await expect(previous).toHaveCount(0)
+  await expect(page.getByRole('status', { name: 'Loading' }).first()).toBeVisible()
+  grants.resolve({ items: [] })
+  await expect(page.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
+  await expect(previous).toHaveCount(0)
+})

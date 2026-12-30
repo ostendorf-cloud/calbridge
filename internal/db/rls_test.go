@@ -304,7 +304,7 @@ func TestGoneCalendarMigration(t *testing.T) {
 	w := newWorld(t, owner)
 	p := newProvider(t, url)
 	for range 2 {
-		if _, err := p.Down(ctx); err != nil {
+		if _, err := p.DownTo(ctx, 20261229005418); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := p.Up(ctx); err != nil {
@@ -708,4 +708,50 @@ func TestSharedAccountPrivileges(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("shared account privileges = %t, %v", ok, err)
 	}
+}
+
+func TestGrantUsedElsewhereMigration(t *testing.T) {
+	ctx := t.Context()
+	url := dbtest.NewMigrated(t)
+	owner := connect(t, url)
+	w := newWorld(t, owner)
+	p := newProvider(t, url)
+	if _, err := p.DownTo(ctx, 20261229014900); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var public bool
+	if err := owner.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_proc p, aclexplode(p.proacl) a WHERE p.oid='grant_used_elsewhere(uuid)'::regprocedure AND a.grantee=0 AND privilege_type='EXECUTE')`).Scan(&public); err != nil || public {
+		t.Fatalf("public execution = %v, err %v", public, err)
+	}
+	if _, err := owner.Exec(ctx, `UPDATE calendar_grants SET provider_account_id='same'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.Exec(ctx, `UPDATE organizations o SET kind='personal', owner_account_id=m.account_id
+ FROM organization_members m WHERE m.organization_id=o.id AND m.role='owner'`); err != nil {
+		t.Fatal(err)
+	}
+	var grant uuid.UUID
+	if err := owner.QueryRow(ctx, `SELECT id FROM calendar_grants WHERE organization_id=$1`, w.orgA).Scan(&grant); err != nil {
+		t.Fatal(err)
+	}
+	api := connect(t, dbtest.APIURL(url))
+	check := func(org uuid.UUID, want bool) {
+		t.Helper()
+		if _, err := api.Exec(ctx, `SELECT set_config('app.organization_id',$1,false)`, org.String()); err != nil {
+			t.Fatal(err)
+		}
+		var used bool
+		if err := api.QueryRow(ctx, `SELECT grant_used_elsewhere($1)`, grant).Scan(&used); err != nil || used != want {
+			t.Fatalf("grant of A from %v = %v, %v, want %v", org, used, err, want)
+		}
+	}
+	check(w.orgA, false)
+	if _, err := owner.Exec(ctx, `UPDATE accounts SET state='deleting', deletion_requested_at=now() WHERE id=$1`, w.accountA); err != nil {
+		t.Fatal(err)
+	}
+	check(w.orgA, true)
+	check(w.orgB, false)
 }

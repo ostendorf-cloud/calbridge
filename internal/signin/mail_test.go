@@ -110,7 +110,7 @@ func TestSignInLink(t *testing.T) {
 func TestAccountMailLinks(t *testing.T) {
 	t.Parallel()
 	for purpose, action := range map[accounts.MailPurpose]string{
-		accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset", accounts.DeletionConfirmation: "deletion",
+		accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset",
 	} {
 		inbox := &mailtest.Recorder{}
 		d := delivery{inbox, "https://app.example.org"}
@@ -119,6 +119,27 @@ func TestAccountMailLinks(t *testing.T) {
 		}
 		if !strings.Contains(inbox.Messages()[0].Text, "https://app.example.org/account-mail?action="+action+"#fixture") {
 			t.Errorf("missing %s link", action)
+		}
+	}
+}
+
+func TestDeletionMail(t *testing.T) {
+	t.Parallel()
+	for _, english := range []bool{false, true} {
+		ctx := context.WithValue(t.Context(), englishSignup{}, english)
+		inbox := &mailtest.Recorder{}
+		d := delivery{inbox, "https://app.example.org"}
+		for _, purpose := range []accounts.MailPurpose{accounts.DeletionConfirmation, accounts.DeletionCompleted} {
+			if err := d.Send(ctx, accounts.Message{Purpose: purpose, Token: "fixture", ExpiresAt: time.Unix(0, 0)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		msg := inbox.Messages()
+		if !strings.HasSuffix(msg[0].Text, "https://app.example.org/account-deletion#fixture") || !strings.Contains(msg[0].Text, "1970-01-01T00:00:00Z") || strings.Contains(msg[0].Text, "sign-in methods") != english {
+			t.Error("wrong confirmation mail")
+		}
+		if !strings.Contains(msg[1].Text, "Konto gelöscht") || !strings.Contains(msg[1].Text, "deleted your account") || strings.Contains(msg[1].Text, "fixture") {
+			t.Error("wrong closing notice")
 		}
 	}
 }

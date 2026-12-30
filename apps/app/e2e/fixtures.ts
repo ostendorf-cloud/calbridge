@@ -22,10 +22,16 @@ export async function expectSettingsAccessible(page: Page, deletionLabel = 'Dele
   const deletion = page.getByRole('button', { name: deletionLabel, exact: true })
   await expect(deletion).toBeEnabled()
   await expect(deletion).toHaveCSS('opacity', '1')
+  const profile = page.getByRole('button', {
+    name: deletionLabel === 'Delete account' ? 'Profile' : 'Profil',
+    exact: true,
+  })
+  await expect(profile).toBeEnabled()
+  await expect(profile).toHaveCSS('opacity', '1')
   await expectAccessible(page)
 }
 
-const testPassword = 'calendar browser fixture'
+export const testPassword = 'calendar browser fixture'
 export async function credentials(page: Page, email: string, action = 'Sign in') {
   if (action !== 'Sign in') await page.getByRole('button', { name: action, exact: true }).click()
   const form = page.locator('form').filter({ has: page.locator('input[type=password]') })

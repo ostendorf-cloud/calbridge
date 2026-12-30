@@ -85,6 +85,9 @@ let grants = makeGrants()
 let connections = makeConnections()
 let auditEntries = makeAuditEntries()
 let identities = makeIdentities()
+let deletionPending = false
+let deletionUsed = false
+let immediate = false
 let signedIn = true
 let nextPasskey = 700
 let listReads = 0
@@ -231,6 +234,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'POST' && path === '/__mock/reset') {
     reset()
+    deletionPending = false
+    deletionUsed = false
+    immediate = url.searchParams.get('mode') === 'immediate'
+
     if (url.searchParams.get('mode') === 'gone') {
       const home = grants[0]?.calendars[0]
       const base = connections[0]
@@ -336,7 +343,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === '/auth/v1/accounts/current/sign-in-methods') {
     send(res, 200, {
-      password_set: false,
+      password_set: true,
       totp_enabled: false,
       recovery_codes_remaining: 0,
       identities: {
@@ -359,7 +366,27 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (path === '/auth/v1/accounts/current/deletion') {
-    send(res, 200, { pending: false, email_confirmation_required: true })
+    if (req.method === 'DELETE') {
+      deletionPending = false
+      deletionUsed = true
+      send(res, 204, null)
+    } else if (req.method === 'POST') {
+      deletionPending = !immediate
+      deletionUsed = false
+      if (immediate) signedIn = false
+      send(res, 202, { status: immediate ? 'accepted' : 'confirmation_pending' })
+    } else send(res, 200, { pending: deletionPending, email_confirmation_required: !immediate })
+    return
+  }
+  if (path === '/auth/v1/account-deletions/preview' || path === '/auth/v1/account-deletions/confirm') {
+    if (deletionUsed) send(res, 400, { code: 'invalid' })
+    else if (path.endsWith('/preview'))
+      send(res, 200, { email: 'demo@example.org', expires_at: new Date(Date.now() + 1800000).toISOString() })
+    else {
+      deletionUsed = true
+      deletionPending = false
+      send(res, 202, { status: 'accepted' })
+    }
     return
   }
   if (req.method === 'GET' && path === '/v1/connect/providers') {
