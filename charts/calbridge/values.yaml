@@ -65,9 +65,9 @@ networkPolicyExtraEgress: []
 # The imprint and the privacy policy. The web app, the landing page and the documentation link them.
 # The web app does not start without both.
 
-# -- Address of the imprint. Empty means the page of the landing page, when `landing.enabled` and the five required `operator` values are set, else no link. With `app.enabled` the chart does not render without an address.
+# -- Address of the imprint in the sites and calendar share offers. Empty means the page of the landing page, when `landing.enabled` and the five required `operator` values are set, else no link. With `app.enabled` the chart does not render without an address.
 imprintUrl: ""
-# -- Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`.
+# -- Address of the privacy policy in the sites and calendar share offers. Empty means the page of the landing page, under the same condition as `imprintUrl`.
 privacyUrl: ""
 # -- The privacy page of the landing page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
 privacySelfHosting: false
@@ -82,7 +82,7 @@ privacyHetznerDatabaseBackupDays: 0
 # The operator that the imprint and the privacy page of the landing page name. The five first values are
 # required: without them both pages show their title and one sentence.
 operator:
-  # -- Name of the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  # -- Name of the operator on the legal pages and in calendar share offers. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
   name: ""
   # -- Street and house number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
   street: ""

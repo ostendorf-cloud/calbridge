@@ -1563,3 +1563,36 @@ func TestOIDCFileAndDeprecation(t *testing.T) {
 		t.Fatalf("file configuration: %v", err)
 	}
 }
+
+func TestOfferFooter(t *testing.T) {
+	t.Parallel()
+	env := validEnv()
+	env["CALBRIDGE_OPERATOR_NAME"] = "  Example  "
+	env["CALBRIDGE_IMPRINT_URL"] = "https://example.com/legal/imprint"
+	for _, privacy := range []string{"", "http://example.com/privacy?lang=en"} {
+		env["CALBRIDGE_PRIVACY_URL"] = privacy
+		cfg, err := config.Load(lookup(env))
+		if err != nil || cfg.OfferFooter != (config.OfferFooter{OperatorName: "Example", ImprintURL: env["CALBRIDGE_IMPRINT_URL"], PrivacyURL: privacy}) {
+			t.Fatalf("footer = %+v, %v", cfg.OfferFooter, err)
+		}
+	}
+}
+
+func TestInvalidOfferFooter(t *testing.T) {
+	t.Parallel()
+	for key, values := range map[string][]string{
+		"CALBRIDGE_OPERATOR_NAME": {"Example\n", "A\x00B"},
+		"CALBRIDGE_IMPRINT_URL":   {"javascript:alert(1)", "/legal", "https://:80", "https://user@example.com", "https://example.com:65536"},
+		"CALBRIDGE_PRIVACY_URL":   {"https://example.com/\n", "https://example.com/a b", "https://example.com/%0d", "https://example.com/?q=%09", "https://example.com/?q=%xx"},
+	} {
+		for _, value := range values {
+			t.Run(key, func(t *testing.T) {
+				env := validEnv()
+				env[key] = value
+				if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), key) {
+					t.Errorf("unexpected validation result for %q: %v", value, err)
+				}
+			})
+		}
+	}
+}
