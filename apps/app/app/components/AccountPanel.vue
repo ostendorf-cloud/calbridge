@@ -9,7 +9,6 @@ import {
   type MailLink,
 } from '#ui/accounts'
 
-import { useQueryCache } from '@pinia/colada'
 import { preferredLocale, storeLocale } from '#ui/locale'
 
 const props = defineProps<{
@@ -32,10 +31,7 @@ const signIn = computed(() => ({
 if (props.mode === 'login') config.returnTo = localePath('/')
 if (props.mode === 'invitation') config.returnTo = localePath('/invite')
 const labels = useAccountLabels()
-const cache = useQueryCache()
-function clearQueries() {
-  for (const entry of cache.getEntries()) cache.remove(entry)
-}
+const clearQueries = useClearAccountQueries()
 async function deleted() {
   const previous = session.user?.id
   session.clear()

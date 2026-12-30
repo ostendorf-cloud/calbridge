@@ -9,6 +9,7 @@ const localePath = useLocalePath()
 
 const { languages, language } = useAppearance()
 const session = useSessionStore()
+const clearQueries = useClearAccountQueries()
 const notify = useNotify()
 
 const name = computed(() => session.user?.display_name || email.value || t('accounts.account'))
@@ -54,6 +55,7 @@ watch(
 async function signOut() {
   try {
     await session.signOut()
+    clearQueries()
     await navigateTo(localePath('/sign-in'))
   } catch (error) {
     notify.failure(error)
