@@ -357,6 +357,17 @@ func (q *Queries) GrantIsDue(ctx context.Context, arg GrantIsDueParams) (bool, e
 	return due, err
 }
 
+const grantUsedElsewhere = `-- name: GrantUsedElsewhere :one
+SELECT grant_used_elsewhere($1::uuid)::boolean AS used_elsewhere
+`
+
+func (q *Queries) GrantUsedElsewhere(ctx context.Context, grantID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, grantUsedElsewhere, grantID)
+	var used_elsewhere bool
+	err := row.Scan(&used_elsewhere)
+	return used_elsewhere, err
+}
+
 const insertGrant = `-- name: InsertGrant :exec
 INSERT INTO calendar_grants (
     id, organization_id, connected_by_account_id, provider, provider_account_id, provider_email, scopes,

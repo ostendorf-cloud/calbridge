@@ -180,6 +180,7 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 		return nil, fmt.Errorf("configure account keys: %w", err)
 	}
 
+	// All organizations are personal. Shared organizations will need a last-owner check.
 	svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: func(ctx context.Context, id uuid.UUID, requested time.Time) (bool, error) {
 		cleanup := account.Service{Pool: pool, Now: func() time.Time { return requested }}
 		pending, err := cleanup.Delete(ctx, id)
@@ -244,6 +245,14 @@ func (s *Service) Handler(origin, session, csrf string) (http.Handler, error) {
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if english != nil && r.Method == http.MethodPost && r.URL.Path == "/v1/accounts/current/deletion" {
+			if cookie, err := r.Cookie(session); err == nil {
+				if person, err := s.Authenticate(r.Context(), cookie.Value); err == nil && person.Locale == "en" {
+					english.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
 		if r.Header.Get("Accept-Language") == "en-US" {
 			switch r.URL.Path {
 			case "/v1/email-sign-ins":
@@ -265,8 +274,25 @@ type delivery struct {
 }
 
 func (d delivery) Send(ctx context.Context, m accounts.Message) error {
+	switch m.Purpose {
+	case accounts.InvitationMail, accounts.InvitationConfirmation, accounts.Confirmation, accounts.PasswordReset, accounts.EmailSignIn, accounts.NewSignIn:
+	// Use the standard account templates below.
+	case accounts.DeletionConfirmation:
+		m.Link = d.origin + "/account-deletion#" + m.Token
+		expires := m.ExpiresAt.UTC().Format(time.RFC3339)
+		m.Subject = "Calbridge · Konto löschen?"
+		m.Body = "Für dein Calbridge-Konto mit dieser Adresse wurde die Löschung beantragt. Erst wenn du auf der verlinkten Seite bestätigst, endet dein Zugriff und Calbridge löscht dein Konto unwiderruflich. Der Link gilt bis " + expires + ". Ohne Bestätigung ändert sich nichts. Wenn du das nicht warst, ignoriere die E-Mail und prüfe deine Anmeldearten."
+		if signupLanguage(ctx) == "en" {
+			m.Subject = "Calbridge · Delete account?"
+			m.Body = "Someone requested deletion of the Calbridge account with this address. Confirming on the linked page ends access and permanently deletes your account. The link expires at " + expires + ". Nothing changes without confirmation. If you did not ask for this, ignore this email and check your sign-in methods."
+		}
+	case accounts.DeletionCompleted:
+		m.Token, m.Link = "", ""
+		m.Subject = "Calbridge · Konto gelöscht / Account deleted"
+		m.Body = "Calbridge hat dein Konto gelöscht. Entferne den Zugriff bei Microsoft und iCloud selbst.\n\nCalbridge deleted your account. Remove access at Microsoft and iCloud yourself."
+	}
 	if m.Link == "" && m.Token != "" {
-		action := map[accounts.MailPurpose]string{accounts.EmailSignIn: "mailLogin", accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset", accounts.DeletionConfirmation: "deletion"}[m.Purpose]
+		action := map[accounts.MailPurpose]string{accounts.EmailSignIn: "mailLogin", accounts.Confirmation: "confirmEmail", accounts.PasswordReset: "reset"}[m.Purpose]
 		if action == "" {
 			return errors.New("unknown account link")
 		}
@@ -280,7 +306,7 @@ func (d delivery) Send(ctx context.Context, m accounts.Message) error {
 		m.Link = d.origin + "/account-mail?action=" + action + "#" + m.Token
 	}
 	if m.Subject == "" {
-		m.Subject = map[accounts.MailPurpose]string{accounts.Confirmation: "Confirm your email address", accounts.EmailSignIn: "Sign in to calbridge", accounts.PasswordReset: "Reset your password", accounts.NewSignIn: "New sign-in", accounts.DeletionConfirmation: "Confirm account deletion", accounts.DeletionCompleted: "Account deleted"}[m.Purpose]
+		m.Subject = map[accounts.MailPurpose]string{accounts.Confirmation: "Confirm your email address", accounts.EmailSignIn: "Sign in to calbridge", accounts.PasswordReset: "Reset your password", accounts.NewSignIn: "New sign-in"}[m.Purpose]
 		m.Subject = "calbridge · " + m.Subject
 	}
 	body := m.Body

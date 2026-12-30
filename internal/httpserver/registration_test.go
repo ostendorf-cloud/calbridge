@@ -17,9 +17,12 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 )
 
-type testInbox struct{ confirmation string }
+type testInbox struct{ confirmation, deletion string }
 
 func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
+	if m.Purpose == accounts.DeletionConfirmation {
+		in.deletion = m.Token
+	}
 	if m.Purpose == accounts.InvitationConfirmation {
 		in.confirmation = m.Token
 	}
@@ -28,7 +31,11 @@ func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
 
 func confirmedInvitation(t *testing.T) (*authEnv, string, string, string) {
 	t.Helper()
-	in := &testInbox{}
+	return invitationWithInbox(t, &testInbox{})
+}
+
+func invitationWithInbox(t *testing.T, in *testInbox) (*authEnv, string, string, string) {
+	t.Helper()
 	e := newAuthEnv(t, func(o *httpserver.Options) {
 		svc, err := o.SignIn.Shared.WithMail(accounts.MailConfig{Mail: in, Submit: func(work func(context.Context)) bool { work(t.Context()); return true }})
 		if err != nil {
@@ -189,4 +196,54 @@ func TestConcurrentSignup(t *testing.T) {
 		t.Fatalf("signups returned %d and %d", a, b)
 	}
 	e.checkSignup(t, 1)
+}
+
+func TestDeletionConfirmationIsSingleUse(t *testing.T) {
+	in := &testInbox{}
+	e, token, confirmation, _ := invitationWithInbox(t, in)
+	registered := e.sharedWrite(t, "POST", "accounts", []byte(signupBody(token, confirmation)), nil, nil, 201)
+	session := cookieNamed(registered, httpserver.SessionCookie)
+	csrf := cookieNamed(registered, "__Host-calbridge_csrf")
+	if session == nil || csrf == nil {
+		t.Fatal("missing session or CSRF cookie")
+	}
+	other := e.personSession(t, "second@example.org", "Second")
+	const path = "accounts/current/deletion"
+	request := func() string {
+		t.Helper()
+		in.deletion = ""
+		if w := e.providerPost(path, `{"current_password":"example password"}`, session, csrf); w.Code != 202 || in.deletion == "" {
+			t.Fatalf("request: %d", w.Code)
+		}
+		return `{"token":"` + in.deletion + `"}`
+	}
+	first := request()
+	r := httptest.NewRequestWithContext(t.Context(), "DELETE", "/auth/v1/"+path, nil)
+	r.Host = apiHost
+	r.Header.Set("Origin", appURL)
+	r.Header.Set("X-CSRF-Token", csrf.Value)
+	r.AddCookie(session)
+	r.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, r)
+	if rec.Code != 204 || e.providerPost("account-deletions/preview", first).Code != 400 {
+		t.Fatalf("withdrawal: %d", rec.Code)
+	}
+	link := request()
+	for range 2 {
+		if e.providerPost("account-deletions/preview", link).Code != 200 || e.req("GET", "/v1/me", nil, session).Code != 200 {
+			t.Fatal("preview changed account access")
+		}
+	}
+	for _, want := range []int{202, 400} {
+		if got := e.providerPost("account-deletions/confirm", link).Code; got != want {
+			t.Fatalf("confirm = %d, want %d", got, want)
+		}
+	}
+	if e.req("GET", "/v1/me", nil, session).Code != 401 || e.req("GET", "/v1/me", nil, other).Code != 200 {
+		t.Fatal("wrong session after deletion")
+	}
+	if strings.Contains(e.logs.String(), in.deletion) || strings.Contains(e.logs.String(), "first@example.org") {
+		t.Error("private data in log")
+	}
 }

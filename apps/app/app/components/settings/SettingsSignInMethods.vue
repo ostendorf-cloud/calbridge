@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import type { AccountState } from '#ui/accounts'
+defineProps<{ state: AccountState }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -19,5 +21,5 @@ watch(
 <template>
   <p v-if="route.query.error" role="alert">{{ t('settings.linkError') }}</p>
   <p v-if="linked" role="status">{{ t('settings.linked') }}</p>
-  <AccountPanel mode="settings" />
+  <AccountPanel mode="settings" :state="state" />
 </template>

@@ -650,5 +650,5 @@
     }
   },
   "downloadAccount": "Download account data",
-  "deletionConsequences": "Access ends when deletion is accepted. Connections and shares end. Calendar copies may take up to seven days to remove."
+  "deletionConsequences": "Calbridge ends your connections and shares, removes its copies from your calendars and from the calendars of people you share with, revokes its access at Google and deletes your data. This takes at most 7 days. Copies stay where a calendar refuses the removal for that long, and where you chose to keep them. Access at Google also stays if another Calbridge account uses the same Google account. Remove the access at Microsoft and iCloud yourself, because Calbridge cannot do it. People you shared with keep log entries without your name for 90 days, and offers they sent you that you did not accept. Backups contain your data until they expire."
 }

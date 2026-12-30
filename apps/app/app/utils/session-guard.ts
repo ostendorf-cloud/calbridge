@@ -5,10 +5,11 @@ import type { Schemas } from '@calbridge/api-client'
 export type Account = Schemas['Me']
 
 /** The pages a person sees without a session. A path is `/{locale}` plus one of these. */
-export const publicPaths = ['/sign-in', '/invite', '/shares/accept'] as const
+export const publicPaths = ['/account-deletion', '/sign-in', '/invite', '/shares/accept'] as const
 
 /** The pages that exist without a locale. The app takes them to the same page under a locale. */
 export const unprefixedPaths = [
+  '/account-deletion',
   '/',
   '/sign-in',
   '/invite',

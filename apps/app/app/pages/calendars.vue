@@ -289,7 +289,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
               <a
                 :href="connectLink(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
-                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{
+                  t('grants.connect', { provider: providerName(provider) })
+                }}</a
               >
             </UiButton>
             <UiButton :variant="providers.length > 0 ? 'outline' : 'default'" @click="askToConnectICloud">
@@ -318,7 +320,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
               <a
                 :href="connectLink(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
-                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{ t('grants.connect', { provider: providerName(provider) }) }}</a
+                ><img :src="provider === 'google' ? googleLogo : microsoftLogo" alt="" class="size-5" />{{
+                  t('grants.connect', { provider: providerName(provider) })
+                }}</a
               >
             </UiButton>
             <UiButton variant="outline" size="sm" @click="askToConnectICloud">

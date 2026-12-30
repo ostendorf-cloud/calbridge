@@ -628,3 +628,36 @@ func TestSharedDeletionDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestGoogleGrantUsedElsewhere(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		revoked int
+	}{{"active", 0}, {"attention", 1}, {"both deleting", 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			w := newWorld(t, e)
+			a := e.connect(t, w.A)
+			b := e.connect(t, w.B)
+			ctx := t.Context()
+			if _, err := e.Pool.Exec(ctx, `UPDATE calendar_grants SET provider_account_id=(SELECT provider_account_id FROM calendar_grants WHERE id=$1) WHERE id=$2`, a.Grant, b.Grant); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "attention" {
+				if _, err := e.Pool.Exec(ctx, `UPDATE calendar_grants SET status='needs_attention',status_reason='reauthorize' WHERE id=$1`, b.Grant); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "both deleting" {
+				if _, err := e.Accounts.Delete(ctx, w.B.Account); err != nil {
+					t.Fatal(err)
+				}
+				e.workerRemovesCopies(t, w.B)
+			}
+			e.deleteAndFinish(t, w.A)
+			if n := len(e.Google.Revoked()); n != tc.revoked {
+				t.Errorf("revocations = %d, want %d", n, tc.revoked)
+			}
+		})
+	}
+}

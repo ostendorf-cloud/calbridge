@@ -228,3 +228,6 @@ WHERE c.organization_id = @organization_id AND c.grant_id = @grant_id AND c.gone
                   AND c.id IN (x.source_calendar_id, x.target_calendar_id))
   AND NOT EXISTS (SELECT 1 FROM shares h WHERE h.from_organization_id = c.organization_id
                   AND h.source_calendar_id = c.id);
+
+-- name: GrantUsedElsewhere :one
+SELECT grant_used_elsewhere(@grant_id::uuid)::boolean AS used_elsewhere;

@@ -82,3 +82,10 @@ it('only exempts exact account landings with at most one final slash', async () 
     }
   }
 })
+
+it('keeps the deletion fragment and permits confirmation without a session', async () => {
+  expect(prefixedAddress('/account-deletion', '#proof', 'de-DE')).toBe('/de-DE/account-deletion#proof')
+  expect(
+    await guardSession({ path: '/de-DE/account-deletion' }, { ...deps(null), locale: 'de-DE' }),
+  ).toBeNull()
+})

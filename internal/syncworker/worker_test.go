@@ -528,3 +528,27 @@ func TestTickRemovesCopiesAndThenFinishesTheDeletion(t *testing.T) {
 		t.Errorf("no line for the deletion:\n%s", e.logs.String())
 	}
 }
+
+func TestDeletionRespectsCopiesAlreadyKept(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	e.fake.put("src", meeting("e1"))
+	id := e.connection(t, "src", "tgt", "active")
+	w := e.worker(time.Minute)
+	svc := &account.Service{Pool: e.api, Credentials: e.store, Connectors: map[string]any{"google": e.fake}, Logger: slog.New(slog.NewJSONHandler(e.logs, nil))}
+	w.Deletions = svc
+	w.Tick(ctx)
+	if e.fake.count("tgt") != 1 {
+		t.Fatal("missing copy")
+	}
+	if _, err := e.owner.Exec(ctx, `UPDATE connections SET state='ending',keep_copies=true WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := svc.Delete(ctx, e.account); err != nil || !pending {
+		t.Fatalf("delete: %v, %v", pending, err)
+	}
+	w.Tick(ctx)
+	if e.fake.count("tgt") != 1 || e.fake.count("src") != 1 || e.rows(t, "accounts") != 0 {
+		t.Fatal("deletion changed kept events or stalled")
+	}
+}

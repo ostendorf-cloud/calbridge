@@ -964,14 +964,14 @@ type SigninOIDC struct {
 func (s SigninOIDC) Enabled() bool { return s.Issuer != "" }
 
 func (r *reader) signinOIDC() SigninOIDC {
-	secret := "OIDC_CLIENT_SECRET"
-	if r.value(secret, "") == "" && r.value(secret+"_FILE", "") == "" {
-		secret = "SIGNIN_OIDC_CLIENT_SECRET"
+	variable := "OIDC_CLIENT_SECRET"
+	if r.value(variable, "") == "" && r.value(variable+"_FILE", "") == "" {
+		variable = "SIGNIN_OIDC_CLIENT_SECRET"
 	}
 	s := SigninOIDC{
 		Issuer:       r.value("OIDC_ISSUER", r.value("SIGNIN_OIDC_ISSUER", "")),
 		ClientID:     r.value("OIDC_CLIENT_ID", r.value("SIGNIN_OIDC_CLIENT_ID", "")),
-		ClientSecret: Secret(r.secret(secret)),
+		ClientSecret: Secret(r.secret(variable)),
 		Name:         r.value("OIDC_NAME", r.value("SIGNIN_OIDC_BUTTON_NAME", "")),
 		Icon:         r.value("OIDC_ICON", ""),
 	}

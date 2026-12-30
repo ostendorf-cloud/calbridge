@@ -650,5 +650,5 @@
     }
   },
   "downloadAccount": "Kontodaten herunterladen",
-  "deletionConsequences": "Sobald die Löschung angenommen ist, endet dein Zugriff. Verbindungen und Freigaben enden. Das Entfernen der Kopien kann bis zu sieben Tage dauern."
+  "deletionConsequences": "Calbridge beendet deine Verbindungen und Freigaben, entfernt seine Kopien aus deinen Kalendern und aus denen der Personen, mit denen du teilst, widerruft den Zugriff bei Google und löscht deine Daten. Das dauert höchstens 7 Tage. Kopien bleiben nur stehen, wenn du sie behalten wolltest oder ein Kalender das Entfernen so lange ablehnt. Der Zugriff bei Google bleibt außerdem bestehen, wenn ein anderes Calbridge-Konto dasselbe Google-Konto nutzt. Bei Microsoft und iCloud musst du den Zugriff selbst entfernen, weil Calbridge das nicht kann. Wer mit dir geteilt hat, behält 90 Tage lang Einträge ohne deinen Namen im Aktivitätsprotokoll und Angebote an dich, die du nicht angenommen hast. In Sicherungskopien stehen deine Daten, bis diese ablaufen."
 }
