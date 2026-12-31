@@ -4,8 +4,7 @@
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
 # signs and publishes the images of the API, the web app, the landing page and the docs site, then
 # the Helm chart. Only when both are there does it make the release public. Nobody runs a release
-# by hand. The images are built for linux/amd64 only. The multi-platform build comes with the
-# deployment.
+# by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
@@ -27,16 +26,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The existing release tag to publish, for example v1.2.3
+        description: Release tag to publish or version to use for a trial, for example v1.2.3
         required: true
         type: string
+      trial:
+        description: Build both architectures from the selected ref without publishing
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 # A label event has a group of its own, so it never cancels or displaces a publishing run.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && 'release-label' || 'release' }}
+  group: ${{ inputs.trial && format('release-trial-{0}', github.run_id) || github.event_name == 'pull_request' && 'release-label' || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -98,7 +101,7 @@ jobs:
       !cancelled() &&
       github.event_name != 'pull_request' &&
       ((github.event_name == 'push' && needs.release.outputs.released == 'true') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      (github.event_name == 'workflow_dispatch' && !inputs.trial && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -120,7 +123,7 @@ jobs:
   # Only a manual run: the tag must have a release. A draft release is listed only to a token
   # with push access, so this job has contents: write. It writes nothing.
   release-exists:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && !inputs.trial && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -140,14 +143,66 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  images:
+  image-platform:
     needs: [release, preflight, release-exists]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       needs.preflight.result == 'success' &&
       (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
-    runs-on: ubuntu-latest
+    name: Publish digest (${{ matrix.image }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy: &image-strategy
+      fail-fast: false
+      matrix:
+        image: [api, app, landing, docs]
+        arch: [amd64, arm64]
+        include:
+          - { arch: amd64, platform: linux/amd64, runner: ubuntu-latest }
+          - { arch: arm64, platform: linux/arm64, runner: ubuntu-24.04-arm }
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      # A retry may target an older release. Keep its source and revision, but use the
+      # release tasks of this workflow run.
+      - name: Load the release tasks
+        run: |
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- Taskfile.yaml scripts/release.py
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python task gh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
+      - run: task release:image IMAGE=${{ matrix.image }} PLATFORM=${{ matrix.platform }} PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.image }}-${{ matrix.arch }}
+          path: dist/digests/${{ matrix.image }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  image-manifest:
+    needs: [release, image-platform]
+    if: >-
+      !cancelled() && needs.image-platform.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -164,6 +219,12 @@ jobs:
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
+      # A retry may target an older release. Keep its source and revision, but use the
+      # release tasks of this workflow run.
+      - name: Load the release tasks
+        run: |
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout "$GITHUB_SHA" -- Taskfile.yaml scripts/release.py
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install_args: python task cosign gh
@@ -173,17 +234,40 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
-      - run: task release:image IMAGE=${{ matrix.image }} PUBLISH=true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{ matrix.image }}-*
+          merge-multiple: true
+          path: dist/digests
+      - run: task release:image-manifest IMAGE=${{ matrix.image }}
         env:
           GH_TOKEN: ${{ github.token }}
 
+  image-trial:
+    if: github.event_name == 'workflow_dispatch' && inputs.trial
+    name: Trial build (${{ matrix.image }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy: *image-strategy
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python task
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: task release:image IMAGE=${{ matrix.image }} PLATFORM=${{ matrix.platform }}
+
   # The chart comes after the images it points at.
   chart:
-    needs: [release, images]
+    needs: [release, image-manifest]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success'
+      needs.image-manifest.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -214,10 +298,10 @@ jobs:
 
   # The release becomes public only when the images and the chart are there.
   publish:
-    needs: [release, images, chart]
+    needs: [release, image-manifest, chart]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success' && needs.chart.result == 'success'
+      needs.image-manifest.result == 'success' && needs.chart.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
