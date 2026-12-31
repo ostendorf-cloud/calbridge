@@ -33,6 +33,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -285,13 +286,42 @@ def release_image(
     target.write_text(digest, encoding="utf-8")
 
 
+@dataclass(frozen=True)
+class ImagePlatform:
+    os: str
+    architecture: str
+
+
+def parse_image_platforms(text: str, reference: str) -> list[ImagePlatform]:
+    malformed = f"{reference} has a malformed image index"
+    try:
+        index: object = json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(malformed) from error
+    if not isinstance(index, dict) or not isinstance(manifests := index.get("manifests"), list):
+        raise ValueError(malformed)
+
+    platforms = []
+    for manifest in manifests:
+        if not isinstance(manifest, dict):
+            raise ValueError(malformed)
+        if "platform" not in manifest:
+            continue
+        platform = manifest["platform"]
+        if not isinstance(platform, dict):
+            raise ValueError(malformed)
+        os_name = platform.get("os")
+        architecture = platform.get("architecture")
+        if not isinstance(os_name, str) or not isinstance(architecture, str):
+            raise ValueError(malformed)
+        if not os_name or not architecture:
+            raise ValueError(malformed)
+        platforms.append(ImagePlatform(os_name, architecture))
+    return platforms
+
+
 def verify_image_platforms(text: str, reference: str) -> None:
-    index = json.loads(text)
-    platforms = {
-        f"{platform.get('os')}/{platform.get('architecture')}"
-        for manifest in index.get("manifests", [])
-        if (platform := manifest.get("platform"))
-    }
+    platforms = {f"{p.os}/{p.architecture}" for p in parse_image_platforms(text, reference)}
     missing = set(IMAGE_PLATFORMS) - platforms
     if missing:
         raise ValueError(f"{reference} is missing release platforms: {', '.join(sorted(missing))}")
@@ -319,7 +349,9 @@ def release_image_manifest(
             sources.append(f"{reference}@{found}")
 
         create = ["docker", "buildx", "imagetools", "create"]
-        verify_image_platforms(run([*create, "--dry-run", *sources], None, None), reference)
+        verify_image_platforms(
+            run([*create, "--dry-run", *sources], None, None), f"{reference}:{version}"
+        )
         tags = [
             option for tag_ref in image_tags(reference, version) for option in ("--tag", tag_ref)
         ]

@@ -2,14 +2,19 @@
 """Tests of the release steps, with every command replaced by a recorder."""
 
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
+from contextlib import redirect_stderr
 from datetime import UTC, datetime
+from functools import partial
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -25,6 +30,7 @@ INDEX = json.dumps(
             {"platform": {"os": "linux", "architecture": "amd64"}},
             {"platform": {"os": "linux", "architecture": "arm64", "variant": "v8"}},
             {"platform": {"os": "unknown", "architecture": "unknown"}},
+            {"annotations": {"vnd.docker.reference.type": "attestation-manifest"}},
         ]
     }
 )
@@ -212,6 +218,58 @@ class ReleaseImageTest(unittest.TestCase):
 
 
 class ReleaseImageManifestTest(unittest.TestCase):
+    def assert_invalid_index(self, run: Recorder, reference: str, directory: Path) -> None:
+        env = {
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_WORKFLOW": "release",
+            "GITHUB_REPOSITORY": REPO,
+            "RELEASE_TAG": "v1.2.3",
+            "REPO_OWNER": "o",
+        }
+        stderr = StringIO()
+        manifest = partial(release.release_image_manifest, directory=directory)
+        with (
+            patch.dict(os.environ, env),
+            patch.object(release, "subprocess_runner", run),
+            patch.object(release, "release_image_manifest", manifest),
+            redirect_stderr(stderr),
+        ):
+            self.assertEqual(release.main(["release.py", "image-manifest", "api"]), 1)
+        self.assertEqual(stderr.getvalue(), f"release: {reference} has a malformed image index\n")
+        self.assertEqual(run.starting("docker buildx imagetools create --tag"), [])
+        self.assertEqual(run.starting("cosign"), [])
+
+    def test_malformed_dry_run_index_stops_before_tagging(self) -> None:
+        run = Recorder(
+            {
+                "docker buildx imagetools create --dry-run": '{"manifests":null}',
+                "docker buildx imagetools inspect": failure("manifest unknown"),
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "api-amd64").write_text(AMD64_DIGEST, encoding="utf-8")
+            (directory / "api-arm64").write_text(ARM64_DIGEST, encoding="utf-8")
+            self.assert_invalid_index(run, f"{IMAGE_REF}:1.2.3", directory)
+
+    def test_malformed_registry_index_stops_before_signing(self) -> None:
+        for output in (
+            "{",
+            "[]",
+            "{}",
+            '{"manifests":[null]}',
+            '{"manifests":[{"platform":"linux/arm64"}]}',
+            '{"manifests":[{"platform":{"os":"linux","architecture":64}}]}',
+        ):
+            with self.subTest(output=output):
+                run = Recorder(
+                    {
+                        "docker buildx imagetools inspect --raw": output,
+                        "docker buildx imagetools inspect": DIGEST,
+                    }
+                )
+                self.assert_invalid_index(run, f"{IMAGE_REF}@{DIGEST}", release.DIGEST_DIR)
+
     def test_missing_platform_artifact_stops_before_creating_the_index(self) -> None:
         run = Recorder({"docker buildx imagetools inspect": failure("manifest unknown")})
         with tempfile.TemporaryDirectory() as tmp:
