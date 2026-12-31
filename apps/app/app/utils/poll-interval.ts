@@ -21,23 +21,23 @@ export function isValidPollInterval(seconds: number): boolean {
 }
 
 export interface PollIntervalChoice {
-  /** The value of the option. The empty string means the interval of the server, which is never sent. */
+  /** The value of the option. The empty string means the interval of the server, sent as null. */
   value: string
   /** A message key with a count, or `null` for the option of the server. */
   label: { key: string; n: number } | null
 }
 
-/**
- * The options of the select for an account. An account without an interval of its own (`null`) gets
- * the option "interval of the server" first. A valid value between the steps is added in its place,
- * so the select never shows a value that is not the account's.
- */
-export function pollIntervalChoices(current: number | null): PollIntervalChoice[] {
+/** Keep a saved interval between presets in its numeric position. */
+export function numericPollIntervalChoices(current: number | null = null) {
   const seconds = [...pollIntervalOptions]
   if (current !== null && isValidPollInterval(current) && !seconds.includes(current)) {
     seconds.push(current)
     seconds.sort((a, b) => a - b)
   }
-  const choices = seconds.map((value) => ({ value: String(value), label: pollIntervalLabel(value) }))
-  return current === null ? [{ value: '', label: null }, ...choices] : choices
+  return seconds.map((value) => ({ value: String(value), label: pollIntervalLabel(value) }))
+}
+
+/** Connected accounts can always return to the server interval. */
+export function pollIntervalChoices(current: number | null): PollIntervalChoice[] {
+  return [{ value: '', label: null }, ...numericPollIntervalChoices(current)]
 }

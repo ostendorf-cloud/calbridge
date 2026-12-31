@@ -456,6 +456,7 @@
     "label": "Abrufintervall",
     "hint": "Von 5 Minuten bis 24 Stunden.",
     "changed": "@:{'app.name'} ruft {email} jetzt im Abstand von {interval} ab.",
+    "reset": "@:{'app.name'} ruft {email} jetzt im Intervall des Servers ab.",
     "seconds": "{n} Sekunde | {n} Sekunden"
   },
   "audit": {

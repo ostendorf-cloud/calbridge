@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   defaultPollSeconds,
   isValidPollInterval,
+  numericPollIntervalChoices,
   pollIntervalChoices,
   pollIntervalLabel,
   pollIntervalOptions,
@@ -51,23 +52,16 @@ describe('pollIntervalChoices', () => {
   const values = (current: number | null) => pollIntervalChoices(current).map((choice) => choice.value)
   const steps = pollIntervalOptions.map(String)
 
-  it('puts the interval of the server first for an account without one', () => {
-    const choices = pollIntervalChoices(null)
-    expect(choices[0]).toEqual({ value: '', label: null })
-    expect(values(null).slice(1)).toEqual(steps)
+  it.each([null, 1800, 1, 100000])('puts the server first for %s', (current) => {
+    expect(pollIntervalChoices(current)[0]).toEqual({ value: '', label: null })
+    expect(values(current)).toEqual(['', ...steps])
   })
 
-  it('has the steps only for an account with a step as interval', () => {
-    expect(values(900)).toEqual(steps)
+  it('keeps a custom interval in order after the server option', () => {
+    expect(values(330)).toEqual(['', '300', '330', ...steps.slice(1)])
   })
 
-  it('adds a valid value between the steps in its place', () => {
-    expect(values(1200)).toEqual(['300', '900', '1200', '1800', '3600', '7200', '21600', '43200', '86400'])
-    expect(values(1)).toEqual(steps)
-    expect(values(100000)).toEqual(steps)
-  })
-
-  it('keeps the server option and adds nothing for null', () => {
-    expect(values(null)).not.toContain('null')
+  it('offers only numeric presets when connecting iCloud', () => {
+    expect(numericPollIntervalChoices().map((choice) => choice.value)).toEqual(steps)
   })
 })

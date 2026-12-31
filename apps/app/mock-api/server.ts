@@ -566,7 +566,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     const body = (await readJson(req)) as { poll_interval_seconds?: unknown } | undefined
     const seconds = body?.poll_interval_seconds
-    if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 300 || seconds > 86400) {
+    if (
+      seconds !== null &&
+      (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 300 || seconds > 86400)
+    ) {
       sendProblem(res, validationProblem('poll_interval_seconds'))
       return
     }
