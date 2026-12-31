@@ -332,6 +332,7 @@ export interface paths {
         /**
          * Change the settings of a grant
          * @description Changes how often the poller reads the calendars of a grant.
+         *     Set `poll_interval_seconds` to `null` to follow the server interval again.
          */
         patch: operations["updateGrant"];
         trace?: never;
@@ -823,10 +824,10 @@ export interface components {
         };
         GrantUpdate: {
             /**
-             * @description How often the calendars are read, from 5 minutes to 24 hours.
+             * @description How often the calendars are read, from 5 minutes to 24 hours. `null` restores the server interval.
              * @example 900
              */
-            poll_interval_seconds: number;
+            poll_interval_seconds: number | null;
         };
         GrantList: {
             items: components["schemas"]["Grant"][];
@@ -1748,6 +1749,11 @@ export interface operations {
         /** @description The new read interval. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "poll_interval_seconds": null
+                 *     }
+                 */
                 "application/json": components["schemas"]["GrantUpdate"];
             };
         };

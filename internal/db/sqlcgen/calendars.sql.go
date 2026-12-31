@@ -901,7 +901,7 @@ WHERE id = $3 AND organization_id = $4
 `
 
 type SetGrantPollIntervalParams struct {
-	PollIntervalSeconds int32
+	PollIntervalSeconds *int32
 	Now                 time.Time
 	ID                  uuid.UUID
 	OrganizationID      uuid.UUID

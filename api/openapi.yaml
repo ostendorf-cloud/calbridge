@@ -564,7 +564,9 @@ paths:
       operationId: updateGrant
       tags: [Grants]
       summary: Change the settings of a grant
-      description: Changes how often the poller reads the calendars of a grant.
+      description: |
+        Changes how often the poller reads the calendars of a grant.
+        Set `poll_interval_seconds` to `null` to follow the server interval again.
       parameters:
         - $ref: "#/components/parameters/GrantId"
       requestBody:
@@ -573,6 +575,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/GrantUpdate" }
+            example: { poll_interval_seconds: null }
       responses:
         "200":
           description: The grant with its calendars.
@@ -1430,9 +1433,10 @@ components:
       properties:
         poll_interval_seconds:
           type: integer
+          nullable: true
           minimum: 300
           maximum: 86400
-          description: How often the calendars are read, from 5 minutes to 24 hours.
+          description: How often the calendars are read, from 5 minutes to 24 hours. `null` restores the server interval.
           example: 900
     GrantList:
       type: object

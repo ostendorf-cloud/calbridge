@@ -415,17 +415,23 @@ func TestUpdateGrantInterval(t *testing.T) {
 			t.Errorf("interval = %v, want %d", got.PollIntervalSeconds, secs)
 		}
 	}
-	for _, secs := range []int{299, 0, -5, 86401} {
-		rec := g.do(http.MethodPatch, target, map[string]any{"poll_interval_seconds": secs}, session)
-		if rec.Code != http.StatusBadRequest || readProblem(t, rec).Code != gen.ErrorCodeValidationFailed {
-			t.Errorf("%d: answer = %d %s", secs, rec.Code, rec.Body.String())
+	checkSaved := func(want int) {
+		t.Helper()
+		items := g.list(t, session)
+		if len(items) != 1 || items[0].Id != grant.Id || items[0].PollIntervalSeconds == nil || *items[0].PollIntervalSeconds != want {
+			t.Fatalf("expected the grant with interval %d", want)
 		}
 	}
-	if rec := g.do(http.MethodPatch, target, map[string]any{}, session); rec.Code != http.StatusBadRequest {
-		t.Errorf("no interval: status = %d", rec.Code)
-	}
-	if items := g.list(t, session); *items[0].PollIntervalSeconds != 1800 {
-		t.Errorf("interval = %d, want the last good one", *items[0].PollIntervalSeconds)
+	for _, secs := range []any{299, 0, -5, 86401, 330.5, "900", nil} {
+		body := map[string]any{}
+		if secs != nil {
+			body["poll_interval_seconds"] = secs
+		}
+		rec := g.do(http.MethodPatch, target, body, session)
+		if rec.Code != http.StatusBadRequest || readProblem(t, rec).Code != gen.ErrorCodeValidationFailed {
+			t.Errorf("%v: answer = %d %s", body, rec.Code, rec.Body.String())
+		}
+		checkSaved(1800)
 	}
 	if rec := g.do(http.MethodPatch, "/v1/grants/"+uuid.NewString(), map[string]any{"poll_interval_seconds": 600}, session); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown grant: status = %d", rec.Code)
@@ -437,6 +443,33 @@ func TestUpdateGrantInterval(t *testing.T) {
 	if items := g.list(t, ben); len(items) != 0 {
 		t.Errorf("another organization lists %d grants", len(items))
 	}
+	reset := map[string]any{"poll_interval_seconds": nil}
+	if rec := g.do(http.MethodPatch, target, reset, ben); rec.Code != http.StatusNotFound {
+		t.Errorf("reset from another organization: status = %d", rec.Code)
+	}
+	checkSaved(1800)
+
+	type intervalResponse struct {
+		ID      uuid.UUID       `json:"id"`
+		Seconds json.RawMessage `json:"poll_interval_seconds"`
+	}
+	var updated intervalResponse
+	rec := g.do(http.MethodPatch, target, reset, session)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &updated) != nil || updated.ID != grant.Id || string(updated.Seconds) != "null" {
+		t.Fatalf("reset: %d %s", rec.Code, rec.Body.String())
+	}
+	var list struct {
+		Items []intervalResponse `json:"items"`
+	}
+	rec = g.do(http.MethodGet, "/v1/grants", nil, session)
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list.Items) != 1 ||
+		list.Items[0].ID != grant.Id || string(list.Items[0].Seconds) != "null" {
+		t.Fatalf("list after reset: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := g.do(http.MethodPatch, target, map[string]any{"poll_interval_seconds": 330}, session); rec.Code != http.StatusOK {
+		t.Fatalf("update after reset: %d %s", rec.Code, rec.Body.String())
+	}
+	checkSaved(330)
 }
 
 func TestGrantRoutesAreOffWithoutAStore(t *testing.T) {

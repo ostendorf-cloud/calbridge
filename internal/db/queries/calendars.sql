@@ -131,7 +131,7 @@ SELECT * FROM calendar_sync_state WHERE calendar_id = @calendar_id AND organizat
 
 -- name: SetGrantPollInterval :execrows
 UPDATE calendar_grants
-SET poll_interval_seconds = @poll_interval_seconds::integer, updated_at = @now
+SET poll_interval_seconds = sqlc.narg('poll_interval_seconds')::integer, updated_at = @now
 WHERE id = @id AND organization_id = @organization_id;
 
 -- name: ListGrants :many

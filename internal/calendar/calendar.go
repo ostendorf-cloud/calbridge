@@ -751,11 +751,20 @@ func (s *Store) SetPollInterval(ctx context.Context, org, grant uuid.UUID, d tim
 	if secs == nil {
 		return ErrInterval
 	}
+	return s.writePollInterval(ctx, org, grant, secs)
+}
+
+// ResetPollInterval clears the override so the grant follows changes to the server interval.
+func (s *Store) ResetPollInterval(ctx context.Context, org, grant uuid.UUID) error {
+	return s.writePollInterval(ctx, org, grant, nil)
+}
+
+func (s *Store) writePollInterval(ctx context.Context, org, grant uuid.UUID, secs *int32) error {
 	var n int64
-	err = db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
+	err := db.InOrgTx(ctx, s.Pool, org, func(q *sqlcgen.Queries) error {
 		var err error
 		n, err = q.SetGrantPollInterval(ctx, sqlcgen.SetGrantPollIntervalParams{
-			ID: grant, OrganizationID: org, PollIntervalSeconds: *secs, Now: s.now(),
+			ID: grant, OrganizationID: org, PollIntervalSeconds: secs, Now: s.now(),
 		})
 		return err
 	})
