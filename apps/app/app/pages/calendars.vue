@@ -146,9 +146,13 @@ function iCloudReplaced() {
   notify.success(t('icloud.replaced'))
 }
 
-async function changeInterval(grant: Schemas['Grant'], seconds: number) {
+async function changeInterval(grant: Schemas['Grant'], seconds: number | null) {
   try {
     await updateGrant.mutateAsync({ grant: grant.id, poll_interval_seconds: seconds })
+    if (seconds === null) {
+      notify.success(t('pollInterval.reset', { email: grant.email }))
+      return
+    }
     const label = pollIntervalLabel(seconds)
     notify.success(t('pollInterval.changed', { email: grant.email, interval: t(label.key, label.n) }))
   } catch (error) {

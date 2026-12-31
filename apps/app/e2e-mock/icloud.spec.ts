@@ -23,6 +23,9 @@ test('connects an iCloud account, and a rejected password shows the message and 
   await page.getByRole('button', { name: 'Connect iCloud' }).first().click()
   const form = dialog(page)
   await expect(form).toBeVisible()
+  const interval = form.getByLabel('Read every')
+  await expect(interval).toHaveValue('900')
+  await expect(interval.getByRole('option', { name: 'Interval of the server' })).toHaveCount(0)
   await expectAccessible(page)
 
   await form.getByLabel('Apple ID').fill('bea@icloud.example')
@@ -68,8 +71,34 @@ test('changes the read interval and keeps it after a reload', async ({ page }) =
   await expect(page.getByText('Calbridge now reads anna@work.example every 6 hours.')).toBeVisible()
   await page.reload()
   await expect(account(page, 'anna@work.example').getByLabel('Read every')).toHaveValue('21600')
-  // An account without an interval of its own shows the one of the server.
-  await expect(account(page, 'anna@example.org').getByLabel('Read every')).toHaveValue('')
+})
+
+test('restores the server interval after saving a custom interval', async ({ page }) => {
+  await page.goto(calendars)
+  const select = account(page, 'anna@example.org').getByLabel('Read every')
+  const selected = select.locator('option:checked')
+  await expect(select).toHaveValue('')
+  await expect(selected).toHaveText('Interval of the server')
+  await select.selectOption('1800')
+  await expect(page.getByText('Calbridge now reads anna@example.org every 30 minutes.')).toBeVisible()
+  await page.reload()
+  await expect(select).toHaveValue('1800')
+  await expect(select.getByRole('option', { name: 'Interval of the server' })).toHaveCount(1)
+  await select.selectOption('')
+  await expect(page.getByText('Calbridge now reads anna@example.org at the server interval.')).toBeVisible()
+  await page.reload()
+  await expect(select).toHaveValue('')
+  await expect(selected).toHaveText('Interval of the server')
+})
+
+test('confirms the server interval in German', async ({ page }) => {
+  await page.goto('/de-DE/calendars')
+  const select = account(page, 'anna@work.example').getByLabel('Abrufintervall')
+  await expect(select).toHaveValue('900')
+  await select.selectOption({ label: 'Intervall des Servers' })
+  await expect(
+    page.getByText('Calbridge ruft anna@work.example jetzt im Intervall des Servers ab.'),
+  ).toBeVisible()
 })
 
 test('the dialog fits a phone and has no accessibility violation', async ({ page }) => {

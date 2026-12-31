@@ -11,7 +11,7 @@ const emit = defineEmits<{
   track: [grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean]
   remove: [grant: Schemas['Grant']]
   replace: [grant: Schemas['Grant']]
-  interval: [grant: Schemas['Grant'], seconds: number]
+  interval: [grant: Schemas['Grant'], seconds: number | null]
 }>()
 const { t } = useI18n()
 
@@ -25,10 +25,9 @@ const intervalOptions = (grant: Schemas['Grant']) =>
     label: choice.label ? t(choice.label.key, choice.label.n) : t('pollInterval.server'),
   }))
 
-// The option of the server is no value to send, so only a step of the select changes the interval.
 function changeInterval(grant: Schemas['Grant'], value: string) {
-  const seconds = Number(value)
-  if (value !== '' && isValidPollInterval(seconds)) emit('interval', grant, seconds)
+  const seconds = value === '' ? null : Number(value)
+  if (seconds === null || isValidPollInterval(seconds)) emit('interval', grant, seconds)
 }
 </script>
 

@@ -115,8 +115,17 @@ func TestICloudGrantInterval(t *testing.T) {
 	if err := e.Store.SetPollInterval(t.Context(), other.Org, id, time.Hour); !errors.Is(err, calendar.ErrNotFound) {
 		t.Errorf("another organization: err = %v", err)
 	}
+	if err := e.Store.ResetPollInterval(t.Context(), other.Org, id); !errors.Is(err, calendar.ErrNotFound) {
+		t.Errorf("reset from another organization: err = %v", err)
+	}
 	if g, _ := e.Store.GetGrant(t.Context(), p.Org, id); g.PollInterval != 24*time.Hour {
 		t.Errorf("interval = %v", g.PollInterval)
+	}
+	if err := e.Store.ResetPollInterval(t.Context(), p.Org, id); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := e.Store.GetGrant(t.Context(), p.Org, id); err != nil || g.PollInterval != 0 {
+		t.Fatalf("after reset: interval = %v, err = %v", g.PollInterval, err)
 	}
 }
 

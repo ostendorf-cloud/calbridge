@@ -39,6 +39,7 @@ type GrantStore interface {
 	CreateGrantWith(ctx context.Context, org, account uuid.UUID, provider string, acc connector.Account, cred connector.Credential, opts calendar.GrantOptions) (uuid.UUID, error)
 	ReplaceCredential(ctx context.Context, org, account, grant uuid.UUID, acc connector.Account, cred connector.Credential) error
 	SetPollInterval(ctx context.Context, org, grant uuid.UUID, d time.Duration) error
+	ResetPollInterval(ctx context.Context, org, grant uuid.UUID) error
 	ListGrants(ctx context.Context, org uuid.UUID) ([]calendar.GrantView, error)
 	GetGrantView(ctx context.Context, org, id uuid.UUID) (calendar.GrantView, error)
 	SyncCalendars(ctx context.Context, org, grant uuid.UUID, calendars []connector.Calendar) error
@@ -183,11 +184,16 @@ func (g *Grants) UpdateGrant(ctx context.Context, req gen.UpdateGrantRequestObje
 	if req.Body == nil {
 		return nil, problem.Invalid(problem.Field("body", gen.Required))
 	}
-	d := time.Duration(req.Body.PollIntervalSeconds) * time.Second
-	if d < calendar.MinPollInterval || d > calendar.MaxPollInterval {
-		return nil, problem.Invalid(problem.Field("poll_interval_seconds", gen.OutOfRange))
+	if seconds := req.Body.PollIntervalSeconds; seconds == nil {
+		err = g.Store.ResetPollInterval(ctx, org, req.GrantId)
+	} else {
+		d := time.Duration(*seconds) * time.Second
+		if d < calendar.MinPollInterval || d > calendar.MaxPollInterval {
+			return nil, problem.Invalid(problem.Field("poll_interval_seconds", gen.OutOfRange))
+		}
+		err = g.Store.SetPollInterval(ctx, org, req.GrantId, d)
 	}
-	switch err := g.Store.SetPollInterval(ctx, org, req.GrantId, d); {
+	switch {
 	case errors.Is(err, calendar.ErrNotFound):
 		return nil, ErrNotFound
 	case errors.Is(err, calendar.ErrInterval):

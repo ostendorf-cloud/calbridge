@@ -129,7 +129,7 @@ export function useMutations() {
   const iCloudBusy = computed(() => connecting.value || replacing.value)
 
   const updateGrant = useMutation({
-    mutation: async (input: { grant: string; poll_interval_seconds: number }) =>
+    mutation: async (input: { grant: string; poll_interval_seconds: number | null }) =>
       body(
         await $api.PATCH('/v1/grants/{grant_id}', {
           params: { path: { grant_id: input.grant } },

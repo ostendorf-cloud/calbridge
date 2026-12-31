@@ -456,6 +456,7 @@
     "label": "Read every",
     "hint": "From 5 minutes to 24 hours.",
     "changed": "@:{'app.name'} now reads {email} every {interval}.",
+    "reset": "@:{'app.name'} now reads {email} at the server interval.",
     "seconds": "{n} second | {n} seconds"
   },
   "audit": {

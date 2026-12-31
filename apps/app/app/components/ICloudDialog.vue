@@ -30,9 +30,9 @@ const busy = ref(false)
 const form = useTemplateRef<{ focusInvalid: () => void }>('form')
 
 const intervalOptions = computed(() =>
-  pollIntervalChoices(defaultPollSeconds).map((choice) => ({
+  numericPollIntervalChoices().map((choice) => ({
     value: choice.value,
-    label: choice.label ? t(choice.label.key, choice.label.n) : '',
+    label: t(choice.label.key, choice.label.n),
   })),
 )
 
