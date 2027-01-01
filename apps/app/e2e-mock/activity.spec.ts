@@ -47,10 +47,8 @@ test('no entries show the empty state', async ({ page, request }) => {
 })
 
 test('the account controls remain accessible after a language switch in dark mode', async ({ page }) => {
-  await page.goto(page_)
-  await page.getByRole('button', { name: /Color mode/ }).scrollIntoViewIfNeeded()
-  await page.getByRole('button', { name: /Color mode/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await page.goto('/en-US/account')
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.getByRole('button', { name: /Language.*English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()

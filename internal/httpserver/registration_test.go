@@ -5,6 +5,8 @@ package httpserver_test
 import (
 	"bytes"
 	"context"
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/calendar"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/httpserver"
 	"github.com/ostendorf-cloud/calbridge/internal/secretbox"
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
@@ -339,5 +342,47 @@ func TestDeletionWithoutMail(t *testing.T) {
 	var erased bool
 	if err := e.owner(t).QueryRow(ctx, `SELECT NOT EXISTS(SELECT FROM accounts WHERE id=$1) AND NOT EXISTS(SELECT FROM accounts_go.accounts WHERE id=$1)`, me.Id).Scan(&erased); err != nil || !erased {
 		t.Fatalf("incomplete cleanup: %v", err)
+	}
+}
+
+func TestSessionUpgrade(t *testing.T) {
+	e, token, confirmation, _ := confirmedInvitation(t)
+	ctx := t.Context()
+	owner := e.owner(t)
+	// Return to the last accounts-go 0.7.0 migration before creating the account.
+	for range 3 {
+		if err := (accounts.PostgresConfig{}).Rollback(ctx, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registered := e.sharedWrite(t, "POST", "accounts", []byte(signupBody(token, confirmation)), nil, nil, 201)
+	old := cookieNamed(registered, httpserver.SessionCookie)
+	if old == nil {
+		t.Fatal("missing original session")
+	}
+	if err := db.Migrate(ctx, e.url, slog.Default()); err != nil {
+		t.Fatal(err)
+	}
+	login := e.sharedWrite(t, "POST", "sessions", []byte(`{"email":"first@example.org","password":"example password"}`), nil, nil, 200)
+	current := cookieNamed(login, httpserver.SessionCookie)
+	csrf := cookieNamed(login, "__Host-calbridge_csrf")
+	if current == nil || csrf == nil {
+		t.Fatal("missing login cookies")
+	}
+	sessions := func() []accounts.SessionInfo {
+		return decode[accounts.SessionPage](t, e.req("GET", "/auth/v1/sessions", nil, current)).Items
+	}
+	if items := sessions(); len(items) != 2 || items[0].Current == items[1].Current {
+		t.Fatal("expected original and current sessions")
+	}
+	headers := http.Header{"Origin": {appURL}, "X-Csrf-Token": {csrf.Value}}
+	if got := e.req("POST", "/auth/v1/sessions/logout-others", headers, current, csrf); got.Code != 204 {
+		t.Fatal(got.Code)
+	}
+	if items := sessions(); len(items) != 1 || !items[0].Current {
+		t.Fatal("expected only the current session")
+	}
+	if got := e.req("GET", "/v1/me", nil, old); got.Code != 401 {
+		t.Fatal(got.Code)
 	}
 }

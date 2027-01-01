@@ -100,9 +100,9 @@ function retry() {
           <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
           <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
         </div>
-        <UiButton v-if="status === 'content'" @click="creating = true">
-          <Plus />{{ t('connections.create.open') }}
-        </UiButton>
+        <div v-if="status === 'content'">
+          <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
+        </div>
       </header>
 
       <div

@@ -86,6 +86,7 @@ function editName(row: ConnectionRow): string {
         :key="row.id"
         class="flex flex-col gap-3 rounded-md border p-3 wrap-anywhere"
         :data-connection="row.id"
+        :data-layout-rows="row.state === 'ending' ? 'ending' : undefined"
       >
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="font-medium">{{ row.sourceName }}</span>

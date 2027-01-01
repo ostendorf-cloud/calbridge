@@ -36,6 +36,8 @@ type storage interface {
 	accounts.ProfileIdentityStore
 	accounts.ProfileStore
 	accounts.IdleSessionStore
+	accounts.SessionManagementStore
+	accounts.LogoutOthersStore
 	accounts.OperatorDeletionStore
 	accounts.DeletionStore
 	accounts.TOTPStore

@@ -42,10 +42,10 @@ useHead(() => browserHead(base, mode.unknown ? undefined : mode.value, true))
 
 <template>
   <HeaderControls />
-  <main id="main" class="flex min-h-dvh flex-col justify-center p-4">
+  <main id="main" tabindex="-1" class="flex min-w-0 min-h-dvh flex-col justify-center p-4">
     <CustomPageFrame kind="reading"
       ><div class="grid gap-4">
-        <h1 class="text-xl font-semibold">{{ t(titles[kind]) }}</h1>
+        <h1 tabindex="-1" class="text-xl font-semibold">{{ t(titles[kind]) }}</h1>
         <p class="text-muted-foreground">{{ t(texts[kind]) }}</p>
         <div class="flex flex-wrap gap-3">
           <UiButton v-if="kind !== 'notFound'" @click="reloadNuxtApp()">{{ t('states.retry') }}</UiButton>

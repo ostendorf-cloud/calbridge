@@ -651,5 +651,39 @@
     }
   },
   "downloadAccount": "Kontodaten herunterladen",
-  "deletionConsequences": "Calbridge beendet deine Verbindungen und Freigaben, entfernt seine Kopien aus deinen Kalendern und aus denen der Personen, mit denen du teilst, widerruft den Zugriff bei Google und löscht deine Daten. Das dauert höchstens 7 Tage. Kopien bleiben nur stehen, wenn du sie behalten wolltest oder ein Kalender das Entfernen so lange ablehnt. Der Zugriff bei Google bleibt außerdem bestehen, wenn ein anderes Calbridge-Konto dasselbe Google-Konto nutzt. Bei Microsoft und iCloud musst du den Zugriff selbst entfernen, weil Calbridge das nicht kann. Wer mit dir geteilt hat, behält 90 Tage lang Einträge ohne deinen Namen im Aktivitätsprotokoll und Angebote an dich, die du nicht angenommen hast. In Sicherungskopien stehen deine Daten, bis diese ablaufen."
+  "deletionConsequences": "Calbridge beendet deine Verbindungen und Freigaben, entfernt seine Kopien aus deinen Kalendern und aus denen der Personen, mit denen du teilst, widerruft den Zugriff bei Google und löscht deine Daten. Das dauert höchstens 7 Tage. Kopien bleiben nur stehen, wenn du sie behalten wolltest oder ein Kalender das Entfernen so lange ablehnt. Der Zugriff bei Google bleibt außerdem bestehen, wenn ein anderes Calbridge-Konto dasselbe Google-Konto nutzt. Bei Microsoft und iCloud musst du den Zugriff selbst entfernen, weil Calbridge das nicht kann. Wer mit dir geteilt hat, behält 90 Tage lang Einträge ohne deinen Namen im Aktivitätsprotokoll und Angebote an dich, die du nicht angenommen hast. In Sicherungskopien stehen deine Daten, bis diese ablaufen.",
+  "personal": {
+    "title": "Dein Konto",
+    "description": "Profil, Anmeldung und Darstellung",
+    "edit": "Profil bearbeiten",
+    "methods": "Anmeldung",
+    "passkeys": "Passkeys",
+    "linked": "Verbundene Anmeldungen",
+    "others": "Alle anderen abmelden",
+    "devices": "Angemeldete Geräte",
+    "created": "Angemeldet am",
+    "lastUsed": "Zuletzt aktiv",
+    "expires": "Gültig bis",
+    "current": "Dieses Gerät",
+    "empty": "Keine aktiven Sitzungen",
+    "more": "Weitere anzeigen",
+    "loadError": "Die Sitzungen konnten nicht geladen werden.",
+    "logoutAll": "Alle Geräte abmelden",
+    "confirm": "Alle Geräte abmelden?",
+    "consequences": "Du meldest dich auch auf diesem Gerät ab.",
+    "loggingOut": "Du wirst abgemeldet.",
+    "logoutError": "Die Abmeldung ist fehlgeschlagen.",
+    "summary": {
+      "passkeys": "Keine Passkeys | 1 Passkey | {count} Passkeys",
+      "password": "Festgelegt",
+      "noPassword": "Nicht festgelegt",
+      "totp": "Code aus einer App",
+      "noTotp": "Ausgeschaltet",
+      "noLinked": "Kein Anbieter verknüpft",
+      "apiKeys": "Keine Schlüssel | 1 Schlüssel | {count} Schlüssel",
+      "export": "Alles in einer Datei",
+      "deletion": "Mit Bestätigung per E-Mail",
+      "language": "Gilt auch für E-Mails"
+    }
+  }
 }

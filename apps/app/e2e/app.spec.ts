@@ -74,7 +74,7 @@ test('an invitation makes an account, sign out ends the session', async ({ page 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
 
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
   await page.goto('/en-US/calendars')
@@ -85,12 +85,14 @@ test('a person downloads their data and ends the session on a phone', async ({ p
   await page.setViewportSize({ width: 360, height: 740 })
   const email = uniqueEmail('export')
   await signUp(page, createInvitation(email), email)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=export')
+  await expect(page.getByRole('dialog').getByRole('link')).toHaveAttribute('href', '/v1/me/export')
+  await page.keyboard.press('Escape')
   const response = await page.request.get('/v1/me/export')
   expect(response.ok()).toBe(true)
   expect(await response.json()).toMatchObject({ version: 4, account: { email } })
   await page.getByRole('button', { name: 'Show or hide the sidebar' }).click()
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/sign-in$/)
   expect((await page.request.get('/v1/me/export')).status()).toBe(401)
@@ -179,7 +181,7 @@ test('a signed-out person keeps the share link through the sign-in', async ({ br
 
   const guest = await (await browser.newContext()).newPage()
   await signUp(guest, createInvitation(guestMail), guestMail)
-  await guest.getByRole('button', { name: /Account menu/ }).click()
+  await guest.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
   await guest.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(guest).toHaveURL(/\/en-US\/sign-in$/)
 
@@ -266,16 +268,15 @@ test('an invitation for another address makes no account', async ({ page }) => {
   expect((await page.request.get('/v1/me')).status()).toBe(401)
 })
 
-test('the settings keep the name, the language and the color mode, and list the identity', async ({
-  page,
-}) => {
+test('the account keeps the name, language and color mode and shows the address', async ({ page }) => {
   const email = uniqueEmail('settings')
   await signUp(page, createInvitation(email), email)
-  await page.getByRole('button', { name: /Account menu/ }).click()
-  await page.getByRole('menuitem', { name: 'Settings' }).click()
-  await expect(page).toHaveURL(/\/en-US\/settings$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await page.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
+  await page.getByRole('menuitem', { name: 'Your account' }).click()
+  await expect(page).toHaveURL(/\/en-US\/account$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible()
   await expectSettingsAccessible(page)
+  await page.getByRole('button', { name: 'Edit profile' }).click()
 
   await page.getByLabel('Display name').fill('Anna Beispiel')
   await page.getByRole('button', { name: 'Save name' }).click()
@@ -283,13 +284,9 @@ test('the settings keep the name, the language and the color mode, and list the 
   await page.reload()
   await expect(page.getByLabel('Display name')).toHaveValue('Anna Beispiel')
 
-  await page.getByRole('button', { name: 'Profile', exact: true }).click()
-  await expect(page.getByRole('menu')).toContainText(email)
   await page.keyboard.press('Escape')
-
-  await page.getByRole('button', { name: /Color mode/ }).scrollIntoViewIfNeeded()
-  await page.getByRole('button', { name: /Color mode/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await expect(page.getByText(email, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
   await expect(page.locator('html')).toHaveClass(/dark/)
@@ -297,18 +294,18 @@ test('the settings keep the name, the language and the color mode, and list the 
 
   await page.getByRole('button', { name: /Language.*English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/\/de-DE\/settings$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
+  await expect(page).toHaveURL(/\/de-DE\/account$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Dein Konto' })).toBeVisible()
   await expectSettingsAccessible(page, 'Konto löschen')
   // The language is part of the account, so it is still German after a reload.
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Dein Konto' })).toBeVisible()
 })
 
 test('a person signs out and signs in again without an invitation', async ({ page }) => {
   const email = uniqueEmail('again')
   await signUp(page, createInvitation(email), email)
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
 
@@ -322,7 +319,7 @@ test('a provider return crosses the static redirect once and keeps the session',
   await signUp(page, createInvitation(email), email)
   const me = await (await page.request.get('/v1/me')).json()
   authorizeProvider(email, me.id)
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.locator('[data-slot=sidebar-footer] button[aria-haspopup=menu]').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
   const returns: number[] = []
@@ -529,9 +526,9 @@ test('an old path says the page does not exist for a signed-in person', async ({
 test('confirming deletion ends the session and prevents another login', async ({ page }) => {
   const email = uniqueEmail('deletion')
   await signUp(page, createInvitation(email), email)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=delete')
   await page.getByRole('button', { name: 'Delete account', exact: true }).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('dialog').last()
   await dialog.locator('input[type=password]').fill(testPassword)
   await dialog.getByRole('button', { name: 'Send link' }).click()
   await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible()

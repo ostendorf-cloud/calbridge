@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { accountPath, settingsPath } from '#ui/account-page'
 import { accountClient } from '#ui/accounts'
 import { CalendarDays, Waypoints } from '@lucide/vue'
 
@@ -13,17 +14,6 @@ const clearQueries = useClearAccountQueries()
 const notify = useNotify()
 
 const name = computed(() => session.user?.display_name || email.value || t('accounts.account'))
-// The avatar and name are adjacent spans. Separate their text with a space so the
-// accessible label includes the initials and the name exactly once.
-const menuLabel = computed(() => {
-  const words = name.value.trim().split(/\s+/u)
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-  const initials = (words.length > 1 ? [words[0], words.at(-1)] : words)
-    .map((word) => segmenter.segment(word ?? '').containing(0)?.segment ?? '')
-    .join('')
-    .toUpperCase()
-  return t('userMenu.label') + ' ' + initials
-})
 const picture = ref<string>()
 const email = ref('')
 watch(
@@ -80,24 +70,22 @@ function active(path: string): boolean {
         <span class="text-base font-semibold">{{ t('app.name') }}</span>
       </div>
     </UiSidebarHeader>
-    <UiSidebarContent>
-      <UiSidebarGroup>
-        <UiSidebarGroupContent>
-          <nav :aria-label="t('nav.label')">
-            <UiSidebarMenu>
-              <UiSidebarMenuItem v-for="item in items" :key="item.to">
-                <UiSidebarMenuButton as-child :is-active="active(item.to)">
-                  <NuxtLink :to="localePath(item.to)">
-                    <component :is="item.icon" />
-                    <span>{{ t(item.labelKey) }}</span>
-                  </NuxtLink>
-                </UiSidebarMenuButton>
-              </UiSidebarMenuItem>
-            </UiSidebarMenu>
-          </nav>
-        </UiSidebarGroupContent>
-      </UiSidebarGroup>
-    </UiSidebarContent>
+    <UiSidebarContent
+      ><CustomSidebarNavigation
+        :label="t('nav.label')"
+        :groups="[
+          {
+            id: 'main',
+            entries: items.map((item) => ({
+              id: item.to,
+              to: localePath(item.to),
+              label: t(item.labelKey),
+              icon: item.icon,
+              active: active(item.to),
+            })),
+          },
+        ]"
+    /></UiSidebarContent>
     <UiSidebarFooter>
       <div class="px-2 pt-1">
         <LegalLinks />
@@ -106,12 +94,18 @@ function active(path: string): boolean {
         v-if="session.user"
         v-model="language"
         :account-id="session.user.id"
-        :name="' ' + name"
+        :name="name"
         :picture-url="picture"
         :locales="languages"
-        :settings-to="localePath('/settings')"
+        :account-navigation="{
+          accountTo: localePath(accountPath),
+          settingsTo: localePath(settingsPath),
+          label: t('personal.title'),
+          accountDescription: t('personal.description'),
+          settingsDescription: t('settings.activity'),
+        }"
         :labels="{
-          menu: menuLabel,
+          menu: t('userMenu.label'),
           language: t('preferences.language'),
           theme: t('preferences.theme'),
           light: t('theme.light'),

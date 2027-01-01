@@ -14,7 +14,9 @@ const group = computed(() => props.data)
       <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {{ group.provider === 'shared' ? t('shares.heading') : t(`connections.provider.${group.provider}`) }}
       </span>
-      <span class="truncate text-sm font-medium">{{ group.email }}</span>
+      <span class="truncate text-sm font-medium" :title="group.email"
+        ><span>{{ group.email }}</span></span
+      >
       <ConnectionsHealthMark
         v-if="group.provider !== 'shared'"
         :kind="group.status === 'ok' ? 'ok' : 'needs_attention'"

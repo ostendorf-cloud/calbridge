@@ -38,4 +38,5 @@ test('a second factor completes sign-in in the original tab', async ({ page, req
   await dialog.getByRole('button', { name: 'Verify code' }).click()
   await expect(page).toHaveURL(/calendars$/)
   expect(verified).toBe(true)
+  await expect(page.locator('main h1')).toBeFocused()
 })

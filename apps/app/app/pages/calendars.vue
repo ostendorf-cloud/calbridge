@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import googleLogo from '#ui/assets/providers/google-Light.png'
+import googleLogo from '#ui/assets/providers/google.svg'
 import microsoftLogo from '#ui/assets/providers/microsoft.svg'
 import { CircleAlert, Plus, Share2 } from '@lucide/vue'
 import type { Schemas } from '@calbridge/api-client'
@@ -236,7 +236,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
     <div class="flex w-full min-w-0 flex-col gap-8">
       <header class="flex flex-wrap items-center justify-between gap-3">
         <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('calendars.title') }}</h1>
-        <UiButton @click="offerOpen = true"><Share2 />{{ t('calendars.share') }}</UiButton>
+        <div>
+          <UiButton @click="offerOpen = true"><Share2 />{{ t('calendars.share') }}</UiButton>
+        </div>
       </header>
 
       <section class="flex flex-col gap-3" aria-labelledby="grants-title">
@@ -288,7 +290,12 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
             {{ providers.length > 0 ? t('grants.emptyText') : t('grants.noProviders') }}
           </p>
           <div class="flex flex-wrap gap-2">
-            <UiButton v-for="provider in providers" :key="provider" as-child>
+            <UiButton
+              v-for="provider in providers"
+              :key="provider"
+              class="h-auto min-h-9 max-w-full whitespace-normal"
+              as-child
+            >
               <a
                 :href="connectStartUrl(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"
@@ -319,7 +326,14 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
             @interval="changeInterval"
           />
           <div class="flex flex-wrap gap-2">
-            <UiButton v-for="provider in providers" :key="provider" variant="outline" size="sm" as-child>
+            <UiButton
+              v-for="provider in providers"
+              :key="provider"
+              class="h-auto min-h-8 max-w-full py-1 whitespace-normal"
+              variant="outline"
+              size="sm"
+              as-child
+            >
               <a
                 :href="connectStartUrl(provider)"
                 :aria-describedby="provider === 'google' ? connectHintId : undefined"

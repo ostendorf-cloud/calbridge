@@ -30,21 +30,22 @@ async function addAuthenticator(page: Page) {
 
 test('adds a passkey in the settings and signs in with it', async ({ page }) => {
   await addAuthenticator(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=passkeys')
   const keys = page.getByRole('button', { name: /^Remove passkey/ })
   await expect(keys).toHaveCount(1)
   await page.getByRole('button', { name: 'Add a passkey' }).click()
   await page.getByRole('dialog').locator('button[type=submit]').click()
   await expect(keys).toHaveCount(2)
   await expectAccessible(page)
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Anna Muster/ }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/sign-in$/)
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
   await expect(page).toHaveURL(/calendars$/)
 })
 test('removes a passkey through the shared panel', async ({ page }) => {
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=passkeys')
   const keys = page.getByRole('button', { name: /^Remove passkey/ })
   await expect(keys).toHaveCount(1)
   await keys.click()
@@ -54,14 +55,15 @@ test('removes a passkey through the shared panel', async ({ page }) => {
 
 test('sidebar sign-out clears calendars before the next account loads', async ({ page }) => {
   await addAuthenticator(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=passkeys')
   await page.getByRole('button', { name: 'Add a passkey' }).click()
   await page.getByRole('dialog').locator('button[type=submit]').click()
   await expect(page.getByRole('button', { name: /^Remove passkey/ })).toHaveCount(2)
+  await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Calendars' }).click()
   const previous = page.getByText('anna@work.example')
   await expect(previous).toBeVisible()
-  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('button', { name: /Anna Muster/ }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/sign-in$/)
   await page.route('**/v1/me', (route) =>

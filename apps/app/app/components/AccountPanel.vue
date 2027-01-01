@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import {
-  type AccountState,
   takeMailLink,
   takeProviderReturn,
   type ProfileAccount,
@@ -12,8 +11,7 @@ import {
 import { preferredLocale, storeLocale } from '#ui/locale'
 
 const props = defineProps<{
-  state?: AccountState
-  mode: 'deletion' | 'settings' | 'login' | 'invitation' | 'return' | 'mail'
+  mode: 'deletion' | 'login' | 'invitation' | 'return' | 'mail'
 }>()
 const { locale, setLocale, t } = useI18n()
 const { languages, language } = useAppearance()
@@ -82,10 +80,6 @@ async function changed(person?: ProfileAccount) {
     await navigateTo(localePath('/sign-in'))
     return
   }
-  if (props.mode === 'settings') {
-    await session.load()
-    return
-  }
   await enter(props.mode === 'invitation' ? locale.value : undefined)
 }
 async function enter(invitedLocale?: string) {
@@ -112,7 +106,6 @@ async function enter(invitedLocale?: string) {
   />
   <CustomAccounts
     v-else
-    :state="state"
     :config="config"
     :labels="labels"
     :sign-in="signIn"

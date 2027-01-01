@@ -4,4 +4,6 @@ definePageMeta({ layout: 'blank' })
 const { t } = useI18n()
 useHead({ title: () => t('accounts.deletion') })
 </script>
-<template><AccountPanel mode="deletion" /></template>
+<template>
+  <CustomPageFrame kind="reading"><AccountPanel mode="deletion" /></CustomPageFrame>
+</template>
