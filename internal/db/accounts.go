@@ -45,7 +45,7 @@ func prepareAccounts(ctx context.Context, conn *sql.DB, cfg *pgxpool.Config) err
 	return nil
 }
 
-// Match accounts-go v0.9.0 docs/serve.sql. Never grant default privileges
+// Match accounts-go v0.9.1-0.20270101004653-ee49ef647143 docs/serve.sql. Never grant default privileges
 // on this schema, which also holds the library's migration history.
 const accountGrants = `
 GRANT USAGE ON SCHEMA accounts_go TO calbridge_api;

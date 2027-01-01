@@ -157,3 +157,16 @@ func TestRejectedImportLeavesNoRows(t *testing.T) {
 		})
 	}
 }
+
+func TestMobileTableGrants(t *testing.T) {
+	t.Parallel()
+	conn := connect(t, dbtest.NewMigrated(t))
+	var ok bool
+	err := conn.QueryRow(t.Context(), `SELECT bool_and(
+ has_table_privilege('calbridge_api','accounts_go.mobile_authorizations',p) = (p <> 'UPDATE')
+ AND has_table_privilege('calbridge_api','accounts_go.mobile_tokens',p))
+ FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("mobile grants = %v, error %v", ok, err)
+	}
+}
