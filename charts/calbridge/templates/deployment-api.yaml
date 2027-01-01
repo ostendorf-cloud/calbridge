@@ -77,6 +77,19 @@ spec:
               value: {{ include "calbridge.apiUrl" . | quote }}
             - name: CALBRIDGE_APP_URL
               value: {{ include "calbridge.appUrl" . | quote }}
+            {{- with .Values.operator.name }}
+            - name: CALBRIDGE_OPERATOR_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- $legal := include "calbridge.legalAddresses" . | fromYaml }}
+            {{- with $legal.imprint }}
+            - name: CALBRIDGE_IMPRINT_URL
+              value: {{ . | replace "$" "$$" | quote }}
+            {{- end }}
+            {{- with $legal.privacy }}
+            - name: CALBRIDGE_PRIVACY_URL
+              value: {{ . | replace "$" "$$" | quote }}
+            {{- end }}
             - name: CALBRIDGE_ALLOWED_ORIGINS
               value: {{ concat (list (include "calbridge.appUrl" .)) .Values.api.allowedOrigins | join "," | quote }}
             - name: CALBRIDGE_ALLOWED_HOSTS

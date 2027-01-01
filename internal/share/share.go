@@ -187,6 +187,7 @@ type Service struct {
 	Mail mail.Sender
 	// AppURL is the address of the web app, for the link of an offer.
 	AppURL string
+	Footer config.OfferFooter
 	// Logger gets the log lines. The default is slog.Default. A line never holds an address
 	// or a token.
 	Logger *slog.Logger
@@ -328,6 +329,7 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 	expiresAt := now.Add(s.Limits.OfferTTL)
 
 	var created Share
+	var calendarName string
 	err = db.InOrgTx(ctx, s.Pool, fromOrg, func(q *sqlcgen.Queries) error {
 		// The lock comes first, so two offers of one organization count one after the other.
 		if _, err := q.LockOrganization(ctx, fromOrg); err != nil {
@@ -359,8 +361,10 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 			return err
 		}
 		if source != nil {
-			if err := bind(ctx, q, now, actor, fromOrg, id, source, nil); err != nil {
-				return err
+			var bindErr error
+			calendarName, bindErr = bind(ctx, q, now, actor, fromOrg, id, source, nil)
+			if bindErr != nil {
+				return bindErr
 			}
 		}
 		created, err = s.view(ctx, q, fromOrg, id, now)
@@ -370,8 +374,8 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 		return Share{}, err
 	}
 
-	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, level, expiresAt); err != nil {
-		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id, "error", err)
+	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, calendarName, level, created.ExpiresAt); err != nil {
+		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id)
 		return created, ErrNotify
 	}
 	return created, nil
@@ -485,25 +489,25 @@ func (s *Service) ChangeLevel(ctx context.Context, actor, orgID, shareID uuid.UU
 	return s.Change(ctx, actor, orgID, shareID, &level, nil)
 }
 
-func bind(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, org, id uuid.UUID, source, to *uuid.UUID) error {
+func bind(ctx context.Context, q *sqlcgen.Queries, now time.Time, actor, org, id uuid.UUID, source, to *uuid.UUID) (string, error) {
 	row, err := q.GetCalendarForConnection(ctx, sqlcgen.GetCalendarForConnectionParams{ID: *source, OrganizationID: org})
 	if db.IsNoRows(err) {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if row.GoneAt != nil {
-		return calendar.ErrGone
+		return "", calendar.ErrGone
 	}
 	n, err := q.BindShare(ctx, sqlcgen.BindShareParams{ID: id, OrganizationID: org, SourceCalendarID: source, Now: now})
 	if err != nil {
-		return fmt.Errorf("bind source: %w", err)
+		return "", fmt.Errorf("bind source: %w", err)
 	}
 	if n == 0 {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
-	return audit(ctx, q, now, actor, ActionBound, id, org, to)
+	return row.DisplayName, audit(ctx, q, now, actor, ActionBound, id, org, to)
 }
 
 // Change binds the source once and changes the level under the same lock.
@@ -541,7 +545,7 @@ func (s *Service) Change(ctx context.Context, actor, orgID, shareID uuid.UUID, l
 			if row.SourceCalendarID != nil {
 				return ErrBound
 			}
-			if err := bind(ctx, q, now, actor, orgID, shareID, source, row.ToOrganizationID); err != nil {
+			if _, err := bind(ctx, q, now, actor, orgID, shareID, source, row.ToOrganizationID); err != nil {
 				return err
 			}
 		}

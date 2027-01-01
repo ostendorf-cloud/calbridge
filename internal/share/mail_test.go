@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
@@ -31,8 +32,8 @@ func TestOfferSendsOneMailWithTheLink(t *testing.T) {
 	if want := "https://app.example.org/shares/accept#" + token; !strings.Contains(m.Text, want) {
 		t.Errorf("the mail has no link %q:\n%s", want, m.Text)
 	}
-	if want := s.ExpiresAt.Format("2006-01-02"); !strings.Contains(m.Text, want) {
-		t.Errorf("the mail has no expiry day %s:\n%s", want, m.Text)
+	if want := s.ExpiresAt.UTC().Format("January 2, 2006"); !strings.Contains(m.Text, want) {
+		t.Errorf("the mail has no expiry %s:\n%s", want, m.Text)
 	}
 	if !strings.Contains(m.Text, "titles") {
 		t.Errorf("the mail does not say the level in words:\n%s", m.Text)
@@ -51,10 +52,10 @@ func TestTheLanguageOfTheMailIsTheSendersLocale(t *testing.T) {
 	e.offer(t, de, "x@example.org", share.LevelDetails)
 	e.offer(t, en, "x@example.org", share.LevelDetails)
 	msgs := e.Mail.Messages()
-	if !strings.Contains(msgs[0].Subject, "möchte einen Kalender") || !strings.Contains(msgs[0].Text, "Angebot") {
+	if !strings.Contains(msgs[0].Subject, "teilt einen Kalender") || !strings.Contains(msgs[0].Text, "Freigabe") {
 		t.Errorf("the German mail is not German:\n%s\n%s", msgs[0].Subject, msgs[0].Text)
 	}
-	if !strings.Contains(msgs[1].Subject, "offers to share") || !strings.Contains(msgs[1].Text, "details") {
+	if !strings.Contains(msgs[1].Subject, "is sharing") || !strings.Contains(msgs[1].Text, "descriptions") {
 		t.Errorf("the English mail is not English:\n%s\n%s", msgs[1].Subject, msgs[1].Text)
 	}
 }
@@ -113,7 +114,7 @@ func TestLogLinesHoldNoAddressAndNoToken(t *testing.T) {
 	var logs bytes.Buffer
 	e.Svc.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	a := e.person(t, "Anna", "en")
-	e.Mail.SetErr(errors.New("down"))
+	e.Mail.SetErr(errors.New("secret.person@example.org shares/accept"))
 	if _, err := e.Svc.Offer(t.Context(), a.Account, a.Org, "secret.person@example.org", share.LevelBusy); !errors.Is(err, share.ErrNotify) {
 		t.Fatal(err)
 	}
@@ -133,5 +134,52 @@ func TestAMailNameWithALineBreakDoesNotBreakTheSubject(t *testing.T) {
 	}
 	if m := e.Mail.Messages()[0]; strings.ContainsAny(m.Subject, "\r\n") {
 		t.Errorf("Subject = %q", m.Subject)
+	}
+}
+
+func TestOfferAlternatives(t *testing.T) {
+	for _, locale := range []string{"en", "de"} {
+		for level, label := range map[share.Level]string{share.LevelBusy: "Busy", share.LevelTitle: "Times and titles", share.LevelDetails: "descriptions"} {
+			t.Run(locale+"/"+string(level), func(t *testing.T) {
+				e := newEnv(t, defaultLimits)
+				e.Time.Advance(12*time.Hour + 2*time.Minute + 3*time.Second)
+				a := e.person(t, "<Example>\nSender", locale)
+				s, token := e.offer(t, a, "recipient@example.com", level)
+				m := e.Mail.Messages()[0]
+				link := share.Link(e.Svc.AppURL, token)
+				expiry := s.ExpiresAt.UTC().Format("January 2, 2006")
+				if locale == "de" {
+					label = map[share.Level]string{share.LevelBusy: "Beschäftigt", share.LevelTitle: "Zeiten und Titel", share.LevelDetails: "Beschreibungen"}[level]
+					expiry = s.ExpiresAt.UTC().Format("2. Januar 2006")
+				}
+				if strings.ContainsAny(m.Subject, "\r\n") || !strings.Contains(m.Text, "<Example> Sender") || !strings.Contains(m.HTML, "&lt;Example&gt; Sender") || strings.Contains(m.HTML, "<Example>") {
+					t.Error("incorrect sender escaping")
+				}
+				if strings.Count(m.HTML, `href="`+link+`"`) != 2 || strings.Contains(m.HTML, ">"+link+"</a>") || !strings.Contains(m.Text, "\n"+link+"\n") {
+					t.Error("offer link mismatch")
+				}
+				for _, body := range []string{m.Text, m.HTML} {
+					if !strings.Contains(body, expiry) || !strings.Contains(body, label) || strings.Contains(body, "recipient@example.com") || strings.Contains(body, "Imprint") || strings.Contains(body, "Impressum") {
+						t.Error("unexpected deadline, level or private information")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestRenderFailureLeavesOffer(t *testing.T) {
+	e := newEnv(t, defaultLimits)
+	a := e.person(t, "Example", "en")
+	var logs bytes.Buffer
+	e.Svc.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	e.Svc.Footer.ImprintURL = "invalid-private-input"
+	s, err := e.Svc.Offer(t.Context(), a.Account, a.Org, "recipient@example.com", share.LevelBusy)
+	if !errors.Is(err, share.ErrNotify) || err.Error() != share.ErrNotify.Error() || len(e.Mail.Messages()) != 0 || strings.Contains(logs.String(), "invalid-private-input") || strings.Contains(logs.String(), "recipient@example.com") {
+		t.Fatal("unexpected delivery or unsafe failure")
+	}
+	list, _ := listAll(t, e.Svc, a.Account, a.Org)
+	if len(list) != 1 || list[0].ID != s.ID || list[0].State != share.StateProposed {
+		t.Fatal("missing persisted offer")
 	}
 }

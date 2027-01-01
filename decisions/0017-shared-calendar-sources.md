@@ -22,7 +22,7 @@ This extends [0001](0001-data-model.md) and [0015](0015-connection-settings-and-
 
 The following exceptions supersede only the corresponding provisions of the linked decisions.
 
-- [0005](0005-sharing.md). Both sides see availability, connection state and trouble. Each sees only its own calendar and error codes. Only the receiver sees the connection ID. Binding and connecting each add one audit entry per known side with the share as subject.
+- [0005](0005-sharing.md). Both sides see availability, connection state and trouble. Each sees only its own error codes. Before acceptance only the offer email may show the recipient the name of the bound source calendar. The page and API may show that name only after acceptance. The source ID stays private. Only the receiver sees the connection ID. Binding and connecting each add one audit entry per known side with the share as subject.
 - [0007](0007-detail-levels-and-rules.md). The share level fixes the ceiling. Neither side sets rules. Even skipping events by title could reveal a private word.
 - [0014](0014-sync-model.md). Neither side can pause or keep copies. A downgrade queues removal before rebuilding, even when the source is unreadable. Either person can end sharing. Deleting the connection also ends sharing. The worker retries removal with the target grant and releases the binding after cleanup.
 - [0010](0010-account-deletion-in-two-phases.md). Phase one ends incoming and outgoing shares. Deletion waits for cleanup on both sides. The seven-day deadline and audit retention still apply. Export version 3 identifies a shared source by its share ID.

@@ -185,7 +185,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 // newShares builds the service of sharing. Without a mail server it sends no mail: the offer
 // still exists, and the person who offered it can end it.
 func newShares(o Options) *share.Service {
-	s := &share.Service{Pool: o.Pool, Limits: o.Config.Share, AppURL: o.Config.AppURL, Logger: o.Logger}
+	s := &share.Service{Pool: o.Pool, Limits: o.Config.Share, AppURL: o.Config.AppURL, Footer: o.Config.OfferFooter, Logger: o.Logger}
 	if o.Config.SMTP.Enabled() {
 		s.Mail = mail.NewSMTP(o.Config.SMTP)
 	}

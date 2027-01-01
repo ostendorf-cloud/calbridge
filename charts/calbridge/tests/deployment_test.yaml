@@ -288,3 +288,33 @@ tests:
     set: { api.oidcName: Work }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_OIDC_NAME, value: Work } }
+
+  - it: prefers an explicit imprint and derives the privacy link for offers
+    set:
+      landing.enabled: true
+      landing.publicUrl: https://site.example.com
+      operator.name: Example
+      operator.street: Example
+      operator.postalCode: "12345"
+      operator.city: Example
+      operator.email: info@example.com
+      privacyUrl: ""
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_OPERATOR_NAME, value: "Example" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_PRIVACY_URL, value: "https://site.example.com/privacy" } }
+
+  - it: preserves literal dollar signs in the offer footer
+    set:
+      imprintUrl: "https://example.com/imprint?q=$(CALBRIDGE_LOG_LEVEL)"
+      privacyUrl: "https://example.com/privacy?q=$(CALBRIDGE_LOG_LEVEL)"
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_IMPRINT_URL, value: "https://example.com/imprint?q=$$(CALBRIDGE_LOG_LEVEL)" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_PRIVACY_URL, value: "https://example.com/privacy?q=$$(CALBRIDGE_LOG_LEVEL)" } }
+
+  - it: omits absent offer footer settings without the web app
+    set: { app.enabled: false, imprintUrl: "", privacyUrl: "" }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_OPERATOR_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_IMPRINT_URL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: CALBRIDGE_PRIVACY_URL }, any: true }

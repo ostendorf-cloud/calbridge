@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -105,7 +106,8 @@ type Config struct {
 	// accept of a share in one minute.
 	AuthRateLimit int
 	// Share holds the limits of sharing between accounts.
-	Share ShareLimits
+	Share       ShareLimits
+	OfferFooter OfferFooter
 	// ConnectionMaxPerOrganization is how many connections an organization has at once, those
 	// that are ending included.
 	ConnectionMaxPerOrganization int
@@ -160,6 +162,9 @@ const (
 	// MaxShareLimit is the largest value of a count limit.
 	MaxShareLimit = 100000
 )
+
+// OfferFooter contains only the public operator information used in share offers.
+type OfferFooter struct{ OperatorName, ImprintURL, PrivacyURL string }
 
 // ShareLimits are the limits of sharing between accounts, counted for each organization.
 type ShareLimits struct {
@@ -342,6 +347,11 @@ func Load(lookup Lookup) (Config, error) {
 	}
 	cfg.AllowedHosts = hosts
 
+	operator, _ := r.lookup(Prefix + "OPERATOR_NAME")
+	if strings.IndexFunc(operator, unicode.IsControl) >= 0 || !utf8.ValidString(operator) {
+		r.fail("OPERATOR_NAME", errors.New("must be a name without control characters"))
+	}
+	cfg.OfferFooter = OfferFooter{OperatorName: strings.TrimSpace(operator), ImprintURL: r.legalURL("IMPRINT_URL"), PrivacyURL: r.legalURL("PRIVACY_URL")}
 	cfg.AppURL = r.publicURL("APP_URL")
 	cfg.APIURL = r.publicURL("API_URL")
 
@@ -996,4 +1006,20 @@ func (r *reader) signinOIDC() SigninOIDC {
 		s.Name = u.Hostname()
 	}
 	return s
+}
+
+func (r *reader) legalURL(name string) string {
+	raw, _ := r.lookup(Prefix + name)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	decoded, decodeErr := url.PathUnescape(raw)
+	if err != nil || decodeErr != nil || (u.Scheme != "https" && u.Scheme != "http") || !validHost(strings.ToLower(u.Host)) || u.User != nil ||
+		strings.Contains(raw, "\\") || strings.IndexFunc(raw, unicode.IsSpace) >= 0 ||
+		!utf8.ValidString(decoded) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
+		r.fail(name, errors.New("must be an absolute HTTP or HTTPS address without credentials or control characters"))
+		return ""
+	}
+	return raw
 }

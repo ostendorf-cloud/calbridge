@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go/mailrender"
 
 	"github.com/ostendorf-cloud/calbridge/internal/brand"
 	"github.com/ostendorf-cloud/calbridge/internal/db"
@@ -26,10 +27,8 @@ func Link(appURL, token string) string {
 	return strings.TrimRight(appURL, "/") + AcceptPath + "#" + token
 }
 
-// notify sends the mail of an offer. The recipient's language is unknown, so the language of the
-// offering account picks the text. The mail holds the name of the sender, the level in words,
-// the link and the day the offer ends. It holds no event data.
-func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUID, to, token string, level Level, expiresAt time.Time) error {
+// The recipient’s locale is unknown, so the sender’s locale determines the language.
+func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUID, to, token, calendarName string, level Level, expiresAt time.Time) error {
 	if s.Mail == nil {
 		return ErrNotify
 	}
@@ -46,7 +45,11 @@ func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUI
 	if err != nil {
 		return fmt.Errorf("read sender: %w", err)
 	}
-	return s.Mail.Send(ctx, offerMessage(account.Locale, cleanLine(name), to, Link(s.AppURL, token), level, expiresAt))
+	msg, err := s.offerMessage(account.Locale, cleanLine(name), to, token, calendarName, level, expiresAt)
+	if err != nil {
+		return ErrNotify
+	}
+	return s.Mail.Send(ctx, msg)
 }
 
 // cleanLine makes a name safe for the subject of a mail: no control character, no line break.
@@ -59,54 +62,99 @@ func cleanLine(name string) string {
 	}, name))
 }
 
-func offerMessage(locale, sender, to, link string, level Level, expiresAt time.Time) mail.Message {
-	day := expiresAt.UTC().Format("2006-01-02")
+func (s *Service) offerMessage(locale, sender, to, token, calendarName string, level Level, expiresAt time.Time) (mail.Message, error) {
+	link := Link(s.AppURL, token)
+	content := offerCopy(locale, sender, calendarName, level, expiresAt.UTC())
+	content.Action.URL = link
+	msg := mail.Message{To: to, Subject: content.Heading}
+	b := mailrender.Brand{Name: brand.Name, Operator: s.Footer.OperatorName, Accent: "#536400"}
+	imprint, privacy := "Impressum", "Datenschutz"
 	if locale == "en" {
-		return mail.Message{
-			To:      to,
-			Subject: sender + " offers to share a calendar with you",
-			Text: fmt.Sprintf(`%s offers to share a calendar with you on %s.
+		imprint, privacy = "Legal notice", "Privacy"
+	}
+	if s.Footer.ImprintURL != "" {
+		b.LegalLinks = append(b.LegalLinks, mailrender.Link{Label: imprint, URL: s.Footer.ImprintURL})
+	}
+	if s.Footer.PrivacyURL != "" {
+		b.LegalLinks = append(b.LegalLinks, mailrender.Link{Label: privacy, URL: s.Footer.PrivacyURL})
+	}
 
-You would see %s.
-
-To accept the offer, sign in and open this link:
-%s
-
-The offer is valid until %s (UTC). If you do not know the sender, ignore this mail.
-`, sender, brand.Name, levelWords("en", level), link, day),
+	// The renderer requires an HTTPS logo even on local HTTP installations.
+	if strings.HasPrefix(strings.ToLower(s.AppURL), "http://") {
+		blocks := append([]string{b.Name, content.Heading}, content.Paragraphs...)
+		for _, fact := range content.Facts {
+			blocks = append(blocks, fact.Label+": "+fact.Value)
 		}
+		blocks = append(blocks, content.Action.Label+"\n"+link)
+		blocks = append(blocks, content.Notes...)
+		if b.Operator != "" {
+			blocks = append(blocks, b.Operator)
+		}
+		for _, legal := range b.LegalLinks {
+			blocks = append(blocks, legal.Label+"\n"+legal.URL)
+		}
+		msg.Text = strings.Join(blocks, "\n\n") + "\n"
+		return msg, nil
 	}
-	return mail.Message{
-		To:      to,
-		Subject: sender + " möchte einen Kalender mit dir teilen",
-		Text: fmt.Sprintf(`%s möchte auf %s einen Kalender mit dir teilen.
-
-Du siehst dann %s.
-
-Wenn du das Angebot annehmen willst, melde dich an und öffne diesen Link:
-%s
-
-Das Angebot gilt bis zum %s (UTC). Falls du den Absender nicht kennst, kannst du diese Mail ignorieren.
-`, sender, brand.Name, levelWords("de", level), link, day),
+	b.LogoURL = strings.TrimRight(s.AppURL, "/") + "/mail-mark.png"
+	html, text, err := mailrender.Render(b, content)
+	if err != nil {
+		return mail.Message{}, ErrNotify
 	}
+	msg.HTML, msg.Text = html, text
+	return msg, nil
 }
 
-// levelWords says a level in words. An unknown level reads as the narrowest one.
-func levelWords(locale string, level Level) string {
-	words := map[Level]string{
-		LevelBusy:    "nur die Zeiten, zu denen die Person beschäftigt ist",
-		LevelTitle:   "die Termine mit Zeit und Titel",
-		LevelDetails: "die Termine mit allen Angaben",
+func offerCopy(locale, sender, calendarName string, level Level, deadline time.Time) mailrender.Message {
+	name := strings.Join(strings.Fields(cleanLine(calendarName)), " ")
+	if chars := []rune(name); len(chars) > 80 {
+		name = string(chars[:79]) + "…"
+	}
+	months := [...]string{"", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
+	label := "Kalender"
+	content := mailrender.Message{
+		Language: "de", Heading: sender + " teilt einen Kalender mit dir",
+		Paragraphs: []string{"Nimm die Freigabe an, dann erscheinen die Termine in deinem Kalender."},
+		Facts: []mailrender.Fact{
+			{Label: "Du siehst", Value: levelWords("de", level)},
+			{Label: "Gültig bis", Value: fmt.Sprintf("%d. %s %d", deadline.Day(), months[deadline.Month()], deadline.Year())},
+		},
+		Action:   mailrender.Link{Label: "Freigabe ansehen"},
+		Fallback: "Link im Browser öffnen",
+		Notes:    []string{"Du kennst den Absender nicht? Dann ignoriere diese E-Mail."},
 	}
 	if locale == "en" {
-		words = map[Level]string{
-			LevelBusy:    "only the times when the other person is busy",
-			LevelTitle:   "the times and titles of the events",
-			LevelDetails: "all details of the events",
+		label = "Calendar"
+		content = mailrender.Message{
+			Language: "en", Heading: sender + " is sharing a calendar with you",
+			Paragraphs: []string{"Accept the invitation to see the events in your calendar."},
+			Facts: []mailrender.Fact{
+				{Label: "You can see", Value: levelWords("en", level)},
+				{Label: "Expires", Value: deadline.Format("January 2, 2006")},
+			},
+			Action:   mailrender.Link{Label: "View invitation"},
+			Fallback: "Open in browser",
+			Notes:    []string{"If you don’t recognize the sender, ignore this email."},
 		}
 	}
-	if w, ok := words[level]; ok {
-		return w
+	if name != "" {
+		content.Facts = append([]mailrender.Fact{{Label: label, Value: name}}, content.Facts...)
 	}
-	return words[LevelBusy]
+	return content
+}
+
+func levelWords(locale string, level Level) string {
+	words := map[Level]struct{ en, de string }{
+		LevelBusy:    {"Busy times only", "Nur Zeiten (Beschäftigt)"},
+		LevelTitle:   {"Times and titles", "Zeiten und Titel"},
+		LevelDetails: {"Times, titles, descriptions and locations", "Zeiten, Titel, Beschreibungen und Orte"},
+	}
+	line, ok := words[level]
+	if !ok {
+		line = words[LevelBusy]
+	}
+	if locale == "en" {
+		return line.en
+	}
+	return line.de
 }
