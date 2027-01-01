@@ -19,7 +19,7 @@ export async function expectAccessible(page: Page): Promise<void> {
 // The heading and profile field can appear while the panel still has disabled, fading buttons.
 // Wait for the account request to finish before expectAccessible waits for the transitions.
 export async function expectSettingsAccessible(page: Page, deletionLabel = 'Delete account') {
-  const deletion = page.getByRole('button', { name: deletionLabel, exact: true })
+  const deletion = page.getByRole('button', { name: new RegExp('^' + deletionLabel) })
   await expect(deletion).toBeEnabled()
   await expect(deletion).toHaveCSS('opacity', '1')
   const profile = page.getByRole('button', {

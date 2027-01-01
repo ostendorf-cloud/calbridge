@@ -672,6 +672,18 @@
     "confirm": "Alle Geräte abmelden?",
     "consequences": "Du meldest dich auch auf diesem Gerät ab.",
     "loggingOut": "Du wirst abgemeldet.",
-    "logoutError": "Die Abmeldung ist fehlgeschlagen."
+    "logoutError": "Die Abmeldung ist fehlgeschlagen.",
+    "summary": {
+      "passkeys": "Keine Passkeys | 1 Passkey | {count} Passkeys",
+      "password": "Festgelegt",
+      "noPassword": "Nicht festgelegt",
+      "totp": "Code aus einer App",
+      "noTotp": "Ausgeschaltet",
+      "noLinked": "Kein Anbieter verknüpft",
+      "apiKeys": "Keine Schlüssel | 1 Schlüssel | {count} Schlüssel",
+      "export": "Alles in einer Datei",
+      "deletion": "Mit Bestätigung per E-Mail",
+      "language": "Gilt auch für E-Mails"
+    }
   }
 }

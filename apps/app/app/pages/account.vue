@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Languages, SunMoon } from '@lucide/vue'
 import { useAccounts } from '#ui/accounts'
 import { settingsLabels } from '#ui/settings'
 const { t, locale } = useI18n()
@@ -34,16 +35,70 @@ const devices = computed(() => ({
   loggedOut: t('accounts.signedOut'),
 }))
 const account = computed(() => state.snapshot?.account)
-const panels = computed(() => ({
-  profile: { label: t('personal.edit') },
-  ...(state.snapshot?.offered.passkey ? { passkeys: { label: t('personal.passkeys') } } : {}),
-  password: { label: t('accounts.password') },
-  'second-factor': { label: t('accounts.secondFactor') },
-  'linked-sign-ins': { label: t('personal.linked') },
-  'api-keys': { label: t('accounts.apiKeys') },
-  export: { label: labels.value.export },
-  delete: { label: t('accounts.deletion') },
-}))
+const linked = computed(() => [
+  ...new Set(
+    state.snapshot?.methods?.identities.items.map(
+      (item) => item.provider?.display_name || accountLabels.value.unknownProvider,
+    ),
+  ),
+])
+const panels = computed(() => {
+  const snapshot = state.snapshot
+  return {
+    profile: { label: t('personal.edit') },
+    ...(snapshot?.offered.passkey
+      ? {
+          passkeys: {
+            label: t('personal.passkeys'),
+            summary: t('personal.summary.passkeys', snapshot.passkeys.length),
+          },
+        }
+      : {}),
+    password: {
+      label: t('accounts.password'),
+      summary: t(
+        snapshot?.methods?.password_set ? 'personal.summary.password' : 'personal.summary.noPassword',
+      ),
+    },
+    'second-factor': {
+      label: t('accounts.secondFactor'),
+      summary: t(snapshot?.methods?.totp_enabled ? 'personal.summary.totp' : 'personal.summary.noTotp'),
+    },
+    'linked-sign-ins': {
+      label: t('personal.linked'),
+      summary: linked.value.join(', ') || t('personal.summary.noLinked'),
+    },
+    'api-keys': {
+      label: t('accounts.apiKeys'),
+      summary: t('personal.summary.apiKeys', snapshot?.keys.length ?? 0),
+    },
+    export: { label: labels.value.export, summary: t('personal.summary.export') },
+    delete: {
+      label: t('accounts.deletion'),
+      summary: snapshot?.deletion?.email_confirmation_required ? t('personal.summary.deletion') : undefined,
+    },
+  }
+})
+// All panels share one state. A message belongs to the panel that was open when its action started,
+// so a change of the panel clears it. A running action clears it once it has ended.
+const route = useRoute()
+let leftPanel = false
+watch(
+  () => route.query.panel,
+  () => {
+    if (state.pending) leftPanel = true
+    else state.dismiss()
+  },
+)
+watch(
+  () => state.pending,
+  (pending) => {
+    if (pending || !leftPanel) return
+    leftPanel = false
+    // A new key or new recovery codes are shown only once, so they stay until the person closes them.
+    if (!state.result.secret && !state.result.codes) state.dismiss()
+  },
+)
 const session = useSessionStore()
 const clearQueries = useClearAccountQueries()
 const localePath = useLocalePath()
@@ -108,7 +163,7 @@ useHead({ title: () => t('personal.title') })
     <template #devices-action
       ><UiButton
         variant="ghost"
-        class="h-auto min-h-11 whitespace-normal"
+        class="h-auto min-h-11 whitespace-normal max-sm:max-w-36"
         :aria-disabled="!state.canLogoutOthers"
         @click="state.logoutOthers?.()"
         >{{ t('personal.others') }}</UiButton
@@ -124,19 +179,35 @@ useHead({ title: () => t('personal.title') })
     /></template>
     <template #appearance>
       <div data-ui-account-part="appearance" class="divide-y">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          {{ labels.language
-          }}<CustomLanguageSwitch
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <div class="flex min-w-0 flex-1 basis-40 items-center gap-3">
+            <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <Languages class="size-4" aria-hidden="true" />
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium">{{ labels.language }}</p>
+              <p class="text-sm text-muted-foreground">{{ t('personal.summary.language') }}</p>
+            </div>
+          </div>
+          <CustomLanguageSwitch
             v-model="language"
+            class="ml-auto"
             show-name
             :locales="languages"
             :label="labels.language"
           />
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          {{ labels.theme
-          }}<CustomThemeSwitch
-            class="max-w-full flex-wrap"
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <div class="flex min-w-0 flex-1 basis-40 items-center gap-3">
+            <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
+              <SunMoon class="size-4" aria-hidden="true" />
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium">{{ labels.theme }}</p>
+            </div>
+          </div>
+          <CustomThemeSwitch
+            class="ml-auto max-w-full flex-wrap"
             inline
             :label="labels.theme"
             :light-label="labels.light"
@@ -163,3 +234,18 @@ useHead({ title: () => t('personal.title') })
     </template>
   </CustomAccountPage>
 </template>
+
+<style>
+/* The shared page opens a panel with this switch, and the trigger replaces the state the switch takes its
+   color from. aria-checked still holds the value. */
+[data-ui-account-page] [role='switch'][aria-checked='true'] {
+  background: var(--primary);
+}
+[data-ui-account-page] [role='switch'][aria-checked='false'] {
+  background: var(--input);
+}
+/* The other rows are buttons with this inset, so the icons stand in one column. */
+[data-ui-account-page] li > [data-layout-settings-row] {
+  padding-left: calc(var(--spacing) * 3);
+}
+</style>

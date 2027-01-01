@@ -56,9 +56,6 @@ function present(command: Command) {
 const commands = computed(() => props.state.choices.filter((c) => actions[props.method].includes(c.action)))
 const methods = computed(() => props.state.snapshot?.methods)
 const result = computed(() => props.state.result.secret ?? props.state.result.codes?.join('\n'))
-onBeforeUnmount(() => {
-  if (props.state.selected || result.value) props.state.dismiss()
-})
 </script>
 <template>
   <div class="grid gap-4" data-ui-account-part="security">

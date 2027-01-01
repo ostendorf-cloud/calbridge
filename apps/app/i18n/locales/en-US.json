@@ -672,6 +672,18 @@
     "confirm": "Sign out all devices?",
     "consequences": "This also signs you out on this device.",
     "loggingOut": "Signing out",
-    "logoutError": "Could not sign out."
+    "logoutError": "Could not sign out.",
+    "summary": {
+      "passkeys": "No passkeys | 1 passkey | {count} passkeys",
+      "password": "Set",
+      "noPassword": "Not set",
+      "totp": "Code from an app",
+      "noTotp": "Off",
+      "noLinked": "No provider linked",
+      "apiKeys": "No keys | 1 key | {count} keys",
+      "export": "Everything in one file",
+      "deletion": "With confirmation by email",
+      "language": "Also applies to emails"
+    }
   }
 }
