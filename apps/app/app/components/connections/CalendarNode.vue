@@ -17,7 +17,9 @@ const calendar = computed(() => props.data)
         :style="{ backgroundColor: calendar.color }"
         aria-hidden="true"
       />
-      <span class="truncate text-sm font-medium">{{ calendar.name }}</span>
+      <span class="truncate text-sm font-medium" :title="calendar.name"
+        ><span>{{ calendar.name }}</span></span
+      >
     </div>
     <div class="flex items-center justify-between gap-2">
       <span class="truncate text-xs text-muted-foreground">{{

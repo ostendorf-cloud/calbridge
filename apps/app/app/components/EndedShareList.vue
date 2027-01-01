@@ -34,7 +34,7 @@ const multiple = computed(() => props.shares.filter((s) => !s.ending).length >= 
       >
       <ul class="divide-y rounded-md border">
         <li v-for="share in shares" :key="share.id" class="flex flex-wrap items-center gap-3 p-3">
-          <div class="min-w-0 flex-1 wrap-anywhere">
+          <div class="min-w-0 flex-1 max-w-2xl wrap-anywhere">
             <p class="font-medium">{{ who(share) }}</p>
             <p class="text-sm">
               {{ share.side === 'offered' ? t('calendars.offered') : t('calendars.received') }} ·

@@ -306,10 +306,8 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
   it('keeps the middle of a curve between two right sides', () => {
     const source = { x: 288, y: 100 }
     const target = { x: 288, y: 300 }
-    const reach = 56 + Math.min(200 * 0.15, 72)
-    const before = (source.x + 3 * (source.x + reach) + 3 * (target.x + reach) + target.x) / 8
     const middle = curvePoint(edgeCurve(source, target, 'right', 'right'), 0.5)
-    expect(middle.x).toBeCloseTo(before)
+    expect(middle.x - layout.labelWidth / 2).toBeGreaterThan(layout.columnWidth)
     expect(middle.y).toBeCloseTo(200)
   })
 
@@ -332,6 +330,19 @@ describe.each(['en-US', 'de-DE'] as const)('curves and labels in %s', (locale) =
     }
   })
 
+  it('keeps labels off account names', () => {
+    for (const edge of graph.edges) {
+      const c = labelCenter(edge)
+      for (const group of graph.groups) {
+        expect(
+          c.x + widthOf(edge) / 2 <= group.x ||
+            c.x - widthOf(edge) / 2 >= group.x + group.width ||
+            c.y + layout.labelHeight / 2 <= group.y ||
+            c.y - layout.labelHeight / 2 >= group.y + layout.groupHeader,
+        ).toBe(true)
+      }
+    }
+  })
   it('puts no label box on a calendar box', () => {
     for (const edge of graph.edges) {
       const c = labelCenter(edge)

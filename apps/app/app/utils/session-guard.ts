@@ -15,6 +15,7 @@ export const unprefixedPaths = [
   '/invite',
   '/shares/accept',
   '/calendars',
+  '/account',
   '/settings',
   '/settings/identities',
 ] as const
@@ -68,4 +69,35 @@ export function prefixedAddress(path: string, hash: string, locale: string, sear
   if (!(unprefixedPaths as readonly string[]).includes(clean)) return null
   const page = clean === '/' ? '' : clean === '/settings/identities' ? '/settings' : clean
   return `/${locale}${page}${search}${hash}`
+}
+
+export function personalDestination(query: Record<string, unknown>, hash: string) {
+  const panel =
+    query.linked || query.error
+      ? 'linked-sign-ins'
+      : (query.panel ??
+        query.card ??
+        (query.tab === 'general' ? hash.slice(1) : (query.tab ?? (hash ? hash.slice(1) : undefined))))
+  if (typeof panel !== 'string') return
+  const aliases: Record<string, string> = {
+    identities: 'linked-sign-ins',
+    'delete-account': 'delete',
+    account: 'profile',
+  }
+  if (['general', 'appearance', 'language', 'sessions', ''].includes(panel)) return ''
+  if (Object.hasOwn(aliases, panel)) return aliases[panel]
+  if (
+    [
+      'profile',
+      'password',
+      'second-factor',
+      'linked-sign-ins',
+      'passkeys',
+      'api-keys',
+      'export',
+      'delete',
+    ].includes(panel)
+  )
+    return panel
+  if (query.tab === 'general') return ''
 }

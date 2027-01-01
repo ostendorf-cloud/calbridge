@@ -43,7 +43,7 @@ for (const locale of ['en-US', 'de-DE']) {
     const label = (name: string) => (locale === 'de-DE' ? `Mit ${name} anmelden` : `Sign in with ${name}`)
     for (const name of ['Google', 'Microsoft', 'Keycloak', 'Apple']) {
       const provider = page.getByRole('button', { name: label(name), exact: true })
-      await expect(provider.locator(name === 'Apple' ? 'svg' : 'img:visible')).toHaveCount(1)
+      await expect(provider.locator('img:visible')).toHaveCount(1)
       expect((await provider.boundingBox())?.height).toEqual((await button.boundingBox())?.height)
     }
     await expect(button).toBeVisible()
@@ -69,14 +69,14 @@ for (const locale of ['en-US', 'de-DE']) {
   })
   test('provider links use the shared account panel in ' + locale, async ({ page, request }) => {
     await request.post('/__mock/reset')
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/account?panel=linked-sign-ins')
     await expect(page.getByRole('button', { name: /Keycloak/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Apple/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /Microsoft/ })).toBeVisible()
     await page.getByRole('button', { name: /Keycloak/ }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('dialog').last()).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page).toHaveURL('/' + locale + '/settings')
+    await expect(page).toHaveURL('/' + locale + '/account?panel=linked-sign-ins')
   })
 }
 test('only configured providers appear', async ({ page }) => {

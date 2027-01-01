@@ -56,6 +56,7 @@ for (const { invited, browserLocale, linkLocale, heading, button } of [
       const tag = invited ? 'en-US' : 'de-DE'
       await expect(page).toHaveURL(new RegExp('/' + tag + '/calendars'))
       expect(language).toBe(linkLocale)
+      expect(new URL(page.url()).hash).toBe('')
       expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe(tag)
       expect(changes).toEqual([])
     })

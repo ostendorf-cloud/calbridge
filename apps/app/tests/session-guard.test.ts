@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { isAccountLanding } from '../app/utils/account-config'
-import { guardSession, prefixedAddress, type Account } from '../app/utils/session-guard'
+import { guardSession, personalDestination, prefixedAddress, type Account } from '../app/utils/session-guard'
 
 const account: Account = { id: '1', display_name: 'Anna', locale: 'en', personal_organization_id: '2' }
 const deps = (user: Account | null) => ({ locale: 'en-US', loadSession: async () => user })
@@ -88,4 +88,19 @@ it('keeps the deletion fragment and permits confirmation without a session', asy
   expect(
     await guardSession({ path: '/de-DE/account-deletion' }, { ...deps(null), locale: 'de-DE' }),
   ).toBeNull()
+})
+
+it('protects the account in both languages and keeps app settings separate', async () => {
+  for (const locale of ['de-DE', 'en-US']) {
+    expect(prefixedAddress('/account', '#a', locale, '?panel=profile')).toBe(
+      '/' + locale + '/account?panel=profile#a',
+    )
+    expect(await guardSession({ path: '/' + locale + '/account' }, { ...deps(null), locale })).toEqual({
+      redirect: '/' + locale + '/sign-in',
+    })
+  }
+  expect(personalDestination({ tab: 'general' }, '#delete-account')).toBe('delete')
+  expect(personalDestination({ linked: 'microsoft' }, '')).toBe('linked-sign-ins')
+  expect(personalDestination({ tab: 'activity' }, '')).toBeUndefined()
+  expect(personalDestination({}, '')).toBeUndefined()
 })

@@ -15,7 +15,7 @@ useFocusMainHeading()
         <CustomSidebarTrigger :label="t('nav.toggle')" />
         <span class="font-semibold">{{ t('app.name') }}</span>
       </header>
-      <div class="flex-1 p-4 md:p-8">
+      <div class="min-w-0 flex-1 p-4 md:p-8">
         <slot />
       </div>
     </UiSidebarInset>

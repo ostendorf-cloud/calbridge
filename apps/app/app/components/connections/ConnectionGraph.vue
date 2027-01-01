@@ -94,6 +94,7 @@ const edges = computed<Edge[]>(() =>
     :aria-label="t('connections.graph.label')"
   >
     <VueFlow
+      class="[&>div:first-child]:[contain:paint]"
       :nodes="nodes"
       :edges="edges"
       :nodes-draggable="false"

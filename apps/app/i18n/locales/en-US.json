@@ -651,5 +651,27 @@
     }
   },
   "downloadAccount": "Download account data",
-  "deletionConsequences": "Calbridge ends your connections and shares, removes its copies from your calendars and from the calendars of people you share with, revokes its access at Google and deletes your data. This takes at most 7 days. Copies stay where a calendar refuses the removal for that long, and where you chose to keep them. Access at Google also stays if another Calbridge account uses the same Google account. Remove the access at Microsoft and iCloud yourself, because Calbridge cannot do it. People you shared with keep log entries without your name for 90 days, and offers they sent you that you did not accept. Backups contain your data until they expire."
+  "deletionConsequences": "Calbridge ends your connections and shares, removes its copies from your calendars and from the calendars of people you share with, revokes its access at Google and deletes your data. This takes at most 7 days. Copies stay where a calendar refuses the removal for that long, and where you chose to keep them. Access at Google also stays if another Calbridge account uses the same Google account. Remove the access at Microsoft and iCloud yourself, because Calbridge cannot do it. People you shared with keep log entries without your name for 90 days, and offers they sent you that you did not accept. Backups contain your data until they expire.",
+  "personal": {
+    "title": "Your account",
+    "description": "Profile, sign-in and appearance",
+    "edit": "Edit profile",
+    "methods": "Sign-in",
+    "passkeys": "Passkeys",
+    "linked": "Linked sign-ins",
+    "others": "Sign out all other devices",
+    "devices": "Signed-in devices",
+    "created": "Signed in",
+    "lastUsed": "Last active",
+    "expires": "Expires",
+    "current": "This device",
+    "empty": "No active sessions",
+    "more": "Show more",
+    "loadError": "Could not load sessions.",
+    "logoutAll": "Sign out all devices",
+    "confirm": "Sign out all devices?",
+    "consequences": "This also signs you out on this device.",
+    "loggingOut": "Signing out",
+    "logoutError": "Could not sign out."
+  }
 }

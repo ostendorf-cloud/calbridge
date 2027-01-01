@@ -35,7 +35,7 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
   <ul class="flex flex-col gap-4">
     <li v-for="grant in grants" :key="grant.id" class="rounded-md border">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 max-w-sm">
           <p class="font-medium wrap-anywhere">{{ grant.email }}</p>
           <p class="text-sm text-muted-foreground">{{ providerName(grant.provider) }}</p>
         </div>
@@ -65,9 +65,11 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
 
       <div
         v-if="grant.status === 'needs_attention'"
+        data-layout-row
+        data-layout-rows
         class="flex flex-wrap items-center gap-3 border-t bg-destructive/10 p-3 text-sm"
       >
-        <p class="flex-1">
+        <p class="flex-1 max-w-2xl">
           {{
             t(statusReasonKey(grant.status_reason, grant.provider), {
               provider: providerName(grant.provider),
@@ -109,7 +111,7 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
             "
             aria-hidden="true"
           />
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 max-w-2xl">
             <p class="wrap-anywhere">{{ calendar.name }}</p>
             <p v-if="calendar.gone" class="text-sm text-muted-foreground">
               {{ t('grants.gone', { provider: providerName(grant.provider) }) }}

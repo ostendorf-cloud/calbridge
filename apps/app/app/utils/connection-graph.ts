@@ -16,7 +16,7 @@ export type Side = 'left' | 'right'
 
 export const layout = {
   columnWidth: 300,
-  columnGap: 260,
+  columnGap: 330,
   groupPadding: 12,
   groupHeader: 92,
   nodeHeight: 64,
@@ -30,11 +30,11 @@ export const layout = {
 
 /**
  * An estimate of the width of a label from its two words: padding, border, icon and gaps, and
- * about 5.6 px for each character. A little more than the real width, never less for the languages
+ * about 6.4 px for each character. A little more than the real width, never less for the languages
  * of the app, so the label pass keeps labels apart without one width for all.
  */
 export function labelWidthFor(level: string, health: string): number {
-  return Math.ceil(46 + 5.6 * (level.length + health.length))
+  return Math.ceil(46 + 6.4 * (level.length + health.length))
 }
 
 export type Point = { x: number; y: number }
@@ -52,7 +52,7 @@ function controlOffset(distance: number): number {
  */
 export function edgeCurve(source: Point, target: Point, sourceSide: Side, targetSide: Side): Curve {
   if (sourceSide === 'right' && targetSide === 'right') {
-    const reach = 56 + Math.min(Math.abs(target.y - source.y) * 0.15, 72) + (target.y < source.y ? 28 : 0)
+    const reach = 160 + Math.min(Math.abs(target.y - source.y) * 0.15, 72) + (target.y < source.y ? 28 : 0)
     return [source, { x: source.x + reach, y: source.y }, { x: target.x + reach, y: target.y }, target]
   }
   const sourceControl =
@@ -379,8 +379,13 @@ function placeLabels(
     items.push({ edge, curve, samples })
   }
 
-  // A label does not cover a calendar box either.
-  const nodeBoxes: Box[] = []
+  // Keep each label clear of calendar boxes and the account name above them.
+  const nodeBoxes: Box[] = groups.map((group) => ({
+    left: group.x,
+    right: group.x + group.width,
+    top: group.y,
+    bottom: group.y + layout.groupHeader,
+  }))
   for (const node of calendars) {
     const group = groupById.get(node.groupId)
     if (!group) continue

@@ -23,7 +23,7 @@ export async function expectSettingsAccessible(page: Page, deletionLabel = 'Dele
   await expect(deletion).toBeEnabled()
   await expect(deletion).toHaveCSS('opacity', '1')
   const profile = page.getByRole('button', {
-    name: deletionLabel === 'Delete account' ? 'Profile' : 'Profil',
+    name: deletionLabel === 'Delete account' ? 'Edit profile' : 'Profil bearbeiten',
     exact: true,
   })
   await expect(profile).toBeEnabled()

@@ -9,7 +9,7 @@ useFocusMainHeading()
   <div class="flex min-h-dvh flex-col">
     <SkipLink />
     <HeaderControls />
-    <main id="main" tabindex="-1" class="w-full flex-1 p-4 pt-20 outline-none md:pt-28">
+    <main id="main" tabindex="-1" class="min-w-0 flex-1 p-4 pt-20 outline-none md:pt-28">
       <slot />
     </main>
     <footer class="w-full p-4">

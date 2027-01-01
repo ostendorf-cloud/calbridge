@@ -13,6 +13,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // The locale of the path counts. The active locale follows the path only after the navigation.
   const locale = localeOfPath(to.path) ?? $i18n.locale.value
   const result = await guardSession({ path: to.path }, { locale, loadSession: () => session.load() })
+  if (result === null && to.path.replace(/\/$/, '') === '/' + locale + '/settings') {
+    const panel = personalDestination(to.query, to.hash)
+    if (panel !== undefined) {
+      const query = { ...to.query, panel: panel || undefined, tab: undefined, card: undefined }
+      return navigateTo({ path: '/' + locale + '/account', query, hash: to.hash }, { replace: true })
+    }
+  }
   if (result === null) return
   if ('redirect' in result) return navigateTo(result.redirect)
   throw createError({ fatal: true, statusCode: 503, statusMessage: 'unreachable' })

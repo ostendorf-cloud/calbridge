@@ -89,10 +89,12 @@ let deletionPending = false
 let deletionUsed = false
 let immediate = false
 let signedIn = true
+let otherSession = true
 let nextPasskey = 700
 let listReads = 0
 
 function reset() {
+  me.display_name = 'Anna Muster'
   hiddenShares.clear()
   shares = [received()]
   auditEntries = makeAuditEntries()
@@ -100,6 +102,7 @@ function reset() {
   connections = makeConnections()
   identities = makeIdentities()
   signedIn = true
+  otherSession = true
   listReads = 0
 }
 
@@ -234,6 +237,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'POST' && path === '/__mock/reset') {
     reset()
+    signedIn = url.searchParams.get('mode') !== 'signed-out'
     deletionPending = false
     deletionUsed = false
     immediate = url.searchParams.get('mode') === 'immediate'
@@ -322,6 +326,32 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     })
     return
   }
+  if (path === '/auth/v1/invitations/preview') {
+    send(res, 200, { status: 'open', inviter: 'Demo', purpose: 'Calbridge' })
+    return
+  }
+  if (path === '/auth/v1/oidc/results') {
+    send(res, 403, { code: 'oidc_refused' })
+    return
+  }
+  if (path === '/auth/v1/sessions' && req.method === 'GET') {
+    const times = {
+      created_at: '2026-12-01T10:00:00Z',
+      last_used_at: '2026-12-10T10:00:00Z',
+      expires_at: '2027-01-01T10:00:00Z',
+    }
+    send(res, 200, {
+      items: (otherSession ? [true, false] : [true]).map((current) => ({ ...times, current })),
+      next_cursor: '',
+    })
+    return
+  }
+  if (path === '/auth/v1/sessions/logout-others' || path === '/auth/v1/sessions/logout-all') {
+    otherSession = false
+    if (path.endsWith('logout-all')) signedIn = false
+    res.writeHead(204).end()
+    return
+  }
   const person = { id: me.id, email: 'anna@example.org' }
   if (path === '/auth/v1/sessions/current' && req.method === 'GET') {
     if (signedIn) send(res, 200, person)
@@ -329,7 +359,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (path === '/auth/v1/accounts/current/profile') {
-    if (req.method === 'PATCH') {
+    if (req.method === 'PUT' || req.method === 'PATCH') {
       const body = (await readJson(req)) as { display_name: string }
       me.display_name = body.display_name
     }
