@@ -53,9 +53,7 @@ function present(command: Command) {
   }
   return command
 }
-const commands = computed(() =>
-  props.state.choices.filter((c) => actions[props.method].includes(c.action)).map(present),
-)
+const commands = computed(() => props.state.choices.filter((c) => actions[props.method].includes(c.action)))
 const methods = computed(() => props.state.snapshot?.methods)
 const result = computed(() => props.state.result.secret ?? props.state.result.codes?.join('\n'))
 onBeforeUnmount(() => {
@@ -82,7 +80,8 @@ onBeforeUnmount(() => {
       :labels="labels"
       :pending="state.pending"
       @choose="state.choose"
-    />
+      ><template #detail="{ command }">{{ present(command).detail }}</template></CustomAccountActions
+    >
     <UiDialog
       :open="
         !!(
