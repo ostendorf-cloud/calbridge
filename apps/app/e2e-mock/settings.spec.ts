@@ -86,6 +86,73 @@ test('a message stays in the panel of its action', async ({ page, request }) => 
   await expect(panel.getByText(error)).toHaveCount(0)
 })
 
+for (const { kind, row, action, path, answer, text } of [
+  {
+    kind: 'API key',
+    row: /^API keys/,
+    action: 'Create API key',
+    path: '**/accounts/current/api-keys',
+    answer: { id: 'key', name: 'Demo', scope: 'read', secret: 'demo-secret' },
+    text: 'demo-secret',
+  },
+  {
+    kind: 'set of recovery codes',
+    row: 'Second factor',
+    action: 'Replace recovery codes',
+    path: '**/accounts/current/totp/recovery-codes',
+    answer: { recovery_codes: ['demo-code-1', 'demo-code-2'] },
+    text: /demo-code-1\s+demo-code-2/,
+  },
+])
+  for (const next of ['same', 'profile'] as const)
+    test(`a new ${kind} that arrives after going back shows in the ${next} panel`, async ({
+      page,
+      request,
+    }) => {
+      await request.post('/__mock/reset')
+      await setSecondFactor(page, true)
+      let release = () => {}
+      await page.route(path, async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        await new Promise<void>((resolve) => (release = resolve))
+        await route.fulfill({ status: 201, json: answer })
+      })
+      await page.goto('/en-US/account')
+      const origin = page.getByRole(kind === 'API key' ? 'button' : 'switch', { name: row })
+      const edit = page.getByRole('button', { name: 'Edit profile' })
+      await origin.click()
+      await page.getByRole('button', { name: action }).click()
+      const form = page.getByRole('dialog', { name: action })
+      if (kind === 'API key') {
+        await form.getByLabel('Name').fill('Demo')
+        await form.getByLabel('Scope').fill('read')
+      }
+      const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/accounts/current/'))
+      await form.getByRole('button', { name: action }).click()
+      await sent
+      await page.goBack()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+
+      // The page reads the account again after the answer. The deletion status comes last.
+      const loaded = page.waitForResponse('**/accounts/current/deletion')
+      release()
+      await loaded
+      const shown = page.getByText(text)
+      await (next === 'same' ? origin : edit).click()
+      await expect(shown).toBeVisible()
+      const result = page.getByRole('dialog').filter({ has: shown })
+      await result.getByRole('button', { name: 'Close' }).first().click()
+      await expect(shown).toHaveCount(0)
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+      await expect(page.getByRole('dialog').getByText('Saved')).toHaveCount(0)
+
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await origin.click()
+      await expect(page.getByRole('button', { name: action })).toBeEnabled()
+      await expect(shown).toHaveCount(0)
+    })
+
 async function setSecondFactor(page: Page, enabled: boolean) {
   await page.route('**/accounts/current/sign-in-methods', async (route) => {
     const response = await route.fetch()

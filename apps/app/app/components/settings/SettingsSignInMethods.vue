@@ -55,7 +55,6 @@ function present(command: Command) {
 }
 const commands = computed(() => props.state.choices.filter((c) => actions[props.method].includes(c.action)))
 const methods = computed(() => props.state.snapshot?.methods)
-const result = computed(() => props.state.result.secret ?? props.state.result.codes?.join('\n'))
 </script>
 <template>
   <div class="grid gap-4" data-ui-account-part="security">
@@ -79,32 +78,18 @@ const result = computed(() => props.state.result.secret ?? props.state.result.co
       @choose="state.choose"
       ><template #detail="{ command }">{{ present(command).detail }}</template></CustomAccountActions
     >
-    <UiDialog
-      :open="
-        !!(
-          result ||
-          (state.selected && !(state.pending && state.selected.action === 'link_oidc' && !state.verified))
-        )
-      "
-      @update:open="!$event && state.dismiss()"
+    <SettingsAccountDialog
+      :state="state"
+      :open="!!state.selected && !(state.pending && state.selected.action === 'link_oidc' && !state.verified)"
     >
-      <CustomDialogContent class="max-h-[90dvh] overflow-y-auto" :close-label="labels.dismiss">
-        <CustomAccountForm
-          v-if="state.selected"
-          :key="state.selected.action"
-          :command="present(state.selected)"
-          :state="state"
-          :labels="labels"
-          @submit="state.submit"
-        />
-        <template v-else-if="result">
-          <UiDialogTitle>{{ state.result.secret ? labels.secret : labels.codes }}</UiDialogTitle>
-          <UiDialogDescription class="break-all whitespace-pre-wrap">{{ result }}</UiDialogDescription>
-          <UiDialogClose as-child
-            ><UiButton>{{ labels.dismiss }}</UiButton></UiDialogClose
-          >
-        </template>
-      </CustomDialogContent>
-    </UiDialog>
+      <CustomAccountForm
+        v-if="state.selected"
+        :key="state.selected.action"
+        :command="present(state.selected)"
+        :state="state"
+        :labels="labels"
+        @submit="state.submit"
+      />
+    </SettingsAccountDialog>
   </div>
 </template>

@@ -81,24 +81,24 @@ const panels = computed(() => {
 })
 // All panels share one state. A message belongs to the panel that was open when its action started,
 // so a change of the panel clears it. A running action clears it once it has ended.
+// A new key or new recovery codes can be read only once. Every panel shows them, so they stay until
+// a panel was open.
 const route = useRoute()
+const unread = computed(() => !!(state.result.secret || state.result.codes))
 let leftPanel = false
 watch(
   () => route.query.panel,
-  () => {
+  (_, left) => {
+    if (unread.value && !left) return
     if (state.pending) leftPanel = true
     else state.dismiss()
   },
 )
-watch(
-  () => state.pending,
-  (pending) => {
-    if (pending || !leftPanel) return
-    leftPanel = false
-    // A new key or new recovery codes are shown only once, so they stay until the person closes them.
-    if (!state.result.secret && !state.result.codes) state.dismiss()
-  },
-)
+watch([() => state.pending, unread], ([pending, kept]) => {
+  if (pending || kept || !leftPanel) return
+  leftPanel = false
+  state.dismiss()
+})
 const session = useSessionStore()
 const clearQueries = useClearAccountQueries()
 const localePath = useLocalePath()
@@ -152,6 +152,7 @@ useHead({ title: () => t('personal.title') })
         @click="state.sendConfirmationMail()"
         >{{ accountLabels.sendMail }}</UiButton
       >
+      <SettingsAccountDialog :state="state" />
     </template>
     <template
       v-for="method in ['password', 'passkeys', 'second-factor', 'linked-sign-ins', 'api-keys'] as const"
@@ -217,9 +218,10 @@ useHead({ title: () => t('personal.title') })
         </div>
       </div>
     </template>
-    <template #export
-      ><a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a></template
-    >
+    <template #export>
+      <a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a>
+      <SettingsAccountDialog :state="state" />
+    </template>
     <template #delete>
       <CustomAccountDeletion
         :state="state"
@@ -231,6 +233,7 @@ useHead({ title: () => t('personal.title') })
           ><a class="underline" href="/v1/me/export" download>{{ t('downloadAccount') }}</a></template
         >
       </CustomAccountDeletion>
+      <SettingsAccountDialog :state="state" />
     </template>
   </CustomAccountPage>
 </template>
