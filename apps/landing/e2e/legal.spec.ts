@@ -39,6 +39,7 @@ const blocks = {
 }
 const days = { 'en-US': 'for up to 30 days', 'de-DE': 'bis zu 30 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
+const dispute = { 'en-US': 'dispute resolution proceedings', 'de-DE': 'Streitbeilegungsverfahren' }
 const missing = {
   'en-US': 'The operator of this installation has not entered the details for this page.',
   'de-DE': 'Der Betreiber dieser Installation hat die Angaben für diese Seite nicht eingetragen.',
@@ -101,6 +102,11 @@ for (const locale of locales) {
       ).toHaveCount(0)
     })
   }
+
+  test(`the imprint holds the note on consumer dispute resolution in ${locale}`, async ({ page }) => {
+    await page.goto(`/${locale}/imprint`)
+    await expect(page.getByRole('main')).toContainText(dispute[locale])
+  })
 
   test(`the privacy page has every own section and the shared blocks in ${locale}`, async ({ page }) => {
     await page.goto(`/${locale}/privacy`)
