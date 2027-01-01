@@ -73,6 +73,7 @@ export async function artwork() {
   const dark = tokens('.dark')
   const colors = { light: hex(light['--primary']!), dark: hex(dark['--primary']!) }
   files.set('packages/theme/colors.json', json(colors))
+  files.set('apps/app/public/mail-mark.png', await picture(102, 102, 102, '#ffffff', 'none'))
   const favicon = `${svg} viewBox="0 0 24 24">
   <style>path { stroke: ${colors.light} } @media (prefers-color-scheme: dark) { path { stroke: ${colors.dark} } }</style>
   ${mark}

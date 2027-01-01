@@ -32,7 +32,7 @@ func TestOfferSendsOneMailWithTheLink(t *testing.T) {
 	if want := "https://app.example.org/shares/accept#" + token; !strings.Contains(m.Text, want) {
 		t.Errorf("the mail has no link %q:\n%s", want, m.Text)
 	}
-	if want := s.ExpiresAt.UTC().Format("January 2, 2006 at 15:04:05 UTC"); !strings.Contains(m.Text, want) {
+	if want := s.ExpiresAt.UTC().Format("January 2, 2006"); !strings.Contains(m.Text, want) {
 		t.Errorf("the mail has no expiry %s:\n%s", want, m.Text)
 	}
 	if !strings.Contains(m.Text, "titles") {
@@ -52,10 +52,10 @@ func TestTheLanguageOfTheMailIsTheSendersLocale(t *testing.T) {
 	e.offer(t, de, "x@example.org", share.LevelDetails)
 	e.offer(t, en, "x@example.org", share.LevelDetails)
 	msgs := e.Mail.Messages()
-	if !strings.Contains(msgs[0].Subject, "möchte einen Kalender") || !strings.Contains(msgs[0].Text, "Angebot") {
+	if !strings.Contains(msgs[0].Subject, "teilt einen Kalender") || !strings.Contains(msgs[0].Text, "Freigabe") {
 		t.Errorf("the German mail is not German:\n%s\n%s", msgs[0].Subject, msgs[0].Text)
 	}
-	if !strings.Contains(msgs[1].Subject, "offers to share") || !strings.Contains(msgs[1].Text, "Details") {
+	if !strings.Contains(msgs[1].Subject, "is sharing") || !strings.Contains(msgs[1].Text, "descriptions") {
 		t.Errorf("the English mail is not English:\n%s\n%s", msgs[1].Subject, msgs[1].Text)
 	}
 }
@@ -139,7 +139,7 @@ func TestAMailNameWithALineBreakDoesNotBreakTheSubject(t *testing.T) {
 
 func TestOfferAlternatives(t *testing.T) {
 	for _, locale := range []string{"en", "de"} {
-		for level, label := range map[share.Level]string{share.LevelBusy: "Busy", share.LevelTitle: "Title", share.LevelDetails: "Details"} {
+		for level, label := range map[share.Level]string{share.LevelBusy: "Busy", share.LevelTitle: "Times and titles", share.LevelDetails: "descriptions"} {
 			t.Run(locale+"/"+string(level), func(t *testing.T) {
 				e := newEnv(t, defaultLimits)
 				e.Time.Advance(12*time.Hour + 2*time.Minute + 3*time.Second)
@@ -147,10 +147,10 @@ func TestOfferAlternatives(t *testing.T) {
 				s, token := e.offer(t, a, "recipient@example.com", level)
 				m := e.Mail.Messages()[0]
 				link := share.Link(e.Svc.AppURL, token)
-				expiry := s.ExpiresAt.UTC().Format("January 2, 2006 at 15:04:05 UTC")
+				expiry := s.ExpiresAt.UTC().Format("January 2, 2006")
 				if locale == "de" {
-					label = map[share.Level]string{share.LevelBusy: "Beschäftigt", share.LevelTitle: "Titel", share.LevelDetails: "Details"}[level]
-					expiry = s.ExpiresAt.UTC().Format("2. Januar 2006 um 15:04:05 UTC")
+					label = map[share.Level]string{share.LevelBusy: "Beschäftigt", share.LevelTitle: "Zeiten und Titel", share.LevelDetails: "Beschreibungen"}[level]
+					expiry = s.ExpiresAt.UTC().Format("2. Januar 2006")
 				}
 				if strings.ContainsAny(m.Subject, "\r\n") || !strings.Contains(m.Text, "<Example> Sender") || !strings.Contains(m.HTML, "&lt;Example&gt; Sender") || strings.Contains(m.HTML, "<Example>") {
 					t.Error("incorrect sender escaping")

@@ -183,7 +183,7 @@ func (q *Queries) FindGrantByAccount(ctx context.Context, arg FindGrantByAccount
 }
 
 const getCalendarForConnection = `-- name: GetCalendarForConnection :one
-SELECT c.id, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes, c.gone_at
+SELECT c.id, c.display_name, c.provider_calendar_id, c.access_role, c.grant_id, g.provider, g.scopes, c.gone_at
 FROM calendars c
 JOIN calendar_grants g ON g.id = c.grant_id AND g.organization_id = c.organization_id
 WHERE c.id = $1 AND c.organization_id = $2
@@ -196,6 +196,7 @@ type GetCalendarForConnectionParams struct {
 
 type GetCalendarForConnectionRow struct {
 	ID                 uuid.UUID
+	DisplayName        string
 	ProviderCalendarID string
 	AccessRole         string
 	GrantID            uuid.UUID
@@ -210,6 +211,7 @@ func (q *Queries) GetCalendarForConnection(ctx context.Context, arg GetCalendarF
 	var i GetCalendarForConnectionRow
 	err := row.Scan(
 		&i.ID,
+		&i.DisplayName,
 		&i.ProviderCalendarID,
 		&i.AccessRole,
 		&i.GrantID,

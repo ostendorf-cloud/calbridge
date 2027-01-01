@@ -527,7 +527,7 @@ func TestExpiredOfferReleasesSource(t *testing.T) {
 	if err := e.store.SetTracked(ctx, a.org, grant, source, true); err != nil {
 		t.Fatal(err)
 	}
-	e.exec(t, `UPDATE calendars SET display_name='Private calendar name' WHERE id=$1`, source)
+	e.exec(t, `UPDATE calendars SET display_name='<Team> & Co' WHERE id=$1`, source)
 	recorder := &mailtest.Recorder{}
 	svc := share.Service{Pool: e.svc.Pool, Now: e.svc.Now, Mail: recorder, AppURL: "https://app.example.org", Limits: config.ShareLimits{MaxOpenOffers: 5, MaxAccepted: 5, MaxOffersPerDay: 5, OfferTTL: time.Hour}}
 	offered, err := svc.OfferSource(ctx, a.account, a.org, "b@example.org", share.LevelBusy, &source)
@@ -535,10 +535,8 @@ func TestExpiredOfferReleasesSource(t *testing.T) {
 		t.Fatalf("offer: %v", err)
 	}
 	msg := recorder.Messages()[0]
-	for _, part := range []string{msg.Subject, msg.Text, msg.HTML} {
-		if strings.Contains(part, "Private calendar name") || strings.Contains(part, source.String()) {
-			t.Fatal("the offer disclosed the source calendar")
-		}
+	if !strings.Contains(msg.Text, "<Team> & Co") || !strings.Contains(msg.HTML, "&lt;Team&gt; &amp; Co") || strings.Contains(msg.Subject, "Team") || strings.Contains(msg.Subject+msg.Text+msg.HTML, source.String()) {
+		t.Fatal("incorrect calendar name or exposed source ID")
 	}
 	if err := e.store.DeleteGrant(ctx, a.org, grant); !errors.Is(err, calendar.ErrInUse) {
 		t.Fatalf("live offer: %v", err)
