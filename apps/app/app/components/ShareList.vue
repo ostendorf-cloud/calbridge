@@ -29,7 +29,7 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
 <template>
   <ul class="divide-y rounded-md border">
     <li v-for="share in shares" :key="share.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-      <div class="min-w-0 flex-1 max-w-2xl">
+      <div class="min-w-0 flex-1">
         <p class="truncate font-medium">{{ who(share) }}</p>
         <p class="text-sm text-muted-foreground">
           {{ t(`share.state.${share.state}`) }} ·

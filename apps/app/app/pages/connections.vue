@@ -95,14 +95,14 @@ function retry() {
 <template>
   <CustomPageFrame kind="full">
     <div class="flex w-full min-w-0 flex-col gap-6">
-      <header class="flex flex-wrap items-start gap-6">
+      <header class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex flex-col gap-2">
           <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
           <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
         </div>
-        <UiButton v-if="status === 'content'" @click="creating = true">
-          <Plus />{{ t('connections.create.open') }}
-        </UiButton>
+        <div v-if="status === 'content'">
+          <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
+        </div>
       </header>
 
       <div

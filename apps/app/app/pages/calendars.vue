@@ -234,9 +234,11 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
 <template>
   <CustomPageFrame kind="full">
     <div class="flex w-full min-w-0 flex-col gap-8">
-      <header class="flex flex-wrap items-center gap-6">
+      <header class="flex flex-wrap items-center justify-between gap-3">
         <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('calendars.title') }}</h1>
-        <UiButton @click="offerOpen = true"><Share2 />{{ t('calendars.share') }}</UiButton>
+        <div>
+          <UiButton @click="offerOpen = true"><Share2 />{{ t('calendars.share') }}</UiButton>
+        </div>
       </header>
 
       <section class="flex flex-col gap-3" aria-labelledby="grants-title">
@@ -289,9 +291,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           </p>
           <div class="flex flex-wrap gap-2">
             <UiButton
-              class="h-auto min-h-11 max-w-full whitespace-normal"
               v-for="provider in providers"
               :key="provider"
+              class="h-auto min-h-9 max-w-full whitespace-normal"
               as-child
             >
               <a
@@ -325,9 +327,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           />
           <div class="flex flex-wrap gap-2">
             <UiButton
-              class="h-auto min-h-11 max-w-full whitespace-normal"
               v-for="provider in providers"
               :key="provider"
+              class="h-auto min-h-8 max-w-full py-1 whitespace-normal"
               variant="outline"
               size="sm"
               as-child

@@ -16,7 +16,7 @@ export type Side = 'left' | 'right'
 
 export const layout = {
   columnWidth: 300,
-  columnGap: 330,
+  columnGap: 310,
   groupPadding: 12,
   groupHeader: 92,
   nodeHeight: 64,
@@ -52,7 +52,7 @@ function controlOffset(distance: number): number {
  */
 export function edgeCurve(source: Point, target: Point, sourceSide: Side, targetSide: Side): Curve {
   if (sourceSide === 'right' && targetSide === 'right') {
-    const reach = 160 + Math.min(Math.abs(target.y - source.y) * 0.15, 72) + (target.y < source.y ? 28 : 0)
+    const reach = 140 + Math.min(Math.abs(target.y - source.y) * 0.15, 72) + (target.y < source.y ? 28 : 0)
     return [source, { x: source.x + reach, y: source.y }, { x: target.x + reach, y: target.y }, target]
   }
   const sourceControl =
