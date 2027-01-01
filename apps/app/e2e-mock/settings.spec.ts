@@ -72,8 +72,10 @@ test('a message stays in the panel of its action', async ({ page, request }) => 
   await expect(panel.getByText(error)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await edit.click()
+  await expect(panel.getByLabel('Display name')).toBeVisible()
   await expect(panel.getByText(error)).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
 
   // The panel closes while the action still runs, so its message arrives in the next panel.
   await save(true)
