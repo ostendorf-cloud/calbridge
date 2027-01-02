@@ -6,11 +6,11 @@
 
 {{ template "chart.homepageLine" . }}
 
-The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a sign-in provider and two hosts on the same site.
+The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no mail server: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a mail server with STARTTLS and two hosts, one for the web app and one for the API. A sign-in provider is optional.
 
 The page [Install Calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
 
-`my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and a sign-in provider:
+`my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and the mail server. This one adds the sign-in with Google:
 
 ```yaml
 apiUrl: "https://api.example.com"
@@ -19,6 +19,8 @@ imprintUrl: "https://example.com/imprint"
 privacyUrl: "https://example.com/privacy"
 api:
   databaseUrlSecretName: "calbridge-database"
+  smtpHost: "smtp.example.com"
+  smtpFrom: "calbridge@example.com"
   googleClientId: "CLIENT_ID"
   googleClientSecretName: "calbridge-google"
 migrate:
