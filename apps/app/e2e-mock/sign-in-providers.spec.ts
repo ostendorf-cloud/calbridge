@@ -80,7 +80,7 @@ for (const locale of ['en-US', 'de-DE']) {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog').locator('form')).toHaveCount(0)
     await page.getByRole('button', { name: /Keycloak/ }).click()
-    await expect(page.getByRole('dialog').last()).toBeVisible()
+    await expect(page.getByRole('dialog').last().locator('form')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL('/' + locale + '/account?panel=linked-sign-ins')
   })
