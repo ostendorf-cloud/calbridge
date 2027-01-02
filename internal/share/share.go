@@ -374,9 +374,11 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 		return Share{}, err
 	}
 
-	if err := s.notify(ctx, sqlcgen.New(s.Pool), actor, email, token, calendarName, level, created.ExpiresAt); err != nil {
-		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", id)
-		return created, ErrNotify
+	if err := s.notifyOffer(ctx, actor, fromOrg, created, token, calendarName); err != nil {
+		if errors.Is(err, ErrNotify) {
+			return created, err
+		}
+		return Share{}, err
 	}
 	return created, nil
 }

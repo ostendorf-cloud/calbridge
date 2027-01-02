@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/connection"
@@ -311,6 +313,41 @@ func TestDeleteWhileOffering(t *testing.T) {
 		if got := e.rowsOf(t, a); len(got) != 0 {
 			t.Fatalf("round %d: rows of the account remain: %v", round, got)
 		}
+	}
+}
+
+func TestDeleteBeforeOfferMail(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t, "Anna")
+
+	cfg := e.Shares.Pool.Config()
+	acquisitions := 0
+	var pending bool
+	var deleteErr error
+	cfg.PrepareConn = func(ctx context.Context, _ *pgx.Conn) (bool, error) {
+		acquisitions++
+		if acquisitions == 2 {
+			// The offer transaction committed before the mail path acquired a connection.
+			pending, deleteErr = e.Accounts.Delete(ctx, a.Account)
+		}
+		return true, nil
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	e.Shares.Pool = pool
+
+	offer, err := e.Shares.Offer(t.Context(), a.Account, a.Org, "someone@example.org", share.LevelBusy)
+	if acquisitions != 2 || pending || deleteErr != nil {
+		t.Fatalf("delete between offer and mail: acquisitions = %d, pending = %t, err = %v", acquisitions, pending, deleteErr)
+	}
+	if !errors.Is(err, share.ErrNotFound) || offer.ID != uuid.Nil {
+		t.Errorf("Offer = (%s, %v), want no offer and ErrNotFound", offer.ID, err)
+	}
+	if n := len(e.Mail.Messages()); n != 0 {
+		t.Errorf("sent %d messages after deletion, want none", n)
 	}
 }
 

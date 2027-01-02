@@ -27,6 +27,35 @@ func Link(appURL, token string) string {
 	return strings.TrimRight(appURL, "/") + AcceptPath + "#" + token
 }
 
+func (s *Service) notifyOffer(ctx context.Context, actor, orgID uuid.UUID, offer Share, token, calendarName string) error {
+	return db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		// Hold the deletion lock through SMTP. The offer is already committed so its link can be used.
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock organization: %w", err)
+		}
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		if _, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{
+			OrganizationID: orgID,
+			ID:             offer.ID,
+		}); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock share: %w", err)
+		}
+		if err := s.notify(ctx, q, actor, offer.ToEmail, token, calendarName, offer.Level, offer.ExpiresAt); err != nil {
+			s.logger().WarnContext(ctx, "share offer mail failed", "share_id", offer.ID)
+			return ErrNotify
+		}
+		return nil
+	})
+}
+
 // The recipient’s locale is unknown, so the sender’s locale determines the language.
 func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUID, to, token, calendarName string, level Level, expiresAt time.Time) error {
 	if s.Mail == nil {
