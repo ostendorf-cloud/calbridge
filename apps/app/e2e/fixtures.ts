@@ -40,27 +40,61 @@ export async function credentials(page: Page, email: string, action = 'Sign in')
   await form.getByRole('button', { name: action, exact: true }).click()
 }
 
-export async function confirmInvitation(page: Page, email: string) {
+/** The tokens of all mails to an address whose text matches, newest first. */
+export async function mailTokens(page: Page, email: string, pattern: RegExp): Promise<string[]> {
   const mailbox = 'http://127.0.0.1:' + process.env.MAIL_PORT + '/api/v1'
-  await page.getByRole('button', { name: 'Request confirmation' }).click()
-  let proof = ''
+  const response = await page.request.get(mailbox + '/messages')
+  const { messages } = (await response.json()) as {
+    messages: { ID: string; To: { Address: string }[] }[]
+  }
+  const tokens: string[] = []
+  for (const message of messages.filter((m) => m.To.some((to) => to.Address === email))) {
+    const body = await page.request.get(mailbox + '/message/' + message.ID)
+    const { Text } = (await body.json()) as { Text: string }
+    const token = Text.match(pattern)?.[1]
+    if (token) tokens.push(token)
+  }
+  return tokens
+}
+
+export const deletionMail = /account-deletion#([A-Za-z0-9_-]{43})/
+const signInMail = /action=mailLogin&locale=en-US#([A-Za-z0-9_-]{43})/
+
+/** Waits for a mail to an address and returns its token. Tokens used before do not count. */
+export async function waitForMail(page: Page, email: string, pattern: RegExp, used: string[] = []) {
+  let token = ''
   await expect
     .poll(async () => {
-      const response = await page.request.get(mailbox + '/messages')
-      const { messages } = (await response.json()) as {
-        messages: { ID: string; To: { Address: string }[] }[]
-      }
-      const message = messages.find((m) => m.To.some((to) => to.Address === email))
-      if (!message) return false
-      const body = await page.request.get(mailbox + '/message/' + message.ID)
-      const { Text } = (await body.json()) as { Text: string }
-      proof = Text.match(/#confirmation=([A-Za-z0-9_-]{43})/)?.[1] ?? ''
-      return Boolean(proof)
+      token = (await mailTokens(page, email, pattern)).find((found) => !used.includes(found)) ?? ''
+      return Boolean(token)
     })
     .toBe(true)
+  return token
+}
+
+export async function confirmInvitation(page: Page, email: string) {
+  await page.getByRole('button', { name: 'Request confirmation' }).click()
+  const proof = await waitForMail(page, email, /#confirmation=([A-Za-z0-9_-]{43})/)
   await page.getByLabel('Confirmation code').fill(proof)
   await page.getByRole('button', { name: 'Apply', exact: true }).click()
   await expect(page.getByLabel('Confirmation code')).toBeHidden()
+}
+
+/**
+ * Asks for a sign-in link on the open page, which is the sign-in page or an invitation, and signs in
+ * with it. Ends on the page of the calendars and returns the used token.
+ */
+export async function signInByMail(page: Page, email: string, used: string[] = []): Promise<string> {
+  const button = { name: 'Send a sign-in link' }
+  await page.getByRole('button', button).click()
+  const form = page.locator('form').filter({ has: page.getByRole('button', button) })
+  await form.getByRole('textbox').fill(email)
+  await form.getByRole('button', button).click()
+  const token = await waitForMail(page, email, signInMail, used)
+  await page.goto('/account-mail?action=mailLogin&locale=en-US#' + token)
+  await page.getByRole('button', { name: 'Sign in with this link' }).click()
+  await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  return token
 }
 
 /** Signs in on the page of the Microsoft stub with an e-mail address. A link of the app starts it. */

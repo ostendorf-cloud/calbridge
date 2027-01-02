@@ -4,6 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import {
   credentials,
+  deletionMail,
+  mailTokens,
+  signInByMail,
+  waitForMail,
   testPassword,
   confirmInvitation,
   approveAtMicrosoft,
@@ -12,7 +16,15 @@ import {
   signUp,
   uniqueEmail,
 } from './fixtures'
-import { authorizeProvider, createInvitation, putStubEvent, stubSubjects, setShareToken } from './stack'
+import {
+  accountRows,
+  ageSignIn,
+  authorizeProvider,
+  createInvitation,
+  putStubEvent,
+  stubSubjects,
+  setShareToken,
+} from './stack'
 
 test('the root and the unprefixed paths go to the language of the person', async ({ page }) => {
   await page.goto('/')
@@ -546,33 +558,50 @@ test('an old path says the page does not exist for a signed-in person', async ({
   await expect(page).toHaveURL(/\/en-US\/calendars$/)
 })
 
+/** Opens the deletion of the own account, presses "Send link" and returns the bodies of all requests for it. */
+async function requestDeletion(page: Page) {
+  const bodies: unknown[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/accounts/current/deletion'))
+      bodies.push(request.postDataJSON())
+  })
+  await page.goto('/en-US/account?panel=delete')
+  await page.getByRole('button', { name: 'Delete account', exact: true }).click()
+  await page.getByRole('button', { name: 'Send link', exact: true }).click()
+  return bodies
+}
+
+/** Makes an account that only signs in by email link and returns its ID and the used token. */
+async function mailOnlyAccount(page: Page, email: string) {
+  const invite = createInvitation(email)
+  await page.goto(invite.path + invite.hash)
+  const token = await signInByMail(page, email)
+  const own = '/auth/v1/accounts/current/'
+  const methods = await (await page.request.get(own + 'sign-in-methods')).json()
+  expect(methods).toMatchObject({ password_set: false, identities: { items: [] } })
+  expect(await (await page.request.get(own + 'passkeys')).json()).toMatchObject({ items: [] })
+  const { id } = (await (await page.request.get('/v1/me')).json()) as { id: string }
+  return { id, token }
+}
+
 test('confirming deletion ends the session and prevents another login', async ({ page }) => {
   const email = uniqueEmail('deletion')
   await signUp(page, createInvitation(email), email)
-  await page.goto('/en-US/account?panel=delete')
-  await page.getByRole('button', { name: 'Delete account', exact: true }).click()
-  const dialog = page.getByRole('dialog').last()
+  const bodies = await requestDeletion(page)
+  const dialog = page.getByRole('dialog', { name: "Confirm that it's you" })
+  const confirm = dialog.getByRole('button', { name: 'Confirm with password' })
+  await confirm.click()
+  // Without a password nothing is sent, and a wrong one starts no deletion.
+  await confirm.click()
+  expect(bodies).toEqual([])
+  await dialog.locator('input[type=password]').fill('not the password')
+  await confirm.click()
+  await expect(dialog.getByRole('status')).toHaveText('Check your sign-in details.')
+  await expect(page.getByRole('button', { name: 'Withdraw request' })).toHaveCount(0)
   await dialog.locator('input[type=password]').fill(testPassword)
-  await dialog.getByRole('button', { name: 'Send link' }).click()
+  await confirm.click()
   await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible()
-  const mailbox = 'http://127.0.0.1:' + process.env.MAIL_PORT + '/api/v1'
-  let fragment = ''
-  await expect
-    .poll(async () => {
-      const response = await page.request.get(mailbox + '/messages')
-      const { messages } = (await response.json()) as {
-        messages: { ID: string; To: { Address: string }[] }[]
-      }
-      for (const message of messages.filter((m) => m.To.some((to) => to.Address === email))) {
-        const body = await page.request.get(mailbox + '/message/' + message.ID)
-        const { Text } = (await body.json()) as { Text: string }
-        fragment = Text.match(/account-deletion#([A-Za-z0-9_-]{43})/)?.[1] ?? ''
-        if (fragment) return true
-      }
-      return false
-    })
-    .toBe(true)
-  await page.goto('/account-deletion#' + fragment)
+  await page.goto('/account-deletion#' + (await waitForMail(page, email, deletionMail)))
   await page.getByRole('button', { name: 'Delete account for good' }).click()
   await expect.poll(async () => (await page.request.get('/v1/me')).status()).toBe(401)
   await page.goto('/en-US/sign-in')
@@ -580,4 +609,49 @@ test('confirming deletion ends the session and prevents another login', async ({
   await expect(page.getByRole('status').filter({ hasText: 'Check your sign-in details.' })).toHaveText(
     'Check your sign-in details.',
   )
+})
+
+test('a person without a password deletes the account after a recent sign-in', async ({ page }) => {
+  // The worker erases the account on one of its next passes, one minute apart in this stack.
+  test.setTimeout(240_000)
+  const email = uniqueEmail('mail-only')
+  const { id } = await mailOnlyAccount(page, email)
+  const bodies = await requestDeletion(page)
+  await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible()
+  expect(bodies).toEqual([{}])
+  await page.goto('/account-deletion#' + (await waitForMail(page, email, deletionMail)))
+  const confirm = page.getByRole('button', { name: 'Delete account for good' })
+  await expect(confirm).toBeEnabled()
+  expect((await page.request.get('/v1/me')).status()).toBe(200)
+  expect(accountRows(id).account).toBe(true)
+  await confirm.click()
+  await expect.poll(async () => (await page.request.get('/v1/me')).status()).toBe(401)
+  await expect.poll(() => accountRows(id).account, { timeout: 180_000, intervals: [2000] }).toBe(false)
+})
+
+test('an old sign-in asks for a new one and never repeats the deletion', async ({ page }) => {
+  const email = uniqueEmail('stale')
+  const { id, token } = await mailOnlyAccount(page, email)
+  ageSignIn(id)
+  const refusal = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/accounts/current/deletion'),
+  )
+  const bodies = await requestDeletion(page)
+  const refused = await refusal
+  expect(refused.status()).toBe(403)
+  expect(await refused.json()).toMatchObject({ code: 'fresh_authentication_required' })
+  const dialog = page.getByRole('dialog', { name: "Confirm that it's you" })
+  await expectAccessible(page)
+  await dialog.getByRole('button', { name: 'Sign in again', exact: true }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  expect((await page.request.get('/v1/me')).status()).toBe(401)
+
+  await signInByMail(page, email, [token])
+  const me = (await (await page.request.get('/v1/me')).json()) as { id: string }
+  expect(me.id).toBe(id)
+  // The second sign-in mail came after the refusal, so a deletion mail would be here as well.
+  expect(await mailTokens(page, email, deletionMail)).toEqual([])
+  expect(accountRows(id)).toEqual({ account: true, deletion: false })
+  expect(bodies).toEqual([{}])
 })

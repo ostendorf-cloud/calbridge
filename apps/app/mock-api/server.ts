@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import brand from '../shared/brand.json' with { type: 'json' }
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, STATUS_CODES, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve } from 'node:path'
 import type { Schemas } from '@calbridge/api-client'
@@ -127,6 +127,10 @@ let identities = makeIdentities()
 let deletionPending = false
 let deletionUsed = false
 let immediate = false
+// An account that signs in by email link or through an organization, without a method to confirm with.
+let methodFree = false
+// The full sign-in of the session is older than ten minutes.
+let staleSignIn = false
 let signedIn = true
 let otherSession = true
 let nextPasskey = 700
@@ -178,6 +182,11 @@ function sendProblem(res: ServerResponse, p: ReturnType<typeof problem>) {
   send(res, p.status, p.body, true)
 }
 
+// The handler of accounts-go has problems of its own, without a title.
+function sendAccountProblem(res: ServerResponse, status: number, code: string) {
+  send(res, status, { status, code, detail: STATUS_CODES[status] }, true)
+}
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   for await (const chunk of req) chunks.push(chunk as Buffer)
@@ -206,7 +215,7 @@ function validUpdate(body: unknown): body is Schemas['ConnectionUpdate'] {
 
 let nextRule = 900
 let nextGrant = 500
-// The password the mock refuses the way iCloud refuses a wrong one.
+// The password the mock refuses, for an iCloud account and for the deletion of the own account.
 const rejectedPassword = 'wrong-password'
 
 function validationProblem(field: string): { status: number; body: Schemas['Problem'] } {
@@ -296,6 +305,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     deletionPending = false
     deletionUsed = false
     immediate = url.searchParams.get('mode') === 'immediate'
+    staleSignIn = url.searchParams.get('mode') === 'stale'
+    methodFree = staleSignIn || url.searchParams.get('mode') === 'method-free'
     if (url.searchParams.get('mode') === 'offers') shares = [...makeOpenOffers(), received()]
     const state = dataStates.find((name) => name === url.searchParams.get('mode'))
     if (state) ({ grants, connections, shares, auditEntries } = makeDataState(state))
@@ -431,19 +442,21 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === '/auth/v1/accounts/current/sign-in-methods') {
     send(res, 200, {
-      password_set: true,
+      password_set: !methodFree,
       totp_enabled: false,
       recovery_codes_remaining: 0,
       identities: {
-        items: [
-          {
-            provider: providers[1],
-            subject: 'fixture',
-            email: person.email,
-            linked_at: '2026-01-02T10:00:00Z',
-            removable: true,
-          },
-        ],
+        items: methodFree
+          ? []
+          : [
+              {
+                provider: providers[1],
+                subject: 'fixture',
+                email: person.email,
+                linked_at: '2026-01-02T10:00:00Z',
+                removable: true,
+              },
+            ],
         next_cursor: '',
       },
     })
@@ -459,6 +472,20 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       deletionUsed = true
       send(res, 204, null)
     } else if (req.method === 'POST') {
+      const proof = Object(await readJson(req)) as Record<string, unknown>
+      const empty = Object.keys(proof).length === 0
+      if (proof.current_password === rejectedPassword) {
+        sendAccountProblem(res, 401, 'unauthorized')
+        return
+      }
+      if (empty && (!methodFree || immediate)) {
+        sendAccountProblem(res, 400, 'invalid')
+        return
+      }
+      if (empty && staleSignIn) {
+        sendAccountProblem(res, 403, 'fresh_authentication_required')
+        return
+      }
       deletionPending = !immediate
       deletionUsed = false
       if (immediate) signedIn = false
@@ -883,7 +910,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/auth/v1/accounts/current/passkeys') {
-    send(res, 200, { items: identities.filter((i) => i.provider === 'passkey'), next_cursor: '' })
+    const passkeys = methodFree ? [] : identities.filter((i) => i.provider === 'passkey')
+    send(res, 200, { items: passkeys, next_cursor: '' })
     return
   }
   if (req.method === 'POST' && path === '/v1/shares') {

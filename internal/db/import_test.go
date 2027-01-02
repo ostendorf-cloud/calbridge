@@ -313,3 +313,22 @@ func TestMobileTableGrants(t *testing.T) {
 		t.Fatalf("mobile grants = %v, error %v", ok, err)
 	}
 }
+
+// Disabling an account clears the challenges, so a missing grant would stop every deletion.
+func TestEmailPasskeyTableGrants(t *testing.T) {
+	t.Parallel()
+	api := connect(t, dbtest.APIURL(dbtest.NewMigrated(t)))
+	for _, tc := range []struct{ table, want string }{
+		{"email_passkey_challenges", "DELETE,INSERT,SELECT,UPDATE"},
+		{"email_passkey_codes", "DELETE,INSERT,SELECT,UPDATE"},
+		{"email_passkey_policies", "DELETE,INSERT,SELECT"},
+		{"email_passkey_selections", "DELETE,INSERT,SELECT"},
+	} {
+		var got string
+		if err := api.QueryRow(t.Context(), `SELECT coalesce(string_agg(p, ',' ORDER BY p), '')
+ FROM unnest(ARRAY['DELETE','INSERT','REFERENCES','SELECT','TRIGGER','TRUNCATE','UPDATE']) p
+ WHERE has_table_privilege('accounts_go.' || $1::text, p)`, tc.table).Scan(&got); err != nil || got != tc.want {
+			t.Errorf("%s: privileges %q, want %q, error %v", tc.table, got, tc.want, err)
+		}
+	}
+}

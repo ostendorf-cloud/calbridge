@@ -100,14 +100,26 @@ func (e *env) deleteShared(t *testing.T, p person, path string) {
 		t.Fatal(err)
 	}
 	token, csrf := e.sharedSession(t, p)
-	switch path {
-	case "confirmation":
+	confirm := func(token, csrf string, proof accounts.DeletionProof) {
+		t.Helper()
+		outcome, err := shared.DeleteAccount(ctx, token, csrf, proof)
+		if err != nil || outcome != accounts.DeletionPending || in.deletion == "" {
+			t.Fatalf("request deletion = %v, %v", outcome, err)
+		}
+		if err := shared.ConfirmAccountDeletion(ctx, in.deletion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if path != "operator" {
 		if err := shared.RequestEmailConfirmation(ctx, token, csrf); err != nil {
 			t.Fatal(err)
 		}
 		if err := shared.ConfirmEmail(ctx, in.confirmation); err != nil {
 			t.Fatal(err)
 		}
+	}
+	switch path {
+	case "confirmation":
 		const password = "example password"
 		if err := shared.ChangePassword(ctx, token, csrf, password, accounts.CredentialProof{}); err != nil {
 			t.Fatal(err)
@@ -116,13 +128,10 @@ func (e *env) deleteShared(t *testing.T, p person, path string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		outcome, err := shared.DeleteAccount(ctx, login.Token, login.CSRF, accounts.DeletionProof{Password: password})
-		if err != nil || outcome != accounts.DeletionPending || in.deletion == "" {
-			t.Fatalf("request deletion = %v, %v", outcome, err)
-		}
-		if err := shared.ConfirmAccountDeletion(ctx, in.deletion); err != nil {
-			t.Fatal(err)
-		}
+		confirm(login.Token, login.CSRF, accounts.DeletionProof{Password: password})
+	case "recent sign-in":
+		// The linked organization is no provider of this service, so it cannot prove anything.
+		confirm(token, csrf, accounts.DeletionProof{})
 	case "operator":
 		if err := shared.DeleteAccountAsOperator(ctx, p.Account); err != nil {
 			t.Fatal(err)

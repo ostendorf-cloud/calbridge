@@ -77,7 +77,9 @@ The flags of `invite create` are in the [reference of the commands](docs/04.refe
 
 ### Delete or export an account
 
-Open **Your account** from the menu under your name and select **Export data** before you delete your account. Under **Delete account**, prove again that it is you, then confirm within 30 minutes on the page linked by email. Without mail or a verified address, deletion starts immediately. Operators use the same cleanup without email confirmation.
+Open **Your account** from the menu under your name and select **Export data** before you delete your account. Under **Delete account**, choose **Send link** and confirm with your password, a passkey or a linked provider. If you have none of these, a sign-in of the last 10 minutes is enough. After an older one, choose **Sign in again** and request the link once more. Opening the emailed link changes nothing. Delete the account on the linked page within 30 minutes, or withdraw the request.
+
+Without mail or a verified address there is no link, and deletion starts once you confirm with a password, a passkey or a linked provider. People who have none of these ask the operator. Operators use the same cleanup without email confirmation.
 
 ```sh
 docker compose exec api /calbridge-server account export <id> > account.json

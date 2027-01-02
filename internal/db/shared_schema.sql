@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Elastic-2.0
--- sqlc input only. These are the columns read from accounts-go v0.9.1-0.20270101004653-ee49ef647143
+-- sqlc input only. These are the columns read from accounts-go v0.10.0
 -- and the completion view installed by the final import.
 CREATE SCHEMA accounts_go;
 CREATE TABLE accounts_go.accounts (id uuid PRIMARY KEY, email text NOT NULL, updated_at timestamptz NOT NULL);

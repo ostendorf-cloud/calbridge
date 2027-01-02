@@ -52,12 +52,13 @@ func prepareAccounts(ctx context.Context, conn *sql.DB, cfg *pgxpool.Config) err
 	return nil
 }
 
-// Match accounts-go v0.9.1-0.20270101004653-ee49ef647143 docs/serve.sql. Never grant default privileges
+// Match accounts-go v0.10.0 docs/serve.sql. Never grant default privileges
 // on this schema, which also holds the library's migration history.
 const accountGrants = `
 GRANT USAGE ON SCHEMA accounts_go TO calbridge_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     accounts_go.invitations, accounts_go.invitation_flows, accounts_go.invitation_acceptances,
+    accounts_go.email_passkey_challenges, accounts_go.email_passkey_codes,
     accounts_go.email_sign_ins, accounts_go.accounts, accounts_go.sessions, accounts_go.totp_enrollments,
     accounts_go.totp_recovery_codes, accounts_go.totp_challenges,
     accounts_go.passkey_credentials, accounts_go.account_mail_tokens,
@@ -65,6 +66,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     accounts_go.credential_authorizations, accounts_go.oidc_returns, accounts_go.apple_refresh_tokens
     TO calbridge_api;
 GRANT SELECT, INSERT, DELETE ON accounts_go.passkey_ceremonies,
+    accounts_go.email_passkey_policies, accounts_go.email_passkey_selections,
     accounts_go.oidc_identities, accounts_go.oidc_attempts TO calbridge_api;
 GRANT SELECT, INSERT, UPDATE ON accounts_go.account_deletions,
     accounts_go.account_profiles TO calbridge_api;

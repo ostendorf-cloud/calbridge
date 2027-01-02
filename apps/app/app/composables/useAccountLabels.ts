@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Elastic-2.0
-import { accountDeletionLabels, type AccountLabels } from '#ui/accounts'
+import { accountConfirmationLabels, accountDeletionLabels, type AccountLabels } from '#ui/accounts'
 export function useAccountLabels() {
   const { t, locale } = useI18n()
   return computed(() => {
+    const language = locale.value === 'de-DE' ? 'de-DE' : 'en-US'
     return {
       ...({
         login: t('accounts.login'),
@@ -128,7 +129,8 @@ export function useAccountLabels() {
           oidc_stale: t('accounts.problems.oidc_stale'),
         },
       } satisfies AccountLabels),
-      accountDeletion: accountDeletionLabels[locale.value === 'de-DE' ? 'de-DE' : 'en-US'],
+      accountDeletion: accountDeletionLabels[language],
+      confirmation: accountConfirmationLabels[language],
     }
   })
 }

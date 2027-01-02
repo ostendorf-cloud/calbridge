@@ -87,7 +87,7 @@ func (e *env) signIn(t *testing.T, p person) {
 }
 
 func TestDeleteLeavesNoRowOfTheAccount(t *testing.T) {
-	for _, path := range []string{"confirmation", "operator"} {
+	for _, path := range []string{"confirmation", "recent sign-in", "operator"} {
 		t.Run(path, func(t *testing.T) {
 			t.Run("with grants", func(t *testing.T) { checkErasure(t, path, true) })
 			t.Run("without grants", func(t *testing.T) { checkErasure(t, path, false) })
@@ -152,7 +152,7 @@ func checkErasure(t *testing.T, path string, grants bool) {
 }
 
 func TestDeleteDoesNotTouchAnotherAccount(t *testing.T) {
-	for _, path := range []string{"confirmation", "operator"} {
+	for _, path := range []string{"confirmation", "recent sign-in", "operator"} {
 		t.Run(path, func(t *testing.T) { checkIsolation(t, path) })
 	}
 }
