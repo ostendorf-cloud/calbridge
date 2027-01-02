@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.9.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.8.1...v0.9.0) (2027-01-02)
+
+### Features
+
+- **app:** show calendars, connections and shares as tiles ([#104](https://github.com/ostendorf-cloud/calbridge/pull/104))
+
+### Bug Fixes
+
+- **app:** name who accepted a share and its calendar before ending it ([#106](https://github.com/ostendorf-cloud/calbridge/pull/106))
+
 ## [v0.8.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.8.0...v0.8.1) (2027-01-02)
 
 ### Bug Fixes
