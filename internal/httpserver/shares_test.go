@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/ostendorf-cloud/calbridge/internal/api/gen"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
@@ -49,6 +52,43 @@ func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 		t.Fatalf("decode %q: %v", rec.Body, err)
 	}
 	return v
+}
+
+// offer makes an offer and returns its ID. The answer is the share as the list shows it, with the
+// result of the mail on top.
+func (e *authEnv) offer(t *testing.T, body string, session *http.Cookie, emailSent bool) string {
+	t.Helper()
+	rec := e.send(http.MethodPost, "/v1/shares", body, session)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
+	}
+	created := decode[map[string]any](t, rec)
+	if got, ok := created["email_sent"].(bool); !ok || got != emailSent {
+		t.Errorf("email_sent = %v, want %t", created["email_sent"], emailSent)
+	}
+	if created["state"] != string(gen.ShareStateProposed) {
+		t.Errorf("state = %v, want proposed", created["state"])
+	}
+	id, ok := created["id"].(string)
+	if !ok {
+		t.Fatalf("the answer has no ID: %v", created)
+	}
+
+	rec = e.send(http.MethodGet, "/v1/shares", "", session)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	delete(created, "email_sent")
+	for _, listed := range decode[struct{ Items []map[string]any }](t, rec).Items {
+		if listed["id"] == id {
+			if diff := cmp.Diff(created, listed); diff != "" {
+				t.Errorf("the list differs from the answer (-answer +list):\n%s", diff)
+			}
+			return id
+		}
+	}
+	t.Fatalf("the list does not hold the offer %s: %s", id, rec.Body)
+	return ""
 }
 
 func TestUpdateMe(t *testing.T) {
@@ -91,11 +131,8 @@ func TestSharesOverHTTP(t *testing.T) {
 	ben := e.person(t, "sub-ben", "ben@example.org", "Ben Beispiel")
 	carl := e.person(t, "sub-carl", "carl@example.org", "Carl Dritter")
 
-	rec := e.send(http.MethodPost, "/v1/shares", `{"email":"Ben@Example.org","level":"busy"}`, anna)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("offer: %d %s", rec.Code, rec.Body)
-	}
-	offered := decode[gen.Share](t, rec)
+	id := e.offer(t, `{"email":"Ben@Example.org","level":"busy"}`, anna, true)
+	offered := decode[gen.SharePage](t, e.send(http.MethodGet, "/v1/shares", "", anna)).Items[0]
 	if offered.Side != gen.Offered || offered.State != gen.ShareStateProposed || offered.Level != gen.ShareLevelBusy ||
 		offered.ToEmail == nil || *offered.ToEmail != "ben@example.org" {
 		t.Errorf("offered = %+v", offered)
@@ -107,7 +144,6 @@ func TestSharesOverHTTP(t *testing.T) {
 	token := linkToken.FindStringSubmatch(msgs[0].Text)[1]
 
 	// The other side cannot see or change an open offer. It is not found.
-	id := offered.Id.String()
 	if rec := e.send(http.MethodPatch, "/v1/shares/"+id, `{"level":"details"}`, carl); rec.Code != http.StatusNotFound {
 		t.Errorf("a stranger changes the level: %d", rec.Code)
 	}
@@ -119,7 +155,7 @@ func TestSharesOverHTTP(t *testing.T) {
 	}
 
 	// Ben accepts. An unknown token and the used one answer alike.
-	rec = e.send(http.MethodPost, "/v1/shares/accept", `{"token":"`+token+`"}`, ben)
+	rec := e.send(http.MethodPost, "/v1/shares/accept", `{"token":"`+token+`"}`, ben)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
 	}
@@ -183,6 +219,31 @@ func TestSharesOverHTTP(t *testing.T) {
 				t.Errorf("hide: %d %s", r.Code, r.Body)
 			}
 		}
+	}
+}
+
+func TestOfferWhoseMailFails(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t)
+	anna := e.person(t, "sub-anna", "anna@example.org", "Anna Muster")
+	const body = `{"email":"ben@example.org","level":"busy"}`
+
+	e.mail.SetErr(errors.New("smtp down"))
+	id := e.offer(t, body, anna, false)
+	if msgs := e.mail.Messages(); len(msgs) != 0 {
+		t.Fatalf("%d mails, want none", len(msgs))
+	}
+
+	// The way out the app names: withdraw the offer and send a new one.
+	e.mail.SetErr(nil)
+	if rec := e.send(http.MethodPost, "/v1/shares/"+id+"/end", "", anna); rec.Code != http.StatusNoContent {
+		t.Fatalf("withdraw: %d %s", rec.Code, rec.Body)
+	}
+	if again := e.offer(t, body, anna, true); again == id {
+		t.Errorf("the new offer has the ID of the withdrawn one")
+	}
+	if msgs := e.mail.Messages(); len(msgs) != 1 {
+		t.Errorf("%d mails, want 1", len(msgs))
 	}
 }
 

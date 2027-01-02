@@ -86,6 +86,18 @@ func shareOf(s share.Share) gen.Share {
 	return out
 }
 
+// createdShareOf is the answer of a new offer: the share and whether its mail was sent.
+func createdShareOf(s share.Share, emailSent bool) gen.CreateShareResponse {
+	base := shareOf(s)
+	return gen.CreateShareResponse{
+		SourceGone: base.SourceGone, Bound: base.Bound, Connected: base.Connected, Ending: base.Ending, Trouble: base.Trouble,
+		ErrorCode: base.ErrorCode, SourceCalendarId: base.SourceCalendarId, ConnectionId: base.ConnectionId,
+		Id: base.Id, Side: base.Side, OtherName: base.OtherName, ToEmail: base.ToEmail, Level: base.Level,
+		State: base.State, ExpiresAt: base.ExpiresAt, CreatedAt: base.CreatedAt,
+		AcceptedAt: base.AcceptedAt, EndedAt: base.EndedAt, EmailSent: emailSent,
+	}
+}
+
 func auditEntryOf(e share.AuditEntry, account uuid.UUID) gen.AuditEntry {
 	return gen.AuditEntry{
 		Id: e.ID, Action: string(e.Action), SubjectType: e.SubjectType, SubjectId: e.SubjectID,
@@ -182,10 +194,11 @@ func (h *Shares) CreateShare(ctx context.Context, request gen.CreateShareRequest
 	}
 	s, err := h.Service.OfferSource(ctx, account, org, request.Body.Email, share.Level(request.Body.Level), request.Body.SourceCalendarId)
 	// A mail that failed leaves the offer in place. The person can end it and offer again.
-	if err != nil && !errors.Is(err, share.ErrNotify) {
+	notSent := errors.Is(err, share.ErrNotify)
+	if err != nil && !notSent {
 		return nil, shareError(err)
 	}
-	return gen.CreateShare201JSONResponse(shareOf(s)), nil
+	return gen.CreateShare201JSONResponse(createdShareOf(s, !notSent)), nil
 }
 
 // AcceptShare accepts an offer by its token.
