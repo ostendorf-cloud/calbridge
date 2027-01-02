@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -82,7 +83,7 @@ func TestProviderReturnNeedsIndependentProof(t *testing.T) {
  VALUES(uuidv7(),'oidc',$1,'same','original@example.org',$2,now(),now())`, issuer, id); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.ImportAccounts(t.Context(), e.url, ""); err != nil {
+	if err = db.ImportAccounts(t.Context(), e.url, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	for _, code := range []string{"unverified", "verified"} {

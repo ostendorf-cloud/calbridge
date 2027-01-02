@@ -3,7 +3,11 @@
 package db_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +31,7 @@ func TestAccountCutover(t *testing.T) {
  VALUES (uuidv7(),'Example','active',now(),now()) RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ImportAccounts(ctx, url, ""); err == nil || !strings.Contains(err.Error(), id.String()) {
+	if err := db.ImportAccounts(ctx, url, "", slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), id.String()) {
 		t.Fatalf("missing invitation: %v", err)
 	}
 	if _, err := conn.Exec(ctx, `INSERT INTO public.invitations (id,token_hash,email,expires_at,used_at,used_by_account_id,created_at,updated_at)
@@ -38,11 +42,11 @@ func TestAccountCutover(t *testing.T) {
  VALUES(uuidv7(),$1,'microsoft','original','owner@example.org',now(),now())`, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ImportAccounts(ctx, url, ""); err == nil {
+	if err := db.ImportAccounts(ctx, url, "", slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("import without original client succeeded")
 	}
 	for range 2 {
-		if err := db.ImportAccounts(ctx, url, "client"); err != nil {
+		if err := db.ImportAccounts(ctx, url, "client", slog.New(slog.DiscardHandler)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,24 +62,163 @@ func TestAccountCutover(t *testing.T) {
 	}
 }
 
-func TestOnlyNewInstallationsOpenAutomatically(t *testing.T) {
-	for _, fresh := range []bool{false, true} {
-		url := dbtest.New(t)
-		ctx := t.Context()
-		if !fresh {
-			if err := db.Migrate(ctx, url, slog.Default()); err != nil {
+// summary is the last log line of a step: its message and its count.
+type summary struct {
+	Msg     string `json:"msg"`
+	Applied int    `json:"applied"`
+}
+
+// summaries returns the log lines that report a finished step, in their order.
+func summaries(t *testing.T, logs *bytes.Buffer) []summary {
+	t.Helper()
+	var out []summary
+	for line := range strings.Lines(logs.String()) {
+		var s summary
+		if err := json.Unmarshal([]byte(line), &s); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		if s.Msg == "account import done" || s.Msg == "migrations done" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// install runs Install and returns its summaries.
+func install(t *testing.T, url string) ([]summary, error) {
+	t.Helper()
+	var logs bytes.Buffer
+	err := db.Install(t.Context(), url, slog.New(slog.NewJSONHandler(&logs, nil)))
+	return summaries(t, &logs), err
+}
+
+// importAccounts runs ImportAccounts without a Microsoft client and returns its summaries.
+func importAccounts(t *testing.T, url string) []summary {
+	t.Helper()
+	var logs bytes.Buffer
+	if err := db.ImportAccounts(t.Context(), url, "", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+		t.Fatalf("ImportAccounts: %v", err)
+	}
+	return summaries(t, &logs)
+}
+
+// checkImported fails unless the API role sees a complete import that ran once.
+func checkImported(t *testing.T, url string) {
+	t.Helper()
+	var complete bool
+	if err := connect(t, dbtest.APIURL(url)).QueryRow(t.Context(), "SELECT complete FROM public.account_import_complete").Scan(&complete); err != nil || !complete {
+		t.Fatalf("complete = %v, error %v", complete, err)
+	}
+	var applied int
+	if err := connect(t, url).QueryRow(t.Context(), "SELECT count(*) FROM public.goose_db_version WHERE version_id = 20261229110600 AND is_applied").Scan(&applied); err != nil || applied != 1 {
+		t.Fatalf("the import is recorded %d times, error %v", applied, err)
+	}
+}
+
+func TestInstallCompletesTheImportWithoutAccounts(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		prepared bool
+	}{{"fresh", false}, {"interrupted before the import", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			url := dbtest.New(t)
+			public := len(newProvider(t, url).ListSources())
+			if tc.prepared {
+				if err := db.Migrate(t.Context(), url, slog.New(slog.DiscardHandler)); err != nil {
+					t.Fatal(err)
+				}
+				public = 0
+			}
+			got, err := install(t, url)
+			if err != nil {
+				t.Fatalf("Install: %v", err)
+			}
+			if want := []summary{{"account import done", 1}, {"migrations done", public}}; !slices.Equal(got, want) {
+				t.Errorf("summaries = %v, want %v", got, want)
+			}
+			checkImported(t, url)
+
+			got, err = install(t, url)
+			if err != nil {
+				t.Fatalf("second Install: %v", err)
+			}
+			if want := []summary{{"migrations done", 0}}; !slices.Equal(got, want) {
+				t.Errorf("summaries of the second run = %v, want %v", got, want)
+			}
+			checkImported(t, url)
+		})
+	}
+}
+
+func TestInstallLeavesExistingDataToTheOperator(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		accounts int
+		seed     func(t *testing.T, url string)
+	}{
+		{"owner", 1, func(t *testing.T, url string) {
+			t.Helper()
+			api, err := pgxpool.New(t.Context(), dbtest.APIURL(url))
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		for range 2 {
-			if err := db.Install(ctx, url, slog.Default()); err != nil {
+			defer api.Close()
+			if _, err := legacy.Owner(t.Context(), api, time.Now().UTC(), "owner@example.org", "Owner", ""); err != nil {
 				t.Fatal(err)
 			}
-		}
-		var initialized bool
-		if err := connect(t, url).QueryRow(ctx, "SELECT to_regclass('public.account_import_complete') IS NOT NULL").Scan(&initialized); err != nil || initialized != fresh {
-			t.Fatalf("fresh %t initialized %t: %v", fresh, initialized, err)
-		}
+		}},
+		{"open invitation", 0, func(t *testing.T, url string) {
+			t.Helper()
+			if _, err := connect(t, url).Exec(t.Context(), `INSERT INTO public.invitations (id,token_hash,email,expires_at,created_at,updated_at)
+ VALUES(uuidv7(),sha256(uuid_send(uuidv7())),'open@example.org',now()+interval '1 day',now(),now())`); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			url := dbtest.New(t)
+			// The state before the shared accounts: the public tables alone.
+			if _, err := newProvider(t, url).Up(ctx); err != nil {
+				t.Fatal(err)
+			}
+			tc.seed(t, url)
+			conn := connect(t, url)
+
+			for range 2 {
+				got, err := install(t, url)
+				if !errors.Is(err, db.ErrImportIncomplete) || len(got) != 0 {
+					t.Fatalf("Install = %v with the summaries %v, want ErrImportIncomplete and none", err, got)
+				}
+			}
+			var accounts, invitations, revoked int
+			var prepared, imported bool
+			if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.accounts), (SELECT count(*) FROM public.invitations),
+ (SELECT count(*) FROM public.invitations WHERE revoked_at IS NOT NULL),
+ to_regclass('accounts_go.accounts') IS NOT NULL,
+ to_regclass('public.account_import_complete') IS NOT NULL
+ OR EXISTS(SELECT FROM public.goose_db_version WHERE version_id = 20261229110600)`).Scan(&accounts, &invitations, &revoked, &prepared, &imported); err != nil {
+				t.Fatal(err)
+			}
+			if accounts != tc.accounts || invitations != 1 || revoked != 0 || !prepared || imported {
+				t.Fatalf("accounts %d, invitations %d, revoked %d, prepared %v, imported %v", accounts, invitations, revoked, prepared, imported)
+			}
+
+			for _, applied := range []int{1, 0} {
+				if got, want := importAccounts(t, url), []summary{{"account import done", applied}}; !slices.Equal(got, want) {
+					t.Errorf("summaries of the import = %v, want %v", got, want)
+				}
+			}
+			got, err := install(t, url)
+			if want := []summary{{"migrations done", 0}}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("Install after the import = %v, %v, want %v", got, err, want)
+			}
+			checkImported(t, url)
+			var shared int
+			if err := conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.accounts), (SELECT count(*) FROM accounts_go.accounts)`).Scan(&accounts, &shared); err != nil || accounts != tc.accounts || shared != tc.accounts {
+				t.Errorf("accounts %d, imported accounts %d, error %v, want %d", accounts, shared, err, tc.accounts)
+			}
+		})
 	}
 }
 
@@ -108,7 +251,7 @@ func TestPreparedDatabaseImport(t *testing.T) {
 	if err = conn.QueryRow(ctx, `SELECT (SELECT count(*) FROM public.accounts)=2 AND (SELECT count(*) FROM public.identities)=2 AND NOT EXISTS(SELECT FROM accounts_go.accounts)`).Scan(&ok); err != nil || !ok {
 		t.Fatalf("prepared counts: %v", err)
 	}
-	if err = db.ImportAccounts(ctx, url, ""); err != nil {
+	if err = db.ImportAccounts(ctx, url, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	if err = conn.QueryRow(ctx, `SELECT count(*)=2 AND count(*) FILTER(WHERE a.state='disabled' AND s.deleted_at IS NULL AND o.issuer='https://accounts.google.com')=1
@@ -145,7 +288,7 @@ func TestRejectedImportLeavesNoRows(t *testing.T) {
 			if _, err = api.Exec(ctx, tc.statement); err != nil {
 				t.Fatal(err)
 			}
-			if err = db.ImportAccounts(ctx, url, ""); err == nil || !strings.Contains(err.Error(), tc.reason) {
+			if err = db.ImportAccounts(ctx, url, "", slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("import: %v", err)
 			}
 			var ok bool

@@ -67,7 +67,7 @@ func newAuthEnv(t *testing.T, opts ...authOption) *authEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(policy.Close)
-	svc, err := signin.New(t.Context(), pool, policy, config.Config{AppURL: appURL, AllowedOrigins: []string{appURL}}, httpserver.AccountLimits(100))
+	svc, err := signin.New(t.Context(), pool, policy, config.Config{AppURL: appURL, AllowedOrigins: []string{appURL}}, httpserver.AccountLimits(100), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

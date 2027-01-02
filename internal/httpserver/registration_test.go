@@ -325,7 +325,7 @@ func TestDeletionWithoutMail(t *testing.T) {
 	me := decode[gen.Me](t, e.req("GET", "/v1/me", nil, session))
 	// Keep the verified account and restart the handler without SMTP.
 	origins := []string{appURL}
-	svc, err := signin.New(ctx, e.pool, nil, config.Config{AppURL: appURL, AllowedOrigins: origins}, httpserver.AccountLimits(100))
+	svc, err := signin.New(ctx, e.pool, nil, config.Config{AppURL: appURL, AllowedOrigins: origins}, httpserver.AccountLimits(100), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,15 +6,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/config"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest"
 	"github.com/ostendorf-cloud/calbridge/internal/db/dbtest/legacy"
 	"github.com/ostendorf-cloud/calbridge/internal/mail/mailtest"
@@ -112,5 +115,45 @@ func TestAccountAgainstTheStore(t *testing.T) {
 	}
 	if ended != 1 {
 		t.Errorf("Ben has %d share.ended entries, want 1", ended)
+	}
+}
+
+// TestAccountDeleteLogsToStandardError runs the whole command on an imported account.
+func TestAccountDeleteLogsToStandardError(t *testing.T) {
+	url := dbtest.NewMigrated(t)
+	pool, err := pgxpool.New(t.Context(), dbtest.APIURL(url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	owner, err := legacy.Owner(t.Context(), pool, time.Now().UTC(), "anna@example.org", "Anna", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ImportAccounts(t.Context(), url, "", slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	setDatabase(t, url, "0s")
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"account", "delete", owner.AccountID.String(), "--yes"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code = %d, stderr: %s", code, stderr.String())
+	}
+	if want := "deleted " + owner.AccountID.String() + "\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+	counts := map[string]int{}
+	for _, line := range logLines(t, &stderr) {
+		switch line.Msg {
+		case "operator requested account deletion", "account deleted":
+			counts[line.Msg]++
+			if line.AccountID != owner.AccountID.String() {
+				t.Errorf("%s: account_id = %q, want %q", line.Msg, line.AccountID, owner.AccountID)
+			}
+		}
+	}
+	want := map[string]int{"operator requested account deletion": 1, "account deleted": 1}
+	if diff := cmp.Diff(want, counts); diff != "" {
+		t.Errorf("lines on stderr (-want +got):\n%s", diff)
 	}
 }

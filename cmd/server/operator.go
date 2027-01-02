@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,6 +17,7 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
@@ -92,7 +92,7 @@ type operatorAccounts struct {
 }
 
 func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
-	slog.InfoContext(ctx, "operator requested account deletion", "account_id", id)
+	o.Logger.InfoContext(ctx, "operator requested account deletion", "account_id", id)
 	if err := o.shared.DeleteAccountAsOperator(ctx, id); err != nil {
 		if errors.Is(err, accounts.ErrUnauthorized) {
 			return false, account.ErrNotFound
@@ -111,7 +111,7 @@ func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error
 
 func checkImport(ctx context.Context, pool *pgxpool.Pool) error {
 	if complete, err := sqlcgen.New(pool).ImportComplete(ctx); err != nil || !complete {
-		return errors.New("account import incomplete: stop writers and run migrate --import-accounts")
+		return db.ErrImportIncomplete
 	}
 	return nil
 }

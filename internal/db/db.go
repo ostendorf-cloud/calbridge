@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -26,19 +25,23 @@ import (
 //go:embed migrations
 var migrationFiles embed.FS
 
-// Option changes how Connect and Migrate reach the database.
+// Option changes how the functions of this package reach the database.
 type Option func(*dbwait.Wait)
 
-// WithWait makes Connect and Migrate retry the first ping.
+// WithWait makes the first ping retry.
 func WithWait(w dbwait.Wait) Option { return func(o *dbwait.Wait) { *o = w } }
 
-// Connect opens a pool and checks that the database answers. The URL is a
-// secret. pgx hides the password in its errors.
-func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, error) {
+func waitOf(opts []Option) dbwait.Wait {
 	var wait dbwait.Wait
 	for _, o := range opts {
 		o(&wait)
 	}
+	return wait
+}
+
+// Connect opens a pool and checks that the database answers. The URL is a
+// secret. pgx hides the password in its errors.
+func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse database URL: %w", err)
@@ -47,30 +50,28 @@ func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, er
 	if err != nil {
 		return nil, fmt.Errorf("open database pool: %w", err)
 	}
-	if err := dbwait.For(ctx, pool.Ping, wait); err != nil {
+	if err := dbwait.For(ctx, pool.Ping, waitOf(opts)); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 	return pool, nil
 }
 
-// Migrate applies every migration that is not applied yet. Two processes
-// that migrate at once take turns through an advisory lock.
+// Migrate applies every migration that is not applied yet and prepares the
+// account schema without importing, for tests and templates. Two processes that
+// migrate at once take turns through an advisory lock.
 func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
 	return migrate(ctx, url, logger, false, opts...)
 }
 
-// Install prepares an upgrade without importing any existing installation.
-// Only the job which actually applied public version one can initialize a fresh database.
+// Install migrates and completes the account import of an installation without
+// accounts and invitations. With either of them it prepares the schema and
+// returns ErrImportIncomplete, because the old writers have to stop first.
 func Install(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
 	return migrate(ctx, url, logger, true, opts...)
 }
 
 func migrate(ctx context.Context, url string, logger *slog.Logger, install bool, opts ...Option) error {
-	var wait dbwait.Wait
-	for _, o := range opts {
-		o(&wait)
-	}
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return fmt.Errorf("parse database URL: %w", err)
@@ -78,7 +79,7 @@ func migrate(ctx context.Context, url string, logger *slog.Logger, install bool,
 	conn := sql.OpenDB(stdlib.GetConnector(*cfg.ConnConfig))
 	defer func() { _ = conn.Close() }()
 
-	if err := dbwait.For(ctx, conn.PingContext, wait); err != nil {
+	if err := dbwait.For(ctx, conn.PingContext, waitOf(opts)); err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
 
@@ -94,10 +95,6 @@ func migrate(ctx context.Context, url string, logger *slog.Logger, install bool,
 	// have a higher version than a migration that is new to it.
 	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker),
 		goose.WithAllowOutofOrder(true))
-	if errors.Is(err, goose.ErrNoMigrations) {
-		logger.InfoContext(ctx, "migrations done", "applied", 0)
-		return nil
-	}
 	if err != nil {
 		return fmt.Errorf("create migration provider: %w", err)
 	}
@@ -105,17 +102,17 @@ func migrate(ctx context.Context, url string, logger *slog.Logger, install bool,
 	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
-	fresh := false
 	for _, r := range results {
-		fresh = fresh || r.Source.Version == 1
 		logger.InfoContext(ctx, "migration applied", "version", r.Source.Version, "file", r.Source.Path,
 			"duration_ms", r.Duration.Milliseconds())
 	}
 	if err := prepareAccounts(ctx, conn, cfg); err != nil {
 		return err
 	}
-	if install && fresh {
-		return ImportAccounts(ctx, url, "")
+	if install {
+		if err := finishImport(ctx, conn, url, logger); err != nil {
+			return err
+		}
 	}
 	logger.InfoContext(ctx, "migrations done", "applied", len(results))
 	return nil

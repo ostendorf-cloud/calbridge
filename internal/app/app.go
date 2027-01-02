@@ -112,7 +112,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 	if o.Pool != nil {
 		database = o.Pool
 		if o.Config.AppURL != "" {
-			signIn, err = signin.New(ctx, o.Pool, o.Policy, o.Config, httpserver.AccountLimits(o.Config.AuthRateLimit))
+			signIn, err = signin.New(ctx, o.Pool, o.Policy, o.Config, httpserver.AccountLimits(o.Config.AuthRateLimit), o.Logger)
 			if err != nil {
 				return nil, err
 			}

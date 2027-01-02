@@ -25,7 +25,7 @@ func TestEmailSignupLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	s, err := New(ctx, pool, nil, config.Config{AppURL: origin, SMTP: config.SMTP{Host: "smtp.example.org"}}, func(context.Context, string) bool { return true })
+	s, err := New(ctx, pool, nil, config.Config{AppURL: origin, SMTP: config.SMTP{Host: "smtp.example.org"}}, func(context.Context, string) bool { return true }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
