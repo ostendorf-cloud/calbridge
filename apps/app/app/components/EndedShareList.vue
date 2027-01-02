@@ -37,7 +37,7 @@ const multiple = computed(() => props.shares.filter((s) => !s.ending).length >= 
           <div class="min-w-0 flex-1 wrap-anywhere">
             <p class="font-medium">{{ who(share) }}</p>
             <p class="text-sm">
-              {{ share.side === 'offered' ? t('calendars.offered') : t('calendars.received') }} ·
+              {{ share.side === 'offered' ? t('shares.offered') : t('shares.received') }} ·
               {{
                 share.ended_at
                   ? t('closed.ended', { date: formatDate(share.ended_at) })

@@ -28,7 +28,8 @@
     "toggle": "Show or hide the sidebar",
     "calendars": "Calendars",
     "settings": "Settings",
-    "connections": "Connections"
+    "connections": "Connections",
+    "shares": "Shares"
   },
   "userMenu": {
     "label": "Account menu",
@@ -53,7 +54,7 @@
   },
   "accept": {
     "title": "Accept a share",
-    "textSignedIn": "Someone offered to share calendars with you. Accept to see the share on your calendars page.",
+    "textSignedIn": "Someone offered to share calendars with you. Accept to see the share on your shares page.",
     "textSignedOut": "Someone offered to share calendars with you. Sign in to accept. You need an account for that.",
     "button": "Accept",
     "done": "The share is accepted.",
@@ -61,16 +62,10 @@
   },
   "calendars": {
     "title": "Calendars",
-    "share": "Share calendars",
-    "emptyTitle": "Nothing shared yet",
-    "emptyText": "Offer to share your calendars with a person by email address. They get a link to accept.",
-    "offered": "Shared by you",
-    "offeredEmpty": "You have offered no share.",
-    "received": "Shared with you",
-    "receivedEmpty": "Nobody has shared calendars with you."
+    "intro": "@:{'app.name'} reads your calendars from these accounts."
   },
   "grants": {
-    "title": "Connected calendars",
+    "title": "Connected",
     "emptyTitle": "No calendar account connected",
     "emptyText": "Connect an account of your calendar provider. Then choose which of its calendars @:{'app.name'} reads.",
     "noProviders": "Google and Microsoft 365 are not set up on this server. You can connect an iCloud account.",
@@ -111,22 +106,36 @@
     "track": "Read {name}",
     "readOnly": "Read only",
     "readFailed": "The last read failed. If the next one fails too, check your access to this calendar at {provider}.",
-    "remove": "Remove",
-    "removeLabel": "Remove {email}",
     "removeTitle": "Remove {email}?",
     "removeText": "@:{'app.name'} stops reading its calendars and forgets the access. Nothing changes at {provider}. To revoke the access there, use the account settings of {provider}.",
     "removeConfirm": "Remove account",
     "removed": "The account is removed.",
     "replacePassword": "Replace password",
-    "gone": "Deleted at {provider} or no longer accessible. It disappears here once no connection or share uses it."
+    "gone": "Deleted at {provider} or no longer accessible. It disappears here once no connection or share uses it.",
+    "openLabel": "Open {email}",
+    "active": "{active} of {total} calendars active",
+    "signInAgain": "Sign in again",
+    "usage": {
+      "connections": "1 connection | {count} connections",
+      "shares": "1 share | {count} shares",
+      "target": "Receives copies",
+      "unused": "Not used yet",
+      "off": "Off"
+    },
+    "add": {
+      "title": "Add",
+      "google": "At Google, tick both calendar boxes so that @:{'app.name'} can read and write.",
+      "microsoft": "For accounts of Outlook.com, school or work.",
+      "icloud": "You need an app-specific password from Apple."
+    }
   },
   "shares": {
     "chooseTarget": "Choose a target calendar to get the events.",
-    "unnamed": "Waiting for an answer",
+    "unnamed": "Unnamed person",
     "levelLabel": "Level: {level}",
     "changeLevel": "Change the level",
     "end": "End share",
-    "withdraw": "Withdraw offer",
+    "withdraw": "Withdraw",
     "bind": "Set source",
     "later": "Choose later",
     "tracked": "Only calendars you track are available. You cannot change the source later.",
@@ -142,7 +151,28 @@
     "target": "Copied to {calendar}",
     "goneConnected": "The shared calendar is no longer available. Delete the connection to remove the copies.",
     "gone": "The shared calendar is no longer available.",
-    "goneOffered": "The calendar {calendar} was deleted at the provider or is no longer accessible. End the share if you no longer need it."
+    "goneOffered": "The calendar {calendar} was deleted at the provider or is no longer accessible. End the share if you no longer need it.",
+    "share": "Share calendars",
+    "emptyTitle": "Nothing shared yet",
+    "emptyText": "Offer to share your calendars with a person by email address. They get a link to accept.",
+    "offered": "Shared by you",
+    "offeredEmpty": "You have offered no share.",
+    "received": "Shared with you",
+    "receivedEmpty": "Nobody has shared calendars with you.",
+    "title": "Shares",
+    "intro": "Calendars you share with other people.",
+    "openLabel": "Open the shares with {name}",
+    "invited": "Invitation from {date}",
+    "count": "1 shared calendar | {count} shared calendars",
+    "calendar": "Shared calendar",
+    "noSource": "No calendar chosen yet",
+    "withdrawNamed": "Withdraw the offer to {name}",
+    "person": {
+      "open": "Waiting for an answer",
+      "chooseSource": "Choose a calendar",
+      "waitSource": "Waiting for the other person",
+      "chooseTarget": "Choose a target calendar"
+    }
   },
   "share": {
     "level": {
@@ -155,6 +185,11 @@
       "accepted": "Accepted",
       "ended": "Ended",
       "expired": "Expired"
+    },
+    "levelText": {
+      "busy": "Only the time",
+      "title": "Time and title",
+      "details": "Location and description too"
     }
   },
   "offer": {
@@ -251,13 +286,14 @@
   },
   "connections": {
     "title": "Connections",
-    "intro": "The calendars of your connected accounts and the copies between them. A connection copies one calendar into another, one direction at a time.",
+    "intro": "Each connection copies events in one direction.",
     "view": {
-      "showList": "Show as list",
-      "showGraph": "Show as graph"
+      "label": "View",
+      "tiles": "Tiles",
+      "graph": "Graph"
     },
     "graph": {
-      "label": "Graph of your calendars and the connections between them. The same connections are in the list.",
+      "label": "Graph of your calendars and the connections between them. The same connections are in the tiles.",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "fit": "Show everything",
@@ -266,27 +302,19 @@
     },
     "list": {
       "label": "Connections",
-      "source": "From",
-      "target": "To",
-      "level": "Level",
-      "status": "Status",
-      "action": "Action",
-      "edit": "Edit",
       "editNamed": "Edit the connection from {source} to {target}",
-      "copies": "No copies | 1 copy | {count} copies",
       "synced": "Last synced {time}",
       "neverSynced": "Not synced yet",
-      "deleteNamed": "Delete the connection from {source} to {target}"
+      "to": "to",
+      "copied": "Copied",
+      "check": "Check",
+      "checkNamed": "Check the connection from {source} to {target}",
+      "resumeNamed": "Resume the connection from {source} to {target}"
     },
     "level": {
       "busy": "Busy only",
       "title": "Title",
       "details": "Details"
-    },
-    "levelHelp": {
-      "busy": "The copy shows the time with the fixed title “Busy”.",
-      "title": "Shows the title of the event and the time.",
-      "details": "Shows the title, the description and the place."
     },
     "action": {
       "skip": "Do not copy",
@@ -323,13 +351,12 @@
     },
     "panel": {
       "title": "Connection",
-      "description": "From {source} to {target}. Choose how much of each event is copied, and which events get their own rule.",
-      "level": "Level",
+      "level": "What is copied",
       "maxLevel": "Highest level",
       "maxLevelHint": "A rule with a word of the title can raise a copy up to this level, and never above it.",
-      "rules": "Rules",
+      "rules": "Exceptions",
       "rulesHint": "Do not copy always wins. Otherwise the lowest level of the rules that match wins, and a rule with a word of the title may raise a copy up to the highest level.",
-      "rulesEmpty": "No rules. Every event is copied at the level of the connection.",
+      "rulesEmpty": "No exceptions. Every event is copied the same way.",
       "rule": "Rule {number}",
       "titleWord": "Word in the title",
       "titleWordHint": "A whole word, upper or lower case.",
@@ -337,7 +364,7 @@
       "onlyWeekend": "Only events on a weekend",
       "onlyPrivate": "Only private events",
       "action": "Then",
-      "addRule": "Add a rule",
+      "addRule": "Rule",
       "removeRule": "Remove rule {number}",
       "moveUp": "Move rule {number} up",
       "moveDown": "Move rule {number} down",
@@ -354,14 +381,19 @@
       "discardText": "The changes to this connection are not saved. If you close it now, they are lost.",
       "discardConfirm": "Discard changes",
       "keepEditing": "Keep editing",
-      "pause": "Pause",
       "resume": "Resume",
       "paused": "The connection is paused.",
       "resumed": "The connection runs again.",
       "delete": "Delete",
       "deleteStarted": "The connection is being deleted.",
       "keepAndDelete": "Keep the copies and delete the connection",
-      "saveFirst": "Save or discard your changes before you pause or resume."
+      "saveFirst": "Save or discard your changes before you pause or resume.",
+      "route": "{source} to {target}",
+      "synced": "No copies, last synced {time} | 1 copy, last synced {time} | {count} copies, last synced {time}",
+      "active": "Active",
+      "activeHint": "Off means paused, and the copies stay",
+      "addRuleNamed": "Add a rule",
+      "more": "More settings"
     },
     "errors": {
       "conditionRequired": "Choose at least one condition.",
@@ -403,7 +435,8 @@
       "nextRun": "Next run",
       "copies": "Copies",
       "attention": "Copies that need attention",
-      "never": "Not yet"
+      "never": "Not yet",
+      "calendars": "One of the two calendars or its account needs attention."
     },
     "errorShort": {
       "reauthorize": "Sign-in no longer works",
@@ -433,6 +466,13 @@
       "unfinished": "The last run did not finish in time. You do not have to do anything: the next run goes on.",
       "internal": "@:{'app.name'} failed during the last run. You do not have to do anything: the next run tries again.",
       "calendar_gone": "The calendar {calendar} of {account} was deleted at the provider or is no longer accessible. This connection no longer syncs. When you delete it, choose what happens to the copies."
+    },
+    "condition": {
+      "word": "Word “{word}” in the title",
+      "allDay": "All-day events",
+      "weekend": "Events on a weekend",
+      "private": "Private events",
+      "none": "No condition yet"
     }
   },
   "icloud": {
@@ -466,7 +506,19 @@
     "hint": "From 5 minutes to 24 hours.",
     "changed": "@:{'app.name'} now reads {email} every {interval}.",
     "reset": "@:{'app.name'} now reads {email} at the server interval.",
-    "seconds": "{n} second | {n} seconds"
+    "seconds": "{n} second | {n} seconds",
+    "title": "Polling",
+    "search": "Look for new events",
+    "every": {
+      "minutes": "every minute | every {n} minutes",
+      "hours": "every hour | every {n} hours",
+      "seconds": "every second | every {n} seconds"
+    },
+    "choice": {
+      "minutes": "Every minute | Every {n} minutes",
+      "hours": "Every hour | Every {n} hours",
+      "seconds": "Every second | Every {n} seconds"
+    }
   },
   "audit": {
     "someone": "someone",
@@ -696,5 +748,8 @@
       "deletion": "With confirmation by email",
       "language": "Also applies to emails"
     }
+  },
+  "panel": {
+    "more": "More"
   }
 }

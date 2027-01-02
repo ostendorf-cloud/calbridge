@@ -31,7 +31,10 @@ function useCursorList<T, P extends Page<T>>(
   return { query, items }
 }
 
-/** The shares of the account, newest first, a page at a time. */
+/**
+ * The shares of the account, newest first, a page at a time. A page is as large as the API allows,
+ * so the shares of one person are rarely on two.
+ */
 export function useSharesQuery() {
   const { $api } = useNuxtApp()
   const list = useCursorList<Schemas['Share'], Schemas['SharePage']>(
@@ -39,7 +42,7 @@ export function useSharesQuery() {
     async (cursor, signal) =>
       body(
         await $api.GET('/v1/shares', {
-          params: { query: { limit: 50, ...(cursor ? { cursor } : {}) } },
+          params: { query: { limit: 200, ...(cursor ? { cursor } : {}) } },
           signal,
         }),
       ),

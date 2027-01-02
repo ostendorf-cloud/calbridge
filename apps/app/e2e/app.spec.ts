@@ -68,8 +68,15 @@ test('an invitation makes an account, sign out ends the session', async ({ page 
   const email = uniqueEmail('anna')
   await signUp(page, createInvitation(email), email)
   await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('link', { name: 'Shares', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Shares' })).toBeVisible()
   await expect(page.getByText('Nothing shared yet')).toBeVisible()
   await expectAccessible(page)
+  await page.getByRole('link', { name: 'Calendars', exact: true }).click()
+  // A reload before the page has changed would load the shares again.
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
@@ -106,23 +113,30 @@ test('an invitation link without a token says so', async ({ page }) => {
 
 test('a person offers a share, changes its level and ends it', async ({ page }) => {
   const email = uniqueEmail('owner')
+  const guest = uniqueEmail('guest')
   await signUp(page, createInvitation(email), email)
 
+  await page.goto('/en-US/shares')
   await page.getByRole('button', { name: 'Share calendars' }).first().click()
   const dialog = page.getByRole('dialog')
   await expectAccessible(page)
-  await dialog.getByLabel('Email address').fill(uniqueEmail('guest'))
+  await dialog.getByLabel('Email address').fill(guest)
   await dialog.getByRole('button', { name: 'Send offer' }).click()
   await expect(dialog).toBeHidden()
 
   const offered = page.getByRole('region', { name: 'Shared by you' })
-  await expect(offered.getByText('Open')).toBeVisible()
-  await offered.getByRole('combobox', { name: 'Change the level' }).selectOption('details')
-  await expect(offered.getByText('Level: Details')).toBeVisible()
+  await expect(offered.getByText('Waiting for an answer')).toBeVisible()
+  await expectAccessible(page)
+  await offered.getByRole('button', { name: `Open the shares with ${guest}` }).click()
+  const panel = page.getByRole('dialog', { name: guest })
+  await expect(panel.getByText('Open', { exact: true })).toBeVisible()
+  await panel.getByRole('combobox', { name: 'Change the level' }).selectOption('details')
+  // The open panel hides the page behind it from the roles, so the region is not found by its role.
+  await expect(page.locator('[data-tile]').getByText('Details')).toBeVisible()
   await expectAccessible(page)
 
-  await offered.getByRole('button', { name: 'Withdraw offer' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw offer' }).click()
+  await panel.getByRole('button', { name: 'Withdraw' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove entry' }).click()
   await expect(page.getByText('Nothing shared yet')).toBeVisible()
   await page.reload()
@@ -135,6 +149,7 @@ test('a second person accepts the share with its link', async ({ browser }) => {
 
   const owner = await (await browser.newContext()).newPage()
   await signUp(owner, createInvitation(ownerMail), ownerMail)
+  await owner.goto('/en-US/shares')
   await owner.getByRole('button', { name: 'Share calendars' }).first().click()
   await owner.getByRole('dialog').getByLabel('Email address').fill(guestMail)
   await owner.getByRole('dialog').getByRole('button', { name: 'Send offer' }).click()
@@ -150,10 +165,14 @@ test('a second person accepts the share with its link', async ({ browser }) => {
   await expect(guest.getByRole('heading', { level: 1, name: 'Accept a share' })).toBeVisible()
   await expectAccessible(guest)
   await guest.getByRole('button', { name: 'Accept' }).click()
-  await expect(guest).toHaveURL(/\/en-US\/calendars$/)
-  await expect(guest.getByRole('region', { name: 'Shared with you' }).getByText('Accepted')).toBeVisible()
+  await expect(guest).toHaveURL(/\/en-US\/shares$/)
+  const received = guest.getByRole('region', { name: 'Shared with you' })
+  await expect(received.getByText('Waiting for the other person')).toBeVisible()
 
-  await guest.getByRole('button', { name: 'End share' }).click()
+  await received.getByRole('button', { name: /^Open the shares with/ }).click()
+  const panel = guest.getByRole('dialog')
+  await expect(panel.getByText('Accepted', { exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: 'End share' }).click()
   await guest.getByRole('alertdialog').getByRole('button', { name: 'End share' }).click()
   await guest.getByRole('alertdialog').getByRole('button', { name: 'Remove entry' }).click()
   await expect(guest.getByText('Nothing shared yet')).toBeVisible()
@@ -173,6 +192,7 @@ test('a signed-out person keeps the share link through the sign-in', async ({ br
 
   const owner = await (await browser.newContext()).newPage()
   await signUp(owner, createInvitation(ownerMail), ownerMail)
+  await owner.goto('/en-US/shares')
   await owner.getByRole('button', { name: 'Share calendars' }).first().click()
   await owner.getByRole('dialog').getByLabel('Email address').fill(guestMail)
   await owner.getByRole('dialog').getByRole('button', { name: 'Send offer' }).click()
@@ -192,8 +212,9 @@ test('a signed-out person keeps the share link through the sign-in', async ({ br
   await credentials(guest, guestMail)
   await expect(guest).toHaveURL(/\/en-US\/shares\/accept$/)
   await guest.getByRole('button', { name: 'Accept' }).click()
-  await expect(guest).toHaveURL(/\/en-US\/calendars$/)
-  await expect(guest.getByRole('region', { name: 'Shared with you' }).getByText('Accepted')).toBeVisible()
+  await expect(guest).toHaveURL(/\/en-US\/shares$/)
+  const received = guest.getByRole('region', { name: 'Shared with you' })
+  await expect(received.getByText('Waiting for the other person')).toBeVisible()
 })
 
 test('every page links the imprint and the privacy policy, and the browser holds the session and its proof', async ({
@@ -388,14 +409,16 @@ test('a new account sees the empty state of the connected calendars, with a conn
   await signUp(page, createInvitation(email), email)
   // The stack has the Microsoft stub as its only OAuth provider, so the page offers its link, and
   // iCloud has a button because it needs no setup on the server.
-  const section = page.getByRole('region', { name: 'Connected calendars' })
+  const section = page.getByRole('region', { name: 'Connected', exact: true })
   await expect(section.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
-  await expect(section.getByRole('link')).toHaveText(['Connect Microsoft 365'])
-  await expect(section.getByRole('button', { name: 'Connect iCloud' })).toBeVisible()
+  await expect(section.getByRole('link')).toHaveCount(0)
+  const add = page.getByRole('region', { name: 'Add', exact: true })
+  await expect(add.getByRole('link')).toHaveText(['Connect Microsoft'])
+  await expect(add.getByRole('button', { name: 'Connect iCloud' })).toBeVisible()
   await expectAccessible(page)
 
   await page.goto('/de-DE/calendars')
-  const german = page.getByRole('region', { name: 'Verbundene Kalender' })
+  const german = page.getByRole('region', { name: 'Verbunden', exact: true })
   await expect(german.getByRole('heading', { name: 'Kein Kalenderkonto verbunden' })).toBeVisible()
   await expectAccessible(page)
 })
@@ -434,7 +457,7 @@ test('a connect without the permission to read keeps its message until a reload'
   await page.goto('/de-DE/calendars?connect_error=google_calendar_read_required')
   await expect(page).toHaveURL(/\/de-DE\/calendars$/)
   await expect(page.getByRole('alert')).toContainText('Das Google-Konto wurde nicht verbunden')
-  await expect(page.getByRole('link', { name: 'Microsoft 365 verbinden' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Microsoft verbinden' })).toBeVisible()
   await expect(page.getByRole('alert').getByRole('link')).toHaveCount(0)
 })
 
@@ -444,38 +467,37 @@ test('a Microsoft 365 account is connected, a calendar is turned on and the acco
   const owner = uniqueEmail('owner')
   const email = uniqueEmail('microsoft')
   await signUp(page, createInvitation(owner), owner)
-  await page.getByRole('link', { name: 'Connect Microsoft 365' }).click()
+  await page.getByRole('link', { name: 'Connect Microsoft' }).click()
   await approveAtMicrosoft(page, email)
 
   // The API ends the connect on the calendars page and the page takes the result out of the address.
   await expect(page).toHaveURL(/\/en-US\/calendars$/)
   await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
-  const section = page.getByRole('region', { name: 'Connected calendars' })
+  const section = page.getByRole('region', { name: 'Connected', exact: true })
   await expect(section.getByText(email, { exact: true })).toBeVisible()
-  const calendars = section.getByRole('list', { name: `Calendars of ${email}` })
+  await expectAccessible(page)
+  await section.getByRole('button', { name: `Open ${email}` }).click()
+  const panel = page.getByRole('dialog', { name: email })
+  const calendars = panel.getByRole('list', { name: `Calendars of ${email}` })
   await expect(calendars.getByText('Calendar', { exact: true })).toBeVisible()
   await expect(calendars.getByText('Holidays', { exact: true })).toBeVisible()
   await expectAccessible(page)
 
   // The default calendar is read from the start. Another one is off until the person turns it on.
-  await expect(section.getByRole('switch', { name: 'Read Calendar' })).toBeChecked()
-  const holidays = section.getByRole('switch', { name: 'Read Holidays' })
+  await expect(panel.getByRole('switch', { name: 'Read Calendar' })).toBeChecked()
+  const holidays = panel.getByRole('switch', { name: 'Read Holidays' })
   await expect(holidays).not.toBeChecked()
   await holidays.click()
   await expect(holidays).toBeChecked()
   await page.reload()
-  await expect(
-    page.getByRole('region', { name: 'Connected calendars' }).getByRole('switch', { name: 'Read Holidays' }),
-  ).toBeChecked()
+  await expect(holidays).toBeChecked()
 
-  await page.getByRole('button', { name: `Remove ${email}` }).click()
+  await panel.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Remove account' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove account' }).click()
   await expect(page.getByText('The account is removed.')).toBeVisible()
-  await expect(
-    page
-      .getByRole('region', { name: 'Connected calendars' })
-      .getByRole('heading', { name: 'No calendar account connected' }),
-  ).toBeVisible()
+  await expect(panel).toBeHidden()
+  await expect(section.getByRole('heading', { name: 'No calendar account connected' })).toBeVisible()
   await expectAccessible(page)
 })
 
@@ -485,7 +507,7 @@ test('a connection copies an event, and a delete can keep the copy', async ({ pa
   const owner = uniqueEmail('owner')
   const email = uniqueEmail('microsoft')
   await signUp(page, createInvitation(owner), owner)
-  await page.getByRole('link', { name: 'Connect Microsoft 365' }).click()
+  await page.getByRole('link', { name: 'Connect Microsoft' }).click()
   await approveAtMicrosoft(page, email)
   await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
   await putStubEvent(email, 'holidays', 'Public holiday')
@@ -495,14 +517,15 @@ test('a connection copies an event, and a delete can keep the copy', async ({ pa
   const sheet = page.getByRole('dialog', { name: 'New connection' })
   await sheet.getByLabel('Source calendar').selectOption({ label: `Holidays (${email})` })
   await sheet.getByLabel('Target calendar').selectOption({ label: `Calendar (${email})` })
-  await sheet.getByLabel('Level', { exact: true }).selectOption('title')
+  await sheet.getByRole('radio', { name: 'Title', exact: true }).check()
   await sheet.getByRole('button', { name: 'Create connection' }).click()
   await expect
     .poll(() => stubSubjects(email, 'calendar'), { timeout: 180_000, intervals: [2000] })
     .toEqual(['Public holiday'])
 
-  const panel = page.getByRole('dialog', { name: 'Connection' })
-  await panel.getByRole('button', { name: 'Delete' }).click()
+  const panel = page.getByRole('dialog', { name: 'Holidays to Calendar' })
+  await panel.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete this connection?' })
   await ask.getByRole('radio', { name: 'Keep the copies' }).check()
   await ask.getByRole('button', { name: 'Delete connection' }).click()

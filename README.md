@@ -31,7 +31,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - the Go API with health, readiness and metrics,
 - the first migration with accounts, organizations and invitations,
 - the invitation model and the operator command that creates, lists and revokes invitations,
-- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts and lists the shares you offered and received, a connections page, which creates, changes, pauses and deletes connections, and settings with account export and deletion. It speaks English and German and has a light, a dark and a system color mode.
+- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts, a connections page, which creates, changes, pauses and deletes connections, a shares page, which offers calendars and lists the shares you offered and received, and settings with account export and deletion. It speaks English and German and has a light, a dark and a system color mode.
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.

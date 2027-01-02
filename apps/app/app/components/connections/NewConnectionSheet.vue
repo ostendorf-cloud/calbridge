@@ -148,68 +148,68 @@ async function create() {
 </script>
 
 <template>
-  <UiSheet :open="open" @update:open="setOpen">
-    <CustomSheetContent
-      :close-label="t('dialog.close')"
-      class="w-full overflow-y-auto sm:max-w-xl"
-      @interact-outside.prevent
-    >
-      <UiSheetHeader>
-        <UiSheetTitle>{{ t('connections.create.title') }}</UiSheetTitle>
-        <UiSheetDescription>{{ t('connections.create.description') }}</UiSheetDescription>
-      </UiSheetHeader>
+  <SidePanel
+    :open="open"
+    :title="t('connections.create.title')"
+    :subtitle="t('connections.create.description')"
+    persistent
+    @update:open="setOpen"
+  >
+    <form class="flex flex-col gap-4.5" novalidate @submit.prevent="create">
+      <SelectField
+        v-model="source"
+        :label="t('connections.create.source')"
+        :options="sourceOptions"
+        :error="fieldError('source_calendar_id', source)"
+        required
+      />
+      <UiButton v-if="query.status.value === 'error'" type="button" @click="query.refetch()">{{
+        t('states.retry')
+      }}</UiButton>
+      <UiAlert v-if="writable.length === 0">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-col gap-2">
+          <span>{{ t('connections.create.noWritable') }}</span>
+          <NuxtLink :to="localePath('/calendars')" class="underline">{{ t('nav.calendars') }}</NuxtLink>
+        </UiAlertDescription>
+      </UiAlert>
+      <SelectField
+        v-else
+        v-model="target"
+        :label="t('connections.create.target')"
+        :options="targetOptions"
+        :hint="targets.length === 0 ? t('connections.create.onlySource') : undefined"
+        :error="fieldError('target_calendar_id', target)"
+        required
+      />
+      <p v-if="shared">{{ t('shares.fixed', { level: t(`share.level.${shared.level}`) }) }}</p>
+      <ConnectionsConnectionFields v-else :editor="editor" :show-errors="showErrors" :disabled="busy" />
+      <ConnectionsMoreSettings
+        :max-level="shared ? undefined : draft.maxLevel"
+        :error="showErrors ? errors.maxLevel : undefined"
+        :disabled="busy"
+        @update:max-level="draft.maxLevel = $event ?? draft.maxLevel"
+      />
+      <p class="text-sm text-muted-foreground">{{ t('connections.create.firstRun') }}</p>
 
-      <form class="flex flex-col gap-5 px-4 pb-4" novalidate @submit.prevent="create">
-        <SelectField
-          v-model="source"
-          :label="t('connections.create.source')"
-          :options="sourceOptions"
-          :error="fieldError('source_calendar_id', source)"
-          required
-        />
-        <UiButton v-if="query.status.value === 'error'" type="button" @click="query.refetch()">{{
-          t('states.retry')
-        }}</UiButton>
-        <UiAlert v-if="writable.length === 0">
-          <CircleAlert />
-          <UiAlertDescription class="flex flex-col gap-2">
-            <span>{{ t('connections.create.noWritable') }}</span>
-            <NuxtLink :to="localePath('/calendars')" class="underline">{{ t('nav.calendars') }}</NuxtLink>
-          </UiAlertDescription>
-        </UiAlert>
-        <SelectField
-          v-else
-          v-model="target"
-          :label="t('connections.create.target')"
-          :options="targetOptions"
-          :hint="targets.length === 0 ? t('connections.create.onlySource') : undefined"
-          :error="fieldError('target_calendar_id', target)"
-          required
-        />
-        <p v-if="shared">{{ t('shares.fixed', { level: t(`connections.level.${shared.level}`) }) }}</p>
-        <ConnectionsConnectionFields v-else :editor="editor" :show-errors="showErrors" :disabled="busy" />
-        <p class="text-sm text-muted-foreground">{{ t('connections.panel.overwriteNote') }}</p>
-        <p class="text-sm text-muted-foreground">{{ t('connections.create.firstRun') }}</p>
+      <UiAlert v-if="failure" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription class="flex flex-col gap-2">
+          <span>{{ t('connections.create.failed') }}</span>
+          <span>{{ failure }}</span>
+        </UiAlertDescription>
+      </UiAlert>
 
-        <UiAlert v-if="failure" variant="destructive" role="alert">
-          <CircleAlert />
-          <UiAlertDescription class="flex flex-col gap-2">
-            <span>{{ t('connections.create.failed') }}</span>
-            <span>{{ failure }}</span>
-          </UiAlertDescription>
-        </UiAlert>
-
-        <div class="flex flex-wrap gap-2">
-          <UiButton type="submit" :disabled="busy || writable.length === 0">
-            {{ busy ? t('connections.create.creating') : t('connections.create.submit') }}
-          </UiButton>
-          <UiButton type="button" variant="outline" @click="setOpen(false)">
-            {{ t('dialog.cancel') }}
-          </UiButton>
-        </div>
-      </form>
-    </CustomSheetContent>
-  </UiSheet>
+      <div class="flex flex-wrap justify-end gap-2.5">
+        <UiButton type="button" variant="outline" class="max-sm:min-h-11" @click="setOpen(false)">
+          {{ t('dialog.cancel') }}
+        </UiButton>
+        <UiButton type="submit" class="max-sm:min-h-11" :disabled="busy || writable.length === 0">
+          {{ busy ? t('connections.create.creating') : t('connections.create.submit') }}
+        </UiButton>
+      </div>
+    </form>
+  </SidePanel>
 
   <ConfirmDialog
     v-model:open="discardOpen"
