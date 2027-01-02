@@ -27,6 +27,35 @@ func Link(appURL, token string) string {
 	return strings.TrimRight(appURL, "/") + AcceptPath + "#" + token
 }
 
+func (s *Service) notifyOffer(ctx context.Context, actor, orgID uuid.UUID, offer Share, token, calendarName string) error {
+	var sent bool
+	err := db.InOrgTx(ctx, s.Pool, orgID, func(q *sqlcgen.Queries) error {
+		// Account deletion must end or delete this share. Keep its row locked through SMTP.
+		if _, err := q.LockShareForOrganization(ctx, sqlcgen.LockShareForOrganizationParams{
+			OrganizationID: orgID,
+			ID:             offer.ID,
+		}); err != nil {
+			if db.IsNoRows(err) {
+				return ErrNotFound
+			}
+			return fmt.Errorf("lock share: %w", err)
+		}
+		if err := requireMember(ctx, q, orgID, actor); err != nil {
+			return err
+		}
+		if err := s.notify(ctx, q, actor, offer.ToEmail, token, calendarName, offer.Level, offer.ExpiresAt); err != nil {
+			return ErrNotify
+		}
+		sent = true
+		return nil
+	})
+	// This transaction writes nothing. A commit failure cannot undo a successful send.
+	if sent {
+		return nil
+	}
+	return err
+}
+
 // The recipient’s locale is unknown, so the sender’s locale determines the language.
 func (s *Service) notify(ctx context.Context, q *sqlcgen.Queries, actor uuid.UUID, to, token, calendarName string, level Level, expiresAt time.Time) error {
 	if s.Mail == nil {
