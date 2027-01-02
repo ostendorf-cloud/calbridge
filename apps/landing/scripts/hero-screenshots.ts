@@ -82,8 +82,10 @@ async function capture(
   })
   try {
     const page = await context.newPage()
-    await page.goto(`/${locale}/connections`)
-    // The wide layout shows the graph, the narrow layout the list.
+    // Two minutes after the last sync of the demo data, so a picture does not change with the day.
+    await page.clock.setFixedTime('2026-12-21T08:32:00Z')
+    // The wide picture shows the graph, the narrow one the tiles.
+    await page.goto(`/${locale}/connections${width === 1440 ? '?view=graph' : ''}`)
     if (width === 1440) {
       await page.getByRole('group', { name: /^(Graph of your calendars|Grafik deiner Kalender)/ }).waitFor()
     } else {
