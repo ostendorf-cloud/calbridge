@@ -20,6 +20,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/account"
 	"github.com/ostendorf-cloud/calbridge/internal/connection"
 	"github.com/ostendorf-cloud/calbridge/internal/connector"
+	"github.com/ostendorf-cloud/calbridge/internal/mail"
 	"github.com/ostendorf-cloud/calbridge/internal/share"
 )
 
@@ -348,6 +349,158 @@ func TestDeleteBeforeOfferMail(t *testing.T) {
 	}
 	if n := len(e.Mail.Messages()); n != 0 {
 		t.Errorf("sent %d messages after deletion, want none", n)
+	}
+}
+
+func TestOfferMailConnectionFailureKeepsOffer(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t, "Anna")
+
+	cfg := e.Shares.Pool.Config()
+	acquisitions := 0
+	cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) {
+		acquisitions++
+		if acquisitions == 2 {
+			return false, errors.New("mail transaction connection lost")
+		}
+		return true, nil
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	e.Shares.Pool = pool
+
+	offer, err := e.Shares.Offer(t.Context(), a.Account, a.Org, "someone@example.org", share.LevelBusy)
+	if !errors.Is(err, share.ErrNotify) || offer.ID == uuid.Nil {
+		t.Fatalf("Offer = (%s, %v), want a saved offer and ErrNotify", offer.ID, err)
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM shares`); n != 1 {
+		t.Errorf("stored %d shares, want one", n)
+	}
+	if n := count(t, e.Pool, `SELECT count(*) FROM shares WHERE id = $1`, offer.ID); n != 1 {
+		t.Errorf("returned offer %s is missing", offer.ID)
+	}
+	if n := len(e.Mail.Messages()); n != 0 {
+		t.Errorf("sent %d messages, want none", n)
+	}
+}
+
+type offerMailSender func(context.Context, mail.Message) error
+
+func (send offerMailSender) Send(ctx context.Context, msg mail.Message) error {
+	return send(ctx, msg)
+}
+
+func TestSentOfferSurvivesMailTransactionCommitFailure(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t, "Anna")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e.Shares.Mail = offerMailSender(func(ctx context.Context, msg mail.Message) error {
+		defer cancel()
+		return e.Mail.Send(ctx, msg)
+	})
+
+	offer, err := e.Shares.Offer(ctx, a.Account, a.Org, "someone@example.org", share.LevelBusy)
+	if err != nil || offer.ID == uuid.Nil {
+		t.Fatalf("Offer = (%s, %v), want the saved offer and success", offer.ID, err)
+	}
+	if n := len(e.Mail.Messages()); n != 1 {
+		t.Errorf("sent %d messages, want one", n)
+	}
+}
+
+func TestOfferMailBlocksDeletionButNotOtherOffers(t *testing.T) {
+	e := newEnv(t)
+	a := e.person(t, "Anna")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	sending := make(chan struct{})
+	release := make(chan struct{})
+	const recipient = "blocked@example.org"
+	e.Shares.Mail = offerMailSender(func(ctx context.Context, msg mail.Message) error {
+		if msg.To == recipient {
+			close(sending)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return e.Mail.Send(ctx, msg)
+	})
+
+	firstOffer := make(chan error, 1)
+	go func() {
+		_, err := e.Shares.Offer(ctx, a.Account, a.Org, recipient, share.LevelBusy)
+		firstOffer <- err
+	}()
+	select {
+	case <-sending:
+	case err := <-firstOffer:
+		t.Fatalf("first offer returned before SMTP: %v", err)
+	case <-ctx.Done():
+		t.Fatal("first offer did not reach SMTP")
+	}
+
+	if _, err := e.Shares.Offer(ctx, a.Account, a.Org, "second@example.org", share.LevelBusy); err != nil {
+		t.Fatalf("second Offer while the first is sending: %v", err)
+	}
+
+	type deletion struct {
+		pending bool
+		err     error
+	}
+	deleted := make(chan deletion, 1)
+	go func() {
+		pending, err := e.Accounts.Delete(ctx, a.Account)
+		deleted <- deletion{pending: pending, err: err}
+	}()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var blocked bool
+		err := e.Accounts.Pool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_stat_activity
+				WHERE datname = current_database()
+				  AND query LIKE '-- name: LockOpenSharesForOrganization%'
+				  AND cardinality(pg_blocking_pids(pid)) > 0
+			)
+		`).Scan(&blocked)
+		if err != nil {
+			t.Fatalf("check for deletion waiting on the share: %v", err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case result := <-deleted:
+			t.Fatalf("Delete returned during SMTP: %+v", result)
+		case <-ctx.Done():
+			t.Fatal("deletion did not wait for the share lock")
+		case <-ticker.C:
+		}
+	}
+	close(release)
+
+	select {
+	case err := <-firstOffer:
+		if err != nil {
+			t.Fatalf("first Offer: %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("first offer did not finish")
+	}
+	select {
+	case result := <-deleted:
+		if result.pending || result.err != nil {
+			t.Fatalf("Delete = (%t, %v), want completed deletion", result.pending, result.err)
+		}
+	case <-ctx.Done():
+		t.Fatal("deletion did not finish")
 	}
 }
 

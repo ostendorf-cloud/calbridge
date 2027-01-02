@@ -375,10 +375,11 @@ func (s *Service) OfferSource(ctx context.Context, actor, fromOrg uuid.UUID, ema
 	}
 
 	if err := s.notifyOffer(ctx, actor, fromOrg, created, token, calendarName); err != nil {
-		if errors.Is(err, ErrNotify) {
-			return created, err
+		if errors.Is(err, ErrNotFound) {
+			return Share{}, err
 		}
-		return Share{}, err
+		s.logger().WarnContext(ctx, "share offer mail failed", "share_id", created.ID)
+		return created, ErrNotify
 	}
 	return created, nil
 }
