@@ -105,6 +105,51 @@ test('open offers show the whole address, the state and every control', async ({
   }
 })
 
+for (const locale of ['en-US', 'de-DE'])
+  test(`long names stay readable in the panel and in the question on a phone in ${locale}`, async ({
+    page,
+    request,
+  }) => {
+    await request.post('/__mock/reset')
+    await useLongNames(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const names = ['Cem', 'Ben'].map((name) => name + 'VeranstaltungskoordinationNordwest'.repeat(3))
+    for (const name of names) {
+      await request.post('/__mock/person')
+      await request.post('/v1/shares', {
+        data: {
+          email: longOfferAddress,
+          level: 'busy',
+          source_calendar_id: makeGrants()[0]!.calendars[0]!.id,
+        },
+      })
+      const { token } = await (await request.get('/__mock/offer')).json()
+      await request.post(`/__mock/person?name=recipient&accepts=${name}`)
+      await request.post('/v1/shares/accept', { data: { token } })
+    }
+    await request.post('/__mock/person')
+    await page.goto(`/${locale}/shares`)
+    await page.locator('[data-tile]').filter({ hasText: longOfferAddress }).getByRole('button').click()
+    const panel = page.getByRole('dialog')
+    for (const name of names) await expectUnclipped(panel.locator('li').getByText(name))
+    await expectUnclipped(panel)
+
+    await panel.locator('li').first().getByRole('button').click()
+    const ask = page.getByRole('alertdialog')
+    const question = ask.getByText(calendar)
+    await expect(question).toContainText(account)
+    await expect(question).toContainText(longOfferAddress)
+    await expectUnclipped(question)
+    for (const part of [ask, question, ...(await ask.getByRole('button').all())]) {
+      const box = (await part.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(360)
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      expect(box.y + box.height).toBeLessThanOrEqual(800)
+    }
+  })
+
 test('the head of a panel holds its whole title with enlarged text on a phone', async ({ page, request }) => {
   await request.post('/__mock/reset?mode=offers')
   await page.setViewportSize({ width: 390, height: 844 })

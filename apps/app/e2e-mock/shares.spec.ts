@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
 import { makeGrants } from '../mock-api/fixtures'
 import { expectPhoneTarget } from './phone'
@@ -395,6 +395,175 @@ test('the shares of one person are in one tile, and its panel changes and ends e
   await expect(page).toHaveURL(/shares$/)
   await expect(mine).toHaveCount(0)
   await expect(heading(page)).toBeFocused()
+})
+
+/** Accepts each offer with the account of the name beside it, and goes back to the sharer. */
+async function acceptAs(request: APIRequestContext, ...accepts: [token: string, name: string][]) {
+  for (const [token, name] of accepts) {
+    await request.post(`/__mock/person?name=recipient&accepts=${encodeURIComponent(name)}`)
+    expect((await request.post('/v1/shares/accept', { data: { token } })).ok()).toBe(true)
+  }
+  await request.post('/__mock/person')
+}
+
+/** Connects an accepted share to the calendar "Ben Home" of the recipient. */
+async function connectAsRecipient(request: APIRequestContext, share: string) {
+  await request.post('/__mock/person?name=recipient')
+  const grants = await (await request.get('/v1/grants')).json()
+  const response = await request.post('/v1/connections', {
+    data: { share_id: share, target_calendar_id: grants.items[0].calendars[0].id },
+  })
+  expect(response.status()).toBe(201)
+}
+
+const question = {
+  'en-US': {
+    open: (name: string) => `Open the shares with ${name}`,
+    end: 'End share',
+    withdraw: 'Withdraw',
+    cancel: 'Cancel',
+    accepted: (name: string) => `${name} accepted this offer.`,
+    anyAccepted: /accepted this offer/,
+    source: (calendar: string) => `The source calendar is ${calendar} in the account anna@example.org.`,
+    target: (calendar: string) => `The target calendar is ${calendar} in the account ben@example.org.`,
+    withdrawText: 'ben@example.org can no longer accept it.',
+    none: (name: string) => `Sharing with ${name} ends. There are no copies to remove.`,
+    connected:
+      'ben@example.org no longer gets your events. Calbridge removes the copies from their calendar on the next sync and retries if that fails.',
+    received:
+      'You no longer get events from Anna Muster. Calbridge removes the copies from your target calendar on the next sync and retries if that fails.',
+  },
+  'de-DE': {
+    open: (name: string) => `Freigaben mit ${name} öffnen`,
+    end: 'Freigabe beenden',
+    withdraw: 'Zurückziehen',
+    cancel: 'Abbrechen',
+    accepted: (name: string) => `${name} hat dieses Angebot angenommen.`,
+    anyAccepted: /hat dieses Angebot angenommen/,
+    source: (calendar: string) => `Der Quellkalender ist ${calendar} im Kalenderkonto anna@example.org.`,
+    target: (calendar: string) => `Der Zielkalender ist ${calendar} im Kalenderkonto ben@example.org.`,
+    withdrawText: 'ben@example.org kann es dann nicht mehr annehmen.',
+    none: (name: string) =>
+      `Die Freigabe mit ${name} endet. Es gibt keine Kopien, die entfernt werden müssen.`,
+    connected:
+      'ben@example.org bekommt deine Termine nicht mehr. Calbridge entfernt die Kopien beim nächsten Abgleich aus dem Kalender der anderen Person und versucht es bei Fehlern erneut.',
+    received:
+      'Du bekommst keine Termine mehr von Anna Muster. Calbridge entfernt die Kopien beim nächsten Abgleich aus deinem Zielkalender und versucht es bei Fehlern erneut.',
+  },
+}
+
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const text = question[locale]
+  const openPerson = (page: Page, name: string) =>
+    page.getByRole('button', { name: text.open(name), exact: true }).press('Enter')
+  const button = (parent: Page | Locator, name: string) => parent.getByRole('button', { name, exact: true })
+
+  test(`the panel and the question tell apart two accounts behind one address in ${locale}`, async ({
+    page,
+    request,
+  }) => {
+    const [home, family] = await offerTwice(request)
+    await acceptAs(request, [home!.token, 'Ben Beispiel'], [family!.token, 'Cem Muster'])
+    await connectAsRecipient(request, home!.id)
+    await request.post('/__mock/person')
+    await page.goto(`/${locale}/shares`)
+    // The tile takes its name from the newest offer.
+    await openPerson(page, 'Cem Muster')
+    const panel = page.getByRole('dialog', { name: 'Cem Muster' })
+    const block = (id: string) => panel.locator(`[data-share="${id}"]`)
+    await expect(panel.getByText(text.anyAccepted)).toHaveCount(2)
+    await expect(block(home!.id).getByRole('heading')).toHaveText('Home')
+    await expect(block(home!.id)).toContainText(text.accepted('Ben Beispiel'))
+    await expect(block(family!.id).getByRole('heading')).toHaveText('Family')
+    await expect(block(family!.id)).toContainText(text.accepted('Cem Muster'))
+    await expectAccessible(page)
+
+    const ask = page.getByRole('alertdialog')
+    const endHome = button(block(home!.id), text.end)
+    await endHome.press('Enter')
+    await expect(ask).toHaveAccessibleDescription(`${text.connected} ${text.source('Home')}`)
+    await expectAccessible(page)
+    await button(ask, text.cancel).press('Enter')
+    await expect(endHome).toBeFocused()
+    await button(block(family!.id), text.end).press('Enter')
+    await expect(ask).toHaveAccessibleDescription(`${text.none('ben@example.org')} ${text.source('Family')}`)
+  })
+
+  test(`withdrawing names the source from the tile and the panel in ${locale}`, async ({ page, request }) => {
+    const home = makeGrants()[0]!.calendars[0]!
+    await request.post('/v1/shares', {
+      data: { email: 'ben@example.org', level: 'busy', source_calendar_id: home.id },
+    })
+    await page.goto(`/${locale}/shares`)
+    const ask = page.getByRole('alertdialog')
+    const expected = `${text.withdrawText} ${text.source('Home')}`
+    await tile(page, 'ben@example.org')
+      .getByRole('button', { name: new RegExp(text.withdraw, 'i') })
+      .press('Enter')
+    await expect(ask).toHaveAccessibleDescription(expected)
+    await button(ask, text.cancel).press('Enter')
+    await expect(ask).toHaveCount(0)
+    await openPerson(page, 'ben@example.org')
+    await button(page.getByRole('dialog'), text.withdraw).press('Enter')
+    await expect(ask).toHaveAccessibleDescription(expected)
+  })
+
+  test(`ending a received share names only the own target in ${locale}`, async ({ page, request }) => {
+    const [home, family] = await offerTwice(request)
+    await acceptAs(request, [home!.token, 'Ben Beispiel'], [family!.token, 'Ben Beispiel'])
+    await connectAsRecipient(request, family!.id)
+    await page.goto(`/${locale}/shares`)
+    await openPerson(page, 'Anna Muster')
+    const panel = page.getByRole('dialog', { name: 'Anna Muster' })
+    const ask = page.getByRole('alertdialog')
+    await expect(panel.getByText(text.anyAccepted)).toHaveCount(0)
+    await button(panel.locator(`[data-share="${family!.id}"]`), text.end).press('Enter')
+    await expect(ask).toHaveAccessibleDescription(`${text.received} ${text.target('Ben Home')}`)
+    await expect(ask).not.toContainText('Family')
+    await expect(ask).not.toContainText('anna@example.org')
+    await button(ask, text.cancel).press('Enter')
+    await expect(ask).toHaveCount(0)
+
+    // This one has no target yet, and the calendar of the question before is gone.
+    await button(panel.locator(`[data-share="${home!.id}"]`), text.end).press('Enter')
+    await expect(ask).toHaveAccessibleDescription(text.none('Anna Muster'))
+  })
+}
+
+test('a panel names no accepting account when the names do not differ', async ({ page, request }) => {
+  const [home, family] = await offerTwice(request)
+  await acceptAs(request, [home!.token, 'Ben Beispiel'])
+  const panel = page.getByRole('dialog', { name: 'Ben Beispiel' })
+  for (const states of [
+    ['Open', 'Accepted'],
+    ['Accepted', 'Accepted'],
+  ]) {
+    await page.goto('/en-US/shares')
+    await person(page, 'Ben Beispiel').press('Enter')
+    for (const [index, state] of states.entries())
+      await expect(panel.locator('[data-share]').nth(index)).toContainText(state)
+    await expect(panel.getByText(/accepted this offer/)).toHaveCount(0)
+    await page.goto('about:blank')
+    if (states[0] === 'Open') await acceptAs(request, [family!.token, 'Ben Beispiel'])
+  }
+})
+
+test('the question keeps its calendar when the list changes behind it', async ({ page, request }) => {
+  const [home] = await offerTwice(request)
+  // The page reads the list again on focus only while the copies of an ended share are being removed.
+  await request.post('/__mock/closed')
+  await page.goto('/en-US/shares')
+  await person(page, 'ben@example.org').press('Enter')
+  await page.locator(`[data-share="${home!.id}"]`).getByRole('button', { name: 'Withdraw' }).press('Enter')
+  const ask = page.getByRole('alertdialog')
+  const text = question['en-US']
+  await expect(ask).toHaveAccessibleDescription(`${text.withdrawText} ${text.source('Home')}`)
+  await request.post(`/v1/shares/${home!.id}/end`)
+  const refreshed = page.waitForResponse(/\/v1\/shares\?/)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await refreshed
+  await expect(page.locator('[data-share]')).toHaveCount(1)
+  await expect(ask).toHaveAccessibleDescription(`${text.withdrawText} ${text.source('Home')}`)
 })
 
 test('received shares of one name count the calendars and name no sender', async ({ page, request }) => {

@@ -166,6 +166,7 @@
     "count": "1 shared calendar | {count} shared calendars",
     "calendar": "Shared calendar",
     "noSource": "No calendar chosen yet",
+    "acceptedBy": "{name} accepted this offer.",
     "withdrawNamed": "Withdraw the offer to {name}",
     "person": {
       "open": "Waiting for an answer",
@@ -210,7 +211,9 @@
     "done": "The share is ended. You find it under \"Ended\" and can remove it there once the copies are gone.",
     "none": "Sharing with {name} ends. There are no copies to remove.",
     "withdrawTitle": "Withdraw this offer?",
-    "withdrawText": "{name} can no longer accept it."
+    "withdrawText": "{name} can no longer accept it.",
+    "source": "The source calendar is {calendar} in the account {account}.",
+    "target": "The target calendar is {calendar} in the account {account}."
   },
   "settings": {
     "title": "Settings",

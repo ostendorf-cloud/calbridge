@@ -81,6 +81,8 @@ const busy = computed(() => changeLevel.isLoading.value || endShare.isLoading.va
 const offerOpen = ref(false)
 const confirmOpen = ref(false)
 const ending = ref<Schemas['Share'] | null>(null)
+// Taken when the question opens, so that a refresh of the list does not change it.
+const endingCalendar = ref<ShareCalendar>()
 
 async function bind(id: string, source: string) {
   try {
@@ -103,6 +105,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
 
 function askToEnd(share: Schemas['Share']) {
   ending.value = share
+  endingCalendar.value = calendars.value.get(share.id)
   confirmOpen.value = true
 }
 
@@ -132,13 +135,18 @@ async function confirmHide() {
   }
 }
 const withdrawing = computed(() => ending.value?.state === 'proposed')
-const endText = computed(() => {
-  const share = ending.value
-  if (!share) return ''
+function endConsequence(share: Schemas['Share']): string {
   const name = who(share)
   if (withdrawing.value) return t('end.withdrawText', { name })
   if (!share.connected) return t('end.none', { name })
   return t(share.side === 'offered' ? 'end.textOffered' : 'end.textReceived', { name })
+}
+const endText = computed(() => {
+  const share = ending.value
+  if (!share) return ''
+  const calendar = endCalendarText(share.side, endingCalendar.value)
+  const consequence = endConsequence(share)
+  return calendar ? `${consequence} ${t(calendar.key, calendar.params)}` : consequence
 })
 
 async function confirmEnd() {

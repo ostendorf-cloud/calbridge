@@ -55,3 +55,31 @@ export function openOfferOf(person: Pick<SharePerson, 'side' | 'shares'>): Share
   const [share, ...others] = person.shares
   return person.side === 'offered' && others.length === 0 && share.state === 'proposed' ? share : undefined
 }
+
+/**
+ * True when accounts with different names accepted the offers of a tile. The tile goes by address, so
+ * its heading names only one of them.
+ */
+export function acceptedByDifferentNames(person: Pick<SharePerson, 'side' | 'shares'>): boolean {
+  if (person.side !== 'offered') return false
+  const names = person.shares
+    .filter((share) => share.state === 'accepted')
+    .map((share) => share.other_name.trim())
+    .filter(Boolean)
+  return new Set(names).size > 1
+}
+
+/**
+ * The sentence that names your own calendar in the question before a share ends: the source of an offer,
+ * the target of a received share. Undefined when the app does not know the calendar.
+ */
+export function endCalendarText(
+  side: Share['side'],
+  calendar?: { name: string; account: string },
+): { key: 'end.source' | 'end.target'; params: { calendar: string; account: string } } | undefined {
+  if (!calendar) return undefined
+  return {
+    key: side === 'offered' ? 'end.source' : 'end.target',
+    params: { calendar: calendar.name, account: calendar.account },
+  }
+}

@@ -27,6 +27,7 @@ const { who, remedy } = useShareText(() => props.trackedSources)
 const { nameOf, below, calendarText } = useSharePerson()
 
 const offered = computed(() => props.person?.side === 'offered')
+const namesDiffer = computed(() => !!props.person && acceptedByDifferentNames(props.person))
 const selected = ref<Record<string, string>>({})
 const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: t(`share.level.${value}`) })))
 
@@ -36,6 +37,9 @@ function stepText(share: Schemas['Share']): string {
   if (share.connected) return t('shares.connected')
   if (!share.bound) return offered.value ? t('shares.choose') : t('shares.waiting', { name: who(share) })
   return !offered.value && !share.source_gone ? t('shares.chooseTarget') : t('shares.bound')
+}
+function acceptedBy(share: Schemas['Share']): string {
+  return namesDiffer.value && share.state === 'accepted' ? share.other_name.trim() : ''
 }
 function linked(share: Schemas['Share']): boolean {
   if (offered.value) return false
@@ -76,6 +80,9 @@ function linked(share: Schemas['Share']): boolean {
         </div>
         <p v-if="calendars.has(share.id)" class="-mt-3 text-muted-foreground">
           {{ calendars.get(share.id)?.account }}
+        </p>
+        <p v-if="acceptedBy(share)" class="text-muted-foreground">
+          {{ t('shares.acceptedBy', { name: acceptedBy(share) }) }}
         </p>
         <p v-if="share.trouble" role="status">{{ remedy(share) }}</p>
         <p class="text-muted-foreground">{{ stepText(share) }}</p>
