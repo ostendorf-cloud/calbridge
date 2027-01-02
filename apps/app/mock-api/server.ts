@@ -7,17 +7,19 @@ import { extname, join, normalize, resolve } from 'node:path'
 import type { Schemas } from '@calbridge/api-client'
 import {
   changingConnectionId,
+  dataStates,
   failingConnectionId,
   makeAuditEntries,
   makeConnections,
+  makeDataState,
   makeGrants,
   makeIdentities,
+  makeOpenOffers,
   me,
 } from './fixtures.ts'
 
 // A small stand-in for the API, so the browser tests need no database and no provider. It answers the
-// routes of the connections, of the list of connect providers, of the iCloud connect, of the replace of its password and of the read
-// interval of a grant. It serves the fixtures with the types of the contract, so the app
+// routes the browser tests use. It serves the fixtures with the types of the contract, so the app
 // uses the generated client unchanged and moves to the real API by the address in /config.json.
 // Never ships: it only runs in `task dev:mock` and in the browser tests.
 
@@ -79,8 +81,43 @@ const received = (): Schemas['Share'] => ({
   ended_at: null,
   expires_at: new Date().toISOString(),
 })
+// Each side hides its own entry only.
 const hiddenShares = new Set<string>()
+const hiddenKey = (share: string) => `${recipient ? 'recipient' : 'sharer'}:${share}`
 let shares = [received()]
+// The offers made here belong to one sharer. `POST /__mock/person` signs in the recipient, who sees
+// only what the server shows that side. The token of an offer is in the mail alone, so a test reads
+// it from `GET /__mock/offer`.
+let recipient = false
+let offerTokens = new Map<string, string>()
+let lastOffer: { token: string; to: string } | null = null
+
+const recipientGrant = (): Schemas['Grant'] => ({
+  ...makeGrants()[0]!,
+  id: id(20),
+  email: 'ben@example.org',
+  calendars: [{ ...makeGrants()[0]!.calendars[0]!, id: id(151), name: 'Ben Home' }],
+})
+let recipientGrants = [recipientGrant()]
+
+function visible(share: Schemas['Share']): Schemas['Share'] | null {
+  if (!recipient) return share.side === 'offered' ? { ...share, connection_id: undefined } : share
+  if (share.side !== 'offered' || share.accepted_at === null) return null
+  return {
+    ...share,
+    side: 'received',
+    other_name: 'Anna Muster',
+    to_email: undefined,
+    source_calendar_id: undefined,
+  }
+}
+
+// The address rule of `invitation.NormalizeEmail` as far as the tests need it.
+function validAddress(email: unknown): email is string {
+  if (typeof email !== 'string') return false
+  const text = email.trim()
+  return text.length <= 254 && /^[^\s@<>,.]+(\.[^\s@<>,.]+)*@[^\s@<>,.]+(\.[^\s@<>,.]+)*$/.test(text)
+}
 let grants = makeGrants()
 let connections = makeConnections()
 let auditEntries = makeAuditEntries()
@@ -104,6 +141,10 @@ function reset() {
   signedIn = true
   otherSession = true
   listReads = 0
+  recipient = false
+  offerTokens = new Map()
+  lastOffer = null
+  recipientGrants = [recipientGrant()]
 }
 
 const connectionLevels = ['busy', 'title', 'details']
@@ -235,12 +276,25 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, { status: 'ok' })
     return
   }
+  if (req.method === 'GET' && path === '/__mock/offer') {
+    send(res, 200, lastOffer)
+    return
+  }
+  if (req.method === 'POST' && path === '/__mock/person') {
+    recipient = url.searchParams.get('name') === 'recipient'
+    me.display_name = recipient ? 'Ben Beispiel' : 'Anna Muster'
+    send(res, 200, { status: 'ok' })
+    return
+  }
   if (req.method === 'POST' && path === '/__mock/reset') {
     reset()
     signedIn = url.searchParams.get('mode') !== 'signed-out'
     deletionPending = false
     deletionUsed = false
     immediate = url.searchParams.get('mode') === 'immediate'
+    if (url.searchParams.get('mode') === 'offers') shares = [...makeOpenOffers(), received()]
+    const state = dataStates.find((name) => name === url.searchParams.get('mode'))
+    if (state) ({ grants, connections, shares, auditEntries } = makeDataState(state))
 
     if (url.searchParams.get('mode') === 'gone') {
       const home = grants[0]?.calendars[0]
@@ -505,7 +559,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/grants') {
-    send(res, 200, { items: grants })
+    send(res, 200, { items: recipient ? recipientGrants : grants })
     return
   }
   if (req.method === 'POST' && path === '/v1/grants/icloud') {
@@ -587,11 +641,40 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     send(res, 200, grant)
     return
   }
+  const inUse = (calendar: string) =>
+    connections.some((c) => c.source_calendar_id === calendar || c.target_calendar_id === calendar) ||
+    shares.some(
+      (s) =>
+        s.source_calendar_id === calendar && (s.state === 'proposed' || s.state === 'accepted' || s.ending),
+    )
+  const tracking = /^\/v1\/grants\/([^/]+)\/calendars\/([^/]+)$/.exec(path)
+  if (req.method === 'PATCH' && tracking) {
+    const grant = grants.find((g) => g.id === tracking[1])
+    const calendar = grant?.calendars.find((c) => c.id === tracking[2])
+    const body = (await readJson(req)) as { tracked?: boolean } | undefined
+    if (!grant || !calendar) sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+    else if (body?.tracked === false && inUse(calendar.id))
+      sendProblem(res, problem(409, 'calendar_in_use', 'A connection uses this calendar'))
+    else {
+      calendar.tracked = body?.tracked === true
+      send(res, 200, grant)
+    }
+    return
+  }
   const grantMatch = /^\/v1\/grants\/([^/]+)$/.exec(path)
-  if (req.method === 'PATCH' && grantMatch) {
+  if (grantMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     const grant = grants.find((g) => g.id === grantMatch[1])
     if (!grant) {
       sendProblem(res, problem(404, 'not_found', 'The resource does not exist'))
+      return
+    }
+    if (req.method === 'DELETE') {
+      if (grant.calendars.some((c) => inUse(c.id))) {
+        sendProblem(res, problem(409, 'grant_in_use', 'A connection uses a calendar of this account'))
+        return
+      }
+      grants = grants.filter((g) => g !== grant)
+      res.writeHead(204).end()
       return
     }
     const body = (await readJson(req)) as { poll_interval_seconds?: unknown } | undefined
@@ -617,7 +700,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
               s.state === 'accepted' &&
               !s.connected &&
               s.bound &&
-              s.side === 'received',
+              visible(s)?.side === 'received',
           )
         : undefined
     const body =
@@ -671,7 +754,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (shared) {
       delete created.source_calendar_id
       created.share_id = shared.id
-      created.share_label = shared.other_name
+      created.share_label = visible(shared)?.other_name ?? ''
       shared.connected = true
       shared.connection_id = created.id
     }
@@ -698,7 +781,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.method === 'GET' && path === '/v1/connections') {
     listReads += 1
     // From the second read on, the changing connection reports copies that need attention.
-    const items = connections.map((connection) => {
+    const mine = (connection: Schemas['ConnectionDetail']) => {
+      const share = shares.find((s) => s.id === connection.share_id)
+      return recipient ? share?.side === 'offered' : share?.side !== 'offered'
+    }
+    const items = connections.filter(mine).map((connection) => {
       const out = summary(connection)
       if (connection.id === changingConnectionId && listReads >= 2) {
         out.status = { ...out.status, copies_needs_attention: 3 }
@@ -797,20 +884,38 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'POST' && path === '/v1/shares') {
     const input = (await readJson(req)) as Schemas['CreateShareRequest']
+    if (!validAddress(input.email)) return sendProblem(res, validationProblem('email'))
     const offer: Schemas['Share'] = {
       ...received(),
       id: id(++nextRule),
       other_name: '',
-      to_email: input.email,
+      to_email: input.email.trim().toLowerCase(),
       side: 'offered',
       level: input.level,
       state: 'proposed',
       accepted_at: null,
+      expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
       bound: !!input.source_calendar_id,
       source_calendar_id: input.source_calendar_id,
     }
     shares.unshift(offer)
+    const token = String(nextRule).padStart(43, 'T')
+    offerTokens.set(token, offer.id)
+    lastOffer = { token, to: offer.to_email ?? '' }
     send(res, 201, offer)
+    return
+  }
+  if (req.method === 'POST' && path === '/v1/shares/accept') {
+    if (!signedIn) return sendProblem(res, problem(401, 'unauthenticated', 'A sign-in is required'))
+    const body = (await readJson(req)) as Partial<Schemas['AcceptShareRequest']> | undefined
+    const offer = shares.find((s) => s.id === offerTokens.get(body?.token ?? ''))
+    // An unknown, used, ended or expired token and an own offer answer alike, as at the server.
+    if (!recipient || offer?.state !== 'proposed' || Date.parse(offer.expires_at) <= Date.now())
+      return sendProblem(res, problem(400, 'share_token_invalid', 'The link of the share does not work'))
+    offer.state = 'accepted'
+    offer.accepted_at = new Date().toISOString()
+    offer.other_name = 'Ben Beispiel'
+    send(res, 200, visible(offer))
     return
   }
   if (
@@ -830,14 +935,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return sendProblem(res, conflict)
     }
     for (const s of shares) {
-      if ((!single || s === entry) && closed(s) && !s.ending) hiddenShares.add(s.id)
+      if ((!single || s === entry) && closed(s) && !s.ending) hiddenShares.add(hiddenKey(s.id))
     }
     res.writeHead(204)
     res.end()
     return
   }
   const share = shares.find((s) => path === '/v1/shares/' + s.id || path === '/v1/shares/' + s.id + '/end')
-  if (share && req.method === 'PATCH' && share.side === 'offered') {
+  if (share && req.method === 'PATCH' && share.side === 'offered' && !recipient) {
     const input = (await readJson(req)) as Schemas['UpdateShareRequest']
     if (input.source_calendar_id && !share.bound) {
       share.source_calendar_id = input.source_calendar_id
@@ -858,7 +963,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return
   }
   if (req.method === 'GET' && path === '/v1/shares') {
-    send(res, 200, { items: shares.filter((s) => !hiddenShares.has(s.id)), next_cursor: null })
+    const items = shares.filter((s) => !hiddenShares.has(hiddenKey(s.id))).map(visible)
+    send(res, 200, { items: items.filter((s) => s !== null), next_cursor: null })
     return
   }
   if (req.method === 'GET' && !path.startsWith('/v1/') && (await serveStatic(path, res))) return

@@ -254,3 +254,80 @@ export function makeAuditEntries(): Schemas['AuditEntry'][] {
   )
   return [...first, ...rest]
 }
+
+/** An account without calendars, one with a single open offer, and one after a year of use. */
+export const dataStates = ['empty', 'single', 'crowded'] as const
+export type DataState = (typeof dataStates)[number]
+
+const longWord = 'VeranstaltungskoordinationNordwest'
+
+const offer = (n: number, to_email: string, over: Partial<Schemas['Share']> = {}): Schemas['Share'] => ({
+  id: id(n),
+  side: 'offered',
+  state: 'proposed',
+  other_name: '',
+  to_email,
+  level: 'busy',
+  bound: false,
+  source_gone: false,
+  connected: false,
+  ending: false,
+  trouble: false,
+  created_at: '2026-12-20T09:00:00Z',
+  accepted_at: null,
+  ended_at: null,
+  expires_at: '2099-01-03T09:00:00Z',
+  ...over,
+})
+
+export const longOfferAddress = 'community-calendar-administration-for-the-northern-district@example.org'
+
+/** Offers that wait for an answer: one without a source, and one with a source and a long address. */
+export const makeOpenOffers = (): Schemas['Share'][] => [
+  offer(880, 'ben@example.org'),
+  offer(881, longOfferAddress, { bound: true, source_calendar_id: id(101), level: 'details' }),
+]
+
+export function makeDataState(state: DataState) {
+  if (state === 'empty') return { grants: [], connections: [], shares: [], auditEntries: [] }
+  const [first] = makeGrants()
+  if (!first) throw new Error('Missing grant fixture')
+  if (state === 'single')
+    return {
+      grants: [{ ...first, calendars: first.calendars.slice(0, 1) }],
+      connections: [],
+      shares: [offer(880, 'ben@example.org')],
+      auditEntries: [entry(1, 'share.offered', 1, true, '')],
+    }
+  const grants = Array.from({ length: 12 }, (_, g) => ({
+    ...first,
+    id: id(2000 + g),
+    email: `team-${g + 1}-${longWord.toLowerCase()}@example.org`,
+    calendars: Array.from({ length: 8 }, (_, c) =>
+      cal(3000 + g * 10 + c, `${longWord} ${g + 1}.${c + 1}`, '#1a73e8', 'owner'),
+    ),
+  }))
+  const [base] = makeConnections()
+  if (!base) throw new Error('Missing connection fixture')
+  const connections = Array.from({ length: 20 }, (_, n) => ({
+    ...base,
+    id: id(4000 + n),
+    source_calendar_id: id(3000 + (n % 12) * 10),
+    target_calendar_id: id(3001 + ((n + 1) % 12) * 10 + (n % 7)),
+    status: status(12_840 + n, n % 5, '2026-12-21T08:30:00Z'),
+    rules: [],
+  }))
+  const shares = Array.from({ length: 40 }, (_, n) => {
+    const closed = n % 4 === 3
+    return offer(5000 + n, `person-${n + 1}-${longWord.toLowerCase()}@example.org`, {
+      bound: n % 2 === 1,
+      source_calendar_id: n % 2 === 1 ? id(3000) : undefined,
+      ...(closed ? { state: 'expired', expires_at: '2026-06-03T09:00:00Z' } : {}),
+    })
+  })
+  const actions = ['share.offered', 'share.accepted', 'share.level_changed', 'share.ended', 'identity.added']
+  const auditEntries = Array.from({ length: 365 }, (_, n) =>
+    entry(1000 + n, actions[n % actions.length] ?? '', n * 24 * 60, n % 2 === 0, n % 3 ? 'Ben Beispiel' : ''),
+  )
+  return { grants, connections, shares, auditEntries }
+}
