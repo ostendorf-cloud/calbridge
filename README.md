@@ -35,7 +35,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
 - the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
-- the Helm chart in [`charts/calbridge`](charts/calbridge), which installs the API, the migration, the web app and on request the landing page and the documentation into Kubernetes. The chart and the image of the web app are published from the first release after `0.1.0`.
+- the Helm chart in [`charts/calbridge`](charts/calbridge), which installs the API, the migration, the web app and on request the landing page and the documentation into Kubernetes.
 - account deletion and export as an operator command, also for an account with connected calendars (decision [0010](decisions/0010-account-deletion-in-two-phases.md)).
 
 - the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
@@ -45,7 +45,7 @@ In development. Sign-in, connecting calendar accounts and connections between yo
 - the sign-in with a passkey (WebAuthn): a signed-in person adds passkeys, and a passkey signs in without a provider. It never registers an account. The relying party ID is the host of `CALBRIDGE_APP_URL`, and the origins are `CALBRIDGE_ALLOWED_ORIGINS`.
 - the sign-in with Apple (OpenID Connect with the scope `email`) on the same sessions.
 
-- the Google calendar connector, which reads with the read-only scope: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
+- the Google calendar connector, which reads calendars with the scope `calendar.readonly` and writes copies with `calendar.events.owned`: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
 - the routes `GET /v1/connect/{provider}/start` and `/callback`, which connect a Google or a Microsoft 365 account from the browser.
 - the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
 - the poller in `serve`, which checks which calendar accounts are due every `CALBRIDGE_SYNC_INTERVAL` (5 minutes by default), reads their tracked calendars and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
@@ -108,7 +108,7 @@ The flags of `invite create` are in the [reference of the commands](docs/04.refe
 
 ### Delete or export an account
 
-In Settings, open General to export your data before deleting your account. After fresh proof, confirm on the page linked by email within 30 minutes. Without mail or a verified address, deletion starts immediately. Operators use the same cleanup without email confirmation.
+Open **Your account** from the menu under your name and select **Export data** before you delete your account. Under **Delete account**, prove again that it is you, then confirm within 30 minutes on the page linked by email. Without mail or a verified address, deletion starts immediately. Operators use the same cleanup without email confirmation.
 
 ```sh
 docker compose exec api /calbridge-server account export <id> > account.json
@@ -137,7 +137,7 @@ Create a confidential OpenID Connect client with the authorization code flow and
 
 The API needs HTTPS access to discovery, the token endpoint and signing keys at their final addresses. The browser needs the authorization endpoint. Use the exact issuer, including any trailing slash. The ID token must include the invited address and `email_verified` set to the boolean `true`. Run `calbridge-server invite create --email user@example.org` and open the link. Connect Microsoft 365 and iCloud separately on the calendars page.
 
-Keep the issuer and client registration stable through the move to accounts-go. A different client can get a different subject. Before changing either, have everyone link another usable sign-in method in Settings.
+Keep the issuer and client registration stable through the move to accounts-go. A different client can get a different subject. Before changing either, have everyone link another usable sign-in method under **Your account**.
 
 For local tests the Google stub also serves discovery and accepts the OpenID Connect callback. To use it behind a trusted local HTTPS proxy, set `OIDC_STUB_ISSUER` to that public address and use the same issuer in the API. The default Compose setup keeps the HTTP Google stub.
 

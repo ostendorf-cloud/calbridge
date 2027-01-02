@@ -6,7 +6,7 @@ Calbridge copies events from one calendar into another across Microsoft 365, Goo
 
 The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a sign-in provider and two hosts on the same site.
 
-The chart starts with the first release after `0.1.0`. That release is the first one with the chart and with the image of the web app. The page [Install Calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
+The page [Install Calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
 
 `my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and a sign-in provider:
 
