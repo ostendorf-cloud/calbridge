@@ -17,6 +17,9 @@ const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 // does that has none set.
 const bare = process.env.E2E_LANDING_BARE === '1'
 
+// A third server has an operator, but its site does not pass through Cloudflare.
+const direct = process.env.E2E_LANDING_DIRECT === '1'
+
 // The longer placeholder first: it holds the shorter one.
 const settings: [string, string][] = [
   ['https://__ss_origin__.invalid/__ss_base__', 'https://calbridge.de'],
@@ -43,7 +46,7 @@ const values: Record<string, string> = {
   operator_data_protection: 'privacy@example.com',
   privacy_self_hosting: 'on',
   privacy_hetzner_hosting: 'on',
-  privacy_cloudflare: 'on',
+  privacy_cloudflare: direct ? '' : 'on',
   privacy_hetzner_mail: 'on',
   privacy_hetzner_database_backup_days: '30',
 }
@@ -78,10 +81,11 @@ async function find(pathname: string): Promise<string | null> {
   return null
 }
 
-// As static-server does with data-ss-operator: a legal page without the required values loses the
-// elements that hold its text. An element may hold others of its name, so the closing tags count.
+// As static-server does with data-ss-operator and data-ss-any: a legal page without the required
+// values loses the elements that hold its text, and a block whose switch is off leaves the page. An
+// element may hold others of its name, so the closing tags count.
 function removeIncomplete(html: string): string {
-  const open = /<(p|div)\b[^>]*\sdata-ss-operator="\s*"[^>]*>/.exec(html)
+  const open = /<(p|div)\b[^>]*\sdata-ss-(?:operator|any)="\s*"[^>]*>/.exec(html)
   if (!open) return html
   const tags = new RegExp(`<(/?)${open[1]}\\b[^>]*>`, 'g')
   tags.lastIndex = open.index
@@ -90,7 +94,7 @@ function removeIncomplete(html: string): string {
     depth += tag[1] ? -1 : 1
     if (depth === 0) return removeIncomplete(html.slice(0, open.index) + html.slice(tags.lastIndex))
   }
-  throw new Error(`no end of <${open[1]}> with data-ss-operator`)
+  throw new Error(`no end of <${open[1]}> with an empty value`)
 }
 
 function policy(html: string): string {

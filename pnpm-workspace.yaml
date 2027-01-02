@@ -11,7 +11,7 @@ minimumReleaseAgeExclude:
   - '@vue/language-core@3.4.3'
   - pinia@4.1.1
   - vue-tsc@3.4.3
-  - '@ostendorf-cloud/ui@0.20.0'
+  - '@ostendorf-cloud/ui@0.21.0'
 # No release of the direct dependencies fixes these advisories yet. Remove each entry when the
 # dependency chain ships the fixed version.
 # tar comes from nitropack through @vercel/nft and @mapbox/node-pre-gyp (25 advisories, fixed in 8.0.2).

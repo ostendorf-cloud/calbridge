@@ -9,7 +9,7 @@
     "@calbridge/theme": "workspace:*",
     "@lucide/vue": "1.96.0",
     "@nuxtjs/i18n": "10.8.0",
-    "@ostendorf-cloud/ui": "0.20.0",
+    "@ostendorf-cloud/ui": "0.21.0",
     "@pinia/colada": "2.0.4",
     "@pinia/nuxt": "1.0.4",
     "@xyflow/vue": "2.1.0",
