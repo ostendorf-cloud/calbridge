@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
 import { expectPhoneTarget } from './phone'
 import { connectionIds } from '../mock-api/fixtures'
@@ -9,6 +9,7 @@ import { connectionIds } from '../mock-api/fixtures'
 // role and label, as a person using a screen reader would find them.
 
 const page_ = '/en-US/connections'
+const graph_ = `${page_}?view=graph`
 
 test.beforeEach(async ({ request }) => {
   const response = await request.post('/__mock/reset')
@@ -16,7 +17,19 @@ test.beforeEach(async ({ request }) => {
 })
 
 const edge = (page: Page, text: RegExp | string) => page.getByRole('button', { name: text })
-const panel = (page: Page) => page.getByRole('dialog', { name: 'Connection', exact: true })
+const panel = (page: Page, route = 'Home to Work') => page.getByRole('dialog', { name: route, exact: true })
+const level = (dialog: Locator, name: string) => dialog.getByRole('radio', { name, exact: true })
+const tile = (page: Page, id: string) => page.locator(`li[data-connection="${id}"]`)
+/** Opens the fields of the rule whose row starts with the text. */
+const openRule = (dialog: Locator, text: string) =>
+  dialog
+    .getByRole('listitem')
+    .getByRole('button', { name: new RegExp(`^${text}`) })
+    .press('Enter')
+async function askToDelete(page: Page, dialog: Locator) {
+  await dialog.getByRole('button', { name: 'More', exact: true }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).press('Enter')
+}
 const heading = (page: Page) => page.getByRole('heading', { name: 'Connections', level: 1 })
 const editButton = (page: Page, names: string) =>
   page.getByRole('button', { name: `Edit the connection from ${names}` })
@@ -34,7 +47,7 @@ const serverError = {
 }
 
 test('the graph shows the accounts, the calendars and the connections', async ({ page }) => {
-  await page.goto(page_)
+  await page.goto(graph_)
   await expect(page.getByRole('heading', { name: 'Connections', level: 1 })).toBeVisible()
   const graph = page.getByRole('group', { name: /Graph of your calendars/ })
   await expect(graph).toBeVisible()
@@ -54,7 +67,7 @@ test('the graph shows the accounts, the calendars and the connections', async ({
 
 test('a label of a connection covers the curves behind it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(page_)
+  await page.goto(graph_)
   // The curves take no pointer events, so elementFromPoint would skip them. They take them for this test.
   await page.addStyleTag({ content: '.vue-flow__edge path { pointer-events: stroke !important; }' })
   const labels = page
@@ -80,19 +93,23 @@ test('a label of a connection covers the curves behind it', async ({ page }) => 
 })
 
 test('a connection from the graph changes its level and a rule, and the arrow shows it', async ({ page }) => {
-  await page.goto(page_)
+  await page.goto(graph_)
   await edge(page, /^Home to Work: Busy only/).click()
   await expect(page).toHaveURL(new RegExp(`connection=${connectionIds.homeToWork}`))
   const dialog = panel(page)
   await expect(dialog).toBeVisible()
-  await expect(
-    dialog.getByText('A change you make to a copy in the target calendar is overwritten'),
-  ).toBeVisible()
+  await expect(dialog).toHaveAccessibleDescription(/^42 copies, last synced/)
+  const overwritten = dialog.getByText('A change you make to a copy in the target calendar is overwritten')
+  await expect(overwritten).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'More settings' }).click()
+  await expect(overwritten).toBeVisible()
 
-  await expect(dialog.getByLabel('Level', { exact: true })).toHaveAccessibleDescription(
-    'The copy shows the time with the fixed title “Busy”.',
-  )
-  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await expect(dialog.getByRole('group', { name: 'What is copied' }).getByRole('radio')).toHaveCount(3)
+  await expect(level(dialog, 'Busy')).toBeChecked()
+  await expect(level(dialog, 'Busy')).toHaveAccessibleDescription('Only the time')
+  await level(dialog, 'Title').check()
+  await openRule(dialog, 'Word “dentist” in the title')
+  await openRule(dialog, 'Word “lunch” in the title')
   await dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('doctor')
   await dialog.getByRole('group', { name: 'Rule 2' }).getByLabel('Then').selectOption('busy')
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -105,6 +122,7 @@ test('a connection from the graph changes its level and a rule, and the arrow sh
 
   // The saved rules are back on the next open.
   await edge(page, /^Home to Work: Title/).click()
+  await openRule(dialog, 'Word “doctor” in the title')
   await expect(dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title')).toHaveValue(
     'doctor',
   )
@@ -112,8 +130,8 @@ test('a connection from the graph changes its level and a rule, and the arrow sh
 
 test('a rule is added, moved and removed', async ({ page }) => {
   await page.goto(`${page_}?view=list&connection=${connectionIds.privateToHome}`)
-  const dialog = panel(page)
-  await expect(dialog.getByText('No rules.')).toBeVisible()
+  const dialog = panel(page, 'Private to Home')
+  await expect(dialog.getByText('No exceptions.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Add a rule' }).click()
   await dialog.getByRole('button', { name: 'Add a rule' }).click()
   await dialog.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title').fill('first')
@@ -133,17 +151,17 @@ test('a rule is added, moved and removed', async ({ page }) => {
 test('a failed save keeps the input and offers to try again', async ({ page }) => {
   await page.goto(`${page_}?view=list`)
   await page.getByRole('button', { name: 'Edit the connection from Work to Outlook' }).click()
-  const dialog = panel(page)
-  await dialog.getByLabel('Level', { exact: true }).selectOption('details')
+  const dialog = panel(page, 'Work to Outlook')
+  await level(dialog, 'Details').check()
   await dialog.getByRole('button', { name: 'Save' }).click()
   const failure = dialog.getByRole('alert')
   await expect(failure).toContainText('could not be saved')
   await expect(failure).toContainText('The server failed')
-  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('details')
+  await expect(level(dialog, 'Details')).toBeChecked()
   await expect(failure.getByRole('button', { name: 'Try again' })).toBeVisible()
 })
 
-test('the list works with the keyboard alone', async ({ page }) => {
+test('the tiles work with the keyboard alone', async ({ page }) => {
   await page.goto(`${page_}?view=list`)
   const target = page.getByRole('button', { name: 'Edit the connection from Home to Work' })
   await expect(target).toBeVisible()
@@ -156,10 +174,10 @@ test('the list works with the keyboard alone', async ({ page }) => {
   const dialog = panel(page)
   await expect(dialog).toBeVisible()
 
-  const level = dialog.getByLabel('Level', { exact: true })
-  await level.focus()
-  await page.keyboard.press('ArrowDown')
-  await expect(level).toHaveValue('title')
+  await level(dialog, 'Busy').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(level(dialog, 'Title')).toBeChecked()
+  await expect(level(dialog, 'Title')).toBeFocused()
   const save = dialog.getByRole('button', { name: 'Save' })
   await save.focus()
   await page.keyboard.press('Enter')
@@ -169,7 +187,7 @@ test('the list works with the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(target).toBeFocused()
-  await expect(page.getByRole('row', { name: /Home.*Work.*Title/ })).toBeVisible()
+  await expect(tile(page, connectionIds.homeToWork)).toContainText('Title')
 })
 
 test('closing with unsaved changes asks first, and the address opens the panel after a reload', async ({
@@ -181,14 +199,14 @@ test('closing with unsaved changes asks first, and the address opens the panel a
   await page.reload()
   await expect(dialog).toBeVisible()
 
-  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await level(dialog, 'Title').check()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Discard your changes?' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: 'Keep editing' }).click()
   await expect(ask).toBeHidden()
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('title')
+  await expect(level(dialog, 'Title')).toBeChecked()
 
   await page.keyboard.press('Escape')
   await expect(ask).toBeVisible()
@@ -197,21 +215,22 @@ test('closing with unsaved changes asks first, and the address opens the panel a
   await expect(page).not.toHaveURL(/connection=/)
 
   // The discarded change is gone at the next open.
-  await edge(page, /^Home to Work: Busy only/).click()
-  await expect(dialog.getByLabel('Level', { exact: true })).toHaveValue('busy')
+  await editButton(page, 'Home to Work').click()
+  await expect(level(dialog, 'Busy')).toBeChecked()
 })
 
 test('a connection that is ending can be read and not changed', async ({ page }) => {
   await page.goto(`${page_}?view=list&connection=${connectionIds.familyToWork}`)
-  const dialog = panel(page)
+  const dialog = panel(page, 'Family to Work')
   await expect(dialog.getByText('This connection is ending. It no longer changes.')).toBeVisible()
-  await expect(dialog.getByLabel('Level', { exact: true })).toBeDisabled()
+  await expect(level(dialog, 'Title')).toBeDisabled()
+  await expect(dialog.getByRole('switch')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
 })
 
 test('the status changes without a reload', async ({ page }) => {
   await page.clock.install()
-  await page.goto(page_)
+  await page.goto(graph_)
   const before = edge(page, /^Work to Family: Busy only Up to date/)
   await expect(before).toBeVisible()
   await page.clock.runFor(31_000)
@@ -219,11 +238,14 @@ test('the status changes without a reload', async ({ page }) => {
   await expect(before).toHaveCount(0)
 })
 
-test('on a phone the list is the default and nothing scrolls sideways', async ({ page }) => {
+test('on a phone the tiles are the default and nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto(page_)
   await expect(page.getByRole('list', { name: 'Connections' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Show as graph' })).toBeVisible()
+  const views = page.getByRole('group', { name: 'View' })
+  await expect(views.getByRole('button', { name: 'Tiles' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(views.getByRole('button', { name: 'Graph' })).toHaveAttribute('aria-pressed', 'false')
+  await expectPhoneTarget(views.getByRole('button', { name: 'Graph' }))
   const sideways = () =>
     page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
   expect(await sideways()).toBe(false)
@@ -232,7 +254,7 @@ test('on a phone the list is the default and nothing scrolls sideways', async ({
   const dialog = panel(page)
   await expect(dialog).toBeVisible()
   expect(await sideways()).toBe(false)
-  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await level(dialog, 'Title').check()
   await dialog.getByRole('button', { name: 'Save' }).scrollIntoViewIfNeeded()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('status')).toHaveText('The connection is saved.')
@@ -243,16 +265,22 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await page.goto(page_)
     await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /dark/ : /^(?!.*dark)/)
+    await expect(page.getByRole('list', { name: 'Connections' })).toBeVisible()
+    await expectAccessible(page)
+
+    await page.getByRole('button', { name: 'Graph', exact: true }).click()
+    await expect(page).toHaveURL(/view=graph/)
     await expect(edge(page, /^Home to Work/)).toBeVisible()
     await expectAccessible(page)
 
-    await page.getByRole('button', { name: 'Show as list' }).click()
-    await expect(page).toHaveURL(/view=list/)
-    await expect(page.getByRole('table', { name: 'Connections' })).toBeVisible()
+    await page.getByRole('button', { name: 'Tiles', exact: true }).click()
+    await expect(page).toHaveURL(/connections$/)
+    await editButton(page, 'Home to Work').click()
+    const dialog = panel(page)
+    await expect(dialog).toBeVisible()
     await expectAccessible(page)
-
-    await page.getByRole('button', { name: 'Edit the connection from Home to Work' }).click()
-    await expect(panel(page)).toBeVisible()
+    await openRule(dialog, 'Word “dentist” in the title')
+    await dialog.getByRole('button', { name: 'More settings' }).click()
     await expectAccessible(page)
   })
 }
@@ -274,7 +302,7 @@ test('a failed load shows the error and loads again on retry', async ({ page }) 
   let fail = true
   await page.route('**/v1/connections?*', (route) => (fail ? route.fulfill(serverError) : route.fallback()))
   await slowAnswers(page)
-  await page.goto(page_)
+  await page.goto(graph_)
   await expect(page.getByRole('alert')).toContainText('This could not be loaded.')
   const retry = page.getByRole('button', { name: 'Try again' })
   const failedAgain = page.waitForResponse('**/v1/connections?*')
@@ -290,7 +318,7 @@ test('a failed load shows the error and loads again on retry', async ({ page }) 
 
 test('a failed refresh keeps the graph and says the status may be old', async ({ page }) => {
   await page.clock.install()
-  await page.goto(page_)
+  await page.goto(graph_)
   await expect(edge(page, /^Home to Work/)).toBeVisible()
   let fail = true
   await page.route('**/v1/connections?*', (route) => (fail ? route.fulfill(serverError) : route.fallback()))
@@ -316,7 +344,7 @@ for (const locale of ['en-US', 'de-DE']) {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto(`/${locale}/connections`)
+    await page.goto(`/${locale}/connections?view=graph`)
     const buttons = page.getByRole('group').locator('[data-connection]')
     await expect(buttons).toHaveCount(6)
     const boxes = []
@@ -392,8 +420,9 @@ test('a connection is created with a rule, and its panel opens', async ({ page }
 
   await expect(sheet).toBeHidden()
   await expect(page).toHaveURL(/connection=/)
-  await expect(panel(page).getByRole('region', { name: 'State' })).toContainText('Not yet')
-  await expect(panel(page).getByRole('group', { name: 'Rule 1' })).toBeVisible()
+  const dialog = panel(page, 'Family to Home')
+  await expect(dialog).toHaveAccessibleDescription('Not synced yet')
+  await expect(dialog.getByRole('button', { name: /^Word “gym” in the title/ })).toBeVisible()
 })
 
 test('a create that fails gives the focus back, and one that succeeds moves it into the panel', async ({
@@ -429,8 +458,9 @@ test('a create that fails gives the focus back, and one that succeeds moves it i
   fail = false
   await submit.press('Enter')
   await expect(sheet).toBeHidden()
-  await expect(panel(page).getByRole('region', { name: 'State' })).toBeVisible()
-  await expect(panel(page).locator(':focus')).toHaveCount(1)
+  const dialog = panel(page, 'Family to Home')
+  await expect(dialog.getByRole('switch', { name: 'Active' })).toBeVisible()
+  await expect(dialog.or(dialog.locator('*')).and(page.locator(':focus'))).toHaveCount(1)
 })
 
 test('the one writable calendar chosen as the source leaves a target field that says why', async ({
@@ -461,15 +491,94 @@ test('the one writable calendar chosen as the source leaves a target field that 
 test('a connection is paused and resumed with the keyboard', async ({ page }) => {
   await page.goto(`${page_}?view=list&connection=${connectionIds.homeToWork}`)
   const dialog = panel(page)
-  await dialog.getByRole('button', { name: 'Pause' }).focus()
-  await page.keyboard.press('Enter')
-  await expect(dialog.getByRole('region', { name: 'State' })).toContainText('Paused')
-  await dialog.getByRole('button', { name: 'Resume' }).focus()
-  await page.keyboard.press('Enter')
-  await expect(dialog.getByRole('button', { name: 'Pause' })).toBeVisible()
+  const active = dialog.getByRole('switch', { name: 'Active' })
+  await expect(active).toBeChecked()
+  await active.press('Space')
+  await expect(active).not.toBeChecked()
+  await expect(tile(page, connectionIds.homeToWork)).toContainText('Paused')
+  await expect(active).toBeFocused()
+  await active.press('Space')
+  await expect(active).toBeChecked()
 
-  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
-  await expect(dialog.getByRole('button', { name: 'Pause' })).toBeDisabled()
+  await level(dialog, 'Title').check()
+  await expect(active).toBeDisabled()
+  await expect(active).toHaveAccessibleDescription('Save or discard your changes before you pause or resume.')
+})
+
+test('a paused connection is resumed from its tile', async ({ page }) => {
+  await slowAnswers(page)
+  await page.goto(page_)
+  const resume = page.getByRole('button', { name: 'Resume the connection from Private to Home' })
+  await resume.press('Enter')
+  await expect(page.getByText('The connection runs again.')).toBeVisible()
+  await expect(resume).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(tile(page, connectionIds.privateToHome)).not.toContainText('Paused')
+  await expect(editButton(page, 'Private to Home')).toBeFocused()
+})
+
+test('a resume that fails says so and keeps the button and the focus', async ({ page }) => {
+  await page.route('**/v1/connections/*/resume', (route) => route.fulfill(serverError))
+  await page.goto(page_)
+  const resume = page.getByRole('button', { name: 'Resume the connection from Private to Home' })
+  await resume.press('Enter')
+  await expect(page.locator('[data-sonner-toast]')).toContainText('The server failed')
+  await expect(resume).toBeFocused()
+})
+
+test('a tile that needs attention opens its panel, and the focus comes back to the tile', async ({
+  page,
+}) => {
+  await page.goto(page_)
+  await expect(tile(page, connectionIds.workToOutlook)).toContainText('The provider did not answer')
+  await page.getByRole('button', { name: 'Check the connection from Work to Outlook' }).press('Enter')
+  const dialog = panel(page, 'Work to Outlook')
+  await expect(dialog.getByRole('region', { name: 'State' })).toContainText('Needs attention')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(editButton(page, 'Work to Outlook')).toBeFocused()
+})
+
+test('an old link to the list opens the tiles', async ({ page }) => {
+  await page.goto(`${page_}?view=list`)
+  await expect(page.getByRole('list', { name: 'Connections' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tiles', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('group', { name: /Graph of your calendars/ })).toHaveCount(0)
+})
+
+test('the rules are rows that say their condition and action', async ({ page }) => {
+  await page.goto(`${page_}?connection=${connectionIds.homeToWork}`)
+  const dialog = panel(page)
+  const rules = dialog.getByRole('listitem')
+  await expect(rules).toHaveText([/Word “dentist” in the title\s*Do not copy/, /Word “lunch” in the title/])
+  await expect(dialog.getByRole('group', { name: /Rule/ })).toHaveCount(0)
+  const row = rules.first().getByRole('button').first()
+  await expect(row).toHaveAttribute('aria-expanded', 'false')
+  await row.press('Enter')
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+  await rules.first().getByLabel('Only events on a weekend').press('Space')
+  await expect(row).toContainText('Word “dentist” in the title · Events on a weekend')
+  await row.press('Enter')
+  await expect(dialog.getByRole('group', { name: /Rule/ })).toHaveCount(0)
+})
+
+test('a highest level below the level opens its closed section', async ({ page }) => {
+  await page.goto(`${page_}?connection=${connectionIds.homeToWork}`)
+  const dialog = panel(page)
+  const more = dialog.getByRole('button', { name: 'More settings' })
+  const highest = dialog.getByLabel('Highest level')
+  await level(dialog, 'Title').check()
+  await more.click()
+  await highest.selectOption('busy')
+  await more.click()
+  await expect(highest).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Save' }).press('Enter')
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await expect(highest).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByRole('status')).toHaveCount(0)
 })
 
 for (const view of ['list', 'graph'] as const) {
@@ -481,13 +590,13 @@ for (const view of ['list', 'graph'] as const) {
     await page.goto(`${page_}?view=${view}`)
     await control(page).press('Enter')
     const dialog = panel(page)
-    await dialog.getByRole('button', { name: 'Delete' }).press('Enter')
+    await askToDelete(page, dialog)
     const ask = page.getByRole('alertdialog', { name: 'Delete this connection?' })
     await expect(ask.getByRole('radio', { name: 'Remove the copies' })).toBeChecked()
     await expectAccessible(page)
     await ask.getByRole('button', { name: 'Delete connection' }).press('Enter')
     await expect(dialog.getByText('This connection is ending. It no longer changes.')).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'More', exact: true })).toHaveCount(0)
     await expect(dialog).toBeFocused()
 
     await page.keyboard.press('Escape')
@@ -501,7 +610,7 @@ for (const view of ['list', 'graph'] as const) {
     await slowAnswers(page)
     await page.goto(`${page_}?view=${view}`)
     await control(page).press('Enter')
-    await panel(page).getByRole('button', { name: 'Delete' }).press('Enter')
+    await askToDelete(page, panel(page))
     const ask = page.getByRole('alertdialog')
     await ask.getByRole('radio', { name: 'Keep the copies' }).press('Space')
     await ask.getByRole('button', { name: 'Delete connection' }).press('Enter')
@@ -513,13 +622,14 @@ for (const view of ['list', 'graph'] as const) {
 
 test('an error says what to do, and an ending connection offers to keep the copies', async ({ page }) => {
   await page.goto(`${page_}?view=list`)
-  await expect(page.getByRole('row', { name: /The provider did not answer/ })).toBeVisible()
+  await expect(tile(page, connectionIds.workToOutlook)).toContainText('The provider did not answer')
   await page.goto(`${page_}?view=list&connection=${connectionIds.familyToWork}`)
-  const dialog = panel(page)
+  const dialog = panel(page, 'Family to Work')
   await expect(dialog.getByRole('region', { name: 'State' })).toContainText(
     'Connect anna@work.example again on the calendars page.',
   )
-  await dialog.getByRole('button', { name: 'Keep the copies and delete the connection' }).click()
+  await dialog.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Keep the copies and delete the connection' }).click()
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Keep the copies and delete the connection' })
@@ -559,11 +669,11 @@ test('a received calendar has a fixed level and no keep choice', async ({ page }
   await expect(sheet.getByRole('button', { name: 'Add a rule' })).toHaveCount(0)
   await sheet.getByLabel('Target calendar').selectOption({ label: 'Home (anna@example.org)' })
   await sheet.getByRole('button', { name: 'Create connection' }).press('Enter')
-  await expect(panel(page).getByText(/The sender sets/)).toBeVisible()
-  await expect(panel(page).getByRole('button', { name: 'Pause' })).toHaveCount(0)
-  await panel(page)
-    .getByRole('button', { name: /Delete/ })
-    .click()
+  const dialog = page.getByRole('dialog', { name: /to Home$/ })
+  await expect(dialog.getByText(/The sender sets/)).toBeVisible()
+  await expect(dialog.getByRole('switch')).toHaveCount(0)
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await askToDelete(page, dialog)
   await expect(page.getByRole('alertdialog')).toContainText('This also ends sharing')
   await expect(page.getByRole('radio')).toHaveCount(0)
 })
@@ -571,29 +681,35 @@ test('a received calendar has a fixed level and no keep choice', async ({ page }
 test('binds an open offer on a German phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/de-DE/calendars')
+  await page.goto('/de-DE/shares')
   await page.getByRole('button', { name: 'Kalender teilen' }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Kalender teilen' })
   await dialog.getByLabel('E-Mail-Adresse', { exact: true }).fill('alex@example.org')
   await dialog.getByRole('button', { name: 'Angebot senden' }).click()
   await expect(dialog).toBeHidden()
+  await expectPhoneTarget(page.getByRole('button', { name: 'Angebot an alex@example.org zurückziehen' }))
+  await page.getByRole('button', { name: 'Freigaben mit alex@example.org öffnen' }).click()
+  const share = page.getByRole('dialog', { name: 'alex@example.org' })
   await expectPhoneTarget(page.getByLabel('Quellkalender'))
   await expectPhoneTarget(page.getByLabel('Stufe ändern'))
   await expectPhoneTarget(page.getByRole('button', { name: 'Quelle festlegen' }))
   await page.getByLabel('Quellkalender').selectOption({ label: 'Home (anna@example.org)' })
   await page.getByRole('button', { name: 'Quelle festlegen' }).press('Enter')
-  await expect(page.getByText('Home (anna@example.org)', { exact: true })).toBeVisible()
+  await expect(share.getByRole('heading', { name: 'Home' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Quelle festlegen' })).toHaveCount(0)
 })
 
 for (const width of [360, 1280]) {
   for (const copies of ['remove', 'keep'] as const) {
-    test(`delete directly from the list at ${width}px and ${copies} the copies`, async ({ page }) => {
+    test(`delete from the menu of the panel at ${width}px and ${copies} the copies`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await slowAnswers(page)
-      await page.goto(page_ + '?view=list')
-      const remove = page.getByRole('button', { name: 'Delete the connection from Home to Work' })
-      await remove.press('Enter')
+      await page.goto(page_)
+      const edit = editButton(page, 'Home to Work')
+      await edit.press('Enter')
+      const dialog = panel(page)
+      if (width === 360) await expectPhoneTarget(dialog.getByRole('button', { name: 'Save' }))
+      await askToDelete(page, dialog)
       const ask = page.getByRole('alertdialog')
       if (width === 360) {
         await expectPhoneTarget(ask.getByRole('button', { name: 'Cancel' }))
@@ -601,11 +717,12 @@ for (const width of [360, 1280]) {
       }
       if (copies === 'keep') await ask.getByRole('radio', { name: 'Keep the copies' }).press('Space')
       await ask.getByRole('button', { name: 'Delete connection' }).press('Enter')
-      await expect(remove).toHaveCount(0)
-      const edit = editButton(page, 'Home to Work')
       if (copies === 'remove') {
+        await expect(dialog.getByText('This connection is ending.')).toBeVisible()
+        await page.keyboard.press('Escape')
         await expect(edit).toBeFocused()
       } else {
+        await expect(dialog).toBeHidden()
         await expect(edit).toHaveCount(0)
         await expect(heading(page)).toBeFocused()
       }
@@ -620,7 +737,8 @@ for (const view of ['list', 'graph'] as const) {
     const control = view === 'list' ? editButton(page, 'Home to Work') : edge(page, /^Home to Work/)
     await control.press('Enter')
     const dialog = panel(page)
-    await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+    await openRule(dialog, 'Word “dentist” in the title')
+    await level(dialog, 'Title').check()
     const refreshed = page.waitForResponse('**/v1/connections?*')
     await dialog.getByRole('button', { name: 'Save' }).press('Enter')
     await expect(dialog.getByRole('status')).toHaveText('The connection is saved.')
@@ -639,7 +757,7 @@ for (const view of ['list', 'graph'] as const) {
     await expect(dialog).toBeHidden()
     await expect(
       view === 'list'
-        ? page.getByRole('row', { name: /Home.*Work.*Title/ })
+        ? tile(page, connectionIds.homeToWork).getByText('Title', { exact: true })
         : edge(page, /^Home to Work: Title/),
     ).toBeVisible()
     await expect(control).toBeFocused()
@@ -647,10 +765,10 @@ for (const view of ['list', 'graph'] as const) {
 }
 
 test('a refresh that comes after the panel closed leaves the focus on the connection', async ({ page }) => {
-  await page.goto(page_)
+  await page.goto(graph_)
   await edge(page, /^Home to Work/).press('Enter')
   const dialog = panel(page)
-  await dialog.getByLabel('Level', { exact: true }).selectOption('title')
+  await level(dialog, 'Title').check()
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
   await page.route('**/v1/connections?*', async (route) => {
@@ -671,8 +789,8 @@ test('a save that fails gives the focus back', async ({ page }) => {
   await slowAnswers(page)
   await page.goto(`${page_}?view=list`)
   await editButton(page, 'Work to Outlook').press('Enter')
-  const dialog = panel(page)
-  await dialog.getByLabel('Level', { exact: true }).selectOption('details')
+  const dialog = panel(page, 'Work to Outlook')
+  await level(dialog, 'Details').check()
   const save = dialog.getByRole('button', { name: 'Save' })
   await save.press('Enter')
   const retry = dialog.getByRole('alert').getByRole('button', { name: 'Try again' })
@@ -690,17 +808,18 @@ for (const width of [390, 1280]) {
   test(`closing the panel of a new connection goes to its control at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await slowAnswers(page)
-    await page.goto(page_)
+    await page.goto(width === 390 ? page_ : graph_)
     await page.getByRole('button', { name: 'New connection' }).press('Enter')
     const sheet = page.getByRole('dialog', { name: 'New connection' })
     await sheet.getByLabel('Source calendar').selectOption({ label: 'Family (anna@example.org)' })
     await sheet.getByLabel('Target calendar').selectOption({ label: 'Home (anna@example.org)' })
     await sheet.getByRole('button', { name: 'Create connection' }).press('Enter')
     await expect(sheet).toBeHidden()
-    await expect(panel(page).getByRole('region', { name: 'State' })).toBeVisible()
+    const dialog = panel(page, 'Family to Home')
+    await expect(dialog.getByRole('switch', { name: 'Active' })).toBeVisible()
 
     await page.keyboard.press('Escape')
-    await expect(panel(page)).toBeHidden()
+    await expect(dialog).toBeHidden()
     await expect(
       width === 390 ? editButton(page, 'Family to Home') : edge(page, /^Family to Home/),
     ).toBeFocused()

@@ -1,11 +1,9 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Plus, Trash2 } from '@lucide/vue'
-import { connectionLevels, connectionRuleActions } from '@calbridge/api-client'
-import type { Schemas } from '@calbridge/api-client'
+import { Plus } from '@lucide/vue'
 
-// The level, the highest level and the rules of a connection, for the sheet that creates one and
-// the sheet that edits one. The parent owns the draft.
+// The level and the rules of a connection, for the sheet that creates one and the panel that edits
+// one. The parent owns the draft.
 const props = withDefaults(
   defineProps<{
     editor: ReturnType<typeof useConnectionDraft>
@@ -15,116 +13,69 @@ const props = withDefaults(
   { disabled: false },
 )
 const { t } = useI18n()
+const id = useId()
 // The editor stays the same for the life of the sheet.
 const editor = props.editor
 const { draft, errors } = editor
 
-const levelOptions = computed(() =>
-  connectionLevels.map((value) => ({ value, label: t(`connections.level.${value}`) })),
-)
-const actionOptions = computed(() =>
-  connectionRuleActions.map((value) => ({ value, label: t(`connections.action.${value}`) })),
-)
-
+const openRules = ref(new Set<number>())
+function setOpen(key: number, open: boolean) {
+  if (open) openRules.value.add(key)
+  else openRules.value.delete(key)
+}
 function ruleError(key: number): string | undefined {
   return props.showErrors ? errors.value.rules[key] : undefined
+}
+// A rule with a mistake opens, and stays open when the mistake is gone: a person is still typing in it.
+watch(
+  () => draft.value.rules.map((rule) => rule.key).filter((key) => ruleError(key) !== undefined),
+  (keys) => keys.forEach((key) => openRules.value.add(key)),
+)
+
+function addRule() {
+  editor.addRule()
+  const added = draft.value.rules.at(-1)
+  if (added) openRules.value.add(added.key)
 }
 </script>
 
 <template>
-  <fieldset class="flex flex-col gap-4" :disabled="disabled">
-    <SelectField
+  <fieldset class="flex min-w-0 flex-col gap-5" :disabled="disabled">
+    <LevelTiles
       :model-value="draft.level"
       :label="t('connections.panel.level')"
-      :options="levelOptions"
-      :hint="t(`connections.levelHelp.${draft.level}`)"
-      @update:model-value="editor.setLevel($event as Schemas['ConnectionLevel'])"
-    />
-    <SelectField
-      v-model="draft.maxLevel"
-      :label="t('connections.panel.maxLevel')"
-      :options="levelOptions"
-      :hint="t('connections.panel.maxLevelHint')"
-      :error="showErrors ? errors.maxLevel : undefined"
+      @update:model-value="editor.setLevel($event)"
     />
 
-    <div class="flex flex-col gap-1">
-      <h3 class="font-semibold">{{ t('connections.panel.rules') }}</h3>
-      <p class="text-sm text-muted-foreground">{{ t('connections.panel.rulesHint') }}</p>
-    </div>
-    <p v-if="draft.rules.length === 0" class="text-sm text-muted-foreground">
-      {{ t('connections.panel.rulesEmpty') }}
-    </p>
-    <ol v-else class="flex flex-col gap-3">
-      <li v-for="(rule, index) in draft.rules" :key="rule.key">
-        <fieldset class="flex flex-col gap-3 rounded-md border p-3">
-          <legend class="px-1 text-sm font-medium">
-            {{ t('connections.panel.rule', { number: index + 1 }) }}
-          </legend>
-          <TextField
-            v-model="rule.titleWord"
-            :label="t('connections.panel.titleWord')"
-            :hint="t('connections.panel.titleWordHint')"
-            :maxlength="100"
-          />
-          <div class="flex flex-col gap-2">
-            <label class="flex items-center gap-2 text-sm">
-              <UiCheckbox :model-value="rule.allDay" @update:model-value="rule.allDay = $event === true" />
-              {{ t('connections.panel.onlyAllDay') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <UiCheckbox :model-value="rule.weekend" @update:model-value="rule.weekend = $event === true" />
-              {{ t('connections.panel.onlyWeekend') }}
-            </label>
-            <label class="flex items-center gap-2 text-sm">
-              <UiCheckbox :model-value="rule.private" @update:model-value="rule.private = $event === true" />
-              {{ t('connections.panel.onlyPrivate') }}
-            </label>
-          </div>
-          <SelectField
-            v-model="rule.action"
-            :label="t('connections.panel.action')"
-            :options="actionOptions"
+    <section :aria-labelledby="`${id}-rules`">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <h3 :id="`${id}-rules`" class="font-semibold">{{ t('connections.panel.rules') }}</h3>
+        <UiButton
+          type="button"
+          variant="outline"
+          class="max-sm:min-h-11"
+          :aria-label="t('connections.panel.addRuleNamed')"
+          @click="addRule"
+          ><Plus />{{ t('connections.panel.addRule') }}</UiButton
+        >
+      </div>
+      <p v-if="draft.rules.length === 0" class="pt-2 text-muted-foreground">
+        {{ t('connections.panel.rulesEmpty') }}
+      </p>
+      <ol v-else>
+        <li v-for="(rule, index) in draft.rules" :key="rule.key" data-layout-rows="rule">
+          <ConnectionsConnectionRule
+            :rule="rule"
+            :number="index + 1"
+            :last="index === draft.rules.length - 1"
+            :open="openRules.has(rule.key) || !!ruleError(rule.key)"
             :error="ruleError(rule.key)"
+            @update:open="setOpen(rule.key, $event)"
+            @move="editor.move(rule.key, $event)"
+            @remove="editor.remove(rule.key)"
           />
-          <div class="flex flex-wrap gap-2">
-            <UiButton
-              type="button"
-              variant="outline"
-              size="icon"
-              :disabled="index === 0"
-              :aria-label="t('connections.panel.moveUp', { number: index + 1 })"
-              @click="editor.move(rule.key, -1)"
-            >
-              <ArrowUp />
-            </UiButton>
-            <UiButton
-              type="button"
-              variant="outline"
-              size="icon"
-              :disabled="index === draft.rules.length - 1"
-              :aria-label="t('connections.panel.moveDown', { number: index + 1 })"
-              @click="editor.move(rule.key, 1)"
-            >
-              <ArrowDown />
-            </UiButton>
-            <UiButton
-              type="button"
-              variant="outline"
-              size="icon"
-              :aria-label="t('connections.panel.removeRule', { number: index + 1 })"
-              @click="editor.remove(rule.key)"
-            >
-              <Trash2 />
-            </UiButton>
-          </div>
-        </fieldset>
-      </li>
-    </ol>
-    <div>
-      <UiButton type="button" variant="outline" @click="editor.addRule()"
-        ><Plus />{{ t('connections.panel.addRule') }}</UiButton
-      >
-    </div>
+        </li>
+      </ol>
+    </section>
   </fieldset>
 </template>

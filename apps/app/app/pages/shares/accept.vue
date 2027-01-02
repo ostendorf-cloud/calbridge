@@ -50,7 +50,7 @@ async function accept() {
   try {
     const accepted = token.value
     const share = await keepFocus(() => acceptShare.mutateAsync(accepted))
-    await navigateTo(localePath('/calendars'))
+    await navigateTo(localePath('/shares'))
     notify.success(`${t('accept.done')} ${nextStep(share)}`)
   } catch (error) {
     problem.value = failure(error)

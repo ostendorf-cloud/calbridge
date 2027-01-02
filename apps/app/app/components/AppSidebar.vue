@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { accountPath, settingsPath } from '#ui/account-page'
 import { accountClient } from '#ui/accounts'
-import { CalendarDays, Waypoints } from '@lucide/vue'
+import { ArrowRightLeft, CalendarDays, Users } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -54,7 +54,8 @@ async function signOut() {
 
 const items = [
   { to: '/calendars', icon: CalendarDays, labelKey: 'nav.calendars' },
-  { to: '/connections', icon: Waypoints, labelKey: 'nav.connections' },
+  { to: '/connections', icon: ArrowRightLeft, labelKey: 'nav.connections' },
+  { to: '/shares', icon: Users, labelKey: 'nav.shares' },
 ]
 
 function active(path: string): boolean {

@@ -142,6 +142,34 @@ describe('buildGraph', () => {
     expect(byId.get(privateToHome?.id ?? '')).toMatchObject({ sourceSide: 'left', targetSide: 'right' })
   })
 
+  it('gives the provider and the color of both calendars', () => {
+    const [home, work] = [grants[0]?.calendars[0], grants[1]?.calendars[0]]
+    expect(connectionRows(grants, connections)[0]).toMatchObject({
+      shared: false,
+      sourceProvider: 'google',
+      sourceColor: home?.color,
+      targetProvider: 'google',
+      targetColor: work?.color,
+    })
+    expect(connectionRows(grants, connections)[1]).toMatchObject({ targetProvider: 'microsoft' })
+  })
+
+  it('names the person of a shared source and neither a provider nor a color', () => {
+    const shared = connectionWith((c) => {
+      c.source_calendar_id = undefined
+      c.share_id = 'share'
+      c.share_label = 'Alex'
+    })
+    expect(connectionRows(grants, [shared])[0]).toMatchObject({
+      shared: true,
+      sourceName: 'Alex',
+      sourceAccount: '',
+      sourceProvider: null,
+      sourceColor: null,
+      targetName: 'Work',
+    })
+  })
+
   it('leaves out a connection to a calendar that is unknown', () => {
     const broken = connectionWith((c) => {
       c.target_calendar_id = 'missing'

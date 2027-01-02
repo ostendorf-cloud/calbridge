@@ -9,21 +9,46 @@ for (const locale of ['en-US', 'de-DE']) {
     const de = locale === 'de-DE'
     if (de) await page.setViewportSize({ width: 360, height: 800 })
     expect((await request.post('/__mock/reset?mode=gone')).ok()).toBe(true)
+    const open = (name: string) =>
+      page.getByRole('button', { name: de ? name + ' öffnen' : 'Open ' + name, exact: true }).click()
     await page.goto('/' + locale + '/calendars')
-    await expect(page.getByText(de ? /Bei Google gelöscht/ : /Deleted at Google/)).toBeVisible()
-    await expect(page.getByRole('switch', { name: /Home/ })).toHaveCount(0)
+    await open('anna@example.org')
+    const panel = page.getByRole('dialog')
+    await expect(panel.getByText(de ? /Bei Google gelöscht/ : /Deleted at Google/)).toBeVisible()
+    await expect(panel.getByRole('switch', { name: /Family/ })).toBeVisible()
+    await expect(panel.getByRole('switch', { name: /Home/ })).toHaveCount(0)
+    await expectAccessible(page)
     const shared = de
       ? /Der freigegebene Kalender ist nicht mehr verfügbar/
       : /The shared calendar is no longer available/
-    await expect(page.getByText(shared)).toBeVisible()
-    await expect(page.getByText(de ? /Beende die Freigabe, wenn/ : /End the share if/)).toBeVisible()
+    await page.goto('/' + locale + '/shares')
+    const tiles = page.locator('[data-tile]')
+    const attention = tiles.filter({ hasText: de ? 'Prüfbedürftig' : 'Needs attention' })
+    await expect(attention).toHaveCount(2)
     await expectAccessible(page)
+    const person = (name: string) => tiles.filter({ hasText: name }).locator('[data-tile-open]')
+    await page
+      .getByRole('region', { name: de ? 'Mit dir geteilt' : 'Shared with you' })
+      .locator('[data-tile-open]')
+      .click()
+    await expect(panel.getByText(shared)).toBeVisible()
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await person('sam@example.org').click()
+    await expect(panel.getByText(de ? /Beende die Freigabe, wenn/ : /End the share if/)).toBeVisible()
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
     const source = de ? 'Quellkalender' : 'Source calendar'
     const absent = async () => {
       await expect(page.getByRole('option', { name: /Home|Alex/ })).toHaveCount(0)
     }
-    await expect(page.getByLabel(source).first()).toBeVisible()
+    await person('test@example.org').click()
+    await expect(panel.getByLabel(source)).toBeVisible()
     await absent()
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
     await page
       .getByRole('button', { name: de ? 'Kalender teilen' : 'Share calendars' })
       .first()
@@ -49,7 +74,8 @@ for (const locale of ['en-US', 'de-DE']) {
         ),
       ).toBeVisible()
       if (id !== connectionIds.homeToWork) continue
-      await dialog.getByRole('button', { name: de ? 'Löschen' : 'Delete', exact: true }).click()
+      await dialog.getByRole('button', { name: de ? 'Mehr' : 'More', exact: true }).click()
+      await page.getByRole('menuitem', { name: de ? 'Löschen' : 'Delete', exact: true }).click()
       const ask = page.getByRole('alertdialog')
       await expect(
         ask.getByRole('radio', { name: de ? 'Kopien entfernen' : 'Remove the copies' }),

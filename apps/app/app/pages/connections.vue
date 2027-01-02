@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { CircleAlert, LayoutList, Plus, Workflow } from '@lucide/vue'
+import { CircleAlert, Plus } from '@lucide/vue'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
@@ -9,7 +9,10 @@ useHead({ title: () => t('connections.title') })
 
 const grants = useGrantsQuery()
 const connections = useConnectionsQuery()
+// The time on the tiles moves on with every read.
+const now = ref(Date.now())
 usePolling(() => {
+  now.value = Date.now()
   void grants.refetch()
   void connections.refetch()
 })
@@ -29,23 +32,17 @@ const labelWidths = computed(
       ]),
     ),
 )
-const { deleteConnection } = useMutations()
+const { resumeConnection } = useMutations()
 const notify = useNotify()
 const failureText = useFailureText()
-const deleting = ref('')
-const deleteOpen = ref(false)
-const shared = computed(() => !!connectionItems.value.find((c) => c.id === deleting.value)?.share_id)
-function askDelete(id: string) {
-  deleting.value = id
-  deleteOpen.value = true
-}
-async function confirmDelete(copies: 'remove' | 'keep') {
-  const id = deleting.value
+async function resume(id: string) {
   try {
-    await deleteConnection.mutateAsync({ id, copies })
-    notify.success(t('connections.panel.deleteStarted'))
+    await keepFocus(() => resumeConnection.mutateAsync(id))
+    notify.success(t('connections.panel.resumed'))
+    // The button goes with the new state, so the focus goes to the tile.
+    await connections.refresh()
     await nextTick()
-    focusIfLost(connectionControl(id) ?? document.querySelector('h1'))
+    focusIfLost(connectionControl(id))
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -53,21 +50,12 @@ async function confirmDelete(copies: 'remove' | 'keep') {
 const graph = computed(() => buildGraph(grantItems.value, connectionItems.value, labelWidths.value))
 const rows = computed(() => connectionRows(grantItems.value, connectionItems.value))
 
-// The state of the page lives in the address: `?view=graph|list` and `?connection=<id>`.
+// The state of the page lives in the address: `?view=graph` and `?connection=<id>`. Every other view,
+// also the old `list`, is the tiles.
 const viewParam = useQueryParam('view')
 const selected = useQueryParam('connection')
-const phone = ref(false)
-onMounted(() => {
-  const media = window.matchMedia('(max-width: 639px)')
-  phone.value = media.matches
-  const update = (event: MediaQueryListEvent) => (phone.value = event.matches)
-  media.addEventListener('change', update)
-  onBeforeUnmount(() => media.removeEventListener('change', update))
-})
-const view = computed<'graph' | 'list'>(() => {
-  if (viewParam.value === 'graph' || viewParam.value === 'list') return viewParam.value
-  return phone.value ? 'list' : 'graph'
-})
+const view = computed(() => (viewParam.value === 'graph' ? 'graph' : 'tiles'))
+const views = ['tiles', 'graph'] as const
 
 const status = computed<'loading' | 'error' | 'empty-accounts' | 'empty-connections' | 'content'>(() => {
   if (grants.status.value === 'pending' || connections.status.value === 'pending') return 'loading'
@@ -99,12 +87,26 @@ async function retry() {
   <CustomPageFrame kind="full">
     <div class="flex w-full min-w-0 flex-col gap-6">
       <header class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex flex-col gap-2">
+        <div>
           <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('connections.title') }}</h1>
-          <p class="max-w-prose text-muted-foreground">{{ t('connections.intro') }}</p>
+          <p class="text-sm text-muted-foreground">{{ t('connections.intro') }}</p>
         </div>
-        <div v-if="status === 'content'">
-          <UiButton @click="creating = true"><Plus />{{ t('connections.create.open') }}</UiButton>
+        <div v-if="status === 'content'" class="flex flex-wrap gap-2.5">
+          <UiButtonGroup :aria-label="t('connections.view.label')">
+            <UiButton
+              v-for="name in views"
+              :key="name"
+              variant="outline"
+              class="max-sm:min-h-11"
+              :class="view === name ? 'bg-accent!' : 'bg-transparent!'"
+              :aria-pressed="view === name"
+              @click="viewParam = name === 'graph' ? 'graph' : null"
+              >{{ t(`connections.view.${name}`) }}</UiButton
+            >
+          </UiButtonGroup>
+          <UiButton class="max-sm:min-h-11" @click="creating = true"
+            ><Plus />{{ t('connections.create.open') }}</UiButton
+          >
         </div>
       </header>
 
@@ -154,27 +156,22 @@ async function retry() {
             <UiButton variant="outline" size="sm" @click="retry">{{ t('states.retry') }}</UiButton>
           </UiAlertDescription>
         </UiAlert>
-        <div>
-          <UiButton v-if="view === 'graph'" variant="outline" @click="viewParam = 'list'">
-            <LayoutList />{{ t('connections.view.showList') }}
-          </UiButton>
-          <UiButton v-else variant="outline" @click="viewParam = 'graph'">
-            <Workflow />{{ t('connections.view.showGraph') }}
-          </UiButton>
-        </div>
         <ConnectionsConnectionGraph v-if="view === 'graph'" :graph="graph" @select="selected = $event" />
-        <ConnectionsConnectionList v-else :rows="rows" @remove="askDelete" @select="selected = $event" />
+        <ConnectionsConnectionList
+          v-else
+          :rows="rows"
+          :now="now"
+          :busy="resumeConnection.isLoading.value"
+          @select="selected = $event"
+          @resume="resume"
+        />
       </template>
 
-      <ConnectionsDeleteConnectionDialog
-        v-model:open="deleteOpen"
-        :shared="shared"
-        @confirm="confirmDelete"
-      />
       <ConnectionsConnectionPanel
         :connection-id="selected"
         :row="chosen"
         :live="live"
+        :now="now"
         @close="selected = null"
       />
       <ConnectionsNewConnectionSheet

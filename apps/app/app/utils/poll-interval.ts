@@ -8,11 +8,17 @@ export const defaultPollSeconds = 900
 /** The steps the select offers: 5, 15, 30 minutes, 1, 2, 6, 12 and 24 hours. */
 export const pollIntervalOptions: readonly number[] = [300, 900, 1800, 3600, 7200, 21600, 43200, 86400]
 
+/** An interval in its largest whole unit. */
+export function pollIntervalUnit(seconds: number): { unit: 'hours' | 'minutes' | 'seconds'; n: number } {
+  if (seconds % 3600 === 0) return { unit: 'hours', n: seconds / 3600 }
+  if (seconds % 60 === 0) return { unit: 'minutes', n: seconds / 60 }
+  return { unit: 'seconds', n: seconds }
+}
+
 /** The message key of an interval and the count the text needs. The text comes from the locale files. */
 export function pollIntervalLabel(seconds: number): { key: string; n: number } {
-  if (seconds % 3600 === 0) return { key: 'pollInterval.hours', n: seconds / 3600 }
-  if (seconds % 60 === 0) return { key: 'pollInterval.minutes', n: seconds / 60 }
-  return { key: 'pollInterval.seconds', n: seconds }
+  const { unit, n } = pollIntervalUnit(seconds)
+  return { key: `pollInterval.${unit}`, n }
 }
 
 /** Whether the API accepts the interval: a whole number from 300 to 86400. */

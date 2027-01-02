@@ -1,54 +1,64 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { TriangleAlert } from '@lucide/vue'
+import { CircleAlert, TriangleAlert } from '@lucide/vue'
 
-// What a connection is doing: its status, the last and the next run, the number of copies and
-// why the last run failed.
+// What a person has to know or do about a connection: why the last run failed, copies that wait and
+// the end. It shows nothing for a connection that works.
 const props = defineProps<{ connection: Connection; row: ConnectionRow }>()
 const { t } = useI18n()
-const { formatDate } = useFormat()
+const localePath = useLocalePath()
 
-const status = computed(() => props.connection.status)
 const error = computed(() => {
-  if (!status.value.error) return null
-  if (
-    props.connection.share_id &&
-    status.value.error.code === 'calendar_gone' &&
-    status.value.error.calendar === 'source'
-  )
+  const { status, share_id } = props.connection
+  if (!status.error) return null
+  if (share_id && status.error.code === 'calendar_gone' && status.error.calendar === 'source')
     return { key: 'shares.goneConnected', params: {} }
   const row = props.row
   return errorText(
-    status.value.error,
+    status.error,
     { calendar: row.sourceName, account: row.sourceAccount },
     { calendar: row.targetName, account: row.targetAccount },
   )
 })
+const ending = computed(() => props.connection.state === 'ending')
+const waiting = computed(() => props.connection.status.copies_needs_attention)
+const trouble = computed(() => props.connection.trouble && !error.value)
+// The state can come from a calendar or its account alone, which the calendars page explains.
+const calendars = computed(
+  () => props.row.health === 'needs_attention' && !error.value && !trouble.value && waiting.value === 0,
+)
+const shown = computed(
+  () => ending.value || error.value !== null || trouble.value || waiting.value > 0 || calendars.value,
+)
 </script>
 
 <template>
-  <section class="flex flex-col gap-2 rounded-md border p-3" :aria-label="t('connections.state.title')">
-    <ConnectionsHealthMark :kind="row.health" :label="t(`connections.health.${row.health}`)" />
-    <p v-if="connection.trouble && !error" class="text-sm">{{ t('shares.trouble') }}</p>
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-      <dt class="text-muted-foreground">{{ t('connections.state.lastRun') }}</dt>
-      <dd>
-        {{ status.last_run_at ? formatDate(status.last_run_at) : t('connections.state.never') }}
-      </dd>
-      <template v-if="status.next_run_at">
-        <dt class="text-muted-foreground">{{ t('connections.state.nextRun') }}</dt>
-        <dd>{{ formatDate(status.next_run_at) }}</dd>
-      </template>
-      <dt class="text-muted-foreground">{{ t('connections.state.copies') }}</dt>
-      <dd>{{ status.copies_synced }}</dd>
-      <template v-if="status.copies_needs_attention > 0">
-        <dt class="text-muted-foreground">{{ t('connections.state.attention') }}</dt>
-        <dd>{{ status.copies_needs_attention }}</dd>
-      </template>
-    </dl>
-    <p v-if="error" class="flex gap-2 text-sm" data-connection-error>
+  <section
+    v-if="shown"
+    class="flex flex-col gap-2 rounded-lg border p-3.5"
+    :aria-label="t('connections.state.title')"
+  >
+    <p v-if="ending" class="flex gap-2">
+      <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span class="min-w-0">{{ t('connections.panel.endingNote') }}</span>
+    </p>
+    <StateMark
+      v-if="row.health === 'needs_attention'"
+      kind="fault"
+      :label="t('connections.health.needs_attention')"
+    />
+    <p v-if="error" class="flex gap-2" data-connection-error>
       <TriangleAlert class="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-      <span>{{ t(error.key, error.params) }}</span>
+      <span class="min-w-0">{{ t(error.key, error.params) }}</span>
+    </p>
+    <p v-if="trouble">{{ t('shares.trouble') }}</p>
+    <dl v-if="waiting > 0" class="flex gap-3">
+      <dt class="text-muted-foreground">{{ t('connections.state.attention') }}</dt>
+      <dd>{{ waiting }}</dd>
+    </dl>
+    <p v-if="calendars">
+      {{ t('connections.state.calendars') }}
+      <NuxtLink :to="localePath('/calendars')" class="underline">{{ t('nav.calendars') }}</NuxtLink>
     </p>
   </section>
 </template>

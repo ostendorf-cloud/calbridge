@@ -7,7 +7,7 @@ import {
   checkAccountPlacement,
 } from '@ostendorf-cloud/ui/scripts/layout.mjs'
 import { settingsGroups } from '../app/utils/settings-groups'
-import { makeGrants } from '../mock-api/fixtures'
+import { connectionIds, makeGrants, makeOpenOffers } from '../mock-api/fixtures'
 
 const locales = ['en-US', 'de-DE']
 const fragment = '#' + 'A'.repeat(43)
@@ -19,7 +19,28 @@ function scenarios(locale: string) {
       url: prefix + 'calendars',
       ready: 'text=community-calendar-administration-for-the-northern-district@example.org',
     },
-    { name: 'connections', url: prefix + 'connections', ready: '[data-connection]:visible' },
+    {
+      name: 'calendars-account',
+      url: prefix + 'calendars?account=' + makeGrants()[0]!.id,
+      ready: '[role=dialog] [role=switch]',
+    },
+    { name: 'connections', url: prefix + 'connections', ready: 'ul [data-connection]' },
+    {
+      name: 'connections-graph',
+      url: prefix + 'connections?view=graph',
+      ready: 'main [role=group] button[data-connection]',
+    },
+    {
+      name: 'connections-panel',
+      url: prefix + 'connections?connection=' + connectionIds.homeToWork,
+      ready: '[role=dialog] form',
+    },
+    { name: 'shares', url: prefix + 'shares', ready: '[data-tile]' },
+    {
+      name: 'shares-person',
+      url: prefix + 'shares?share=' + makeOpenOffers()[0]!.id,
+      ready: '[role=dialog] [data-share]',
+    },
     { name: 'account', url: prefix + 'account', ready: '[data-ui-account-part="signed-in devices"] time' },
     { name: 'settings', url: prefix + 'settings', ready: '#activity-log li' },
     { name: 'activity', url: prefix + 'settings?tab=activity', ready: '#activity-log li' },
@@ -74,6 +95,7 @@ function coverage(locale: string, urls: string[], exceptions = redirects) {
     'calendars',
   ])
     routes[page + '.vue'] = '/' + locale + '/' + page
+  routes['shares/index.vue'] = '/' + locale + '/shares'
   checkLayoutCoverage('app/pages', urls, { routes, exceptions })
   for (const { id } of settingsGroups('Activity'))
     if (!urls.includes('/' + locale + '/settings?tab=' + id)) throw new Error('Missing settings group ' + id)
@@ -84,7 +106,12 @@ test('every page and settings group has a measurement', () => {
   for (const locale of locales) {
     const urls = scenarios(locale).map((s) => s.url)
     coverage(locale, urls)
-    expect(() => coverage(locale, urls.slice(1))).toThrow(/Missing measured page/)
+    expect(() =>
+      coverage(
+        locale,
+        urls.filter((u) => !u.includes('/calendars')),
+      ),
+    ).toThrow(/Missing measured page/)
     expect(() => coverage(locale, urls, { ...redirects, 'index.vue': ' ' })).toThrow(
       /Missing layout exception/,
     )
@@ -126,18 +153,28 @@ async function ready(page: Page, s: Scenario, theme: string) {
   expect(new URL(page.url()).hash).toBe('')
   const url = new URL(page.url())
   expect(url.pathname + url.search).toBe(s.url.split('#')[0])
-  if (['account', 'activity', 'settings', 'share', 'connections', 'calendars'].includes(s.name))
+  if (
+    [
+      'account',
+      'activity',
+      'settings',
+      'share',
+      'connections',
+      'connections-graph',
+      'calendars',
+      'shares',
+    ].includes(s.name)
+  )
     await checkAccountPlacement(page)
 }
 async function bounds(page: Page, s: Scenario, width: number) {
-  if (s.name === 'connections')
-    await expect(
-      page
-        .locator(width < 640 ? 'ul [data-connection]:visible' : 'main [role=group] button[data-connection]')
-        .first(),
-    ).toBeVisible()
+  if (s.name.startsWith('connections')) await expect(page.locator(s.ready).first()).toBeVisible()
   const frame = page.locator('main [data-layout-frame]').first()
-  if (['account', 'settings', 'activity', 'connections', 'calendars'].includes(s.name))
+  if (
+    ['account', 'settings', 'activity', 'connections', 'connections-graph', 'calendars', 'shares'].includes(
+      s.name,
+    )
+  )
     await expect(frame).toBeVisible()
   if (await frame.count()) {
     const box = await frame.boundingBox()
@@ -164,15 +201,7 @@ async function measure(page: Page, s: Scenario, locale: string, info: TestInfo) 
       await page.emulateMedia({ colorScheme: theme === 'dark' ? 'dark' : 'light', reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height: 900 })
       await page.goto(s.url)
-      await ready(
-        page,
-        {
-          ...s,
-          ready:
-            s.name === 'connections' && width > 390 ? 'main [role=group] button[data-connection]' : s.ready,
-        },
-        theme,
-      ).catch(() => undefined)
+      await ready(page, s, theme).catch(() => undefined)
       await page.screenshot({
         path: info.outputPath(['layout', locale, s.name, width, theme].join('-') + '.png'),
       })
@@ -216,8 +245,8 @@ for (const locale of locales) {
 }
 test('the focused main heading has no frame and controls keep theirs', async ({ page }) => {
   await prepare(page, 'en-US')
-  // The pages a provider returns to have no main heading.
-  for (const s of scenarios('en-US').filter((s) => !s.name.endsWith('-return'))) {
+  // The pages a provider returns to have no main heading, and an open panel keeps the focus.
+  for (const s of scenarios('en-US').filter((s) => !/-(return|account|panel|person)$/.test(s.name))) {
     await page.request.post('/__mock/reset?mode=' + (s.out ? 'signed-out' : 'offers'))
     await page.goto('about:blank')
     await page.goto(s.url)
@@ -276,13 +305,12 @@ test('centering follows the folded sidebar and enlarged text', async ({ page, re
   await request.post('/__mock/reset')
   await prepare(page, 'en-US')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const s of scenarios('en-US').slice(0, 4)) {
+  const names = ['calendars', 'connections', 'connections-graph', 'shares', 'account', 'settings']
+  for (const s of scenarios('en-US').filter((s) => names.includes(s.name))) {
     await page.context().clearCookies()
     await page.setViewportSize({ width: 1920, height: 900 })
     await page.goto(s.url)
-    await expect(
-      page.locator(s.name === 'connections' ? 'main [role=group] button[data-connection]' : s.ready).first(),
-    ).toBeVisible()
+    await expect(page.locator(s.ready).first()).toBeVisible()
     await bounds(page, s, 1920)
     await page.locator('[data-slot=sidebar-rail]').click()
     await expect.poll(() => page.locator('main').evaluate((el) => el.clientWidth)).toBe(1920)

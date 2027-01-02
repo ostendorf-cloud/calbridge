@@ -29,3 +29,13 @@ export async function focusHeadingIfLost() {
   await nextTick()
   focusIfLost(document.querySelector('h1'))
 }
+
+/**
+ * For a panel that closes: gives the focus to the control that stands for what the panel showed, or
+ * to the main heading when it is gone. What opened the panel can be an address or another button.
+ */
+export function returnFocus(event: Event, control: () => HTMLElement | null) {
+  event.preventDefault()
+  const target = control() ?? document.querySelector('h1')
+  target?.focus()
+}

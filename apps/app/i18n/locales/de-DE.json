@@ -28,7 +28,8 @@
     "toggle": "Seitenleiste ein- oder ausblenden",
     "calendars": "Kalender",
     "settings": "Einstellungen",
-    "connections": "Verbindungen"
+    "connections": "Verbindungen",
+    "shares": "Freigaben"
   },
   "userMenu": {
     "label": "Kontomenü",
@@ -53,7 +54,7 @@
   },
   "accept": {
     "title": "Freigabe annehmen",
-    "textSignedIn": "Jemand möchte Kalender mit dir teilen. Wenn du annimmst, findest du die Freigabe auf deiner Seite „Kalender“.",
+    "textSignedIn": "Jemand möchte Kalender mit dir teilen. Wenn du annimmst, findest du die Freigabe auf deiner Seite „Freigaben“.",
     "textSignedOut": "Jemand möchte Kalender mit dir teilen. Zum Annehmen brauchst du ein Konto, mit dem du dich anmeldest.",
     "button": "Annehmen",
     "done": "Die Freigabe ist angenommen.",
@@ -61,16 +62,10 @@
   },
   "calendars": {
     "title": "Kalender",
-    "share": "Kalender teilen",
-    "emptyTitle": "Noch nichts geteilt",
-    "emptyText": "Gib die E-Mail-Adresse einer Person ein, um ihr deine Kalender anzubieten. Sie bekommt dann einen Link zum Annehmen.",
-    "offered": "Von dir geteilt",
-    "offeredEmpty": "Du hast noch keine Freigabe angeboten.",
-    "received": "Mit dir geteilt",
-    "receivedEmpty": "Bisher hat niemand Kalender mit dir geteilt."
+    "intro": "Aus diesen Konten liest @:{'app.name'} deine Kalender."
   },
   "grants": {
-    "title": "Verbundene Kalender",
+    "title": "Verbunden",
     "emptyTitle": "Kein Kalenderkonto verbunden",
     "emptyText": "Verbinde ein Konto bei deinem Kalenderanbieter und wähle dann aus, welche Kalender @:{'app.name'} lesen soll.",
     "noProviders": "Google und Microsoft 365 sind auf diesem Server nicht eingerichtet. Du kannst ein iCloud-Konto verbinden.",
@@ -111,22 +106,36 @@
     "track": "{name} lesen",
     "readOnly": "Nur lesen",
     "readFailed": "Der letzte Abruf ist fehlgeschlagen. Wenn auch der nächste fehlschlägt, prüfe bei {provider}, ob du noch Zugriff auf diesen Kalender hast.",
-    "remove": "Entfernen",
-    "removeLabel": "{email} entfernen",
     "removeTitle": "{email} entfernen?",
     "removeText": "@:{'app.name'} liest die Kalender dann nicht mehr und löscht den gespeicherten Zugriff. Bei {provider} ändert sich dadurch nichts. Wenn du den Zugriff auch dort widerrufen willst, geht das in den Kontoeinstellungen von {provider}.",
     "removeConfirm": "Konto entfernen",
     "removed": "Das Konto wurde entfernt.",
     "replacePassword": "Passwort ersetzen",
-    "gone": "Bei {provider} gelöscht oder nicht mehr zugänglich. Er verschwindet hier, sobald ihn keine Verbindung und keine Freigabe mehr nutzt."
+    "gone": "Bei {provider} gelöscht oder nicht mehr zugänglich. Er verschwindet hier, sobald ihn keine Verbindung und keine Freigabe mehr nutzt.",
+    "openLabel": "{email} öffnen",
+    "active": "{active} von {total} Kalendern aktiv",
+    "signInAgain": "Neu anmelden",
+    "usage": {
+      "connections": "1 Verbindung | {count} Verbindungen",
+      "shares": "1 Freigabe | {count} Freigaben",
+      "target": "Nimmt Kopien auf",
+      "unused": "Noch nicht verwendet",
+      "off": "Aus"
+    },
+    "add": {
+      "title": "Hinzufügen",
+      "google": "Setze bei Google beide Häkchen für den Kalender, damit @:{'app.name'} lesen und schreiben kann.",
+      "microsoft": "Für Konten von Outlook.com, Schule oder Arbeit.",
+      "icloud": "Du brauchst ein app-spezifisches Passwort von Apple."
+    }
   },
   "shares": {
     "chooseTarget": "Wähle einen Zielkalender, damit du die Termine bekommst.",
-    "unnamed": "Wartet auf eine Antwort",
+    "unnamed": "Person ohne Namen",
     "levelLabel": "Stufe: {level}",
     "changeLevel": "Stufe ändern",
     "end": "Freigabe beenden",
-    "withdraw": "Angebot zurückziehen",
+    "withdraw": "Zurückziehen",
     "bind": "Quelle festlegen",
     "later": "Später festlegen",
     "tracked": "Nur Kalender mit aktiviertem Abruf stehen zur Wahl. Die Quelle lässt sich danach nicht ändern.",
@@ -142,7 +151,28 @@
     "target": "Wird in {calendar} kopiert",
     "goneConnected": "Der freigegebene Kalender ist nicht mehr verfügbar. Lösche die Verbindung, um die Kopien zu entfernen.",
     "gone": "Der freigegebene Kalender ist nicht mehr verfügbar.",
-    "goneOffered": "Der Kalender {calendar} wurde beim Anbieter gelöscht oder ist nicht mehr zugänglich. Beende die Freigabe, wenn du sie nicht mehr brauchst."
+    "goneOffered": "Der Kalender {calendar} wurde beim Anbieter gelöscht oder ist nicht mehr zugänglich. Beende die Freigabe, wenn du sie nicht mehr brauchst.",
+    "share": "Kalender teilen",
+    "emptyTitle": "Noch nichts geteilt",
+    "emptyText": "Gib die E-Mail-Adresse einer Person ein, um ihr deine Kalender anzubieten. Sie bekommt dann einen Link zum Annehmen.",
+    "offered": "Von dir geteilt",
+    "offeredEmpty": "Du hast noch keine Freigabe angeboten.",
+    "received": "Mit dir geteilt",
+    "receivedEmpty": "Bisher hat niemand Kalender mit dir geteilt.",
+    "title": "Freigaben",
+    "intro": "Kalender, die du mit anderen teilst.",
+    "openLabel": "Freigaben mit {name} öffnen",
+    "invited": "Einladung vom {date}",
+    "count": "1 geteilter Kalender | {count} geteilte Kalender",
+    "calendar": "Geteilter Kalender",
+    "noSource": "Noch kein Kalender gewählt",
+    "withdrawNamed": "Angebot an {name} zurückziehen",
+    "person": {
+      "open": "Wartet auf Antwort",
+      "chooseSource": "Kalender wählen",
+      "waitSource": "Wartet auf die andere Person",
+      "chooseTarget": "Zielkalender wählen"
+    }
   },
   "share": {
     "level": {
@@ -155,6 +185,11 @@
       "accepted": "Angenommen",
       "ended": "Beendet",
       "expired": "Abgelaufen"
+    },
+    "levelText": {
+      "busy": "Nur die Zeit",
+      "title": "Zeit und Titel",
+      "details": "Auch Ort und Beschreibung"
     }
   },
   "offer": {
@@ -251,13 +286,14 @@
   },
   "connections": {
     "title": "Verbindungen",
-    "intro": "Hier siehst du die Kalender deiner verbundenen Konten und die Kopien zwischen ihnen. Jede Verbindung kopiert von einem Kalender in einen anderen, und zwar nur in diese Richtung.",
+    "intro": "Jede Verbindung kopiert Termine in eine Richtung.",
     "view": {
-      "showList": "Als Liste anzeigen",
-      "showGraph": "Als Grafik anzeigen"
+      "label": "Ansicht",
+      "tiles": "Kacheln",
+      "graph": "Grafik"
     },
     "graph": {
-      "label": "Grafik deiner Kalender und der Verbindungen zwischen ihnen. Die Liste enthält dieselben Verbindungen.",
+      "label": "Grafik deiner Kalender und der Verbindungen zwischen ihnen. Die Kacheln zeigen dieselben Verbindungen.",
       "zoomIn": "Vergrößern",
       "zoomOut": "Verkleinern",
       "fit": "Alles anzeigen",
@@ -266,27 +302,19 @@
     },
     "list": {
       "label": "Verbindungen",
-      "source": "Von",
-      "target": "Nach",
-      "level": "Stufe",
-      "status": "Status",
-      "action": "Aktion",
-      "edit": "Bearbeiten",
       "editNamed": "Verbindung von {source} nach {target} bearbeiten",
-      "copies": "Keine Kopien | 1 Kopie | {count} Kopien",
       "synced": "Zuletzt abgeglichen {time}",
       "neverSynced": "Noch nicht abgeglichen",
-      "deleteNamed": "Verbindung von {source} nach {target} löschen"
+      "to": "nach",
+      "copied": "Kopiert",
+      "check": "Prüfen",
+      "checkNamed": "Verbindung von {source} nach {target} prüfen",
+      "resumeNamed": "Verbindung von {source} nach {target} fortsetzen"
     },
     "level": {
       "busy": "Beschäftigt",
       "title": "Titel",
       "details": "Details"
-    },
-    "levelHelp": {
-      "busy": "Die Kopie zeigt die Zeit und trägt den festen Titel „Busy“.",
-      "title": "Die Kopie zeigt den Titel und die Zeit des Termins.",
-      "details": "Die Kopie zeigt den Titel, die Beschreibung und den Ort."
     },
     "action": {
       "skip": "Nicht kopieren",
@@ -323,13 +351,12 @@
     },
     "panel": {
       "title": "Verbindung",
-      "description": "Von {source} nach {target}. Lege fest, wie viel von jedem Termin kopiert wird und für welche Termine eine eigene Regel gilt.",
-      "level": "Stufe",
+      "level": "Das wird kopiert",
       "maxLevel": "Höchste Stufe",
       "maxLevelHint": "Eine Regel mit einem Wort im Titel kann eine Kopie höchstens bis zu dieser Stufe anheben.",
-      "rules": "Regeln",
+      "rules": "Ausnahmen",
       "rulesHint": "„Nicht kopieren“ hat immer Vorrang. Ansonsten gilt von den passenden Regeln die niedrigste Stufe. Eine Regel mit einem Wort im Titel darf eine Kopie aber bis zur höchsten Stufe anheben.",
-      "rulesEmpty": "Keine Regeln. Alle Termine werden mit der Stufe der Verbindung kopiert.",
+      "rulesEmpty": "Keine Ausnahmen. Alle Termine werden gleich kopiert.",
       "rule": "Regel {number}",
       "titleWord": "Wort im Titel",
       "titleWordHint": "Gesucht wird das ganze Wort, Groß- und Kleinschreibung spielen keine Rolle.",
@@ -337,7 +364,7 @@
       "onlyWeekend": "Nur Termine am Wochenende",
       "onlyPrivate": "Nur private Termine",
       "action": "Dann",
-      "addRule": "Regel hinzufügen",
+      "addRule": "Regel",
       "removeRule": "Regel {number} entfernen",
       "moveUp": "Regel {number} nach oben",
       "moveDown": "Regel {number} nach unten",
@@ -354,14 +381,19 @@
       "discardText": "Deine Änderungen an dieser Verbindung sind noch nicht gespeichert und gehen verloren, wenn du jetzt schließt.",
       "discardConfirm": "Änderungen verwerfen",
       "keepEditing": "Weiter bearbeiten",
-      "pause": "Pausieren",
       "resume": "Fortsetzen",
       "paused": "Die Verbindung ist pausiert.",
       "resumed": "Die Verbindung läuft wieder.",
       "delete": "Löschen",
       "deleteStarted": "Die Verbindung wird gelöscht.",
       "keepAndDelete": "Kopien behalten und Verbindung löschen",
-      "saveFirst": "Speichere oder verwirf deine Änderungen, bevor du pausierst oder fortsetzt."
+      "saveFirst": "Speichere oder verwirf deine Änderungen, bevor du pausierst oder fortsetzt.",
+      "route": "{source} nach {target}",
+      "synced": "Keine Kopien, zuletzt {time} | 1 Kopie, zuletzt {time} | {count} Kopien, zuletzt {time}",
+      "active": "Aktiv",
+      "activeHint": "Aus heißt pausiert, die Kopien bleiben stehen",
+      "addRuleNamed": "Regel hinzufügen",
+      "more": "Weitere Einstellungen"
     },
     "errors": {
       "conditionRequired": "Wähle mindestens eine Bedingung.",
@@ -403,7 +435,8 @@
       "nextRun": "Nächster Abgleich",
       "copies": "Kopien",
       "attention": "Prüfbedürftige Kopien",
-      "never": "Noch keiner"
+      "never": "Noch keiner",
+      "calendars": "Einer der beiden Kalender oder sein Konto ist prüfbedürftig."
     },
     "errorShort": {
       "reauthorize": "Anmeldung funktioniert nicht mehr",
@@ -433,6 +466,13 @@
       "unfinished": "Der letzte Abgleich wurde nicht rechtzeitig fertig. Du musst nichts tun, der nächste Abgleich macht weiter.",
       "internal": "Beim letzten Abgleich ist in @:{'app.name'} ein Fehler aufgetreten. Du musst nichts tun, der nächste Abgleich versucht es erneut.",
       "calendar_gone": "Der Kalender {calendar} von {account} wurde beim Anbieter gelöscht oder ist nicht mehr zugänglich. Diese Verbindung wird nicht mehr abgeglichen. Lösche sie und wähle dabei, was mit den Kopien geschieht."
+    },
+    "condition": {
+      "word": "Wort „{word}“ im Titel",
+      "allDay": "Ganztägige Termine",
+      "weekend": "Termine am Wochenende",
+      "private": "Private Termine",
+      "none": "Noch keine Bedingung"
     }
   },
   "icloud": {
@@ -466,7 +506,19 @@
     "hint": "Von 5 Minuten bis 24 Stunden.",
     "changed": "@:{'app.name'} ruft {email} jetzt im Abstand von {interval} ab.",
     "reset": "@:{'app.name'} ruft {email} jetzt im Intervall des Servers ab.",
-    "seconds": "{n} Sekunde | {n} Sekunden"
+    "seconds": "{n} Sekunde | {n} Sekunden",
+    "title": "Abruf",
+    "search": "Nach neuen Terminen suchen",
+    "every": {
+      "minutes": "jede Minute | alle {n} Minuten",
+      "hours": "jede Stunde | alle {n} Stunden",
+      "seconds": "jede Sekunde | alle {n} Sekunden"
+    },
+    "choice": {
+      "minutes": "Jede Minute | Alle {n} Minuten",
+      "hours": "Jede Stunde | Alle {n} Stunden",
+      "seconds": "Jede Sekunde | Alle {n} Sekunden"
+    }
   },
   "audit": {
     "someone": "jemand",
@@ -696,5 +748,8 @@
       "deletion": "Mit Bestätigung per E-Mail",
       "language": "Gilt auch für E-Mails"
     }
+  },
+  "panel": {
+    "more": "Mehr"
   }
 }

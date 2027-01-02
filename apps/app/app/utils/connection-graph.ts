@@ -442,10 +442,17 @@ function placeLabels(
 
 export interface ConnectionRow {
   id: string
+  /** The source belongs to another person, who shares it. Its name is the one of that person. */
+  shared: boolean
   sourceName: string
   sourceAccount: string
+  /** Null for a shared source: the API tells neither its provider nor its color. */
+  sourceProvider: Grant['provider'] | null
+  sourceColor: string | null
   targetName: string
   targetAccount: string
+  targetProvider: Grant['provider']
+  targetColor: string
   level: Connection['level']
   state: Connection['state']
   health: ConnectionHealth
@@ -456,29 +463,37 @@ export interface ConnectionRow {
   errorCode: ErrorCode | null
 }
 
-/** The same connections as the graph shows, as rows for the list. A connection to an unknown calendar is left out. */
+/** The same connections as the graph shows, as rows for the tiles. A connection to an unknown calendar is left out. */
 export function connectionRows(
   grants: readonly Grant[],
   connections: readonly Connection[],
 ): ConnectionRow[] {
-  const calendars = new Map<string, { name: string; account: string }>()
+  const calendars = new Map<
+    string,
+    { name: string; account: string; provider: Grant['provider']; color: string }
+  >()
   for (const grant of grants) {
-    for (const calendar of grant.calendars)
-      calendars.set(calendar.id, { name: calendar.name, account: grant.email })
+    for (const { id, name, color } of grant.calendars)
+      calendars.set(id, { name, color, account: grant.email, provider: grant.provider })
   }
   const rows: ConnectionRow[] = []
   for (const connection of connections) {
     const source = connection.share_id
-      ? { name: connection.share_label ?? '', account: '' }
+      ? { name: connection.share_label ?? '', account: '', provider: null, color: null }
       : calendars.get(connection.source_calendar_id ?? '')
     const target = calendars.get(connection.target_calendar_id)
     if (!source || !target) continue
     rows.push({
       id: connection.id,
+      shared: !!connection.share_id,
       sourceName: source.name,
       sourceAccount: source.account,
+      sourceProvider: source.provider,
+      sourceColor: source.color,
       targetName: target.name,
       targetAccount: target.account,
+      targetProvider: target.provider,
+      targetColor: target.color,
       level: connection.level,
       state: connection.state,
       health: connectionStatus(connection, grants),
