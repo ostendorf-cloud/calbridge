@@ -28,9 +28,14 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
 
 <template>
   <ul class="divide-y rounded-md border">
-    <li v-for="share in shares" :key="share.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-      <div class="min-w-0 flex-1">
-        <p class="truncate font-medium">{{ who(share) }}</p>
+    <li
+      v-for="share in shares"
+      :key="share.id"
+      :data-layout-rows="offered && !share.bound ? 'unbound' : undefined"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2 p-3"
+    >
+      <div class="min-w-0 flex-1 basis-60 wrap-anywhere">
+        <p class="font-medium">{{ who(share) }}</p>
         <p class="text-sm text-muted-foreground">
           {{ t(`share.state.${share.state}`) }} ·
           {{ t('shares.levelLabel', { level: t(`share.level.${share.level}`) }) }}
@@ -43,9 +48,10 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
           <template v-else-if="!share.bound">{{
             offered ? t('shares.choose') : t('shares.waiting', { name: who(share) })
           }}</template>
+          <template v-else-if="!offered && !share.source_gone">{{ t('shares.chooseTarget') }}</template>
           <template v-else>{{ t('shares.bound') }}</template>
         </p>
-        <p v-if="share.source_calendar_id">
+        <p v-if="share.source_calendar_id" class="text-sm">
           {{ trackedSources?.find((c) => c.value === share.source_calendar_id)?.label }}
         </p>
         <p v-if="share.trouble" role="status">
@@ -63,8 +69,9 @@ const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: 
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <template v-if="offered">
-          <div v-if="!share.bound" class="flex flex-wrap items-end gap-2">
+          <div v-if="!share.bound" class="flex w-full flex-wrap items-end gap-2">
             <SelectField
+              class="max-w-2xl"
               :model-value="selected[share.id] ?? ''"
               :label="t('connections.create.source')"
               :hint="t('shares.tracked')"

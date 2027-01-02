@@ -6,7 +6,9 @@ const { t } = useI18n()
 const audit = useAuditEntriesQuery()
 const { formatDate } = useFormat()
 function auditText(entry: Schemas['AuditEntry']): string {
-  return t(auditMessageKey(entry.action, entry.by_you), { name: entry.other_name || t('audit.someone') })
+  return t(auditMessageKey(entry.action, entry.by_you), {
+    name: entry.other_name || t(someoneKey(entry.action, entry.by_you)),
+  })
 }
 </script>
 <template>

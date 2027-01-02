@@ -189,7 +189,7 @@ for (const locale of locales) {
       await prepare(page, locale)
       await test.step(s.name, async () => {
         expect(
-          (await page.request.post('/__mock/reset' + (s.out ? '?mode=signed-out' : ''))).ok(),
+          (await page.request.post('/__mock/reset?mode=' + (s.out ? 'signed-out' : 'offers'))).ok(),
         ).toBeTruthy()
         await measure(page, s, locale, info)
         if (process.env.CALBRIDGE_PICTURES) {

@@ -51,13 +51,15 @@
     "title": "Accept a share",
     "textSignedIn": "Someone offered to share calendars with you. Accept to see the share on your calendars page.",
     "textSignedOut": "Someone offered to share calendars with you. Sign in to accept. You need an account for that.",
-    "button": "Accept"
+    "button": "Accept",
+    "done": "The share is accepted.",
+    "target": "Choose its target calendar under Connections."
   },
   "calendars": {
     "title": "Calendars",
     "share": "Share calendars",
     "emptyTitle": "Nothing shared yet",
-    "emptyText": "Offer to share your calendars with a person by e-mail address. They get a link to accept.",
+    "emptyText": "Offer to share your calendars with a person by email address. They get a link to accept.",
     "offered": "Shared by you",
     "offeredEmpty": "You have offered no share.",
     "received": "Shared with you",
@@ -97,14 +99,14 @@
       "unknown": "The account could not be connected. Try again."
     },
     "googleHint": {
-      "steps": "Google asks for your e-mail address first, and on the next page you tick both calendar boxes so that @:{'app.name'} can read and write.",
+      "steps": "Google asks for your email address first, and on the next page you tick both calendar boxes so that @:{'app.name'} can read and write.",
       "warning": "Google may show a warning if it has not verified this app yet."
     },
     "calendarsOf": "Calendars of {email}",
     "noCalendars": "No calendars were found for this account.",
     "track": "Read {name}",
     "readOnly": "Read only",
-    "readFailed": "The last read failed.",
+    "readFailed": "The last read failed. If the next one fails too, check your access to this calendar at {provider}.",
     "remove": "Remove",
     "removeLabel": "Remove {email}",
     "removeTitle": "Remove {email}?",
@@ -115,6 +117,7 @@
     "gone": "Deleted at {provider} or no longer accessible. It disappears here once no connection or share uses it."
   },
   "shares": {
+    "chooseTarget": "Choose a target calendar to get the events.",
     "unnamed": "Waiting for an answer",
     "levelLabel": "Level: {level}",
     "changeLevel": "Change the level",
@@ -152,8 +155,8 @@
   },
   "offer": {
     "title": "Share calendars",
-    "text": "The person gets an e-mail with a link. They accept the share after they sign in.",
-    "email": "E-mail address",
+    "text": "The person gets an email with a link. They accept the share after they sign in.",
+    "email": "Email address",
     "emailHint": "The address of the person you share with.",
     "level": "What they see",
     "submit": "Send offer",
@@ -178,6 +181,7 @@
     "activityEmpty": "No activity yet."
   },
   "errors": {
+    "email": "Enter a complete email address, for example name{'@'}example.org.",
     "network": "The server did not answer. Check your connection and try again.",
     "page": {
       "title": "Something went wrong",
@@ -200,7 +204,7 @@
       "provider_unavailable": "The calendar provider did not answer. Try again later.",
       "grant_in_use": "A connection or a share uses a calendar of this account. End it first.",
       "calendar_in_use": "A connection or a share uses this calendar. End it first.",
-      "share_token_invalid": "This share link does not work. It may be used, ended or expired.",
+      "share_token_invalid": "This share link does not work. It may be used, ended or expired. Check that you are signed in with the account that should get the share, or ask for a new offer.",
       "share_limit_reached": "A limit of sharing is reached.",
       "not_implemented": "This is not available yet.",
       "internal": "The server failed. Try again later.",
@@ -461,6 +465,8 @@
   },
   "audit": {
     "someone": "someone",
+    "someoneWith": "someone",
+    "someoneTo": "someone",
     "action": {
       "share_offered": {
         "you": "You offered to share calendars with {name}.",

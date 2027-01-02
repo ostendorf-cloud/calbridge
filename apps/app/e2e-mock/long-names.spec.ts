@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { connectionIds, makeGrants } from '../mock-api/fixtures'
+import { connectionIds, longOfferAddress, makeGrants } from '../mock-api/fixtures'
 
 const account = 'community-calendar-administration-for-the-northern-district@example.org'
 const calendar = 'FortbildungskoordinationNordwestUndVeranstaltungsplanung'.repeat(2)
@@ -46,5 +46,34 @@ test('long calendar names leave connection actions in reach', async ({ page, req
     const dialog = page.getByRole('dialog', { name: 'Connection' })
     await expectUnclipped(dialog.getByText(calendar, { exact: false }))
     await dialog.getByRole('button', { name: 'Cancel' }).click()
+  }
+})
+
+test('open offers show the whole address, the state and every control', async ({ page, request }) => {
+  await request.post('/__mock/reset?mode=offers')
+  for (const width of [390, 1280, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/en-US/calendars')
+    const offered = page.getByRole('region', { name: 'Shared by you' })
+    await expectUnclipped(offered.getByText(longOfferAddress, { exact: true }))
+
+    const unbound = offered.getByRole('listitem').filter({ hasText: 'ben@example.org' })
+    for (const text of ['ben@example.org', 'Open · Level: Busy', 'Choose the calendar you want to share.']) {
+      const line = unbound.getByText(text, { exact: true })
+      await expectUnclipped(line)
+      // One line of text is at most 24 pixels high.
+      expect((await line.boundingBox())!.height, `${text} at ${width}`).toBeLessThanOrEqual(24)
+    }
+    for (const control of [
+      unbound.getByLabel('Source calendar'),
+      unbound.getByRole('button', { name: 'Set source' }),
+      unbound.getByLabel('Change the level'),
+      unbound.getByRole('button', { name: 'Withdraw offer' }),
+    ]) {
+      const box = (await control.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })

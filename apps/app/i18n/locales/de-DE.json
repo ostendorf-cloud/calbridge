@@ -51,7 +51,9 @@
     "title": "Freigabe annehmen",
     "textSignedIn": "Jemand möchte Kalender mit dir teilen. Wenn du annimmst, findest du die Freigabe auf deiner Seite „Kalender“.",
     "textSignedOut": "Jemand möchte Kalender mit dir teilen. Zum Annehmen brauchst du ein Konto, mit dem du dich anmeldest.",
-    "button": "Annehmen"
+    "button": "Annehmen",
+    "done": "Die Freigabe ist angenommen.",
+    "target": "Wähle jetzt unter „Verbindungen“ den Zielkalender."
   },
   "calendars": {
     "title": "Kalender",
@@ -104,7 +106,7 @@
     "noCalendars": "Für dieses Konto wurden keine Kalender gefunden.",
     "track": "{name} lesen",
     "readOnly": "Nur lesen",
-    "readFailed": "Der letzte Abruf ist fehlgeschlagen.",
+    "readFailed": "Der letzte Abruf ist fehlgeschlagen. Wenn auch der nächste fehlschlägt, prüfe bei {provider}, ob du noch Zugriff auf diesen Kalender hast.",
     "remove": "Entfernen",
     "removeLabel": "{email} entfernen",
     "removeTitle": "{email} entfernen?",
@@ -115,6 +117,7 @@
     "gone": "Bei {provider} gelöscht oder nicht mehr zugänglich. Er verschwindet hier, sobald ihn keine Verbindung und keine Freigabe mehr nutzt."
   },
   "shares": {
+    "chooseTarget": "Wähle einen Zielkalender, damit du die Termine bekommst.",
     "unnamed": "Wartet auf eine Antwort",
     "levelLabel": "Stufe: {level}",
     "changeLevel": "Stufe ändern",
@@ -178,6 +181,7 @@
     "activityEmpty": "Noch keine Aktivität."
   },
   "errors": {
+    "email": "Gib eine vollständige E-Mail-Adresse ein, zum Beispiel name{'@'}example.org.",
     "network": "Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.",
     "page": {
       "title": "Etwas ist schiefgelaufen",
@@ -200,7 +204,7 @@
       "provider_unavailable": "Der Kalenderanbieter hat nicht geantwortet. Versuche es später erneut.",
       "grant_in_use": "Eine Verbindung oder Freigabe nutzt einen Kalender dieses Kontos. Beende sie zuerst.",
       "calendar_in_use": "Eine Verbindung oder Freigabe nutzt diesen Kalender. Beende sie zuerst.",
-      "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt oder ist abgelaufen, vielleicht wurde auch die Freigabe beendet.",
+      "share_token_invalid": "Dieser Freigabelink ist ungültig. Vielleicht wurde er schon benutzt oder ist abgelaufen, vielleicht wurde auch die Freigabe beendet. Prüfe, ob du mit dem Konto angemeldet bist, das die Freigabe bekommen soll, oder bitte um ein neues Angebot.",
       "share_limit_reached": "Ein Limit für Freigaben ist erreicht.",
       "not_implemented": "Das gibt es noch nicht.",
       "internal": "Auf dem Server ist ein Fehler aufgetreten. Versuche es später erneut.",
@@ -461,6 +465,8 @@
   },
   "audit": {
     "someone": "jemand",
+    "someoneWith": "jemandem",
+    "someoneTo": "jemanden",
     "action": {
       "share_offered": {
         "you": "Du hast angeboten, Kalender mit {name} zu teilen.",

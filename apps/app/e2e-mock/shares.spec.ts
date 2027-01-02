@@ -2,6 +2,7 @@
 
 import { expect, test } from '@playwright/test'
 import { expectAccessible } from '../e2e/fixtures'
+import { makeGrants } from '../mock-api/fixtures'
 import { expectPhoneTarget } from './phone'
 
 test.beforeEach(async ({ request }) => {
@@ -138,3 +139,95 @@ for (const missing of [false, true]) {
     }
   })
 }
+
+for (const { locale, share, field, send, error, sent } of [
+  {
+    locale: 'en-US',
+    share: 'Share calendars',
+    field: 'Email address',
+    send: 'Send offer',
+    error: 'Enter a complete email address, for example name@example.org.',
+    sent: 'The offer is sent.',
+  },
+  {
+    locale: 'de-DE',
+    share: 'Kalender teilen',
+    field: 'E-Mail-Adresse',
+    send: 'Angebot senden',
+    error: 'Gib eine vollständige E-Mail-Adresse ein, zum Beispiel name@example.org.',
+    sent: 'Das Angebot wurde gesendet.',
+  },
+])
+  test(`a wrong address stays editable until the offer is sent in ${locale}`, async ({ page }) => {
+    const offers: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/v1/shares'))
+        offers.push(request.postDataJSON().email)
+    })
+    await page.goto(`/${locale}/calendars`)
+    await page.getByRole('button', { name: share }).first().press('Enter')
+    const dialog = page.getByRole('dialog')
+    const email = dialog.getByLabel(field)
+    // The app finds the first two. Only the server refuses the third.
+    for (const wrong of ['', 'ben@', 'ben..x@example.org']) {
+      await email.fill(wrong)
+      await dialog.getByRole('button', { name: send }).press('Enter')
+      await expect(email).toHaveAccessibleDescription(new RegExp(error))
+      await expect(email).toBeFocused()
+      await expect(email).toHaveValue(wrong)
+    }
+    expect(offers).toEqual(['ben..x@example.org'])
+    await email.fill('ben@example.org')
+    await email.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText(sent)).toBeVisible()
+    await expect(page.getByText('ben@example.org', { exact: true })).toBeVisible()
+  })
+
+for (const source of [true, false])
+  test(`accepting an offer ${source ? 'with' : 'without'} a source names the next step`, async ({
+    page,
+    request,
+  }) => {
+    await request.post('/v1/shares', {
+      data: {
+        email: 'ben@example.org',
+        level: 'title',
+        ...(source ? { source_calendar_id: makeGrants()[0]!.calendars[0]!.id } : {}),
+      },
+    })
+    const { token } = await (await request.get('/__mock/offer')).json()
+    const open = async () => {
+      await page.goto('about:blank')
+      await page.goto('/en-US/shares/accept#' + token)
+    }
+    const accept = page.getByRole('button', { name: 'Accept', exact: true })
+    const refused = page.getByRole('alert').filter({ hasText: 'This share link does not work.' })
+
+    await open()
+    await accept.press('Enter')
+    await expect(refused).toContainText('signed in with the account that should get the share')
+
+    await request.post('/__mock/person?name=recipient')
+    await open()
+    await accept.press('Enter')
+    await expect(page).toHaveURL(/calendars$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    const received = page.getByRole('region', { name: 'Shared with you' })
+    if (source) {
+      await expect(page.getByText('The share is accepted. Choose its target calendar under')).toBeVisible()
+      await expect(received).toContainText('Choose a target calendar to get the events.')
+      await received.getByRole('link', { name: 'Connections' }).press('Enter')
+      await expect(page).toHaveURL(/connections/)
+    } else {
+      await expect(
+        page.getByText('The share is accepted. Anna Muster has not chosen a calendar'),
+      ).toBeVisible()
+      await expect(received.getByRole('link')).toHaveCount(0)
+    }
+    await expect(received.getByRole('combobox')).toHaveCount(0)
+
+    await open()
+    await accept.press('Enter')
+    await expect(refused).toBeVisible()
+  })

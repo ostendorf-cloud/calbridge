@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { auditMessageKey, knownAuditActions } from '../app/utils/audit-action'
+import { auditMessageKey, knownAuditActions, someoneKey } from '../app/utils/audit-action'
+import de from '../i18n/locales/de-DE.json'
 import en from '../i18n/locales/en-US.json'
 
 describe('the message of an audit action', () => {
@@ -27,6 +28,22 @@ describe('the message of an audit action', () => {
         expect(en.audit.action).toHaveProperty([group, name])
       }
     }
+  })
+
+  it('declines an unknown person in German', () => {
+    const someone = (action: string, byYou: boolean) => {
+      const at = (key: string) =>
+        key.split('.').reduce<unknown>((part, name) => (part as Record<string, unknown>)[name], de)
+      return String(at(auditMessageKey(action, byYou))).replace(
+        '{name}',
+        String(at(someoneKey(action, byYou))),
+      )
+    }
+    expect(someone('share.offered', true)).toBe('Du hast angeboten, Kalender mit jemandem zu teilen.')
+    expect(someone('share.ended', true)).toBe('Du hast die Freigabe mit jemandem beendet.')
+    expect(someone('share.expired', true)).toBe('Das Angebot an jemanden ist abgelaufen.')
+    expect(someone('share.expired', false)).toBe('Das Angebot von jemandem ist abgelaufen.')
+    expect(someone('share.ended', false)).toBe('jemand hat die Freigabe beendet.')
   })
 
   it('has the generic key for an unknown action', () => {

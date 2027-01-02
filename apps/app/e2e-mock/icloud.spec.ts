@@ -28,6 +28,9 @@ test('connects an iCloud account, and a rejected password shows the message and 
   await expect(interval.getByRole('option', { name: 'Interval of the server' })).toHaveCount(0)
   await expectAccessible(page)
 
+  await form.getByLabel('Apple ID').fill('bea@')
+  await form.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(form.getByLabel('Apple ID')).toHaveAccessibleDescription(/Enter a complete email address/)
   await form.getByLabel('Apple ID').fill('bea@icloud.example')
   await form.getByLabel('App-specific password').fill('wrong-password')
   await form.getByRole('button', { name: 'Connect', exact: true }).click()
