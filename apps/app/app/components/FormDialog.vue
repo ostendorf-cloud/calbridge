@@ -20,12 +20,18 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const formId = useId()
 
-// A failure moves the focus to the first field that is wrong.
+// A failure moves the focus to the first field that is wrong. Without one it goes to a field that was
+// emptied, or back to the button, because the button was disabled during the request and lost it.
 watch(
   () => props.failure,
-  async () => {
+  async (failure) => {
     await nextTick()
-    document.querySelector<HTMLElement>(`[id="${formId}"] [aria-invalid="true"]`)?.focus()
+    const form = document.getElementById(formId)
+    const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    if (invalid) return invalid.focus()
+    if (!failure) return
+    const empty = [...(form?.querySelectorAll('input') ?? [])].find((input) => input.value === '')
+    focusIfLost(empty ?? document.querySelector<HTMLElement>(`button[form="${formId}"]`))
   },
 )
 

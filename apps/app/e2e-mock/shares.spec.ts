@@ -207,6 +207,7 @@ for (const source of [true, false])
     await open()
     await accept.press('Enter')
     await expect(refused).toContainText('signed in with the account that should get the share')
+    await expect(accept).toBeFocused()
 
     await request.post('/__mock/person?name=recipient')
     await open()
@@ -231,3 +232,39 @@ for (const source of [true, false])
     await accept.press('Enter')
     await expect(refused).toBeVisible()
   })
+
+test('the keyboard keeps its place after a change on the calendars page', async ({ page, request }) => {
+  await request.post('/__mock/reset?mode=offers')
+  // A slow answer shows the disabled state that drops the focus.
+  await page.route('**/v1/{shares,grants}/**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await route.continue()
+  })
+  await page.goto('/en-US/calendars')
+  const level = page.getByLabel('Change the level').first()
+  await level.focus()
+  await level.selectOption('title')
+  await expect(page.getByText('Open · Level: Title')).toBeVisible()
+  await expect(level).toBeFocused()
+
+  await page.getByLabel('Source calendar').selectOption({ label: 'Home (anna@example.org)' })
+  await page.getByRole('button', { name: 'Set source' }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Set source' })).toHaveCount(0)
+  await expect(level).toBeFocused()
+
+  const interval = page.getByLabel('Read every').first()
+  await interval.focus()
+  await interval.selectOption('300')
+  await expect(page.getByText(/now reads anna@example.org every 5 minutes/)).toBeVisible()
+  await expect(interval).toBeFocused()
+
+  const holidays = page.getByRole('switch', { name: 'Read Holidays' })
+  await holidays.press('Space')
+  await expect(holidays).not.toBeChecked()
+  await expect(holidays).toBeFocused()
+
+  await page.getByRole('button', { name: 'Remove anna@icloud.example' }).press('Enter')
+  await page.getByRole('button', { name: 'Remove account' }).press('Enter')
+  await expect(page.getByText('anna@icloud.example')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})

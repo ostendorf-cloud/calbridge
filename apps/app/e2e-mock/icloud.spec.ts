@@ -37,6 +37,7 @@ test('connects an iCloud account, and a rejected password shows the message and 
   await expect(form.getByRole('alert')).toContainText('iCloud did not accept')
   await expect(form.getByLabel('Apple ID')).toHaveValue('bea@icloud.example')
   await expect(form.getByLabel('App-specific password')).toHaveValue('')
+  await expect(form.getByLabel('App-specific password')).toBeFocused()
 
   await form.getByLabel('App-specific password').fill('abcd-efgh-ijkl-mnop')
   await form.getByLabel('Read every').selectOption('3600')

@@ -92,7 +92,7 @@ export function useMutations() {
     mutation: async (id: string) => {
       await $api.DELETE('/v1/grants/{grant_id}', { params: { path: { grant_id: id } } })
     },
-    onSettled: () => void cache.invalidateQueries({ key: ['grants'] }),
+    onSettled: () => cache.invalidateQueries({ key: ['grants'] }),
   })
 
   // The two requests with a password are no `useMutation`: Pinia Colada keeps the variables of a
