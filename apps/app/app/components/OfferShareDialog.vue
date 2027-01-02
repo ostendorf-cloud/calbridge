@@ -38,13 +38,15 @@ async function submit() {
     return
   }
   try {
-    await offerShare.mutateAsync({
+    const offer = await offerShare.mutateAsync({
       ...(source.value ? { source_calendar_id: source.value } : {}),
       email: email.value.trim(),
       level: level.value,
     })
     open.value = false
-    notify.success(t('offer.sent'))
+    // An API before this field leaves it out.
+    if (offer.email_sent === false) notify.error(t('offer.emailFailed'))
+    else notify.success(t('offer.sent'))
   } catch (error) {
     emailError.value = emailMessageKey(describeFailure(error).fields.email)
     if (emailError.value) {

@@ -778,6 +778,16 @@ export interface components {
             email: string;
             level: components["schemas"]["ShareLevel"];
         };
+        CreateShareResponse: components["schemas"]["Share"] & {
+            /**
+             * @description `true` when the configured mail server accepted the offer email. This does not confirm
+             *     that the email reached the inbox. `false` when the server saved the offer but could
+             *     not send the email, also when no mail server is configured. To try again, end the
+             *     share and offer a new one. Only this response has the field.
+             * @example true
+             */
+            email_sent: boolean;
+        };
         UpdateShareRequest: {
             /** Format: uuid */
             source_calendar_id?: string;
@@ -1962,13 +1972,16 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The share, in the state `proposed`. */
+            /**
+             * @description The server saved the share in the state `proposed`. `email_sent` says
+             *     whether the mail server accepted the offer email.
+             */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Share"];
+                    "application/json": components["schemas"]["CreateShareResponse"];
                 };
             };
             /** @description The request is not valid. */

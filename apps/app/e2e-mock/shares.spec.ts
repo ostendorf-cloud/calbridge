@@ -140,7 +140,7 @@ for (const missing of [false, true]) {
   })
 }
 
-for (const { locale, share, field, send, error, sent } of [
+for (const { locale, share, field, send, error, sent, failed, withdraw } of [
   {
     locale: 'en-US',
     share: 'Share calendars',
@@ -148,6 +148,9 @@ for (const { locale, share, field, send, error, sent } of [
     send: 'Send offer',
     error: 'Enter a complete email address, for example name@example.org.',
     sent: 'The offer is sent.',
+    failed:
+      'Calbridge saved the offer but could not send the email. Select "Withdraw offer", then send a new offer.',
+    withdraw: 'Withdraw offer',
   },
   {
     locale: 'de-DE',
@@ -156,8 +159,11 @@ for (const { locale, share, field, send, error, sent } of [
     send: 'Angebot senden',
     error: 'Gib eine vollständige E-Mail-Adresse ein, zum Beispiel name@example.org.',
     sent: 'Das Angebot wurde gesendet.',
+    failed:
+      'Calbridge hat das Angebot gespeichert, konnte die E-Mail aber nicht senden. Wähle „Angebot zurückziehen“ und sende danach ein neues Angebot.',
+    withdraw: 'Angebot zurückziehen',
   },
-])
+]) {
   test(`a wrong address stays editable until the offer is sent in ${locale}`, async ({ page }) => {
     const offers: string[] = []
     page.on('request', (request) => {
@@ -180,9 +186,30 @@ for (const { locale, share, field, send, error, sent } of [
     await email.fill('ben@example.org')
     await email.press('Enter')
     await expect(dialog).toHaveCount(0)
-    await expect(page.getByText(sent)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]')).toHaveText([sent])
     await expect(page.getByText('ben@example.org', { exact: true })).toBeVisible()
   })
+
+  test(`an offer whose email fails says how to go on in ${locale}`, async ({ page }) => {
+    await page.route('**/v1/shares', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      const response = await route.fetch()
+      expect(response.status()).toBe(201)
+      await route.fulfill({ response, json: { ...(await response.json()), email_sent: false } })
+    })
+    await page.goto(`/${locale}/calendars`)
+    await page.getByRole('button', { name: share }).first().press('Enter')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(field).fill('ben@example.org')
+    await dialog.getByRole('button', { name: send }).press('Enter')
+    await expect(dialog).toHaveCount(0)
+    const toast = page.locator('[data-sonner-toast]')
+    await expect(toast).toHaveText([failed])
+    await expect(toast).toHaveAttribute('data-type', 'error')
+    await expect(page.getByText('ben@example.org', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: withdraw, exact: true })).toBeVisible()
+  })
+}
 
 for (const source of [true, false])
   test(`accepting an offer ${source ? 'with' : 'without'} a source names the next step`, async ({

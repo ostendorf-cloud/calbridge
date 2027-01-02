@@ -902,7 +902,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const token = String(nextRule).padStart(43, 'T')
     offerTokens.set(token, offer.id)
     lastOffer = { token, to: offer.to_email ?? '' }
-    send(res, 201, offer)
+    const created: Schemas['CreateShareResponse'] = { ...offer, email_sent: true }
+    send(res, 201, created)
     return
   }
   if (req.method === 'POST' && path === '/v1/shares/accept') {
