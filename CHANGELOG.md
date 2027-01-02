@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.9.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.9.0...v0.9.1) (2027-01-02)
+
+### Bug Fixes
+
+- request account deletion without a password ([#111](https://github.com/ostendorf-cloud/calbridge/pull/111))
+- **signin:** log the result of an account deletion as JSON ([#110](https://github.com/ostendorf-cloud/calbridge/pull/110))
+- **share:** handle account deletion during offer mail ([#108](https://github.com/ostendorf-cloud/calbridge/pull/108))
+
 ## [v0.9.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.8.1...v0.9.0) (2027-01-02)
 
 ### Features
