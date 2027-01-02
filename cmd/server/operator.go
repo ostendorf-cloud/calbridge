@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -93,7 +92,7 @@ type operatorAccounts struct {
 }
 
 func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
-	slog.InfoContext(ctx, "operator requested account deletion", "account_id", id)
+	o.Logger.InfoContext(ctx, "operator requested account deletion", "account_id", id)
 	if err := o.shared.DeleteAccountAsOperator(ctx, id); err != nil {
 		if errors.Is(err, accounts.ErrUnauthorized) {
 			return false, account.ErrNotFound
