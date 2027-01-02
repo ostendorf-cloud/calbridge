@@ -164,7 +164,8 @@
     "emailHint": "Die Adresse der Person, mit der du teilen willst.",
     "level": "Das sieht sie",
     "submit": "Angebot senden",
-    "sent": "Das Angebot wurde gesendet."
+    "sent": "Das Angebot wurde gesendet.",
+    "emailFailed": "@:{'app.name'} hat das Angebot gespeichert, konnte die E-Mail aber nicht senden. Wähle „@:{'shares.withdraw'}“ und sende danach ein neues Angebot."
   },
   "end": {
     "title": "Diese Freigabe beenden?",

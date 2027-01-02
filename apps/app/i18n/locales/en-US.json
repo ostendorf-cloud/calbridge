@@ -164,7 +164,8 @@
     "emailHint": "The address of the person you share with.",
     "level": "What they see",
     "submit": "Send offer",
-    "sent": "The offer is sent."
+    "sent": "The offer is sent.",
+    "emailFailed": "@:{'app.name'} saved the offer but could not send the email. Select \"@:{'shares.withdraw'}\", then send a new offer."
   },
   "end": {
     "title": "End this share?",
