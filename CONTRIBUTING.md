@@ -16,7 +16,7 @@ You need a container engine and `git`. The API needs PostgreSQL 18 or newer. Com
 
 ```sh
 task dev     # PostgreSQL, the Google and Microsoft stubs and the migrations through Compose, the API and the web app on the host with reload
-task up      # build the image and run the API with PostgreSQL
+task up      # build the images and run the whole application through Compose
 task down    # stop
 ```
 
@@ -42,7 +42,7 @@ The chart in `charts/calbridge` has five checks: `check:chart-lint`, `check:char
 
 `check:go-test` runs the database tests against a real PostgreSQL. It starts one through Compose. `CALBRIDGE_TEST_DATABASE_URL` points the tests at a server you already run, and the role needs the right to create databases and roles (`CREATEDB` and `CREATEROLE`), because the tests create the role `calbridge_api`. Without a container engine and without that variable the database tests skip with a message. When the variable `CI` is set, a missing engine fails the run, so CI never skips them. `check:image-build`, `check:image-run` and `check:chart-install` need a container engine as well. The browser tests of the landing page (`check:landing-e2e`) run on the host against the generated files and need no container. On a machine without one, only CI runs these checks. A local volume that existed before row-level security has no role `calbridge_api`: remove it once with `docker compose down --volumes` (`task reset`).
 
-The checks of the web app are `check:app-lint` (ESLint and Prettier), `check:app-typecheck`, `check:app-test`, `check:app-build` and `check:app-i18n` (every key used in the code exists in both languages, and every language has the same keys). `check:app-e2e` runs the browser tests of the web app against the built images through Compose, with Chromium and axe. It needs a container engine, so only CI runs it, and it is not part of `task check`. `task fmt` formats the web workspace.
+The checks of the web app are `check:app-lint` (ESLint and Prettier), `check:app-typecheck`, `check:app-test`, `check:app-build`, `check:app-i18n` (every key used in the code exists in both languages, and every language has the same keys) and `check:app-mock-e2e` (browser tests of the built web app on the mock API, with Chromium and axe). `check:app-e2e` runs the browser tests of the web app against the built images through Compose, with Chromium and axe. It needs a container engine, so only CI runs it, and it is not part of `task check`. `task fmt` formats the web workspace.
 
 `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
 

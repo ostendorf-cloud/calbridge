@@ -26,38 +26,7 @@ Accounts are by invitation. The data model separates every account's data from t
 
 ## 🚧 Status
 
-In development. Sign-in, connecting calendar accounts and connections between your own calendars work, in the web app and through the API. This version holds:
-
-- the Go API with health, readiness and metrics,
-- the first migration with accounts, organizations and invitations,
-- the invitation model and the operator command that creates, lists and revokes invitations,
-- the web app in [`apps/app`](apps/app): sign-in, an invitation page, the calendars page, which connects Google, Microsoft 365 and iCloud accounts, a connections page, which creates, changes, pauses and deletes connections, a shares page, which offers calendars and lists the shares you offered and received, and settings with account export and deletion. It speaks English and German and has a light, a dark and a system color mode.
-- the Google stub, a fake Google for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
-- the Microsoft stub, a fake Microsoft 365 (sign-in and Graph) for local runs and tests. It signs in anyone who types an e-mail address and never runs in production.
-- the landing page for `calbridge.de`, with an imprint and a privacy page, and the documentation for `docs.calbridge.de`, both in English and German, each as a container image.
-- the Helm chart in [`charts/calbridge`](charts/calbridge), which installs the API, the migration, the web app and on request the landing page and the documentation into Kubernetes.
-- account deletion and export as an operator command, also for an account with connected calendars (decision [0010](decisions/0010-account-deletion-in-two-phases.md)).
-
-- the Microsoft 365 connector, which can read a calendar: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check microsoft` checks it against a real tenant.
-- sign-in with one OpenID Connect issuer such as Keycloak, alone or alongside the other providers.
-- the sign-in with Google (OpenID Connect with PKCE) that ends in a server-side session cookie. An invited person registers on the first sign-in.
-- the sign-in with Microsoft on the same sessions, which accepts an address only when Microsoft marks it as verified.
-- the sign-in with a passkey (WebAuthn): a signed-in person adds passkeys, and a passkey signs in without a provider. It never registers an account. The relying party ID is the host of `CALBRIDGE_APP_URL`, and the origins are `CALBRIDGE_ALLOWED_ORIGINS`.
-- the sign-in with Apple (OpenID Connect with the scope `email`) on the same sessions.
-
-- the Google calendar connector, which reads calendars with the scope `calendar.readonly` and writes copies with `calendar.events.owned`: sign-in with the authorization code flow and PKCE, token renewal, the calendar list and the changes of a calendar over the rolling window. `calbridge-server connector-check google` checks it against a real account.
-- the routes `GET /v1/connect/{provider}/start` and `/callback`, which connect a Google or a Microsoft 365 account from the browser.
-- the tables for connected accounts, their calendars and the sync state, with the credentials and sync tokens encrypted with AES-256-GCM under rotating keys.
-- the poller in `serve`, which checks which calendar accounts are due every `CALBRIDGE_SYNC_INTERVAL` (5 minutes by default), reads their tracked calendars and stores only the encrypted sync token, the time of the read, an error code and a count of the events. It never stores or logs event content.
-- the iCloud connector, which reads over CalDAV with an Apple ID and an app-specific password: discovery with partition hosts, the calendar list with roles, `sync-collection` with the ctag and a full listing as fallback, and the writes of a copy with its marker (it is a `Reader` and a `Writer`, and an app-specific password always allows writes, so an iCloud grant is never read-only). The routes `POST /v1/grants/icloud`, `PUT /v1/grants/icloud/{grant_id}/credential` and `PATCH /v1/grants/{grant_id}` connect an account, replace a rejected password and set the read interval of a grant (15 minutes by default, between 5 minutes and 24 hours). A rejected password puts the grant into `needs_attention` with the reason `reauthorize`. iCloud is on when the encryption keys are set.
-
-- the sync engine in `internal/syncengine`, which keeps copies in sync within the sync window and overwrites edits to them. If reading the source fails for 14 days, Calbridge removes the affected copies. The first complete poll that omits the source or target calendar pauses that timer. If a second complete poll confirms the absence at least half a server interval later, sync stops and copies stay until you act or the calendar returns. On return, sync resumes with the previous settings and the 14 days start over. `serve` runs the engine through `internal/syncworker` on `CALBRIDGE_SYNC_INTERVAL` for every active connection, and ends the connections that are ending. A Google target must be a calendar the person owns, because the scope `calendar.events.owned` reaches no other: a target with the role writer ends in the code `target_not_owned`.
-- the detail levels and per-event rules as a tested Go package (`internal/projection`). The sync engine applies the level, the highest level and the rules of a connection.
-
-- Google push channels, off by default (`CALBRIDGE_GOOGLE_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). A watch channel for every Google calendar that is the source of an active connection makes a notification start a sync pass of its connections within seconds. A channel is renewed before it ends. Polling stays the floor and is not changed.
-- Microsoft change notifications, off by default (`CALBRIDGE_MICROSOFT_PUSH=true`, which needs an `https` `CALBRIDGE_API_URL`). They use the same push channels: a subscription for every Microsoft calendar that is the source of an active connection, renewed in place, with the lifecycle notifications of Microsoft.
-
-You can also offer one tracked source calendar and choose its level. After accepting the link, the other person can connect it to one writable calendar of their own. Either person can end the share. Calbridge then removes the copies. Each person can clear the ended share from their own list once the copies are gone. A shared connection has no rules, pause or option to keep copies.
+In development. These parts work, in the web app and through the API: the sign-in, connecting Microsoft 365, Google and iCloud accounts, connections between your own calendars and sharing a calendar with another account. [What Calbridge does](docs/01.getting-started/1.what-calbridge-does.md) describes the app, and [Install Calbridge with Helm](docs/01.getting-started/2.install-with-helm.md) the way to your own installation. [Connections and levels](docs/02.concepts/1.connections-and-levels.md) explains how copies are kept, and [Stored data](docs/02.concepts/2.stored-data.md) what the server keeps about you.
 
 Shared targets and iCloud push notifications are still open. The decision records in [`decisions/`](decisions) fix the model the next steps build on.
 
@@ -196,14 +165,14 @@ A grant that needs attention is not read, so its credential keeps the old key un
 
 ### Register the Apple app
 
-Sign in with Apple needs a paid Apple Developer account. Do this in the Apple Developer portal, under Certificates, Identifiers & Profiles. The values below are for `https://api.calbridge.de`: for another API host, use the host of `CALBRIDGE_API_URL`.
+Sign in with Apple needs a paid Apple Developer account. Do this in the Apple Developer portal, under Certificates, Identifiers & Profiles. The values below are for the web app at `https://app.calbridge.de`. For another installation, use the host of `CALBRIDGE_APP_URL`.
 
 1. Add an App ID of type "App" with the description `calbridge` and the explicit bundle ID `de.calbridge.app`. Tick the capability "Sign in with Apple".
 2. Add a Services ID with the description `calbridge sign-in` and the identifier `de.calbridge.signin`. This is `CALBRIDGE_APPLE_SERVICE_ID`. Open it, tick "Sign in with Apple" and choose Configure: the primary App ID is `de.calbridge.app`, the domain is `app.calbridge.de` and the return URL is `https://app.calbridge.de/auth/v1/oidc/apple/callback`. No file has to be uploaded to the server.
 3. Add a key named `calbridge sign-in` with "Sign in with Apple" and the primary App ID `de.calbridge.app`. Download the `.p8` file, which Apple allows once. The Key ID is `CALBRIDGE_APPLE_KEY_ID`.
 4. Copy the Team ID from the membership details. It is `CALBRIDGE_APPLE_TEAM_ID`.
 5. Keep the key in OpenBao only: the KV v2 mount `calbridge.de/sign-in-keys`, path `apple`, key `private_key` with the full PEM text, custom metadata `owner=calbridge` and `rotation=manual`. Delete the downloaded file. The mount, its read policy and the delivery of the value as the file `/run/secrets/apple-sign-in-key` belong to the infrastructure repository.
-6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the Apple routes answer `404`. Calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
+6. Set `CALBRIDGE_APPLE_SERVICE_ID`, `CALBRIDGE_APPLE_TEAM_ID`, `CALBRIDGE_APPLE_KEY_ID` and `CALBRIDGE_APPLE_PRIVATE_KEY_FILE=/run/secrets/apple-sign-in-key`. All four or none. `CALBRIDGE_APP_URL` and `CALBRIDGE_API_URL` are required then. Without them the server does not start. Calbridge never writes the key to a log, an error or an answer. It must be a PKCS#8 key on P-256.
 7. Allow form POST on the Apple callback. Restart the API before the generated client secret reaches 179 days.
 
 For Hide My Email, invite the Apple relay address and configure delivery to the relay. Existing identities continue to use the verified issuer and subject.
