@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.8.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+### Features
+
+- **share:** render bilingual calendar offers with the shared email layout ([#90](https://github.com/ostendorf-cloud/calbridge/pull/90))
+- **app:** separate account controls and center page frames ([#97](https://github.com/ostendorf-cloud/calbridge/pull/97))
+
+### Bug Fixes
+
+- **deps:** update ostendorf-cloud/ui to 0.21.0 ([#98](https://github.com/ostendorf-cloud/calbridge/pull/98))
+- **landing:** show the note on consumer dispute resolution ([#96](https://github.com/ostendorf-cloud/calbridge/pull/96))
+- **app:** restore the server interval on calendar accounts ([#95](https://github.com/ostendorf-cloud/calbridge/pull/95))
+- **app:** show email sign-in confirmation in the link language ([#92](https://github.com/ostendorf-cloud/calbridge/pull/92))
+
 ## [v0.7.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.6.0...v0.7.0) (2026-12-30)
 
 ### Breaking Changes
