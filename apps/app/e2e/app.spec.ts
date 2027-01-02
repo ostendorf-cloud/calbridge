@@ -75,6 +75,8 @@ test('an invitation makes an account, sign out ends the session', async ({ page 
   await expect(page.getByText('Nothing shared yet')).toBeVisible()
   await expectAccessible(page)
   await page.getByRole('link', { name: 'Calendars', exact: true }).click()
+  // A reload before the page has changed would load the shares again.
+  await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
