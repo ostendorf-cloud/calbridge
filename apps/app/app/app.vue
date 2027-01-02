@@ -20,3 +20,10 @@ useHead(() => browserHead(base, mode.unknown ? undefined : mode.value, true))
     <NuxtPage />
   </NuxtLayout>
 </template>
+
+<style>
+/* The app focuses the main heading after a navigation. No control, so it shows no focus frame. */
+main h1[tabindex='-1'] {
+  outline: none;
+}
+</style>

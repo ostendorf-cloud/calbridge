@@ -214,6 +214,27 @@ for (const locale of locales) {
       })
     })
 }
+test('the focused main heading has no frame and controls keep theirs', async ({ page }) => {
+  await prepare(page, 'en-US')
+  // The pages a provider returns to have no main heading.
+  for (const s of scenarios('en-US').filter((s) => !s.name.endsWith('-return'))) {
+    await page.request.post('/__mock/reset?mode=' + (s.out ? 'signed-out' : 'offers'))
+    await page.goto('about:blank')
+    await page.goto(s.url)
+    const heading = page.locator('main h1').first()
+    await expect(page.locator(s.ready).first()).toBeVisible()
+    await heading.focus()
+    await expect(heading, s.name).toBeFocused()
+    await expect(heading, s.name).toHaveCSS('outline-style', 'none')
+  }
+  await page.request.post('/__mock/reset')
+  await page.goto('/en-US/account')
+  const edit = page.getByRole('button', { name: 'Edit profile' })
+  await expect(edit).toBeEnabled()
+  await page.keyboard.press('Tab')
+  await expect(edit).toBeFocused()
+  await expect(edit).not.toHaveCSS('box-shadow', 'none')
+})
 test('a failed measurement preserves the reported viewport', async ({ page }, info) => {
   await page.request.post('/__mock/reset')
   await page.addInitScript(() =>
