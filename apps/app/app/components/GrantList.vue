@@ -124,7 +124,9 @@ function changeInterval(grant: Schemas['Grant'], value: string) {
             >
               <span v-if="!calendar.writable">{{ t('grants.readOnly') }}</span>
               <span v-if="!calendar.writable && calendar.last_error_code"> · </span>
-              <span v-if="calendar.last_error_code">{{ t('grants.readFailed') }}</span>
+              <span v-if="calendar.last_error_code">{{
+                t('grants.readFailed', { provider: providerName(grant.provider) })
+              }}</span>
             </p>
           </div>
           <UiSwitch

@@ -60,8 +60,7 @@ function check(): boolean {
   clearErrors()
   const id = appleId.value.trim()
   if (id === '') appleIdError.value = 'errors.field.required'
-  else if (!/^[^\s@]+@[^\s@]+$/.test(id) || id.length > 254)
-    appleIdError.value = 'errors.field.invalid_format'
+  else if (!isEmailAddress(id)) appleIdError.value = 'errors.email'
   if (password.value === '') passwordError.value = 'errors.field.required'
   else if (password.value.length > maxPasswordLength) passwordError.value = 'errors.field.too_long'
   return appleIdError.value === undefined && passwordError.value === undefined
@@ -91,7 +90,7 @@ async function send() {
   } catch (error) {
     password.value = ''
     const failed = describeFailure(error)
-    appleIdError.value = failed.fields.apple_id
+    appleIdError.value = emailMessageKey(failed.fields.apple_id)
     passwordError.value = failed.fields.app_password
     failure.value = t(error instanceof ApiError ? failureKey(failed) : failed.messageKey)
     form.value?.focusInvalid()

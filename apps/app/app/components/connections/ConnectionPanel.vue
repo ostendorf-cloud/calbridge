@@ -101,7 +101,7 @@ const canKeep = computed(
 async function act(run: () => Promise<unknown>, done: string) {
   actionFailure.value = null
   try {
-    await run()
+    await keepFocus(run)
     notify.success(done)
   } catch (error) {
     // Deleted in another tab: there is nothing left to show.

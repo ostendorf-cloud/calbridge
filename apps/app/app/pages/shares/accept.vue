@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
+import type { Schemas } from '@calbridge/api-client'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -8,6 +9,7 @@ const localePath = useLocalePath()
 
 const failure = useFailureText()
 const { acceptShare } = useMutations()
+const notify = useNotify()
 
 // The page is part of the shell for a person who is signed in, and stands alone otherwise.
 setPageLayout(session.user ? 'default' : 'blank')
@@ -35,12 +37,21 @@ async function signInFirst() {
   await navigateTo(localePath('/sign-in'))
 }
 
+// The recipient can choose a target only once the other person has set the source.
+function nextStep(share: Schemas['Share']) {
+  if (share.source_gone) return t('shares.gone')
+  if (share.bound) return t('accept.target')
+  return t('shares.waiting', { name: share.other_name || t('audit.someone') })
+}
+
 async function accept() {
   if (!token.value) return
   problem.value = null
   try {
-    await acceptShare.mutateAsync(token.value)
+    const accepted = token.value
+    const share = await keepFocus(() => acceptShare.mutateAsync(accepted))
     await navigateTo(localePath('/calendars'))
+    notify.success(`${t('accept.done')} ${nextStep(share)}`)
   } catch (error) {
     problem.value = failure(error)
   }

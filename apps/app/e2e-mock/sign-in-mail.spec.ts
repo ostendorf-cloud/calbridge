@@ -128,3 +128,107 @@ for (const slash of ['', '/']) {
     expect(requests).toEqual(['/auth/v1/account-deletions/preview'])
   })
 }
+
+test.describe('a link opened by a signed-in person', () => {
+  const token = 'A'.repeat(43)
+  test.beforeEach(({ request }) => request.post('/__mock/reset').then(() => undefined))
+
+  test('confirms the email address and leads on to the app', async ({ page }) => {
+    const tokens: string[] = []
+    await page.route('**/auth/v1/email-confirmations/confirm', (route) => {
+      tokens.push(route.request().postDataJSON().token)
+      return route.fulfill({ status: 204 })
+    })
+    await page.goto('/account-mail?action=confirmEmail#' + token)
+    const name = 'Confirm email address'
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeFocused()
+    await expect(page).toHaveTitle(name + ' - Calbridge')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('button')).toHaveText([name, 'Cancel'])
+    // The link can belong to another account, so the page does not name the one of the session.
+    await expect(main).not.toContainText('@')
+    await expectAccessible(page)
+    await main.getByRole('button', { name }).click()
+    await expect(main.getByRole('status')).toHaveText('The email address is confirmed.')
+    await expect(main.getByRole('status')).toBeFocused()
+    expect(tokens).toEqual([token])
+    await main.getByRole('link', { name: 'Go to the start' }).click()
+    await expect(page).toHaveURL(/\/en-US\/calendars$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Calendars' })).toBeVisible()
+  })
+
+  test('says that a used link does not work, and cancel leads to the app', async ({ page }) => {
+    await page.route('**/auth/v1/email-confirmations/confirm', (route) =>
+      route.fulfill({ status: 400, json: { code: 'invalid' } }),
+    )
+    await page.goto('/account-mail?action=confirmEmail#' + token)
+    const main = page.getByRole('main')
+    await main.getByRole('button', { name: 'Confirm email address' }).click()
+    await expect(main.getByRole('status')).toHaveText('This link is invalid or has expired.')
+    await main.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/en-US\/calendars$/)
+  })
+
+  for (const { action, used } of [
+    { action: 'confirmEmail', used: false },
+    { action: 'confirmEmail', used: true },
+    { action: 'reset', used: false },
+  ]) {
+    test(`cancel of ${action} on a ${used ? 'used' : 'fresh'} link reports no success`, async ({ page }) => {
+      await page.route('**/auth/v1/email-confirmations/confirm', (route) =>
+        route.fulfill({ status: 400, json: { code: 'invalid' } }),
+      )
+      await page.goto(`/account-mail?action=${action}#${token}`)
+      const main = page.getByRole('main')
+      const cancel = main.getByRole('button', { name: 'Cancel' })
+      await expect(cancel).toBeVisible()
+      if (used) {
+        await main.getByRole('button', { name: 'Confirm email address' }).click()
+        await expect(main.getByRole('status')).toHaveText('This link is invalid or has expired.')
+      }
+      // The next page waits for the account, so the text after "Cancel" stays on the page.
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route('**/v1/me', async (route) => {
+        await held
+        await route.fallback()
+      })
+      const waiting = page.waitForRequest('**/v1/me')
+      await cancel.click()
+      await waiting
+      await expect(cancel).toHaveCount(0)
+      await expect(main.getByRole('status')).toHaveText('')
+      release()
+      await expect(page).toHaveURL(/\/en-US\/calendars$/)
+    })
+  }
+
+  for (const own of [true, false]) {
+    test(`resets the password of ${own ? 'the same' : 'another'} account`, async ({ page, request }) => {
+      const bodies: unknown[] = []
+      await page.addInitScript(() => localStorage.setItem('ui-locale', 'de-DE'))
+      await page.route('**/auth/v1/password-resets/confirm', async (route) => {
+        bodies.push(route.request().postDataJSON())
+        // The server ends every session of the account whose password changes.
+        if (own) await request.post('/auth/v1/sessions/logout-all')
+        return route.fulfill({ status: 204 })
+      })
+      await page.goto('/account-mail?action=reset#' + token)
+      const name = 'Passwort zurücksetzen'
+      await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+      const main = page.getByRole('main')
+      const password = main.getByLabel('Neues Passwort')
+      await expect(password).toBeFocused()
+      await password.fill('zu kurz')
+      await password.press('Enter')
+      await expect(main.getByRole('status')).toHaveText('Prüfe deine Eingaben.')
+      expect(bodies).toEqual([])
+      await password.fill('ein langes Passwort')
+      await password.press('Enter')
+      await expect(main.getByRole('status')).toContainText('Das Passwort ist geändert.')
+      expect(bodies).toEqual([{ token, newPassword: 'ein langes Passwort' }])
+      await main.getByRole('link', { name: own ? 'Anmelden' : 'Zur Startseite' }).click()
+      await expect(page).toHaveURL(own ? /\/de-DE\/sign-in$/ : /\/de-DE\/calendars$/)
+    })
+  }
+})

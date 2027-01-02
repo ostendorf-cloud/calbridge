@@ -10,7 +10,7 @@ import { makeGrants } from '../mock-api/fixtures'
 const texts = {
   'en-US': {
     section: 'Connected calendars',
-    steps: /Google asks for your e-mail address first.*both calendar boxes/,
+    steps: /Google asks for your email address first.*both calendar boxes/,
     warning: 'Google may show a warning if it has not verified this app yet.',
     google: /not allowed to read your calendars.*viewing and downloading all calendars/,
     microsoft: /not allowed to read your calendars.*approve the access to your calendars at Microsoft/,

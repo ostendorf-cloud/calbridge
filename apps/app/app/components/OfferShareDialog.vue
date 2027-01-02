@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ApiError, shareLevels } from '@calbridge/api-client'
+import { shareLevels } from '@calbridge/api-client'
 import type { Schemas } from '@calbridge/api-client'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -15,6 +15,7 @@ const email = ref('')
 const level = ref<Schemas['ShareLevel']>('busy')
 const emailError = ref<string | undefined>()
 const failure = ref<string | null>(null)
+const form = useTemplateRef<{ focusInvalid: () => void }>('form')
 
 const levelOptions = computed(() => shareLevels.map((value) => ({ value, label: t(`share.level.${value}`) })))
 
@@ -31,8 +32,9 @@ watch(open, (isOpen) => {
 async function submit() {
   emailError.value = undefined
   failure.value = null
-  if (!email.value.includes('@')) {
-    emailError.value = 'errors.field.invalid_format'
+  if (!isEmailAddress(email.value.trim())) {
+    emailError.value = 'errors.email'
+    form.value?.focusInvalid()
     return
   }
   try {
@@ -44,8 +46,9 @@ async function submit() {
     open.value = false
     notify.success(t('offer.sent'))
   } catch (error) {
-    if (error instanceof ApiError && error.problem?.errors?.some((e) => e.field === 'email')) {
-      emailError.value = 'errors.field.invalid_format'
+    emailError.value = emailMessageKey(describeFailure(error).fields.email)
+    if (emailError.value) {
+      form.value?.focusInvalid()
     } else {
       failure.value = failureText(error)
     }
@@ -55,6 +58,7 @@ async function submit() {
 
 <template>
   <FormDialog
+    ref="form"
     v-model:open="open"
     :title="t('offer.title')"
     :description="t('offer.text')"

@@ -41,6 +41,9 @@ const sources = computed(() => trackedSources.value.filter((c) => !c.gone))
 async function bind(id: string, source: string) {
   try {
     await changeLevel.mutateAsync({ id, source_calendar_id: source })
+    // The button is gone once the source is set. The level is the next control of the share.
+    await nextTick()
+    document.getElementById(`level-${id}`)?.focus()
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -105,6 +108,8 @@ async function confirmRemove() {
   try {
     await removeGrant.mutateAsync(grant.id)
     notify.success(t('grants.removed'))
+    await nextTick()
+    focusIfLost(document.querySelector('h1'))
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -112,7 +117,7 @@ async function confirmRemove() {
 
 async function track(grant: Schemas['Grant'], calendar: Schemas['GrantCalendar'], tracked: boolean) {
   try {
-    await setTracked.mutateAsync({ grant: grant.id, calendar: calendar.id, tracked })
+    await keepFocus(() => setTracked.mutateAsync({ grant: grant.id, calendar: calendar.id, tracked }))
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -148,7 +153,7 @@ function iCloudReplaced() {
 
 async function changeInterval(grant: Schemas['Grant'], seconds: number | null) {
   try {
-    await updateGrant.mutateAsync({ grant: grant.id, poll_interval_seconds: seconds })
+    await keepFocus(() => updateGrant.mutateAsync({ grant: grant.id, poll_interval_seconds: seconds }))
     if (seconds === null) {
       notify.success(t('pollInterval.reset', { email: grant.email }))
       return
@@ -215,8 +220,11 @@ async function confirmEnd() {
     await endShare.mutateAsync(share.id)
     const current = items.value.find((item) => item.id === share.id)
     if (current?.state !== 'ended') return
-    if (current.ending) notify.success(t('end.done'))
-    else askToHide(current, true)
+    if (current.ending) {
+      notify.success(t('end.done'))
+      await nextTick()
+      focusIfLost(document.getElementById('ended-trigger'))
+    } else askToHide(current, true)
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -224,7 +232,7 @@ async function confirmEnd() {
 
 async function setLevel(id: string, level: Schemas['ShareLevel']) {
   try {
-    await changeLevel.mutateAsync({ id, level })
+    await keepFocus(() => changeLevel.mutateAsync({ id, level }))
   } catch (error) {
     notify.error(failureText(error))
   }
