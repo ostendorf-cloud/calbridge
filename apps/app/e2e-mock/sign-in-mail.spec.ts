@@ -128,3 +128,19 @@ for (const slash of ['', '/']) {
     expect(requests).toEqual(['/auth/v1/account-deletions/preview'])
   })
 }
+
+test('a signed-in person can use the link that confirms the email address', async ({ page, request }) => {
+  await request.post('/__mock/reset')
+  const tokens: string[] = []
+  await page.route('**/auth/v1/email-confirmations/confirm', (route) => {
+    tokens.push(route.request().postDataJSON().token)
+    return route.fulfill({ status: 204 })
+  })
+  const token = 'A'.repeat(43)
+  await page.goto('/account-mail?action=confirmEmail#' + token)
+  await page.getByRole('button', { name: 'Confirm email' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Confirm email' }).click()
+  await expect.poll(() => tokens).toEqual([token])
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+})

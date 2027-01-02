@@ -49,6 +49,10 @@ if (props.mode === 'invitation' || mail?.action === 'mailLogin') {
   const linkLocale = router.currentRoute.value.query.locale
   config.fetch = mailLinkFetch(() => locale.value, linkLocale)
 }
+// A signed-in person can open these links too. They wait for a button, so the session that is there
+// already must not take the person away from it.
+const waiting = mail?.action === 'confirmEmail' || mail?.action === 'reset'
+const signedIn = waiting ? await session.load().catch(() => null) : null
 const incoming = props.mode === 'return' ? await takeProviderReturn(router, config) : undefined
 // The shared panel calls finish only after the provider and any second factor succeed.
 const handoff: ProviderReturn | undefined =
@@ -73,7 +77,7 @@ const handoff: ProviderReturn | undefined =
         },
       }
 async function changed(person?: ProfileAccount) {
-  if (props.mode === 'return') return
+  if (props.mode === 'return' || (person && person.id === signedIn?.id)) return
   session.clear()
   if (!person) {
     clearQueries()
