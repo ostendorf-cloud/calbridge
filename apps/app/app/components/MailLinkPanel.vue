@@ -40,7 +40,8 @@ const over = computed(() => opened.value && !state.selected && !state.pending)
 const unusable = computed(() => !opened.value && !state.pending && !!state.snapshot)
 const message = computed(() => {
   if (unusable.value) return t('accounts.access.invalidMail')
-  if (!over.value || state.failed) return state.message
+  // Cancel closes the action without a message, so only a message of the library stands for success.
+  if (!over.value || state.failed || !state.message) return state.message
   return props.link.action === 'reset' ? t('mailLink.reset') : t('mailLink.confirmed')
 })
 
@@ -57,7 +58,6 @@ watch(
     if (!value) return
     session.clear()
     if (!state.snapshot?.account) clearQueries()
-    // Cancel closes the action without a message.
     if (state.message) status.value?.focus()
     else await navigateTo(next.value.to)
   },

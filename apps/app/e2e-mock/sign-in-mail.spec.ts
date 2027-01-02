@@ -169,6 +169,40 @@ test.describe('a link opened by a signed-in person', () => {
     await expect(page).toHaveURL(/\/en-US\/calendars$/)
   })
 
+  for (const { action, used } of [
+    { action: 'confirmEmail', used: false },
+    { action: 'confirmEmail', used: true },
+    { action: 'reset', used: false },
+  ]) {
+    test(`cancel of ${action} on a ${used ? 'used' : 'fresh'} link reports no success`, async ({ page }) => {
+      await page.route('**/auth/v1/email-confirmations/confirm', (route) =>
+        route.fulfill({ status: 400, json: { code: 'invalid' } }),
+      )
+      await page.goto(`/account-mail?action=${action}#${token}`)
+      const main = page.getByRole('main')
+      const cancel = main.getByRole('button', { name: 'Cancel' })
+      await expect(cancel).toBeVisible()
+      if (used) {
+        await main.getByRole('button', { name: 'Confirm email address' }).click()
+        await expect(main.getByRole('status')).toHaveText('This link is invalid or has expired.')
+      }
+      // The next page waits for the account, so the text after "Cancel" stays on the page.
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route('**/v1/me', async (route) => {
+        await held
+        await route.fallback()
+      })
+      const waiting = page.waitForRequest('**/v1/me')
+      await cancel.click()
+      await waiting
+      await expect(cancel).toHaveCount(0)
+      await expect(main.getByRole('status')).toHaveText('')
+      release()
+      await expect(page).toHaveURL(/\/en-US\/calendars$/)
+    })
+  }
+
   for (const own of [true, false]) {
     test(`resets the password of ${own ? 'the same' : 'another'} account`, async ({ page, request }) => {
       const bodies: unknown[] = []
