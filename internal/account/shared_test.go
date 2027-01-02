@@ -21,7 +21,7 @@ func TestEraseSharedAndApplicationData(t *testing.T) {
 	ctx := t.Context()
 	token, _ := e.sharedSession(t, person)
 	const origin = "https://app.example.org"
-	svc, err := signin.New(ctx, e.Accounts.Pool, e.Accounts.Pool, config.Config{AppURL: origin, AllowedOrigins: []string{origin}}, httpserver.AccountLimits(20))
+	svc, err := signin.New(ctx, e.Accounts.Pool, e.Accounts.Pool, config.Config{AppURL: origin, AllowedOrigins: []string{origin}}, httpserver.AccountLimits(20), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func (e *env) deleteShared(t *testing.T, p person, path string) {
 	t.Helper()
 	ctx := t.Context()
 	const origin = "https://app.example.org"
-	svc, err := signin.New(ctx, e.Accounts.Pool, e.Accounts.Pool, config.Config{AppURL: origin, AllowedOrigins: []string{origin}}, httpserver.AccountLimits(20))
+	svc, err := signin.New(ctx, e.Accounts.Pool, e.Accounts.Pool, config.Config{AppURL: origin, AllowedOrigins: []string{origin}}, httpserver.AccountLimits(20), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

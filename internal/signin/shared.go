@@ -126,7 +126,8 @@ func (s *Service) rejected(ctx context.Context, id uuid.UUID, credential string)
 
 // New builds the shared account service. Policy reads use a separate pool,
 // since admission can run while the invitation transaction holds a connection.
-func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow func(context.Context, string) bool) (*Service, error) {
+// The logger gets the result lines of deletions. Without one they go to slog.Default.
+func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow func(context.Context, string) bool, logger *slog.Logger) (*Service, error) {
 	raw, err := (accounts.PostgresConfig{}).NewPostgres(pool)
 	if err != nil {
 		return nil, fmt.Errorf("open shared accounts: %w", err)
@@ -184,7 +185,7 @@ func New(ctx context.Context, pool, policy *pgxpool.Pool, c config.Config, allow
 
 	// All organizations are personal. Shared organizations will need a last-owner check.
 	svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: func(ctx context.Context, id uuid.UUID, requested time.Time) (bool, error) {
-		cleanup := account.Service{Pool: pool, Now: func() time.Time { return requested }}
+		cleanup := account.Service{Pool: pool, Now: func() time.Time { return requested }, Logger: logger}
 		pending, err := cleanup.Delete(ctx, id)
 		if errors.Is(err, account.ErrNotFound) {
 			return true, nil

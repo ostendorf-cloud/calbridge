@@ -215,7 +215,7 @@ func TestPasskeysNeedAValidRelyingParty(t *testing.T) {
 func TestAccountCommandsDoNotNeedBrowserSettings(t *testing.T) {
 	pool := lazyPool(t)
 	for _, origin := range []string{"", "https://app.example.org", "http://localhost:3000"} {
-		if _, err := signin.New(t.Context(), pool, pool, config.Config{AppURL: origin}, httpserver.AccountLimits(20)); err != nil {
+		if _, err := signin.New(t.Context(), pool, pool, config.Config{AppURL: origin}, httpserver.AccountLimits(20), nil); err != nil {
 			t.Errorf("%q: %v", origin, err)
 		}
 	}

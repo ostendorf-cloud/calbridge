@@ -153,7 +153,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 		if command == "invite" && cfg.AppURL == "" && len(args) > 0 && args[0] == "revoke" {
 			return errors.New("CALBRIDGE_APP_URL is required for the invitation service")
 		}
-		svc, err := signin.New(ctx, pool, pool, cfg, httpserver.AccountLimits(cfg.AuthRateLimit))
+		svc, err := signin.New(ctx, pool, pool, cfg, httpserver.AccountLimits(cfg.AuthRateLimit), logger)
 		if err != nil {
 			return err
 		}

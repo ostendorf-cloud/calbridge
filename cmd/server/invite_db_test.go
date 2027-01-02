@@ -31,7 +31,7 @@ func TestInviteAgainstTheStore(t *testing.T) {
 
 	const app = "https://app.example.com"
 
-	service, err := signin.New(t.Context(), pool, pool, config.Config{AppURL: app, AllowedOrigins: []string{app}}, httpserver.AccountLimits(20))
+	service, err := signin.New(t.Context(), pool, pool, config.Config{AppURL: app, AllowedOrigins: []string{app}}, httpserver.AccountLimits(20), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

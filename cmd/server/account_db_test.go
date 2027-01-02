@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -141,17 +142,18 @@ func TestAccountDeleteLogsToStandardError(t *testing.T) {
 	if want := "deleted " + owner.AccountID.String() + "\n"; stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
 	}
-	var requests int
+	counts := map[string]int{}
 	for _, line := range logLines(t, &stderr) {
-		if line.Msg != "operator requested account deletion" {
-			continue
-		}
-		requests++
-		if line.AccountID != owner.AccountID.String() {
-			t.Errorf("account_id = %q, want %q", line.AccountID, owner.AccountID)
+		switch line.Msg {
+		case "operator requested account deletion", "account deleted":
+			counts[line.Msg]++
+			if line.AccountID != owner.AccountID.String() {
+				t.Errorf("%s: account_id = %q, want %q", line.Msg, line.AccountID, owner.AccountID)
+			}
 		}
 	}
-	if requests != 1 {
-		t.Errorf("stderr holds the request %d times, want 1", requests)
+	want := map[string]int{"operator requested account deletion": 1, "account deleted": 1}
+	if diff := cmp.Diff(want, counts); diff != "" {
+		t.Errorf("lines on stderr (-want +got):\n%s", diff)
 	}
 }
