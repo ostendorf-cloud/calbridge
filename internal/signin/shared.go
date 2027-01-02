@@ -40,6 +40,7 @@ type storage interface {
 	accounts.LogoutOthersStore
 	accounts.OperatorDeletionStore
 	accounts.DeletionStore
+	accounts.RecentDeletionStore
 	accounts.TOTPStore
 	accounts.MailStore
 	accounts.EmailSignInStore

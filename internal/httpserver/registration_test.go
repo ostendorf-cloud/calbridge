@@ -26,7 +26,7 @@ import (
 	"github.com/ostendorf-cloud/calbridge/internal/signin"
 )
 
-type testInbox struct{ confirmation, deletion string }
+type testInbox struct{ confirmation, deletion, signIn string }
 
 func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
 	if m.Purpose == accounts.DeletionConfirmation {
@@ -34,6 +34,9 @@ func (in *testInbox) Send(_ context.Context, m accounts.Message) error {
 	}
 	if m.Purpose == accounts.InvitationConfirmation {
 		in.confirmation = m.Token
+	}
+	if m.Purpose == accounts.EmailSignIn {
+		in.signIn = m.Token
 	}
 	return nil
 }
@@ -350,7 +353,7 @@ func TestSessionUpgrade(t *testing.T) {
 	ctx := t.Context()
 	owner := e.owner(t)
 	// Return to the last accounts-go 0.7.0 migration before creating the account.
-	for range 3 {
+	for range 4 {
 		if err := (accounts.PostgresConfig{}).Rollback(ctx, owner); err != nil {
 			t.Fatal(err)
 		}
