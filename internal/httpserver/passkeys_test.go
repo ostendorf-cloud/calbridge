@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -108,7 +109,7 @@ func TestPasskeyOnlyOwnerAfterImport(t *testing.T) {
  SELECT id,$3,5,uuid_send(uuidv7()),ARRAY['internal'],false,false,'none',now(),now() FROM method`, id, a.ID(), a.PublicKey()); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ImportAccounts(t.Context(), e.url, ""); err != nil {
+	if err := db.ImportAccounts(t.Context(), e.url, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	const login = "sessions/passkeys/"
@@ -122,7 +123,7 @@ func TestPasskeyOnlyOwnerAfterImport(t *testing.T) {
 	if me.Id != id || me.PersonalOrganizationId != org {
 		t.Fatal("owner changed")
 	}
-	if err := db.ImportAccounts(t.Context(), e.url, ""); err != nil {
+	if err := db.ImportAccounts(t.Context(), e.url, "", slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
 	var ok bool

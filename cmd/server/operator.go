@@ -18,6 +18,7 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/calbridge/internal/account"
+	"github.com/ostendorf-cloud/calbridge/internal/db"
 	"github.com/ostendorf-cloud/calbridge/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/calbridge/internal/invitation"
 )
@@ -111,7 +112,7 @@ func (o operatorAccounts) Delete(ctx context.Context, id uuid.UUID) (bool, error
 
 func checkImport(ctx context.Context, pool *pgxpool.Pool) error {
 	if complete, err := sqlcgen.New(pool).ImportComplete(ctx); err != nil || !complete {
-		return errors.New("account import incomplete: stop writers and run migrate --import-accounts")
+		return db.ErrImportIncomplete
 	}
 	return nil
 }

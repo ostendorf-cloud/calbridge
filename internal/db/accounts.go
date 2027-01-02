@@ -6,8 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,7 +17,12 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
+
+	"github.com/ostendorf-cloud/calbridge/internal/dbwait"
 )
+
+// ErrImportIncomplete tells the operator how to finish the account import.
+var ErrImportIncomplete = errors.New("account import incomplete: stop writers and run migrate --import-accounts")
 
 // The library runs its own Goose provider. Serialize it across migration jobs
 // on a separate connection so even a pool of size one can run the migrations.
@@ -70,17 +77,60 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON accounts_go.mobile_tokens TO calbridge_a
 //go:embed cutover/*.sql
 var cutoverFiles embed.FS
 
-// ImportAccounts runs once, after operators have stopped all old writers.
-func ImportAccounts(ctx context.Context, url, microsoftClient string) error {
+// importState reads the version and the rows in one statement, so an import that
+// commits in between cannot look like a missing one. The view
+// account_import_complete does not exist before the import.
+const importState = `SELECT
+    EXISTS (SELECT FROM public.goose_db_version WHERE version_id = 20261229110600 AND is_applied),
+    EXISTS (SELECT FROM public.accounts) OR EXISTS (SELECT FROM public.invitations)`
+
+// finishImport imports only when there is nothing to lose: the import revokes
+// open invitations and needs a write pause once an installation has data.
+func finishImport(ctx context.Context, conn *sql.DB, url string, logger *slog.Logger) error {
+	var applied, used bool
+	if err := conn.QueryRowContext(ctx, importState).Scan(&applied, &used); err != nil {
+		return fmt.Errorf("read account import state: %w", err)
+	}
+	if applied {
+		return nil
+	}
+	if used {
+		return ErrImportIncomplete
+	}
+	importConn, err := openImport(url, "")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = importConn.Close() }()
+	return importAccounts(ctx, importConn, logger)
+}
+
+// ImportAccounts imports the accounts of an existing installation, after operators
+// have stopped all old writers. A completed import does not run again.
+func ImportAccounts(ctx context.Context, url, microsoftClient string, logger *slog.Logger, opts ...Option) error {
+	conn, err := openImport(url, microsoftClient)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if err := dbwait.For(ctx, conn.PingContext, waitOf(opts)); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
+	return importAccounts(ctx, conn, logger)
+}
+
+func openImport(url, microsoftClient string) (*sql.DB, error) {
 	cfg, err := pgx.ParseConfig(url)
 	if err != nil {
-		return fmt.Errorf("parse migration database URL: %w", err)
+		return nil, fmt.Errorf("parse migration database URL: %w", err)
 	}
-	conn := sql.OpenDB(stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
+	return sql.OpenDB(stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
 		_, err := c.Exec(ctx, "SELECT set_config('calbridge.microsoft_client', $1, false)", microsoftClient)
 		return err
-	})))
-	defer func() { _ = conn.Close() }()
+	}))), nil
+}
+
+func importAccounts(ctx context.Context, conn *sql.DB, logger *slog.Logger) error {
 	files, err := fs.Sub(cutoverFiles, "cutover")
 	if err != nil {
 		return fmt.Errorf("load account import: %w", err)
@@ -93,8 +143,10 @@ func ImportAccounts(ctx context.Context, url, microsoftClient string) error {
 	if err != nil {
 		return fmt.Errorf("open account import: %w", err)
 	}
-	if _, err = provider.Up(ctx); err != nil {
+	results, err := provider.Up(ctx)
+	if err != nil {
 		return fmt.Errorf("import accounts: %w", err)
 	}
+	logger.InfoContext(ctx, "account import done", "applied", len(results))
 	return nil
 }

@@ -126,7 +126,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 		return err
 	}
 	if command != "invite" && command != "account" {
-		logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+		logger = slog.New(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 		logger.InfoContext(ctx, "starting", "command", command, "version", version, "revision", revision)
 		warnDeprecated(ctx, logger, cfg.DeprecatedOIDC)
 	}
@@ -138,7 +138,7 @@ func execute(ctx context.Context, command string, args []string, logger *slog.Lo
 			return err
 		}
 		if len(args) == 1 && args[0] == "--import-accounts" {
-			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.ImportMicrosoftClientID)
+			return db.ImportAccounts(ctx, cfg.MigrationDatabaseURL.Reveal(), cfg.ImportMicrosoftClientID, logger, wait)
 		}
 		return db.Install(ctx, cfg.MigrationDatabaseURL.Reveal(), logger, wait)
 	case "invite", "account":

@@ -10,6 +10,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -167,7 +168,7 @@ func TestMicrosoftBindingAndConcurrentUnlink(t *testing.T) {
  VALUES(uuidv7(),'microsoft','same','original@example.org',$1,now(),now())`, id); err != nil {
 				t.Fatal(err)
 			}
-			if err := db.ImportAccounts(ctx, e.url, client); err != nil {
+			if err := db.ImportAccounts(ctx, e.url, client, slog.New(slog.DiscardHandler)); err != nil {
 				t.Fatal(err)
 			}
 			var ok bool

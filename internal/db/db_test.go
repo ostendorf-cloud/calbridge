@@ -124,6 +124,23 @@ func TestMigrationRollsBackAndForward(t *testing.T) {
 	}
 }
 
+// A run that stopped after the first version leaves the rest to the next one.
+func TestInstallResumesAfterTheFirstVersion(t *testing.T) {
+	url := dbtest.New(t)
+	provider := newProvider(t, url)
+	if _, err := provider.UpTo(t.Context(), 1); err != nil {
+		t.Fatalf("apply version 1: %v", err)
+	}
+	got, err := install(t, url)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if want := []summary{{"account import done", 1}, {"migrations done", len(provider.ListSources()) - 1}}; !slices.Equal(got, want) {
+		t.Errorf("summaries = %v, want %v", got, want)
+	}
+	checkImported(t, url)
+}
+
 // A branch that merges late brings a version below the ones a database already has.
 func TestMigrateAppliesALowerVersionLate(t *testing.T) {
 	url := dbtest.New(t)
