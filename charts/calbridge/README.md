@@ -4,11 +4,11 @@ Calbridge copies events from one calendar into another across Microsoft 365, Goo
 
 **Homepage:** <https://github.com/ostendorf-cloud/calbridge>
 
-The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a sign-in provider and two hosts on the same site.
+The chart installs the API and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service. It runs the database migration as a Job before an install and before an upgrade. The containers are hardened by default. The chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no mail server: you need a PostgreSQL 18 database with its [two roles](https://docs.calbridge.de/operations/database-and-migrations), a mail server with STARTTLS and two hosts, one for the web app and one for the API. A sign-in provider is optional.
 
-The chart starts with the first release after `0.1.0`. That release is the first one with the chart and with the image of the web app. The page [Install Calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
+The page [Install Calbridge with Helm](https://docs.calbridge.de/getting-started/install-with-helm) goes through an install step by step.
 
-`my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and a sign-in provider:
+`my-values.yaml` names at least the two addresses, the legal pages, the two Secrets of the database and the mail server. This one adds the sign-in with Google:
 
 ```yaml
 apiUrl: "https://api.example.com"
@@ -17,6 +17,8 @@ imprintUrl: "https://example.com/imprint"
 privacyUrl: "https://example.com/privacy"
 api:
   databaseUrlSecretName: "calbridge-database"
+  smtpHost: "smtp.example.com"
+  smtpFrom: "calbridge@example.com"
   googleClientId: "CLIENT_ID"
   googleClientSecretName: "calbridge-google"
 migrate:
@@ -53,7 +55,7 @@ Kubernetes: `>=1.30.0-0`
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | api.affinity | object | `{}` | Affinity of the pod. |
 | api.allowedHosts | list | `[]` | Host names the API answers to besides those of `apiUrl` and `appUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`. |
-| api.allowedOrigins | list | `[]` | Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://app2.example.com]`. |
+| api.allowedOrigins | list | `[]` | Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://beta.app.example.com]`. With an `https` `appUrl` each has to start with `https` and have the host of `appUrl` or a subdomain of it, or the server does not start. |
 | api.appleKeyId | string | `""` | ID of the key for Sign in with Apple (`CALBRIDGE_APPLE_KEY_ID`). |
 | api.applePrivateKeySecretKey | string | `"privateKey"` | Key in that Secret. |
 | api.applePrivateKeySecretName | string | `""` | Name of the existing Secret with that key, the `.p8` file of Apple (`CALBRIDGE_APPLE_PRIVATE_KEY`). |
@@ -131,7 +133,7 @@ Kubernetes: `>=1.30.0-0`
 | api.signinOidcClientSecretName | string | `""` | Deprecated. Use api.oidcClientSecretName instead. Removed in 1.0.0. |
 | api.signinOidcIssuer | string | `""` | Deprecated. Use api.oidcIssuer instead. Removed in 1.0.0. |
 | api.smtpFrom | string | `""` | Sender of the mails (`CALBRIDGE_SMTP_FROM`): one address with or without a name, for example `Calbridge <calbridge@example.com>`. Without a name, mails show `Calbridge`. Required with `api.smtpHost`. |
-| api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out. |
+| api.smtpHost | string | `""` | Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out, and nobody can accept an invitation, because the confirmation code comes by email. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key in that Secret. |
 | api.smtpPasswordSecretName | string | `""` | Name of the existing Secret with the password of the mail server (`CALBRIDGE_SMTP_PASSWORD`). |
 | api.smtpPort | int | `587` | Port of the mail server (`CALBRIDGE_SMTP_PORT`). The server needs STARTTLS. Used with `api.smtpHost`. |
@@ -141,7 +143,7 @@ Kubernetes: `>=1.30.0-0`
 | api.syncRatePerGrant | string | `""` | Requests per second to one connected account, 0.1 to 50 (`CALBRIDGE_SYNC_RATE_PER_GRANT`), for example `2`. Empty uses the default of the server, 5. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
 | api.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
-| apiUrl | string | `""` | Address of the API as browsers reach it (`CALBRIDGE_API_URL`), for example `https://api.example.com`. Empty means `https://` plus `api.ingressHost`. One of both is required, also with `app.enabled: false`. App and API must be on the same site (`SameSite=Lax`). |
+| apiUrl | string | `""` | Public address of the API (`CALBRIDGE_API_URL`), for example `https://api.example.com`. Google and Microsoft use it for the redirects of the calendar connectors and for push notifications. Empty means `https://` plus `api.ingressHost`. One of both is required, also with `app.enabled: false`. |
 | app.affinity | object | `{}` | Affinity of the pod. |
 | app.behindTlsProxy | bool | `true` | A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | app.enabled | bool | `true` | Install the web app. |
@@ -178,7 +180,7 @@ Kubernetes: `>=1.30.0-0`
 | app.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | app.tolerations | list | `[]` | Tolerations of the pod. |
 | app.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
-| appUrl | string | `""` | Address of the web app (`CALBRIDGE_APP_URL`), for example `https://app.example.com`. Empty means `https://` plus `app.ingressHost`. One of both is required, also with `app.enabled: false`. Its host is the relying party ID of the passkeys: a change of the host makes every stored passkey unusable. |
+| appUrl | string | `""` | Address of the web app (`CALBRIDGE_APP_URL`), for example `https://app.example.com`. Empty means `https://` plus `app.ingressHost`. One of both is required, also with `app.enabled: false`. Its host has to send `/auth` and `/v1` to the API, which the Ingress and the HTTPRoute of `app` do. The host is also the relying party ID of the passkeys: a change of the host makes every stored passkey unusable. |
 | docs.affinity | object | `{}` | Affinity of the pod. |
 | docs.behindTlsProxy | bool | `true` | A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | docs.enabled | bool | `false` | Install the documentation site. |

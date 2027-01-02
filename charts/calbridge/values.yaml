@@ -12,12 +12,12 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# The two addresses, each an origin without a path or a trailing slash. App and API must be on the same
-# site, for example two hosts below one domain, because the session cookie is `SameSite=Lax`.
+# The two addresses, each an origin without a path or a trailing slash. Browsers call the API at the
+# address of the web app, on the paths `/auth` and `/v1`, because the session cookie belongs to that host.
 
-# -- Address of the API as browsers reach it (`CALBRIDGE_API_URL`), for example `https://api.example.com`. Empty means `https://` plus `api.ingressHost`. One of both is required, also with `app.enabled: false`. App and API must be on the same site (`SameSite=Lax`).
+# -- Public address of the API (`CALBRIDGE_API_URL`), for example `https://api.example.com`. Google and Microsoft use it for the redirects of the calendar connectors and for push notifications. Empty means `https://` plus `api.ingressHost`. One of both is required, also with `app.enabled: false`.
 apiUrl: ""
-# -- Address of the web app (`CALBRIDGE_APP_URL`), for example `https://app.example.com`. Empty means `https://` plus `app.ingressHost`. One of both is required, also with `app.enabled: false`. Its host is the relying party ID of the passkeys: a change of the host makes every stored passkey unusable.
+# -- Address of the web app (`CALBRIDGE_APP_URL`), for example `https://app.example.com`. Empty means `https://` plus `app.ingressHost`. One of both is required, also with `app.enabled: false`. Its host has to send `/auth` and `/v1` to the API, which the Ingress and the HTTPRoute of `app` do. The host is also the relying party ID of the passkeys: a change of the host makes every stored passkey unusable.
 appUrl: ""
 
 # -- Create the NetworkPolicies. They limit what reaches the pods and what the pods reach. A NetworkPolicy knows addresses, not host names, and it sees the port of the pod: a Service whose port differs from its pod port needs `networkPolicyExtraEgress`.
@@ -187,7 +187,7 @@ api:
   logLevel: "info"
   # -- Seconds the server waits between failing `/readyz` and closing the listener (`CALBRIDGE_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
   shutdownDrainSeconds: 5
-  # -- Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://app2.example.com]`.
+  # -- Origins the API answers browsers from besides `appUrl` (`CALBRIDGE_ALLOWED_ORIGINS`), for example `[https://beta.app.example.com]`. With an `https` `appUrl` each has to start with `https` and have the host of `appUrl` or a subdomain of it, or the server does not start.
   allowedOrigins: []
   # -- Host names the API answers to besides those of `apiUrl` and `appUrl` (`CALBRIDGE_ALLOWED_HOSTS`), for example `[api.internal.example.com]`.
   allowedHosts: []
@@ -267,7 +267,7 @@ api:
   googlePush: false
   # -- Change notifications of Microsoft Graph on top of polling (`CALBRIDGE_MICROSOFT_PUSH`). Needs the Microsoft 365 connector and an `https` `apiUrl` that Microsoft reaches from the internet.
   microsoftPush: false
-  # -- Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out.
+  # -- Host name of the mail server (`CALBRIDGE_SMTP_HOST`), for example `smtp.example.com`. Empty means that no mail goes out, and nobody can accept an invitation, because the confirmation code comes by email.
   smtpHost: ""
   # -- Port of the mail server (`CALBRIDGE_SMTP_PORT`). The server needs STARTTLS. Used with `api.smtpHost`.
   smtpPort: 587

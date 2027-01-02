@@ -4,9 +4,10 @@
 {{- $apiUrl := include "calbridge.apiUrl" . -}}
 Calbridge {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ $namespace }}.
 
-Before the first start, stop old writers, back up PostgreSQL and run
-calbridge-server migrate --import-accounts with the migration credentials
-and the original Microsoft sign-in client ID. Reissue open invitations.
+Only if this database comes from Calbridge 0.6.0 or older: stop the old servers,
+back up PostgreSQL and run calbridge-server migrate --import-accounts with the
+migration credentials and the original Microsoft sign-in client ID. Reissue open
+invitations. A new installation does not need this.
 
 Wait for the API:
   kubectl --namespace {{ $namespace }} rollout status deployment/{{ $api }}
@@ -45,7 +46,11 @@ Register these redirect addresses at the providers:
 {{- end }}
 {{- if not (or $oidc.oidcIssuer .Values.api.googleClientId .Values.api.signinMicrosoftClientId .Values.api.appleServiceId) }}
 
-No sign-in is configured, so nobody can accept an invitation. Set the OpenID Connect values, api.googleClientId, api.signinMicrosoftClientId or the Apple values.
+No sign-in is configured with a provider. People sign in with a password, a passkey or a link by email. To add a provider, set the OpenID Connect values, api.googleClientId, api.signinMicrosoftClientId or the Apple values.
+{{- end }}
+{{- if not .Values.api.smtpHost }}
+
+No mail server is configured, so nobody can accept an invitation: the confirmation code comes by email. Set api.smtpHost and api.smtpFrom.
 {{- end }}
 {{- if and .Values.landing.enabled (not (include "calbridge.operatorComplete" .)) }}
 
