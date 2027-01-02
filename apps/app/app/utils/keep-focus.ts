@@ -23,3 +23,9 @@ export async function keepFocus<T>(run: () => Promise<T>): Promise<T> {
     if (control instanceof HTMLElement) focusIfLost(control)
   }
 }
+
+/** Gives a focus that was lost to the main heading, once the page shows its new state. */
+export async function focusHeadingIfLost() {
+  await nextTick()
+  focusIfLost(document.querySelector('h1'))
+}

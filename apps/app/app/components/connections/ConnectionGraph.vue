@@ -28,6 +28,8 @@ const connectionProps = (props: EdgeProps) => props as unknown as EdgeProps<Edge
 
 const calendarNames = computed(() => new Map(props.graph.calendars.map((c) => [c.id, c.name])))
 
+// `measured` keeps the arrows and their labels in place on a refresh. Without it the canvas draws
+// them again, and a label that has the focus loses it.
 const nodes = computed<Node[]>(() => [
   ...props.graph.groups.map((group): Node => ({
     id: group.id,
@@ -35,6 +37,7 @@ const nodes = computed<Node[]>(() => [
     position: { x: group.x, y: group.y },
     data: group,
     style: { width: `${group.width}px`, height: `${group.height}px` },
+    measured: { width: group.width, height: group.height },
     draggable: false,
     selectable: false,
     focusable: false,
@@ -47,6 +50,7 @@ const nodes = computed<Node[]>(() => [
     position: { x: calendar.x, y: calendar.y },
     data: calendar,
     style: { width: `${calendar.width}px`, height: `${calendar.height}px` },
+    measured: { width: calendar.width, height: calendar.height },
     draggable: false,
     selectable: false,
     focusable: false,

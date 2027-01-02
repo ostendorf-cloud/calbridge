@@ -4,8 +4,9 @@ import { CircleAlert, CircleCheck, Pause, Play, Trash2 } from '@lucide/vue'
 import { ApiError } from '@calbridge/api-client'
 
 // The side sheet that edits the level and the rules of one connection. It is a dialog: the focus
-// stays inside, goes to the sheet when it opens and back to what opened it. On a phone it fills the
-// screen. A failed save keeps the input and offers the save again. Closing with unsaved changes asks.
+// stays inside, goes to the sheet when it opens and to the control of the connection when it closes.
+// On a phone it fills the screen. A failed save keeps the input and offers the save again. Closing
+// with unsaved changes asks.
 const props = defineProps<{
   connectionId: string | null
   /** The row of the list for this connection: its names, and whether it still exists. */
@@ -37,15 +38,20 @@ const failure = ref<string | null>(null)
 const actionFailure = ref<string | null>(null)
 const ending = computed(() => (props.live ?? connection.value)?.state === 'ending')
 const busy = computed(() => updateConnection.isLoading.value)
+const actions = useTemplateRef('actions')
+// The id is already gone from the props when the sheet has closed.
+let shown: string | null = null
 
 watch(
   () => props.connectionId,
-  () => {
+  (id) => {
+    if (id) shown = id
     showErrors.value = false
     saved.value = false
     failure.value = null
     actionFailure.value = null
   },
+  { immediate: true },
 )
 
 // An edit after a save starts a new change: the note of the last save goes.
@@ -63,18 +69,29 @@ function discard() {
   emit('close')
 }
 
+// The control of the connection is not always what opened the panel: a create and an address open it too.
+function returnFocus(event: Event) {
+  event.preventDefault()
+  const control = shown ? connectionControl(shown) : null
+  ;(control ?? document.querySelector('h1'))?.focus()
+}
+
 async function save() {
-  if (!props.connectionId || ending.value) return
+  const id = props.connectionId
+  if (!id || ending.value) return
   showErrors.value = true
   if (!valid.value) return
   failure.value = null
   try {
-    await updateConnection.mutateAsync({ id: props.connectionId, changes: editor.request() })
+    await keepFocus(() => updateConnection.mutateAsync({ id, changes: editor.request() }))
     saved.value = true
     showErrors.value = false
     notify.success(t('connections.panel.saved'))
   } catch (error) {
     failure.value = failureText(error)
+  } finally {
+    // Save stays disabled after a save that succeeded.
+    focusIfLost(actions.value?.querySelector<HTMLElement>('button:enabled') ?? null)
   }
 }
 
@@ -130,6 +147,7 @@ function remove(copies: 'remove' | 'keep') {
       :close-label="t('dialog.close')"
       class="w-full overflow-y-auto sm:max-w-xl"
       @interact-outside.prevent
+      @close-auto-focus="returnFocus"
     >
       <UiSheetHeader>
         <UiSheetTitle>{{ t('connections.panel.title') }}</UiSheetTitle>
@@ -231,7 +249,7 @@ function remove(copies: 'remove' | 'keep') {
             {{ t('connections.panel.saved') }}
           </p>
 
-          <div v-if="!ending && !connection.share_id" class="flex flex-wrap gap-2">
+          <div v-if="!ending && !connection.share_id" ref="actions" class="flex flex-wrap gap-2">
             <UiButton type="submit" :disabled="busy || !dirty">
               {{ busy ? t('connections.panel.saving') : t('connections.panel.save') }}
             </UiButton>

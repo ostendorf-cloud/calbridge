@@ -130,6 +130,19 @@ describe('the draft of a connection', () => {
     await Promise.resolve()
     expect(draft.dirty.value).toBe(false)
   })
+
+  it('keeps the keys of the rules after a save, and not for another connection', async () => {
+    const connection = detail()
+    const { source, draft } = editor(connection)
+    const keys = () => draft.draft.value.rules.map((rule) => rule.key)
+    const before = keys()
+    source.value = { ...connection, updated_at: '2026-12-21T09:00:00Z' }
+    await Promise.resolve()
+    expect(keys()).toEqual(before)
+    source.value = { ...connection, id: '0197f2a0-0000-7000-8000-0000000002ff' }
+    await Promise.resolve()
+    expect(keys()).not.toEqual(before)
+  })
 })
 
 describe('validate', () => {

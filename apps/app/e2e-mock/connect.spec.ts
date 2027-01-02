@@ -193,3 +193,29 @@ test('reconnecting from a calendar account uses the app origin', async ({ page, 
   await reconnect.press('Enter')
   await expect(page.getByText('The Microsoft 365 account is connected.')).toBeVisible()
 })
+
+for (const list of ['grants', 'shares'] as const) {
+  test(`loading the ${list} again after a failure gives the focus to the heading`, async ({ page }) => {
+    let fail = true
+    await page.route(`**/v1/${list}*`, (route) =>
+      fail
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            json: { type: 'about:blank', title: 'x', status: 500, code: 'internal' },
+          })
+        : route.fallback(),
+    )
+    await page.goto('/en-US/calendars')
+    const retry = page.getByRole('button', { name: 'Try again' })
+    const failedAgain = page.waitForResponse(`**/v1/${list}*`)
+    await retry.press('Enter')
+    await failedAgain
+    await expect(retry).toBeFocused()
+
+    fail = false
+    await retry.press('Enter')
+    await expect(retry).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  })
+}

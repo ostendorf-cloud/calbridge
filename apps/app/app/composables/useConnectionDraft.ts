@@ -38,8 +38,15 @@ export function useConnectionDraft(source: MaybeRefOrGetter<Schemas['ConnectionD
       }
       const marker = `${connection.id}@${connection.updated_at}`
       if (marker === loaded) return
+      const same = loaded?.startsWith(`${connection.id}@`)
       loaded = marker
-      draft.value = draftOf(connection)
+      const next = draftOf(connection)
+      // The fields of a rule follow its key. The same keys keep the fields on the page, and the focus in them.
+      if (same) {
+        const before = draft.value.rules
+        next.rules = next.rules.map((rule, index) => ({ ...rule, key: before[index]?.key ?? rule.key }))
+      }
+      draft.value = next
     },
     { immediate: true },
   )
