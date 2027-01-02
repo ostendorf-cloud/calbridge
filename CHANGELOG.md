@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.8.1](https://github.com/ostendorf-cloud/calbridge/compare/v0.8.0...v0.8.1) (2027-01-02)
+
+### Bug Fixes
+
+- **app:** keep the keyboard focus when a create fails ([#103](https://github.com/ostendorf-cloud/calbridge/pull/103))
+- **app:** keep the keyboard focus on the connections page and on retry ([#102](https://github.com/ostendorf-cloud/calbridge/pull/102))
+- **share:** tell the sender when an offer email cannot be sent ([#101](https://github.com/ostendorf-cloud/calbridge/pull/101))
+- **app:** repair calendar offers, email links and keyboard focus ([#99](https://github.com/ostendorf-cloud/calbridge/pull/99))
+
 ## [v0.8.0](https://github.com/ostendorf-cloud/calbridge/compare/v0.7.0...v0.8.0) (2027-01-02)
 
 ### Features
