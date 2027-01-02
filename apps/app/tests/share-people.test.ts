@@ -4,7 +4,13 @@ import { describe, expect, it } from 'vitest'
 import type { Schemas } from '@calbridge/api-client'
 import { makeOpenOffers } from '../mock-api/fixtures'
 import { initialsOf } from '../app/utils/initials'
-import { openOfferOf, personState, sharePeople } from '../app/utils/share-people'
+import {
+  acceptedByDifferentNames,
+  endCalendarText,
+  openOfferOf,
+  personState,
+  sharePeople,
+} from '../app/utils/share-people'
 
 type Share = Schemas['Share']
 const share = (id: string, over: Partial<Share>): Share => ({ ...makeOpenOffers()[0]!, id, ...over })
@@ -77,6 +83,47 @@ describe('openOfferOf', () => {
     expect(openOfferOf({ side: 'offered', shares: [open] })?.id).toBe('1')
     expect(openOfferOf({ side: 'offered', shares: [{ ...open, ...accepted }] })).toBeUndefined()
     expect(openOfferOf({ side: 'received', shares: [received('1', 'Alex')] })).toBeUndefined()
+  })
+})
+
+describe('acceptedByDifferentNames', () => {
+  const to = 'team@example.org'
+  const named = (id: string, other_name: string) => offered(id, to, { ...accepted, other_name })
+  it.each<[string, [Share, ...Share[]], boolean]>([
+    ['different names', [named('1', 'Ben'), named('2', 'Cem')], true],
+    ['different names beside an open offer', [offered('1', to), named('2', 'Ben'), named('3', 'Cem')], true],
+    ['one name twice', [named('1', 'Ben'), named('2', ' Ben ')], false],
+    ['a blank name', [named('1', 'Ben'), named('2', '  ')], false],
+    ['one accepted and one open offer', [named('1', 'Ben'), offered('2', to)], false],
+    [
+      'a name on an offer nobody accepted',
+      [named('1', 'Ben'), offered('2', to, { other_name: 'Cem' })],
+      false,
+    ],
+    ['received shares', [received('1', 'Ben'), received('2', 'Cem')], false],
+  ])('%s', (_, shares, differ) => {
+    expect(acceptedByDifferentNames({ side: shares[0].side, shares })).toBe(differ)
+  })
+
+  it('looks at each address alone', () => {
+    const people = sharePeople(
+      [named('1', 'Ben'), offered('2', 'lee@example.org', { ...accepted, other_name: 'Cem' })],
+      'offered',
+    )
+    expect(people.map(acceptedByDifferentNames)).toEqual([false, false])
+  })
+})
+
+describe('endCalendarText', () => {
+  const calendar = { name: 'Home', account: 'anna@example.org' }
+  const params = { calendar: 'Home', account: 'anna@example.org' }
+  it('names the source of an offer and the target of a received share', () => {
+    expect(endCalendarText('offered', calendar)).toEqual({ key: 'end.source', params })
+    expect(endCalendarText('received', calendar)).toEqual({ key: 'end.target', params })
+  })
+  it('says nothing about a calendar it does not know', () => {
+    expect(endCalendarText('offered', undefined)).toBeUndefined()
+    expect(endCalendarText('received', undefined)).toBeUndefined()
   })
 })
 

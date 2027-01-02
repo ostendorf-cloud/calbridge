@@ -87,8 +87,10 @@ const hiddenKey = (share: string) => `${recipient ? 'recipient' : 'sharer'}:${sh
 let shares = [received()]
 // The offers made here belong to one sharer. `POST /__mock/person` signs in the recipient, who sees
 // only what the server shows that side. The token of an offer is in the mail alone, so a test reads
-// it from `GET /__mock/offer`.
+// it from `GET /__mock/offer`. The query `accepts` of `/__mock/person` names the account that accepts.
+const defaultRecipient = 'Ben Beispiel'
 let recipient = false
+let recipientName = defaultRecipient
 let offerTokens = new Map<string, string>()
 let lastOffer: { token: string; to: string } | null = null
 
@@ -142,6 +144,7 @@ function reset() {
   otherSession = true
   listReads = 0
   recipient = false
+  recipientName = defaultRecipient
   offerTokens = new Map()
   lastOffer = null
   recipientGrants = [recipientGrant()]
@@ -282,7 +285,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
   if (req.method === 'POST' && path === '/__mock/person') {
     recipient = url.searchParams.get('name') === 'recipient'
-    me.display_name = recipient ? 'Ben Beispiel' : 'Anna Muster'
+    recipientName = url.searchParams.get('accepts') ?? defaultRecipient
+    me.display_name = recipient ? recipientName : 'Anna Muster'
     send(res, 200, { status: 'ok' })
     return
   }
@@ -915,7 +919,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return sendProblem(res, problem(400, 'share_token_invalid', 'The link of the share does not work'))
     offer.state = 'accepted'
     offer.accepted_at = new Date().toISOString()
-    offer.other_name = 'Ben Beispiel'
+    offer.other_name = recipientName
     send(res, 200, visible(offer))
     return
   }

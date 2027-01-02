@@ -28,7 +28,7 @@ function confirm() {
     <UiAlertDialogContent>
       <UiAlertDialogHeader>
         <UiAlertDialogTitle>{{ title }}</UiAlertDialogTitle>
-        <UiAlertDialogDescription>{{ description }}</UiAlertDialogDescription>
+        <UiAlertDialogDescription class="wrap-anywhere">{{ description }}</UiAlertDialogDescription>
       </UiAlertDialogHeader>
       <UiAlertDialogFooter>
         <UiAlertDialogCancel class="max-sm:min-h-11">{{ cancelLabel }}</UiAlertDialogCancel>

@@ -166,6 +166,7 @@
     "count": "1 geteilter Kalender | {count} geteilte Kalender",
     "calendar": "Geteilter Kalender",
     "noSource": "Noch kein Kalender gewählt",
+    "acceptedBy": "{name} hat dieses Angebot angenommen.",
     "withdrawNamed": "Angebot an {name} zurückziehen",
     "person": {
       "open": "Wartet auf Antwort",
@@ -210,7 +211,9 @@
     "done": "Die Freigabe wurde beendet. Du findest sie unter „Beendet“ und kannst sie dort entfernen, sobald die Kopien weg sind.",
     "none": "Die Freigabe mit {name} endet. Es gibt keine Kopien, die entfernt werden müssen.",
     "withdrawTitle": "Dieses Angebot zurückziehen?",
-    "withdrawText": "{name} kann es dann nicht mehr annehmen."
+    "withdrawText": "{name} kann es dann nicht mehr annehmen.",
+    "source": "Der Quellkalender ist {calendar} im Kalenderkonto {account}.",
+    "target": "Der Zielkalender ist {calendar} im Kalenderkonto {account}."
   },
   "settings": {
     "title": "Einstellungen",
