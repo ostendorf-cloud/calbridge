@@ -25,7 +25,7 @@ function auditText(entry: Schemas['AuditEntry']): string {
       <CircleAlert />
       <UiAlertDescription class="flex flex-wrap items-center gap-3">
         {{ t('states.error') }}
-        <UiButton variant="outline" size="sm" @click="audit.query.refetch()">{{
+        <UiButton variant="outline" size="sm" @click="audit.query.refetch().then(focusHeadingIfLost)">{{
           t('states.retry')
         }}</UiButton>
       </UiAlertDescription>

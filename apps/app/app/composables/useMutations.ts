@@ -203,7 +203,11 @@ export function useMutations() {
         params: { path: { connection_id: input.id }, query: { copies: input.copies } },
       })
     },
-    onSettled: refreshConnections,
+    onSettled: () => {
+      void cache.invalidateQueries({ key: ['shares'] })
+      void cache.invalidateQueries({ key: ['audit-entries'] })
+      return cache.invalidateQueries({ key: [connectionsKey] })
+    },
   })
 
   return {

@@ -40,9 +40,12 @@ function askDelete(id: string) {
   deleteOpen.value = true
 }
 async function confirmDelete(copies: 'remove' | 'keep') {
+  const id = deleting.value
   try {
-    await deleteConnection.mutateAsync({ id: deleting.value, copies })
+    await deleteConnection.mutateAsync({ id, copies })
     notify.success(t('connections.panel.deleteStarted'))
+    await nextTick()
+    focusIfLost(connectionControl(id) ?? document.querySelector('h1'))
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -86,9 +89,9 @@ const live = computed(() => connectionItems.value.find((c) => c.id === selected.
 const creating = ref(false)
 const canCreate = computed(() => status.value === 'content' || status.value === 'empty-connections')
 
-function retry() {
-  void grants.refetch()
-  void connections.refetch()
+async function retry() {
+  await Promise.all([grants.refetch(), connections.refetch()])
+  await focusHeadingIfLost()
 }
 </script>
 

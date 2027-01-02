@@ -46,6 +46,31 @@ test('no entries show the empty state', async ({ page, request }) => {
   await expectAccessible(page)
 })
 
+test('loading the entries again after a failure gives the focus to the heading', async ({ page }) => {
+  let fail = true
+  await page.route('**/v1/audit-entries*', (route) =>
+    fail
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { type: 'about:blank', title: 'x', status: 500, code: 'internal' },
+        })
+      : route.fallback(),
+  )
+  await page.goto(page_ + '?tab=activity')
+  const section = page.locator('#activity-log')
+  const retry = section.getByRole('button', { name: 'Try again' })
+  const failedAgain = page.waitForResponse('**/v1/audit-entries*')
+  await retry.press('Enter')
+  await failedAgain
+  await expect(retry).toBeFocused()
+
+  fail = false
+  await retry.press('Enter')
+  await expect(section.getByRole('listitem')).toHaveCount(50)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+})
+
 test('the account controls remain accessible after a language switch in dark mode', async ({ page }) => {
   await page.goto('/en-US/account')
   await page.getByRole('button', { name: 'Dark', exact: true }).click()

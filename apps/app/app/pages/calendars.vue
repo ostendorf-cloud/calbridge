@@ -108,8 +108,7 @@ async function confirmRemove() {
   try {
     await removeGrant.mutateAsync(grant.id)
     notify.success(t('grants.removed'))
-    await nextTick()
-    focusIfLost(document.querySelector('h1'))
+    await focusHeadingIfLost()
   } catch (error) {
     notify.error(failureText(error))
   }
@@ -283,7 +282,7 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
           <CircleAlert />
           <UiAlertDescription class="flex flex-wrap items-center gap-3">
             {{ t('states.error') }}
-            <UiButton variant="outline" size="sm" @click="grantsQuery.refetch()">{{
+            <UiButton variant="outline" size="sm" @click="grantsQuery.refetch().then(focusHeadingIfLost)">{{
               t('states.retry')
             }}</UiButton>
           </UiAlertDescription>
@@ -376,7 +375,9 @@ async function setLevel(id: string, level: Schemas['ShareLevel']) {
         <CircleAlert />
         <UiAlertDescription class="flex flex-wrap items-center gap-3">
           {{ t('states.error') }}
-          <UiButton variant="outline" size="sm" @click="query.refetch()">{{ t('states.retry') }}</UiButton>
+          <UiButton variant="outline" size="sm" @click="query.refetch().then(focusHeadingIfLost)">{{
+            t('states.retry')
+          }}</UiButton>
         </UiAlertDescription>
       </UiAlert>
 
