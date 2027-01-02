@@ -35,7 +35,11 @@ const received = computed(() => sharePeople(active.value, 'received'))
 
 // The calendar a share shows: its source on the side that offers, the target on the other side.
 const calendars = computed(() => {
-  const own = new Map(grants.value.flatMap((grant) => grant.calendars.map((c) => [c.id, c] as const)))
+  const own = new Map(
+    grants.value.flatMap((grant) =>
+      grant.calendars.map(({ id, name, color }) => [id, { name, color, account: grant.email }] as const),
+    ),
+  )
   const targets = new Map((connections.data.value ?? []).map((c) => [c.id, c.target_calendar_id] as const))
   const shown = new Map<string, ShareCalendar>()
   for (const share of active.value) {

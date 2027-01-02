@@ -372,6 +372,7 @@ test('the shares of one person are in one tile, and its panel changes and ends e
   const dialog = page.getByRole('dialog', { name: 'ben@example.org' })
   await expect(page).toHaveURL(new RegExp(`share=${second!.id}$`))
   const block = (id: string) => dialog.locator(`[data-share="${id}"]`)
+  await expect(block(first!.id)).toContainText('anna@example.org')
   await block(first!.id).getByLabel('Change the level').selectOption('details')
   // An open dialog hides the page behind it from the roles.
   await expect(mine.locator('li')).toHaveText([/Family.*Busy/, /Home.*Details/])

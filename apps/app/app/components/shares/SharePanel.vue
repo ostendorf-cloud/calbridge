@@ -74,6 +74,9 @@ function linked(share: Schemas['Share']): boolean {
             :label="share.trouble ? t('connections.health.needs_attention') : t(`share.state.${share.state}`)"
           />
         </div>
+        <p v-if="calendars.has(share.id)" class="-mt-3 text-muted-foreground">
+          {{ calendars.get(share.id)?.account }}
+        </p>
         <p v-if="share.trouble" role="status">{{ remedy(share) }}</p>
         <p class="text-muted-foreground">{{ stepText(share) }}</p>
 

@@ -6,6 +6,7 @@ import type { Schemas } from '@calbridge/api-client'
 export interface ShareCalendar {
   name: string
   color: string
+  account: string
 }
 
 /** The words of the tile and the panel of a person. */
