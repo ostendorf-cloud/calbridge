@@ -68,7 +68,7 @@
       "text": "Connect the provider accounts whose calendars you want to use."
     },
     "draw": {
-      "title": "Draw a connection",
+      "title": "Create a connection",
       "text": "Pick a source calendar and a target calendar."
     },
     "level": {
