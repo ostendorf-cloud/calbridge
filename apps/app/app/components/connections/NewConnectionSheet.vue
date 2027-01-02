@@ -125,15 +125,17 @@ async function create() {
   failure.value = null
   fieldErrors.value = {}
   try {
-    const connection = await createConnection.mutateAsync(
-      shared.value
-        ? { share_id: shared.value.id, target_calendar_id: target.value }
-        : {
-            source_calendar_id: source.value,
-            target_calendar_id: target.value,
-            ...editor.request(),
-            level: draft.value.level,
-          },
+    const connection = await keepFocus(() =>
+      createConnection.mutateAsync(
+        shared.value
+          ? { share_id: shared.value.id, target_calendar_id: target.value }
+          : {
+              source_calendar_id: source.value,
+              target_calendar_id: target.value,
+              ...editor.request(),
+              level: draft.value.level,
+            },
+      ),
     )
     open.value = false
     notify.success(t('connections.create.created'))

@@ -396,6 +396,43 @@ test('a connection is created with a rule, and its panel opens', async ({ page }
   await expect(panel(page).getByRole('group', { name: 'Rule 1' })).toBeVisible()
 })
 
+test('a create that fails gives the focus back, and one that succeeds moves it into the panel', async ({
+  page,
+}) => {
+  let fail = true
+  await page.route('**/v1/connections', (route) =>
+    fail && route.request().method() === 'POST' ? route.fulfill(serverError) : route.fallback(),
+  )
+  await slowAnswers(page)
+  await page.goto(`${page_}?view=list`)
+  await page.getByRole('button', { name: 'New connection' }).press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'New connection' })
+  const source = sheet.getByLabel('Source calendar')
+  const target = sheet.getByLabel('Target calendar')
+  await source.selectOption({ label: 'Family (anna@example.org)' })
+  await target.selectOption({ label: 'Home (anna@example.org)' })
+  await sheet.getByRole('button', { name: 'Add a rule' }).press('Enter')
+  const word = sheet.getByRole('group', { name: 'Rule 1' }).getByLabel('Word in the title')
+  await word.fill('gym')
+
+  const submit = sheet.getByRole('button', { name: 'Create connection' })
+  for (const control of [submit, word]) {
+    await control.press('Enter')
+    await expect(sheet.getByRole('button', { name: 'Creating' })).toBeDisabled()
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await expect(control).toBeFocused()
+    await expect(source.locator('option:checked')).toHaveText('Family (anna@example.org)')
+    await expect(target.locator('option:checked')).toHaveText('Home (anna@example.org)')
+    await expect(word).toHaveValue('gym')
+  }
+
+  fail = false
+  await submit.press('Enter')
+  await expect(sheet).toBeHidden()
+  await expect(panel(page).getByRole('region', { name: 'State' })).toBeVisible()
+  await expect(panel(page).locator(':focus')).toHaveCount(1)
+})
+
 test('the one writable calendar chosen as the source leaves a target field that says why', async ({
   page,
 }) => {
