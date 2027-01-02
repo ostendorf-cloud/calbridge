@@ -11,7 +11,7 @@ minimumReleaseAgeExclude:
   - '@vue/language-core@3.4.3'
   - pinia@4.1.1
   - vue-tsc@3.4.3
-  - '@ostendorf-cloud/ui@0.20.0'
+  - '@ostendorf-cloud/ui@0.21.0'
 # No release of the direct dependencies fixes these advisories yet. Remove each entry when the
 # dependency chain ships the fixed version.
 # tar comes from nitropack through @vercel/nft and @mapbox/node-pre-gyp (25 advisories, fixed in 8.0.2).
@@ -20,11 +20,16 @@ minimumReleaseAgeExclude:
 # fixed in 4.6.6).
 # glob comes from @vue/test-utils through js-beautify 2.0.3, the latest release (GHSA-qxr8-q827-836c,
 # GHSA-c6wh-w8c3-cv3g, fixed in 14.0.6).
+# node-html-parser comes from @ostendorf-cloud/ui 0.21.0, the latest release, which asks for a version
+# that brings css-what 6 (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff) and domutils 3
+# (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr, GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762,
+# GHSA-pvqx-4ghw-x6gp, GHSA-qx47-vpjg-465w). Version 9 brings fixed versions of both.
 overrides:
   zod@<4: ^4.6.6
   tar@<8: ^8.0.2
   minimatch@>=10 <11: ^11.0.8
   glob@>=13.0.5 <14.0.6: ^14.0.6
+  node-html-parser@<9: ^9.0.0
 allowBuilds:
   esbuild: true
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,

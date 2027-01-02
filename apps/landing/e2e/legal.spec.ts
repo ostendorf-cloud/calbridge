@@ -40,6 +40,12 @@ const blocks = {
 const days = { 'en-US': 'for up to 30 days', 'de-DE': 'bis zu 30 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 const dispute = { 'en-US': 'dispute resolution proceedings', 'de-DE': 'Streitbeilegungsverfahren' }
+const cloudflare = {
+  'en-US':
+    'The provider is Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA. A data processing agreement is in place with Cloudflare. Cloudflare is certified under the EU-US Data Privacy Framework. In addition, the standard contractual clauses of the European Commission apply.',
+  'de-DE':
+    'Anbieter ist die Cloudflare, Inc., 101 Townsend Street, San Francisco, CA 94107, USA. Mit Cloudflare besteht ein Vertrag über Auftragsverarbeitung. Cloudflare ist nach dem EU-US Data Privacy Framework zertifiziert. Ergänzend gelten die Standardvertragsklauseln der EU-Kommission.',
+}
 const missing = {
   'en-US': 'The operator of this installation has not entered the details for this page.',
   'de-DE': 'Der Betreiber dieser Installation hat die Angaben für diese Seite nicht eingetragen.',
@@ -106,6 +112,21 @@ for (const locale of locales) {
   test(`the imprint holds the note on consumer dispute resolution in ${locale}`, async ({ page }) => {
     await page.goto(`/${locale}/imprint`)
     await expect(page.getByRole('main')).toContainText(dispute[locale])
+  })
+
+  test(`the privacy page names the contract with Cloudflare only when its switch is on in ${locale}`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}/privacy`)
+    await hydrated(page)
+    await expect(page.locator('section#cloudflare')).toContainText(cloudflare[locale])
+
+    await page.goto(`http://127.0.0.1:${process.env.E2E_LANDING_DIRECT_PORT}/${locale}/privacy`)
+    await hydrated(page)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Example Operator').first()).toBeVisible()
+    await expect(main.locator('section#cloudflare')).toHaveCount(0)
+    await expect(main).not.toContainText('Cloudflare, Inc.')
   })
 
   test(`the privacy page has every own section and the shared blocks in ${locale}`, async ({ page }) => {

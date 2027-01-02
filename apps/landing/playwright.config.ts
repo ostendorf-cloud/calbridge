@@ -14,9 +14,11 @@ process.env.E2E_LANDING_PORT ||= freePort()
 const site = `http://127.0.0.1:${process.env.E2E_LANDING_PORT}`
 process.env.E2E_LANDING_BARE_PORT ||= freePort()
 const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+process.env.E2E_LANDING_DIRECT_PORT ||= freePort()
+const direct = `http://127.0.0.1:${process.env.E2E_LANDING_DIRECT_PORT}`
 
 // The suite runs the build of the image. `task check:landing-e2e` builds first. A second server
-// serves the same files without the legal addresses and the operator.
+// serves the same files without the legal addresses and the operator, a third one without Cloudflare.
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.spec.ts',
@@ -31,6 +33,12 @@ export default defineConfig({
       command: 'node e2e/static-server.ts',
       url: `${bare}/en-US`,
       env: { E2E_LANDING_PORT: process.env.E2E_LANDING_BARE_PORT, E2E_LANDING_BARE: '1' },
+      reuseExistingServer: false,
+    },
+    {
+      command: 'node e2e/static-server.ts',
+      url: `${direct}/en-US`,
+      env: { E2E_LANDING_PORT: process.env.E2E_LANDING_DIRECT_PORT, E2E_LANDING_DIRECT: '1' },
       reuseExistingServer: false,
     },
   ],

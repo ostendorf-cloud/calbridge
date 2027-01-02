@@ -247,8 +247,4 @@ useHead({ title: () => t('personal.title') })
 [data-ui-account-page] [role='switch'][aria-checked='false'] {
   background: var(--input);
 }
-/* The other rows are buttons with this inset, so the icons stand in one column. */
-[data-ui-account-page] li > [data-layout-settings-row] {
-  padding-left: calc(var(--spacing) * 3);
-}
 </style>
