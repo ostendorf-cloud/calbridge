@@ -47,6 +47,10 @@
   "invite": {
     "title": "Du bist eingeladen"
   },
+  "mailLink": {
+    "confirmed": "Die E-Mail-Adresse ist bestätigt.",
+    "reset": "Das Passwort ist geändert. Alle Geräte mit diesem Konto sind abgemeldet, und die API-Schlüssel gelten nicht mehr."
+  },
   "accept": {
     "title": "Freigabe annehmen",
     "textSignedIn": "Jemand möchte Kalender mit dir teilen. Wenn du annimmst, findest du die Freigabe auf deiner Seite „Kalender“.",

@@ -47,6 +47,10 @@
   "invite": {
     "title": "You are invited"
   },
+  "mailLink": {
+    "confirmed": "The email address is confirmed.",
+    "reset": "The password is changed. All devices with this account are signed out, and its API keys no longer work."
+  },
   "accept": {
     "title": "Accept a share",
     "textSignedIn": "Someone offered to share calendars with you. Accept to see the share on your calendars page.",
